@@ -3581,9 +3581,10 @@ end;
 # the equivalence of the local symbols, a lattice being built in each genus
 # (CheckSeed): the list of the genera found, or the failure (exit status 2
 # when the two lists differ). eCase has poly, conj (as in the namelist), m
-# and det.
+# and det, and possibly min_scale, max_scale and check_seed (false: no
+# lattices built).
 get_hermitian_genera:=function(eCase)
-    local TmpDir, FileN, FileC, FileO, FileE, eProg, strOut, list_arg, status, U;
+    local strSeed, TmpDir, FileN, FileC, FileO, FileE, eProg, strOut, list_arg, status, U;
     TmpDir:=DirectoryTemporary();
     FileN:=Filename(TmpDir, "HermGenera.nml");
     FileC:=Filename(TmpDir, "HermGenera.cmp");
@@ -3593,8 +3594,19 @@ get_hermitian_genera:=function(eCase)
     strOut:=Concatenation("&DATA\n FieldPolynomial = ", eCase.poly, "\n",
                           " FieldConjugate = ", eCase.conj, "\n",
                           " Rank = ", String(eCase.m), "\n",
-                          " Determinant = \"", eCase.det, "\"\n/\n\n",
-                          "&METHOD\n CheckSeed = T\n CompareFile = \"", FileC, "\"\n/\n\n",
+                          " Determinant = \"", eCase.det, "\"\n");
+    if IsBound(eCase.min_scale) then
+        strOut:=Concatenation(strOut, " MinScale = \"", eCase.min_scale, "\"\n");
+    fi;
+    if IsBound(eCase.max_scale) then
+        strOut:=Concatenation(strOut, " MaxScale = \"", eCase.max_scale, "\"\n");
+    fi;
+    strSeed:="T";
+    if IsBound(eCase.check_seed) and eCase.check_seed = false then
+        strSeed:="F";
+    fi;
+    strOut:=Concatenation(strOut, "/\n\n",
+                          "&METHOD\n CheckSeed = ", strSeed, "\n CompareFile = \"", FileC, "\"\n/\n\n",
                           "&SYSTEM\n OutFormat = \"GAP\"\n OutFile = \"", FileO, "\"\n/\n");
     WriteStringFile(FileN, strOut);
     eProg:=GetBinaryFilename("GENUS_HermitianGenera");

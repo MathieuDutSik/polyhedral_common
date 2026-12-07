@@ -150,10 +150,11 @@ inline std::vector<int> HermDyadicNi(HermLocalSymbol const &g) {
   size_t t = g.blocks.size();
   std::vector<int> ni(t);
   for (size_t i = 0; i < t; i++) {
-    int best = -1;
+    // the norms may be negative: no value of best can mean "not set"
+    int best = 0;
     for (size_t j = 0; j < t; j++) {
       int v = 2 * std::max(0, g.blocks[i][0] - g.blocks[j][0]) + 2 * g.norms[j];
-      if (best < 0 || v < best) {
+      if (j == 0 || v < best) {
         best = v;
       }
     }

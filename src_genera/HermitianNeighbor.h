@@ -622,7 +622,12 @@ HermLatticeOfBasis(CMOrder<T, Tint> const &ord, RealifiedRing<T, Tint> const &ri
   return L;
 }
 
-// Whether L is unimodular at every prime above ell.
+/*
+  Whether L is unimodular at every prime above ell: the volume of L is a unit
+  at ell and h(L, L) is in O_E at ell. The volume alone is not enough, the
+  scales of the Jordan blocks may cancel: (-1,2)(1,2) at a ramified prime, or
+  -1 and 1 at two primes above ell.
+ */
 template <typename T, typename Tint>
 bool HermIsUnimodularAt(HermLatticeData<T, Tint> const &L, int64_t ell) {
   int d = L.ord->deg;
@@ -639,7 +644,32 @@ bool HermIsUnimodularAt(HermLatticeData<T, Tint> const &L, int64_t ell) {
     disc /= ell_T;
     v_disc++;
   }
-  return v_det == m * v_disc;
+  if (v_det != m * v_disc) {
+    return false;
+  }
+  // The row i of Omega_a G is (Tr(e_a h(y_i, x_j)))_j, see herm: the
+  // coordinates of the h(y_i, x_j) on e have no ell in their denominators.
+  std::vector<MyMatrix<Tint>> l_tr;
+  for (auto const &O : L.Omega) {
+    l_tr.push_back(O * L.G);
+  }
+  T ell_frac = UniversalScalarConversion<T, int64_t>(ell);
+  for (int c = 0; c < d; c++) {
+    MyMatrix<T> H = ZeroMatrix<T>(L.n(), L.n());
+    for (int a = 0; a < d; a++) {
+      H += L.tr_inv(c, a) * UniversalMatrixConversion<T, Tint>(l_tr[a]);
+    }
+    for (int i = 0; i < L.n(); i++) {
+      for (int j = 0; j < L.n(); j++) {
+        // x is integral at ell iff ell does not divide its denominator
+        T den = GetDenominator(H(i, j));
+        if (IsInteger(T(den / ell_frac))) {
+          return false;
+        }
+      }
+    }
+  }
+  return true;
 }
 
 /*

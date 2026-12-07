@@ -27,6 +27,9 @@
 # computed by the program. The three rank 4 genera over Q(sqrt -15) need the
 # primes of the enumeration by increasing norm (the split prime of norm 17
 # before the inert one of norm 49).
+# Last, a genus with the scales -1 and 1 at the ramified prime of Q(sqrt -3),
+# of unit volume but not unimodular there (no neighbors at that prime), and
+# the same genus with the form multiplied by 3.
 return [
   rec(name:="Q(sqrt-3) 1,3,6", field:=rec(conductor:=3, gens:=[1]), symbol:="m=3; 2: (0,2,+)(1,1,-); 3: (0,1,+)(2,2,-)", mass:=1/72, auts:=[108, 216]),
   rec(name:="Q(sqrt-7) 1,14", field:=rec(conductor:=7, gens:=[2]), symbol:="m=2; 2: (0,1,+)(1,1,+); 7: (0,1,+)(2,1,+)", mass:=3/2, auts:=[2, 4, 4, 4, 4]),
@@ -106,5 +109,7 @@ return [
   rec(name:="Kirschmer Result4CN1_2_7 (rank 4, h = 1)", field:=rec(poly:=[3, 0, 1], conj:=[0, -1]), symbol:="m=4; 2: (0,4,+); 3: (0,3,-)(2,1,-)", mass:=1/2592, n_class:=1, compute_mass:=true),
   rec(name:="Kirschmer Result4CN1_3_0 (rank 4, h = 1, not free)", field:=rec(poly:=[15, 0, 1], conj:=[0, -1]), symbol:="m=4; 2: (0,4,+); 3: (0,2,-)(1,2,-); 5: (1,4,+)", mass:=1/18, n_class:=1, compute_mass:=true),
   rec(name:="Kirschmer Result4CN1_3_1 (rank 4, h = 1, not free)", field:=rec(poly:=[15, 0, 1], conj:=[0, -1]), symbol:="m=4; 2: (0,4,+); 3: (1,2,-)(2,2,-); 5: (1,4,+)", mass:=1/18, n_class:=1, compute_mass:=true),
-  rec(name:="Kirschmer Result4CN2_5_1 (rank 4, h = 2)", field:=rec(poly:=[7, 0, 1], conj:=[0, -1]), symbol:="m=4; 2: (0,4,+); 3: (0,2,+)(1,2,+); 7: (1,4,+)", mass:=1/72, n_class:=2, compute_mass:=true)
+  rec(name:="Kirschmer Result4CN2_5_1 (rank 4, h = 2)", field:=rec(poly:=[7, 0, 1], conj:=[0, -1]), symbol:="m=4; 2: (0,4,+); 3: (0,2,+)(1,2,+); 7: (1,4,+)", mass:=1/72, n_class:=2, compute_mass:=true),
+  rec(name:="Q(sqrt-3) scales -1 and 1", field:=rec(conductor:=3, gens:=[1]), symbol:="m=4; 2: (0,4,+); 3: (-1,2,-)(1,2,-); 5: (0,2,+)(1,2,+)", mass:=91/288, auts:=[12, 18, 36, 36, 54, 54, 54, 54, 72, 72, 108, 162, 324, 1728, 1728]),
+  rec(name:="Q(sqrt-3) scales 1 and 3", field:=rec(conductor:=3, gens:=[1]), symbol:="m=4; 2: (0,4,+); 3: (1,2,-)(3,2,-); 5: (0,2,+)(1,2,+)", mass:=91/288, auts:=[12, 18, 36, 36, 54, 54, 54, 54, 72, 72, 108, 162, 324, 1728, 1728])
 ];

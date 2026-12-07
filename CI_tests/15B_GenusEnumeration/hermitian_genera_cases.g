@@ -5,6 +5,9 @@
 # fields and Q(zeta_5), Q(zeta_8), Q(sqrt -2, sqrt -7) (ranks 1 to 4), which
 # all agree; these are 39 of them (Q2-7, rank 3, n = 4 is left out: its seed
 # takes more than 25 minutes, see TODO.md).
+# Last, genera with negative scales and norms at a dyadic ramified prime
+# (check_seed:=false, the program builds no such lattices): the genera listed
+# with the form multiplied by 4, scaled back.
 return [
   rec(name:="Q(sqrt-15)_m2_n12", poly:="15, 0, 1", conj:="\"0\", \"-1\"", m:=2, det:="12",
       genera:=["m=2; 2: (1,2,+); 3: (0,1,+)(2,1,+); 5: (0,2,+)",
@@ -752,5 +755,23 @@ return [
                "m=2; 2: (0,2,-,1); (7,[14,0,6,0]): (0,1,+)(2,1,-); (7,[15,0,6,0]): (0,1,+)(1,1,+)",
                "m=2; 2: (0,2,-,2); (7,[14,0,6,0]): (0,1,+)(2,1,-); (7,[15,0,6,0]): (0,1,+)(1,1,+)",
                "m=2; 2: (0,2,+,0); (7,[14,0,6,0]): (0,1,-)(2,1,-); (7,[15,0,6,0]): (0,1,+)(1,1,+)",
-               "m=2; 2: (0,2,+,1); (7,[14,0,6,0]): (0,1,-)(2,1,-); (7,[15,0,6,0]): (0,1,+)(1,1,+)"])
+               "m=2; 2: (0,2,+,1); (7,[14,0,6,0]): (0,1,-)(2,1,-); (7,[15,0,6,0]): (0,1,+)(1,1,+)"]),
+  rec(name:="Q(i)_m2_negative_scales", poly:="1, 0, 1", conj:="\"0\", \"-1\"", m:=2, det:="(2,0)^-2",
+      min_scale:="(2,0)^-2", max_scale:="1", check_seed:=false,
+      genera:=["m=2; 2: (-2,1,+,-1)(0,1,+,0)",
+               "m=2; 2: (-1,2,+,0)"]),
+  rec(name:="Q(sqrt-2)_m2_negative_scales", poly:="2, 0, 1", conj:="\"0\", \"-1\"", m:=2, det:="(2,0)^-2",
+      min_scale:="(2,0)^-2", max_scale:="1", check_seed:=false,
+      genera:=["m=2; 2: (-2,1,+,-1)(0,1,+,0)",
+               "m=2; 2: (-1,2,+,0)"]),
+  rec(name:="Q(i)_m3_negative_scales", poly:="1, 0, 1", conj:="\"0\", \"-1\"", m:=3, det:="(2,0)^-4",
+      min_scale:="(2,0)^-3", max_scale:="(2,0)^1", check_seed:=false,
+      genera:=["m=3; 2: (-2,2,+,-1)(0,1,+,0)",
+               "m=3; 2: (-2,2,-,0)(0,1,-,0)",
+               "m=3; 2: (-2,1,+,-1)(-1,2,+,0)"]),
+  rec(name:="Q(sqrt-2)_m3_negative_scales", poly:="2, 0, 1", conj:="\"0\", \"-1\"", m:=3, det:="(2,0)^-4",
+      min_scale:="(2,0)^-3", max_scale:="(2,0)^1", check_seed:=false,
+      genera:=["m=3; 2: (-2,2,+,-1)(0,1,+,0)",
+               "m=3; 2: (-2,2,+,0)(0,1,+,0)",
+               "m=3; 2: (-2,1,+,-1)(-1,2,+,0)"])
 ];
