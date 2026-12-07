@@ -213,9 +213,142 @@ GenusSymbol GenusSymbolOfGram(MyMatrix<T> const &G) {
 }
 
 //
+// The existence of a symbol
+//
+
+// The (eps, oddity) pairs of the odd unimodular Z_2-forms of rank r:
+// res[(eps + 1) / 2][t].
+inline std::array<std::array<bool, 8>, 2> OddTwoAdicPairs(int r) {
+  std::array<std::array<bool, 8>, 2> cur{};
+  cur[1][0] = true;
+  for (int i = 0; i < r; i++) {
+    std::array<std::array<bool, 8>, 2> next{};
+    for (int e = 0; e < 2; e++) {
+      for (int t = 0; t < 8; t++) {
+        if (!cur[e][t]) {
+          continue;
+        }
+        for (int u : {1, 3, 5, 7}) {
+          int eu = (u == 1 || u == 7) ? 1 : 0;
+          // eps multiplies: index 1 for +1, 0 for -1
+          int ne = (e == eu) ? 1 : 0;
+          next[ne][(t + u) % 8] = true;
+        }
+      }
+    }
+    cur = next;
+  }
+  return cur;
+}
+
+/*
+  Whether a 2-adic lattice has the canonical 2-adic symbol sym2. The signs
+  of the components are only known up to the walks along the trains, so all
+  of them are tried: those whose reduction has the signs of sym2, with in
+  every compartment components of these signs whose oddities add up to the
+  total of sym2, up to the shift of the oddity made by the walks.
+ */
+inline bool TwoAdicSymbolExists(std::vector<std::array<int, 5>> const &sym2) {
+  size_t r = sym2.size();
+  for (uint64_t mask = 0; mask < (uint64_t(1) << r); mask++) {
+    std::vector<std::array<int, 5>> raw = sym2;
+    for (size_t i = 0; i < r; i++) {
+      raw[i][2] = ((mask >> i) & 1) ? -1 : 1;
+      raw[i][4] = 0;
+    }
+    std::vector<std::array<int, 5>> red = CanonicalTwoAdicReduction(raw);
+    bool ok = true;
+    for (size_t i = 0; i < r; i++) {
+      ok = ok && red[i][2] == sym2[i][2];
+    }
+    size_t i = 0;
+    while (ok && i < r) {
+      if (sym2[i][3] == 0) {
+        i++;
+        continue;
+      }
+      // the compartment starting at i, and its possible total oddities
+      size_t first = i;
+      std::array<bool, 8> reach{};
+      reach[0] = true;
+      do {
+        std::array<bool, 8> poss =
+            OddTwoAdicPairs(sym2[i][1])[raw[i][2] == 1 ? 1 : 0];
+        std::array<bool, 8> next{};
+        for (int t1 = 0; t1 < 8; t1++) {
+          for (int t2 = 0; t2 < 8; t2++) {
+            if (reach[t1] && poss[t2]) {
+              next[(t1 + t2) % 8] = true;
+            }
+          }
+        }
+        reach = next;
+        i++;
+      } while (i < r && sym2[i][3] == 1 && sym2[i][0] == sym2[i - 1][0] + 1);
+      ok = reach[ResModI64(sym2[first][4] - red[first][4], 8)];
+    }
+    if (ok) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/*
+  The oddity formula for a positive definite lattice (Conway-Sloane, Chapter
+  15, 7.7): the oddity of the 2-adic symbol minus the sum of the p-excesses
+  is the rank modulo 8.
+ */
+inline bool GenusSymbolOddityFormula(GenusSymbol const &s) {
+  int64_t total = -s.rank;
+  for (auto const &c : s.sym2) {
+    total += c[4];
+    if (c[0] % 2 == 1 && c[2] == -1) {
+      total += 4;
+    }
+  }
+  for (auto const &[p, comps] : s.sym_odd) {
+    for (auto const &c : comps) {
+      int64_t pk = 1;
+      for (int i = 0; i < c[0]; i++) {
+        pk = (pk * (p % 8)) % 8;
+      }
+      total -= static_cast<int64_t>(c[1]) * (pk - 1);
+      if (c[0] % 2 == 1 && c[2] == -1) {
+        total -= 4;
+      }
+    }
+  }
+  return ResModI64(total, 8) == 0;
+}
+
+//
 // Parsing
 //
 
+// An integer written in decimal, with at most max_digit digits.
+inline std::optional<int64_t> ParseSymbolInteger(std::string const &str,
+                                                 size_t max_digit) {
+  size_t start = (!str.empty() && (str[0] == '-' || str[0] == '+')) ? 1 : 0;
+  size_t n_digit = str.size() - start;
+  if (n_digit == 0 || n_digit > max_digit) {
+    return {};
+  }
+  for (size_t i = start; i < str.size(); i++) {
+    if (str[i] < '0' || str[i] > '9') {
+      return {};
+    }
+  }
+  return std::stoll(str);
+}
+
+/*
+  The genus of the symbol. A symbol that cannot be read, or that no positive
+  definite lattice has, ends with a message and a TerminalException. The
+  conditions of existence are those of Conway-Sloane, Chapter 15, Theorem
+  11: every local symbol exists, their signs match the determinant, and the
+  oddity formula holds.
+ */
 template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) {
   std::string str;
   for (char c : input) {
@@ -239,9 +372,18 @@ template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) 
   }
   std::optional<int> prefix_rank, prefix_nplus;
   std::optional<Tint> prefix_det;
-  if (fields.size() == 5) {
-    prefix_rank = std::stoi(fields[0]);
-    prefix_nplus = std::stoi(fields[1]);
+  auto is_number = [](std::string const &x) -> bool {
+    return !x.empty() && x.find_first_not_of("0123456789") == std::string::npos;
+  };
+  if (fields.size() == 5 && is_number(fields[2])) {
+    std::optional<int64_t> opt_rank = ParseSymbolInteger(fields[0], 9);
+    std::optional<int64_t> opt_nplus = ParseSymbolInteger(fields[1], 9);
+    if (!opt_rank || !opt_nplus) {
+      std::cerr << "GSYM: cannot read the prefix of " << input << "\n";
+      throw TerminalException{1};
+    }
+    prefix_rank = static_cast<int>(*opt_rank);
+    prefix_nplus = static_cast<int>(*opt_nplus);
     prefix_det = Tint(fields[2]);
     str = fields[4];
   } else if (fields.size() != 1) {
@@ -288,17 +430,24 @@ template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) 
     }
     return item;
   };
+  auto read_integer = [&](std::string const &item, size_t max_digit) -> int64_t {
+    std::optional<int64_t> opt = ParseSymbolInteger(item, max_digit);
+    if (!opt) {
+      fail("not an integer: " + item);
+    }
+    return *opt;
+  };
   // (scale exponent, rank, sign, type, oddity), oddity -1 when unknown
   std::vector<std::array<int, 5>> comps2;
   std::map<int64_t, std::vector<std::array<int, 3>>> comps_odd;
   // reads {q}^{n}, returns (p, k, rank, sign)
   auto read_component = [&]() -> std::array<int64_t, 4> {
-    int64_t q = std::stoll(read_item());
+    int64_t q = read_integer(read_item(), 18);
     if (pos >= str.size() || str[pos] != '^') {
       fail("a missing ^");
     }
     pos++;
-    int e = std::stoi(read_item());
+    int e = static_cast<int>(read_integer(read_item(), 9));
     // 1 is the scale 2^0
     std::pair<int64_t, size_t> pk{2, 0};
     if (q != 1) {
@@ -321,18 +470,27 @@ template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) 
         if (p != 2) {
           fail("an odd prime in a compartment");
         }
+        if (r == 0) {
+          fail("a component of rank 0 in a compartment");
+        }
+        if (!compart.empty() && k != compart.back()[0] + 1) {
+          fail("a compartment whose scales are not consecutive");
+        }
         compart.push_back({static_cast<int>(k), static_cast<int>(r),
                            static_cast<int>(sign), 1, 0});
       }
       if (pos >= str.size()) {
         fail("an unclosed compartment");
       }
+      if (compart.empty()) {
+        fail("an empty compartment");
+      }
       pos++;
       if (pos >= str.size() || str[pos] != '_') {
         fail("a compartment without its oddity");
       }
       pos++;
-      int t = std::stoi(read_item());
+      int64_t t = read_integer(read_item(), 9);
       compart[0][4] = static_cast<int>(ResModI64(t, 8));
       comps2.insert(comps2.end(), compart.begin(), compart.end());
       continue;
@@ -350,7 +508,7 @@ template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) 
       } else {
         comps2.push_back({static_cast<int>(k), static_cast<int>(r),
                           static_cast<int>(sign), 1,
-                          static_cast<int>(ResModI64(std::stoi(sub), 8))});
+                          static_cast<int>(ResModI64(read_integer(sub, 9), 8))});
       }
     } else {
       if (pos < str.size() && str[pos] == '_') {
@@ -401,6 +559,11 @@ template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) 
     throw TerminalException{1};
   }
   s.sym2 = CanonicalTwoAdicReduction(raw2);
+  if (!TwoAdicSymbolExists(s.sym2)) {
+    std::cerr << "GSYM: no 2-adic lattice has the 2-adic components of "
+              << input << "\n";
+    throw TerminalException{1};
+  }
   // the determinant, from the components
   Tint det(1);
   for (auto const &c : raw2) {
@@ -490,6 +653,11 @@ template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) 
     if (kept.size() > 1 || (kept.size() == 1 && kept[0][0] > 0)) {
       s.sym_odd[p] = kept;
     }
+  }
+  if (!GenusSymbolOddityFormula(s)) {
+    std::cerr << "GSYM: no positive definite lattice has the symbol " << input
+              << ", the oddity formula fails\n";
+    throw TerminalException{1};
   }
   return s;
 }
@@ -1603,31 +1771,6 @@ MyMatrix<T> GenusSymbolRepresentative(GenusSymbol const &s, std::ostream &os) {
   Chapter 15, 7.7 and 10.5).
  */
 
-// The (eps, oddity) pairs of the odd unimodular Z_2-forms of rank r:
-// res[(eps + 1) / 2][t].
-inline std::array<std::array<bool, 8>, 2> OddTwoAdicPairs(int r) {
-  std::array<std::array<bool, 8>, 2> cur{};
-  cur[1][0] = true;
-  for (int i = 0; i < r; i++) {
-    std::array<std::array<bool, 8>, 2> next{};
-    for (int e = 0; e < 2; e++) {
-      for (int t = 0; t < 8; t++) {
-        if (!cur[e][t]) {
-          continue;
-        }
-        for (int u : {1, 3, 5, 7}) {
-          int eu = (u == 1 || u == 7) ? 1 : 0;
-          // eps multiplies: index 1 for +1, 0 for -1
-          int ne = (e == eu) ? 1 : 0;
-          next[ne][(t + u) % 8] = true;
-        }
-      }
-    }
-    cur = next;
-  }
-  return cur;
-}
-
 // The compositions of (n, v) into Jordan ranks: n_k for k = 0..v, sum n_k
 // = n, sum k n_k = v.
 inline std::vector<std::vector<int>> JordanRankCompositions(int n, int v) {
@@ -1777,31 +1920,6 @@ std::vector<GenusSymbol> EnumerateGenusSymbols(int n, Tint const &d, bool even) 
       idx[i]++;
     }
   }
-  // the excesses and the oddity
-  auto excess = [](int64_t p, std::vector<std::array<int, 3>> const &sym) -> int {
-    int64_t e = 0;
-    for (auto const &c : sym) {
-      int64_t pk = 1;
-      for (int i = 0; i < c[0]; i++) {
-        pk = (pk * p) % 8;
-      }
-      e += static_cast<int64_t>(c[1]) * (pk - 1);
-      if (c[0] % 2 == 1 && c[2] == -1) {
-        e += 4;
-      }
-    }
-    return static_cast<int>(((e % 8) + 8) % 8);
-  };
-  auto oddity = [](std::vector<std::array<int, 5>> const &sym2) -> int {
-    int t = 0;
-    for (auto const &c : sym2) {
-      t += c[4];
-      if (c[0] % 2 == 1 && c[2] == -1) {
-        t += 4;
-      }
-    }
-    return ((t % 8) + 8) % 8;
-  };
   // the products of the local symbols with the oddity formula
   std::vector<size_t> idx(odd_primes.size(), 0);
   for (auto const &s2 : local2) {
@@ -1816,18 +1934,14 @@ std::vector<GenusSymbol> EnumerateGenusSymbols(int n, Tint const &d, bool even) 
       break;
     }
     while (true) {
-      int ex = 0;
+      GenusSymbol g;
+      g.rank = n;
+      g.even = even;
+      g.sym2 = s2;
       for (size_t i = 0; i < odd_primes.size(); i++) {
-        ex += excess(odd_primes[i], local_odd[i][idx[i]]);
+        g.sym_odd[odd_primes[i]] = local_odd[i][idx[i]];
       }
-      if (((oddity(s2) - ex - n) % 8 + 8) % 8 == 0) {
-        GenusSymbol g;
-        g.rank = n;
-        g.even = even;
-        g.sym2 = s2;
-        for (size_t i = 0; i < odd_primes.size(); i++) {
-          g.sym_odd[odd_primes[i]] = local_odd[i][idx[i]];
-        }
+      if (GenusSymbolOddityFormula(g)) {
         res.push_back(g);
       }
       size_t i = 0;

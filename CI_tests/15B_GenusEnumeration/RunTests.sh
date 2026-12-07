@@ -143,5 +143,21 @@ if [ "$out" != "$(cat spinor_genera_expected.txt)" ]; then
     exit 1
 fi
 
+# The genus symbols that no lattice has, or that cannot be read, one per line
+# of invalid_symbols.txt: each must be refused by the parsing, with its
+# message and the exit status 1 (a crash has another one).
+echo "--- invalid_symbols ---"
+while read -r symbol; do
+    status=0
+    out=$(../../src_genera/GENUS_SpinorGenera symbol "$symbol" 2>&1) || status=$?
+    if [ "$status" != 1 ] || ! echo "$out" | grep -q "^GSYM:"; then
+        echo "ERROR: the invalid symbol $symbol is not refused, status" \
+             "$status:" >&2
+        echo "$out" >&2
+        exit 1
+    fi
+    echo "$out" | grep "^GSYM:"
+done < invalid_symbols.txt
+
 echo "All genus enumeration tests passed"
 touch CI_CONCLUSION

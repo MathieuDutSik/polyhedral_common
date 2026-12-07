@@ -144,6 +144,13 @@ program that reads the input, before the library is called, or after a
 library function has reported the failure to it (a `std::optional`, a
 flag of the result).
 
+The parsing code is the exception: a function that turns a text or a file
+into an object (`ParseGenusSymbol`, the `Read*` functions) may throw a plain
+`TerminalException{1}`, no guard, even though it is in a header. It checks
+its input completely, since the code after it relies on that: not only that
+the text can be read, but also that the object exists (a genus symbol that
+some lattice has). The message names the input and what is wrong with it.
+
 A computation that cannot be completed is one of four kinds:
 - A search that cannot fail when the code is right (a prime not dividing
   the determinant, a lattice with a given symbol, a minimal polynomial):
