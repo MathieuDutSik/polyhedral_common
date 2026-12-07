@@ -1242,7 +1242,10 @@ inline T LocalFactorUnimodularDyadic(KMat<T> const &G, LocalPrimeK<T> &P,
     int c = QuadDefect(disc, P, F);
     T rh = T(r) - T(1) / T(2);
     if (d == 2) {
-      if (a < b && b == 2 && c == 2 * e) {
+      // Kirschmer, Habilitation, Thm 4.4.6: the case a < b = e <= c/2, c
+      // infinite (c = QD_INF) included. Hecke tests b == 2 && c == 2 * e,
+      // which agrees only for e = 2, q = 2.
+      if (a < b && b == e && c >= 2 * e) {
         lf = qp((e - a - 1) / 2) * (q - eps(c));
       } else if (b == e && a + e + 1 <= c && c < 2 * e) {
         lf = 2 * qp((c - e - a) / 2);
@@ -1281,9 +1284,10 @@ inline T LocalFactorUnimodularDyadic(KMat<T> const &G, LocalPrimeK<T> &P,
           lf = qp(T(2 * e - b - a - 3) * rh + r) * (QPowRat(q, r) - ee) *
                (QPowRat(q, 2 * r - 2) - ee) / 2;
         } else if (cc == QD_INF) {
-          // as in Hecke: (2 e - b - a - 3 (r - 1/2) + r)
-          lf = qp(T(2 * e - b - a) - 3 * rh + r) *
-               T(q + 1);
+          // Kirschmer, Habilitation, Thm 4.4.10: q^{(2e-b-a-3)(r-1/2)+r}
+          // (q+1). Hecke has (2 e - b - a - 3 (r - 1/2) + r), which is a
+          // half-integer here (a + b odd).
+          lf = qp(T(2 * e - b - a - 3) * rh + r) * T(q + 1);
         } else if (c == cc) {
           int ee = eps(c);
           lf = qp(T(2 * e - b - a - 3) * rh + r) *

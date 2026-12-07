@@ -299,6 +299,16 @@ quadmass_case s13s17m2 221 1,4,9,16,25,30,35,36,38,42,43,49,53,55,64,66,69,77,81
 # A common index divisor ramified in K: 2 in Q(sqrt 3) K_31, K_31 the cubic
 # field of conductor 31, three primes over 2 with e = 2 and f = 1
 quadmass_case s3c31m2 372 1,23,35,47,61,85,95,97,109,157,215,263,275,277,287,311,325,337,349,371 3
+# Binary lattices unimodular at a ramified dyadic prime, case a < b = e <=
+# c/2 of Kirschmer's Thm 4.4.6 (Hecke.jl tests b == 2 && c == 2e, which is
+# wrong unless e = 2, q = 2). The masses are the sums of 1/#O over the
+# classes of the genus listed by Hecke.jl from the ideal classes of
+# K(sqrt -det) without using the mass (Hecke.jl's mass gives 1/2, 1/12 and
+# 1/2): <1,7> over Q(sqrt 2, sqrt 5) (e = 2, q = 4, c infinite), <1,3> and
+# <1,7> over Q(zeta_16)^+ (e = 4, c = 8 and c infinite)
+quadmass_case s2s5dy17m2 40 9,31 3/2
+quadmass_case z16pdy13m2 16 1 1/2
+quadmass_case z16pdy17m2 16 1 1
 # The same with the other methods for the L-values: lvalue=double (every
 # term in double precision) and lvalue=arb (the integer certified by Arb),
 # the latter skipped when the programs are built without flint
