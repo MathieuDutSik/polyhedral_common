@@ -6,7 +6,8 @@ Print("Beginning of TestHermitianIndefinite\n");
 # the number of classes of the genus is that of Hecke.jl, there are as many
 # representatives, of the determinant of the given lattice (their local
 # symbols at the primes of the neighbors are checked in the program with the
-# SANITY_CHECK macros).
+# SANITY_CHECK macros). With not_done the program must refuse the case, the
+# cocycle that it needs being not implemented.
 
 FullTest:=function()
     local ListCase, eCase, R, M, det;
@@ -14,6 +15,15 @@ FullTest:=function()
     for eCase in ListCase do
         Print("Case ", eCase.name, "\n");
         R:=get_hermitian_indefinite(eCase.d, eCase.h0, eCase.h1);
+        if IsBound(eCase.not_done) then
+            # the failure must be the refusal, and not a crash
+            if IsString(R)=false or PositionSublist(R, "GENUS_HermitianIndefinite: not done: the even rank") = fail then
+                Print("The program should refuse ", eCase.name, "\n");
+                return false;
+            fi;
+            Print("  refused, correct\n");
+            continue;
+        fi;
         if is_error(R) then
             return false;
         fi;

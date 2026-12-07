@@ -3,6 +3,9 @@
 # genus_representatives (spinor_genera_in_genus); 54 of 558 cases (ranks 2 to 4,
 # 32 fields) that all agree with GENUS_HermitianIndefinite: per field and rank,
 # the largest number of classes.
+# Last, lattices that are hyperbolic at the dyadic ramified prime, where W of
+# HermitianIndefinite.h may be nonzero: the program must refuse those with W
+# nonzero (not_done:=true) rather than miss classes; n_class is by Hecke.jl.
 return [
   rec(name:="d14_m2_0", d:=-14, m:=2, h0:=[[-1,0], [0,13]], h1:=[[0,0], [0,0]], n_class:=2),
   rec(name:="d14_m3_3", d:=-14, m:=3, h0:=[[-5,1,2], [1,-15,0], [2,0,1]], h1:=[[0,1,1], [-1,0,0], [-1,0,0]], n_class:=2),
@@ -57,5 +60,12 @@ return [
   rec(name:="d161_m4_3", d:=-161, m:=4, h0:=[[-5,-2,0,-2], [-2,-483,0,1], [0,0,161,0], [-2,1,0,-2]], h1:=[[0,-1,0,-1], [1,0,0,0], [0,0,0,0], [1,0,0,0]], n_class:=4),
   rec(name:="d194_m2_4", d:=-194, m:=2, h0:=[[-6,-1], [-1,-1]], h1:=[[0,1], [-1,0]], n_class:=10),
   rec(name:="d194_m3_3", d:=-194, m:=3, h0:=[[13,-2,0], [-2,-2,0], [0,0,10]], h1:=[[0,1,0], [-1,0,0], [0,0,0]], n_class:=10),
-  rec(name:="d194_m4_3", d:=-194, m:=4, h0:=[[-1,2,2,-2], [2,6,2,0], [2,2,1,0], [-2,0,0,2]], h1:=[[0,0,1,0], [0,0,-1,0], [-1,1,0,0], [0,0,0,0]], n_class:=10)
+  rec(name:="d194_m4_3", d:=-194, m:=4, h0:=[[-1,2,2,-2], [2,6,2,0], [2,2,1,0], [-2,0,0,2]], h1:=[[0,0,1,0], [0,0,-1,0], [-1,1,0,0], [0,0,0,0]], n_class:=10),
+  rec(name:="d1_m2_hyperbolic", d:=-1, m:=2, h0:=[[0,1], [1,0]], h1:=[[0,0], [0,0]], n_class:=1),
+  rec(name:="d1_m4_hyperbolic", d:=-1, m:=4, h0:=[[0,1,0,0], [1,0,0,0], [0,0,0,1], [0,0,1,0]], h1:=[[0,0,0,0], [0,0,0,0], [0,0,0,0], [0,0,0,0]], n_class:=1),
+  rec(name:="d2_m2_hyperbolic", d:=-2, m:=2, h0:=[[0,0], [0,0]], h1:=[[0,1], [-1,0]], n_class:=1),
+  rec(name:="d5_m2_hyperbolic", d:=-5, m:=2, h0:=[[0,1], [1,0]], h1:=[[0,0], [0,0]], n_class:=2, not_done:=true),
+  rec(name:="d5_m4_hyperbolic", d:=-5, m:=4, h0:=[[0,1,0,0], [1,0,0,0], [0,0,0,1], [0,0,1,0]], h1:=[[0,0,0,0], [0,0,0,0], [0,0,0,0], [0,0,0,0]], n_class:=2, not_done:=true),
+  rec(name:="d6_m2_hyperbolic", d:=-6, m:=2, h0:=[[0,0], [0,0]], h1:=[[0,1], [-1,0]], n_class:=2, not_done:=true),
+  rec(name:="d17_m2_hyperbolic", d:=-17, m:=2, h0:=[[0,1], [1,0]], h1:=[[0,0], [0,0]], n_class:=4, not_done:=true)
 ];
