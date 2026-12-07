@@ -57,7 +57,8 @@ full list of entries, their defaults and their documentation.
   to skip the expansions whose neighbors are all expanded classes (see
   `GenusEnumerationState`); and the `order` of the expansions, `creation`,
   `deficit`, `aut` or `mixed` with its proportions `mixed_deficit` and
-  `mixed_aut` (see `GenusExpansionOrder`); and `orbit_random_generators`,
+  `mixed_aut` (see `GenusExpansionOrder`); `use_mass`, true by default
+  (see "Enumeration without the mass"); and `orbit_random_generators`,
   0 by default, the number of random products of the automorphism
   generators used for the orbits of points at p = 2.
 * `RANDOM_WALK` -- the parameters of the `random_walk` strategy.
@@ -85,6 +86,19 @@ The enumeration accumulates that sum and stops on equality. Since the mass is
 supplied independently, this is a proof of completeness rather than a
 termination heuristic: an error in the neighbor construction cannot return a
 short list silently, it shows up as a mass that never closes.
+
+## Enumeration without the mass
+
+With `use_mass = F` the mass decides nothing, which checks the mass formula
+and the enumeration against each other. The enumeration is then complete
+when every class found has been fully expanded at primes whose neighbor
+graphs together connect the genus (see "Spinor genera"): the given prime with
+`out_prime` (`complete = false` when it does not connect the genus), the jump
+primes of the spinor genera with the other strategies, or 2 alone for an odd
+det and one spinor genus. The mass is still computed and the `Summary` output
+has a line `mass agrees`. This is a debugging tool: it expands more classes
+than needed, requires a rank of at least 3, and is refused with
+`recognition = "invariant"` and by `GENUS_MPI_Enumerate`.
 
 ## Recognition by an invariant
 

@@ -24,11 +24,11 @@ void ProcessGenus(FullNamelist const &eFull, std::ostream &os) {
       input.even
           ? GenusEnumeration<T, Tint, Tgroup>(
                 input.ListSeed, input.TotalMass, prime, spec.methods,
-                spec.strategy, spec.rw, spec.hecke, spec.order,
+                spec.strategy, spec.rw, spec.hecke, spec.order, spec.stop,
                 input.max_runtime_second, os)
           : GenusEnumerationOdd<T, Tint, Tgroup>(
                 input.ListSeed, input.TotalMass, prime, spec.methods,
-                spec.strategy, spec.rw, spec.hecke, spec.order,
+                spec.strategy, spec.rw, spec.hecke, spec.order, spec.stop,
                 input.max_runtime_second, os);
   // With the iterate and random_walk strategies there is no single prime; 0
   // marks that in the output record.

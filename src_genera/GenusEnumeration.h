@@ -177,6 +177,20 @@ struct GenusOrderOptions {
   int mixed_aut = 1;
 };
 
+/*
+  When an enumeration is over. With use_mass, when the accumulated mass
+  reaches the mass of the genus. Without it, a debugging tool for the mass
+  formulas that does not rely on them: when every class found has been fully
+  expanded at each of connecting_primes, primes whose neighbor graphs
+  together are connected on the genus (rank >= 3, the primes not dividing
+  the determinant, their classes generating the group of the spinor genera).
+  With no connecting prime known the enumeration is never complete.
+ */
+struct GenusStopOptions {
+  bool use_mass = true;
+  std::vector<int> connecting_primes;
+};
+
 // The parameters of the random neighbors: the random walk phase of the
 // RandomWalk strategy, and the jumps of the TwoPlusJumps strategy.
 struct GenusRandomWalkOptions {
@@ -207,7 +221,10 @@ template <typename T, typename Tgroup> struct GenusEnumerationResult {
   std::vector<TintGroup> ListAutOrder;
   Tmass accumulated_mass;
   Tmass target_mass;
+  // Whether the enumeration is certified complete: by the mass, or without
+  // use_mass by the expansions, see GenusStopOptions.
   bool complete;
+  bool use_mass = true;
   // The primes the neighbor steps used, in the order they came into play,
   // and how many new classes the neighbors at each of them produced. The
   // seeds are not counted. With the out_prime strategy there is one entry.
@@ -998,7 +1015,35 @@ struct GenusEnumerationState {
     result.complete = false;
   }
 
+  // The end of the enumeration, and for each prime the number of classes
+  // fully expanded at it (a class is expanded once per prime).
+  GenusStopOptions stop;
+  std::map<int, size_t> n_class_expanded;
+
   bool is_mass_closed() const { return result.accumulated_mass == TotalMass; }
+
+  // Never without use_mass, where the mass decides nothing.
+  bool is_mass_exceeded() const {
+    return stop.use_mass && result.accumulated_mass > TotalMass;
+  }
+
+  // Whether the enumeration is complete, see GenusStopOptions.
+  bool is_closed() const {
+    if (stop.use_mass) {
+      return is_mass_closed();
+    }
+    if (ListGramWork.empty() || stop.connecting_primes.empty()) {
+      return false;
+    }
+    for (int p : stop.connecting_primes) {
+      auto iter = n_class_expanded.find(p);
+      if (iter == n_class_expanded.end() ||
+          iter->second < ListGramWork.size()) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   // The distributed enumeration (GenusEnumerationMPI.h): every node holds
   // the classes it owns, the neighbors of its expansions are handed to
@@ -1012,14 +1057,14 @@ struct GenusEnumerationState {
       MyMatrix<T> const &, size_t, size_t, size_t)>
       f_route;
 
-  // The mass is closed, or the time limit is reached; in the distributed
+  // The enumeration is complete, or the time limit is reached; in the distributed
   // enumeration, the coordinator asked to stop.
   bool is_finished() {
     if (distributed) {
       if (stop_requested) {
         return true;
       }
-    } else if (is_mass_closed()) {
+    } else if (is_closed()) {
       return true;
     }
     if (max_runtime_second > 0 && !result.stopped_by_runtime) {
@@ -1280,6 +1325,7 @@ struct GenusEnumerationState {
         would_skip = true;
 #else
         result.n_expansion_skipped++;
+        n_class_expanded[p]++;
         return;
 #endif
       }
@@ -1383,6 +1429,7 @@ struct GenusEnumerationState {
       std::cerr << "GENUS: SANITY_CHECK_GENUS_ENUMERATION_EXTENSIVE, done\n";
 #endif
     }
+    n_class_expanded[p]++;
   }
 };
 
@@ -1434,7 +1481,7 @@ void GenusEnumerationIterate(GenusEnumerationState<T, Tint, Tgroup> &state) {
   std::vector<int> &ListPrimeUsed = result.ListPrimeUsed;
   std::vector<std::vector<bool>> is_expanded;
   while (!state.is_finished()) {
-    if (result.accumulated_mass > state.TotalMass) {
+    if (state.is_mass_exceeded()) {
       break;
     }
     size_t n_class = state.ListGramWork.size();
@@ -1653,7 +1700,7 @@ void GenusEnumerationRandomWalk(GenusEnumerationState<T, Tint, Tgroup> &state,
   std::vector<int> &ListPrimeUsed = result.ListPrimeUsed;
   std::vector<std::vector<bool>> is_expanded;
   while (!state.is_finished()) {
-    if (result.accumulated_mass > state.TotalMass) {
+    if (state.is_mass_exceeded()) {
       break;
     }
     size_t n_class = state.ListGramWork.size();
@@ -1775,7 +1822,7 @@ void GenusEnumerationTwoPlusJumps(
   bring_in_prime();
   bool jump_due = true;
   while (!state.is_finished()) {
-    if (result.accumulated_mass > state.TotalMass) {
+    if (state.is_mass_exceeded()) {
       break;
     }
     size_t n_class = state.ListGramWork.size();
@@ -1817,7 +1864,7 @@ void GenusEnumerationTwoPlusJumps(
   The enumeration itself. Starts from the seed lattices, forms p-neighbors
   on the schedule of the strategy, keeps the new ones (recognized either by
   canonical form or by the isomorphism strategy), and stops when the
-  accumulated mass reaches the target.
+  accumulated mass reaches the target, or as told by stop.
  */
 template <typename T, typename Tint, typename Tgroup>
 GenusEnumerationResult<T, Tgroup>
@@ -1827,8 +1874,8 @@ GenusEnumeration(std::vector<MyMatrix<T>> const &ListSeed,
                  int prime, GenusMethods const &methods,
                  NeighborStrategy strategy,
                  GenusRandomWalkOptions const &rw, bool hecke,
-                 GenusOrderOptions const &order, int max_runtime_second,
-                 std::ostream &os) {
+                 GenusOrderOptions const &order, GenusStopOptions const &stop,
+                 int max_runtime_second, std::ostream &os) {
 #ifdef TIMINGS_GENUS_ENUMERATION
   MicrosecondTime time_total;
 #endif
@@ -1836,6 +1883,8 @@ GenusEnumeration(std::vector<MyMatrix<T>> const &ListSeed,
   GenusEnumerationState<T, Tint, Tgroup> state(n, methods, TotalMass, hecke,
                                                order, os);
   state.max_runtime_second = max_runtime_second;
+  state.stop = stop;
+  state.result.use_mass = stop.use_mass;
   for (auto &eSeed : ListSeed) {
     if (state.is_finished()) {
       break;
@@ -1852,7 +1901,7 @@ GenusEnumeration(std::vector<MyMatrix<T>> const &ListSeed,
     GenusEnumerationRandomWalk(state, rw);
   }
   GenusEnumerationResult<T, Tgroup> &result = state.result;
-  result.complete = state.is_mass_closed();
+  result.complete = state.is_closed();
 #ifdef DEBUG_GENUS_ISO_STATS
   os << "GENUS_ISO: FINAL isometry_tests=" << state.n_iso_test
      << " positive=" << state.n_iso_positive << " tests_per_positive="
@@ -1881,6 +1930,8 @@ struct GenusSpec {
   GenusRandomWalkOptions rw;
   bool hecke;
   GenusOrderOptions order;
+  // connecting_primes is filled in by ReadGenusEnumerationInput
+  GenusStopOptions stop;
 };
 
 /*
@@ -1971,6 +2022,13 @@ products make them about 3 times faster, a negligible part of the time";
     ListBoolValues_doc["hecke"] = "Default: F\n\
 Whether to skip the expansions whose neighbors are all expanded classes,\n\
 by the Hecke bookkeeping of GenusEnumerationState";
+    ListBoolValues_doc["use_mass"] = "Default: T\n\
+Whether the enumeration stops when the mass of the genus is reached. F is\n\
+for checking the mass formula, or the enumeration against it: the mass\n\
+decides nothing, and the enumeration is complete when every class has been\n\
+expanded at primes whose neighbor graphs connect the genus, known from the\n\
+spinor genera. It needs a rank of at least 3, is not possible with\n\
+recognition invariant nor in GENUS_MPI_Enumerate, and is slower";
     ListStringValues_doc["order"] = "Default: mixed\n\
 The order of the full expansions at a prime, see GenusExpansionOrder:\n\
 creation: discovery order\n\
@@ -2104,6 +2162,14 @@ inline GenusSpec ReadGenusSpec(FullNamelist const &eFull) {
     throw TerminalException{1};
   }
   spec.hecke = BlockMETHOD.get_bool("hecke");
+  spec.stop.use_mass = BlockMETHOD.get_bool("use_mass");
+  if (!spec.stop.use_mass &&
+      spec.methods.recognition == GenusRecognition::Invariant) {
+    // two classes of the same invariant would go unnoticed
+    std::cerr << "GENUS: use_mass = F is not possible with recognition "
+                 "invariant, whose result only the mass certifies\n";
+    throw TerminalException{1};
+  }
   std::string order = BlockMETHOD.get_string("order");
   if (order == "creation") {
     spec.order.order = GenusExpansionOrder::Creation;
@@ -2189,8 +2255,19 @@ void WriteGenusEnumerationResult(
        << (result.closed_in_random_walk ? "true" : "false") << "\n";
     os << "stopped by max_runtime_second = "
        << (result.stopped_by_runtime ? "true" : "false") << "\n";
+    if (!result.use_mass) {
+      os << "use_mass = false\n";
+      os << "mass agrees = "
+         << (result.accumulated_mass == result.target_mass ? "true" : "false")
+         << "\n";
+    }
     os << "complete = " << (result.complete ? "true" : "false") << "\n";
-    if (!result.complete) {
+    if (!result.complete && !result.use_mass) {
+      os << "The classes have not all been expanded at primes known to connect "
+         << "the genus: either the time limit was reached or the prime of "
+         << "out_prime divides the determinant or does not connect the spinor "
+         << "genera.\n";
+    } else if (!result.complete) {
       os << "The accumulated mass is short of the target. Either the genus "
          << "has several spinor genera and one seed per spinor genus is "
          << "needed, or the prime is not suitable, or, with recognition "
@@ -2222,6 +2299,7 @@ void WriteGenusEnumerationResult(
     }
     os << "],\n accumulated_mass:=" << result.accumulated_mass
        << ",\n target_mass:=" << result.target_mass
+       << ",\n use_mass:=" << (result.use_mass ? "true" : "false")
        << ",\n complete:=" << (result.complete ? "true" : "false")
        << ",\n stopped_by_runtime:="
        << (result.stopped_by_runtime ? "true" : "false")

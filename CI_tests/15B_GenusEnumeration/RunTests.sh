@@ -24,6 +24,33 @@ run_nml() {
     $BIN $TMPD/$1.nml 2>/dev/null
 }
 
+# The namelist name.nml with use_mass = F in its METHOD block: the
+# enumeration does not use the mass, must find the same class number, and the
+# sum of the 1/|Aut| must be the mass. With a third argument "false", the
+# prime does not connect the genus and it must not be reported as complete.
+run_case_no_mass() {
+    name=$1
+    expected=$2
+    complete_expected=${3:-true}
+    echo "--- $name, use_mass = F (expecting $expected classes) ---"
+    awk '{print} /^&METHOD/{print " use_mass = F"}' $name.nml \
+        > $TMPD/${name}_base.nml
+    { cat $TMPD/${name}_base.nml; \
+      printf '\n&SYSTEM\n OutFormat = "Summary"\n OutFile = "stdout"\n/\n'; } \
+        > $TMPD/${name}_no_mass.nml
+    out=$($BIN $TMPD/${name}_no_mass.nml 2>/dev/null)
+    echo "$out"
+    nb=$(echo "$out" | sed -n 's/^class number = //p')
+    complete=$(echo "$out" | sed -n 's/^complete = //p')
+    agrees=$(echo "$out" | sed -n 's/^mass agrees = //p')
+    if [ "$nb" != "$expected" ] || [ "$complete" != "$complete_expected" ] || \
+       [ "$agrees" != "$complete_expected" ]; then
+        echo "ERROR: $name without the mass gave $nb classes," \
+             "complete=$complete, mass agrees=$agrees" >&2
+        exit 1
+    fi
+}
+
 run_case() {
     name=$1
     expected=$2
@@ -89,6 +116,16 @@ if [ "$complete" != "false" ]; then
          "complete=$complete" >&2
     exit 1
 fi
+
+# Without the mass: the same genera, even and odd, at one prime and with jump
+# primes, and the prime that misses one of two spinor genera.
+run_case_no_mass E8 1
+run_case_no_mass rank8_det25 3
+run_case_no_mass I12_odd 3
+run_case_no_mass spinor_two 3
+run_case_no_mass spinor_two_jumps 3
+run_case_no_mass spinor_four_jumps 38
+run_case_no_mass spinor_disconnected 1 false
 
 # The numbers of proper and improper spinor genera (GENUS_SpinorGenera), one
 # genus per line of spinor_genera_list.txt. In the first two genera three

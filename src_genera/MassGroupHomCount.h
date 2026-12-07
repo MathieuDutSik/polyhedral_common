@@ -255,11 +255,11 @@ std::optional<T> HomomorphismGenusMass(MyMatrix<T> const &A,
       even ? GenusEnumeration<T, Tint, Tgroup>(
                  std::vector<MyMatrix<T>>{A}, MassToGroupField<Tmass>(mass), 0,
                  methods, NeighborStrategy::Iterate, GenusRandomWalkOptions(),
-                 false, GenusOrderOptions(), -1, os)
+                 false, GenusOrderOptions(), GenusStopOptions(), -1, os)
            : GenusEnumerationOdd<T, Tint, Tgroup>(
                  std::vector<MyMatrix<T>>{A}, MassToGroupField<Tmass>(mass), 0,
                  methods, NeighborStrategy::Iterate, GenusRandomWalkOptions(),
-                 false, GenusOrderOptions(), -1, os);
+                 false, GenusOrderOptions(), GenusStopOptions(), -1, os);
   if (!genus.complete) {
     return {};
   }

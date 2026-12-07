@@ -338,7 +338,8 @@ GenusEnumerationResult<T, Tgroup> GenusOddClassesOfEven(
                                           key_odd, result, os);
   }
   result.complete =
-      resEven.complete && result.accumulated_mass == TotalMassOdd;
+      resEven.complete &&
+      (!resEven.use_mass || result.accumulated_mass == TotalMassOdd);
   return result;
 }
 
@@ -356,7 +357,8 @@ GenusEnumerationResult<T, Tgroup> GenusEnumerationOdd(
     typename GenusEnumerationResult<T, Tgroup>::Tmass const &TotalMassOdd,
     int prime, GenusMethods const &methods, NeighborStrategy strategy,
     GenusRandomWalkOptions const &rw, bool hecke,
-    GenusOrderOptions const &order, int max_runtime_second, std::ostream &os) {
+    GenusOrderOptions const &order, GenusStopOptions const &stop,
+    int max_runtime_second, std::ostream &os) {
   using Tmass = typename GenusEnumerationResult<T, Tgroup>::Tmass;
   std::vector<MyMatrix<T>> ListSeedEven;
   for (auto &eSeed : ListSeed) {
@@ -370,7 +372,7 @@ GenusEnumerationResult<T, Tgroup> GenusEnumerationOdd(
 #endif
   GenusEnumerationResult<T, Tgroup> resEven = GenusEnumeration<T, Tint, Tgroup>(
       ListSeedEven, TotalMassEven, prime, methods, strategy, rw, hecke, order,
-      max_runtime_second, os);
+      stop, max_runtime_second, os);
   return GenusOddClassesOfEven<T, Tint, Tgroup>(ListSeed[0], TotalMassOdd,
                                                 resEven, methods, os);
 }

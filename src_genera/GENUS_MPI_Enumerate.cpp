@@ -43,6 +43,13 @@ int main(int argc, char *argv[]) {
       return -1;
     }
     NAMELIST_ReadNamelistFile(argv[1], eFull);
+    if (!eFull.get_block("METHOD").get_bool("use_mass")) {
+      if (i_rank == 0) {
+        std::cerr << "GENUS_MPI_Enumerate: use_mass = F is for debugging, it "
+                     "is only possible in GENUS_Enumerate\n";
+      }
+      throw TerminalException{1};
+    }
     GenusEnumerationInput<T, Tgroup> input =
         ReadGenusEnumerationInput<T, Tint, Tgroup>(eFull, os);
     if (i_rank == 0) {

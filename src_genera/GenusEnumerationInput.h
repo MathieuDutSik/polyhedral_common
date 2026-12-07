@@ -129,7 +129,24 @@ ReadGenusEnumerationInput(FullNamelist const &eFull, std::ostream &os) {
       }
     }
   }
-  if (spec.strategy == NeighborStrategy::TwoPlusJumps) {
+  if (!spec.stop.use_mass && !spinor) {
+    std::cerr << "GENUS_Enumerate: use_mass = F needs a rank of at least 3, "
+                 "below it no primes are known to connect the genus\n";
+    throw TerminalException{1};
+  }
+  if (!spec.stop.use_mass && spec.strategy == NeighborStrategy::OutPrime) {
+    // The prime connects the genus if it does not divide det and connects
+    // the spinor genera (GenusSpinor.h, for l odd; at 2, one spinor genus).
+    bool connects = ResInt(det_enum, T(prime)) != 0 &&
+                    (prime == 2 ? spinor->n_spinor_genera() == 1
+                                : spinor->neighbor_components<mpz_class>(
+                                      prime) == 1);
+    if (connects) {
+      spec.stop.connecting_primes = {prime};
+    }
+  }
+  if (spec.strategy == NeighborStrategy::TwoPlusJumps ||
+      (!spec.stop.use_mass && spec.strategy != NeighborStrategy::OutPrime)) {
     // The jump primes: the smallest odd primes not dividing det whose
     // classes Delta(l) generate the group A of the spinor genera modulo the
     // improper kernel, chosen greedily (the independent sets form a
@@ -157,7 +174,15 @@ ReadGenusEnumerationInput(FullNamelist const &eFull, std::ostream &os) {
       jump_primes.push_back(l);
     }
     spec.rw.jump_primes = jump_primes;
-    os << "GENUS_Enumerate: two_plus_jumps, the jump primes are";
+    // For an odd det and one spinor genus, 2 connects the genus, and all
+    // these strategies start by it.
+    if (spinor && spinor->n_spinor_genera() == 1 &&
+        ResInt(det_enum, T(2)) != 0) {
+      spec.stop.connecting_primes = {2};
+    } else {
+      spec.stop.connecting_primes = jump_primes;
+    }
+    os << "GENUS_Enumerate: the jump primes are";
     for (int l : jump_primes) {
       os << " " << l;
     }
