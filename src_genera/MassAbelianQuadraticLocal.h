@@ -1204,6 +1204,100 @@ inline std::optional<KMat<T>> IntegralOverlattice(KMat<T> const &G, LocalPrimeK<
   return {};
 }
 
+/*
+  A correction of Theorem 4.4.10 and Lemma 4.4.8 of
+
+    M. Kirschmer, Definite quadratic and hermitian forms with small class
+    number, Habilitation, RWTH Aachen, 2016.
+
+  Let L be unimodular of rank 2 r >= 4 over the dyadic o = o_p, q = |o / p|,
+  e = ord(2), pi a uniformizer, Q(x) = Phi(x, x), with
+
+    n(L) = p^a, w(L) = p^e (that is b = e), a + e odd, a + e < c < 2 e,
+
+  c the order of the quadratic defect of disc(L). It is odd, as every defect
+  between 0 and 2 e. The theorem gives lambda'(L) = 2 q^{(c-e-a)(r-1/2)}, the
+  factor relative to a 2o-maximal lattice (one maximal for Q(L) in 2o).
+
+  Claim. lambda'(L) = q^{(c-e-a)(r-1/2) - (r-1)} (q^{r-1} + eps), eps = 1 for
+  the type (IIIa) of Prop. 3.3.11 and -1 for the type (IIIb).
+
+  Proof. By Prop. 3.3.11, L = L' + M (orthogonal), where L' = <x, y> has the
+  Gram matrix [alpha, 1; 1, -gamma / alpha], ord(alpha) = a, ord(gamma) = c,
+  and M is unimodular of rank 2 r - 2 with Q(M) in 2o. The form Q/2 on M / p M
+  is non-degenerate; it is hyperbolic, eps = 1, for (IIIa) and not, eps = -1,
+  for (IIIb). Let i = (e - a + 1) / 2, j = (c - e - a) / 2 >= 1 and, as in the
+  Lemma, for 0 <= t <= j
+
+    L'_t = <X, pi^{j-t} Y>, X = pi^i x, Y = pi^{-j} y, L_t = L'_t + M.
+
+  We have ord Q(X) = e + 1, ord Q(Y) = e, and Phi(X, Y) = pi^k with
+  k = i - j = (2 e + 1 - c) / 2 >= 1.
+
+  (1) ord Q(u X + v Y) = min(e + 1 + 2 ord(u), e + 2 ord(v)) for u, v in K.
+  The two orders have different parities, so they are different, and the
+  third term 2 u v pi^k has order >= e + 1 + ord(u) + ord(v), more than their
+  half sum e + 1/2 + ord(u) + ord(v), so more than the smaller one.
+  Hence the plane K L' is anisotropic, L'_j = {z in K L' : Q(z) in 2o} is its
+  only 2o-maximal lattice, {z in K L' : Q(z) in 2p} = <X, pi Y> = L'_{j-1},
+  and L_j is 2o-maximal.
+
+  (2) lambda'(L) is a product over the steps of the chain, the step from L_t
+  to L_{t-1} giving D_t / U_t, D_t the number of the sublattices of L_t
+  isometric to L_{t-1}, U_t that of the lattices over L_{t-1} isometric to
+  L_t. The Lemma finds that U_t is that of the planes L', and that D_t is
+  q^{2r-2} times that of the planes. The second is right for t < j but not
+  for t = j. Indeed it takes the sublattices as the duals of the lattices
+  <L_t^#, (v + w) / pi>, v in L'_t^# and w in M, with v a norm generator of
+  L'_t^#, so that Lemma 4.4.7 applies. The v for L_{t-1} is the vector
+  Y_t^# dual to Y_t = pi^{j-t} Y in the basis (X, Y_t). Let s = j - t. The
+  orders of Q on X^# and Y_t^# are e + 2 s - 2 (k + s) and e + 1 - 2 (k + s):
+  Y_t^# is a norm generator for s >= 1, but not for s = 0. For s = 0 the
+  quotient Q(v + w) / Q(v) is 1 + z with ord(z) >= 2 k - 1 = 2 e - c, and the
+  Hilbert symbol (1 + z, 1 + gamma) can be -1: then v + w is not in the
+  orbit of v, and the complement of the new plane is not isometric to M.
+
+  (3) D_j. Let V = L_j / p L_j, with the quadratic form Q/2 over F_q, which
+  is u Y^2 + Q_M, u != 0: X is in its radical, and the bilinear radical is
+  <X, Y>. A sublattice N of index q of L_j contains p L_j; let W = N / p L_j,
+  a hyperplane of V. Then N is isometric to L_{j-1} iff W contains X and
+  W / <X> is non-degenerate, isometric to M / p M.
+  If N = N_1 + M', N_1 = L'_{j-1} and M' = M up to isometry, then M' splits
+  L_j = C + M', C / p C being the bilinear radical <X, Y>. By Witt's theorem K C
+  is isometric to K L', so (1) holds for it; as L_j is 2o-maximal, so is C,
+  and Q(N_1) in 2p gives N_1 = {z in C : Q(z) in 2p}, whose image in V is the
+  line <X> of the isotropic vectors of <X, Y>. So W = <X> + M' / p M'.
+  Conversely, lift a complement of <X> in W to M' in N: it is unimodular
+  with Q(M') in 2o, and isometric to M as it is modulo p. Let L_j = C + M',
+  N = N_1 + M'. Again C is the 2o-maximal lattice of a plane isometric to
+  K L', so C = L'_j up to isometry. The image of N_1 in V is in the
+  intersection <X> of W and <X, Y>, so Q(N_1) is in 2p and N_1 = L'_{j-1} by (1).
+
+  (4) So D_j is the number of the hyperplanes of V / <X> = <Y> + M / p M, not
+  containing the bilinear radical Y, of the type eps of M. They are the
+  {m + f(m) Y}, f a linear form on M / p M, f(m) = B(m, w) for one w, with
+  the form Q_M(m) + u B(m, w)^2, whose Arf invariant is that of Q_M plus
+  u Q_M(w). Let h = r - 1. The number of the w with u Q_M(w) in the subgroup
+  {z^2 + z} of F_q, of order q / 2, is
+
+    (q^{2h-1} + eps (q^h - q^{h-1})) + (q/2 - 1) (q^{2h-1} - eps q^{h-1})
+
+  from the number of the solutions of Q_M(w) = 0 and of Q_M(w) = z != 0. So
+  D_j = q^{r-1} (q^{r-1} + eps) / 2.
+
+  (5) U_j = 1: a 2o-maximal lattice over L_{j-1} contains M, so it is C + M, C
+  the 2o-maximal lattice of K L', which is unique by (1). For the planes
+  themselves D_j is 1. So lambda'(L) is lambda'(L') = 2 q^j (Theorem 4.4.6)
+  times q^{(2r-2)(j-1)} for t < j times q^{r-1} (q^{r-1} + eps) / 2, which is
+  q^{j(2r-1) - (r-1)} (q^{r-1} + eps), the claim.
+
+  The case a + e even (Theorem 4.4.9) is right: there ord Q(X) = e and Y_t^#
+  is always a norm generator. The claim was also checked, for q = 2, with the
+  chain method used below for the lattices that are not modular, in ranks 4
+  and 6, and by an enumeration: over the cubic field Q(s), s^3 - s^2 - 3 s +
+  1 = 0, <1, 1, 1, 6 - s^2> (a = 0, e = 3, c = 5, type (IIIb)) has 11 classes
+  and the mass 35/24, against 35/6 with the theorem.
+ */
 // Hecke: _local_factor_unimodular, G unimodular of integral norm
 template <typename T>
 inline T LocalFactorUnimodularDyadic(KMat<T> const &G, LocalPrimeK<T> &P,
@@ -1294,7 +1388,14 @@ inline T LocalFactorUnimodularDyadic(KMat<T> const &G, LocalPrimeK<T> &P,
           lf = qp(T(e - a - 1) * rh) * T(q + 1);
         }
       } else if (b == e) {
-        lf = 2 * qp(T(c - e - a) * rh);
+        // a + e < c < 2 e: the correction of Thm 4.4.10 proved above. By
+        // Remark 3.3.12 of the Habilitation, L is of type (IIIa) iff its Witt
+        // invariant is (alpha, disc), alpha a norm generator.
+        int eps_M = (WittInvariantDyadic(G, P, F) ==
+                     HilbertSymbolDyadic(S.aL[0], disc, P, F))
+                        ? 1
+                        : -1;
+        lf = qp(T(c - e - a) * rh - (r - 1)) * (QPowRat(q, r - 1) + eps_M);
       } else {
         lf = (QPowRat(q, 2 * r - 2) - 1) * qp(T(c - a - b - 2) * rh + 1);
       }

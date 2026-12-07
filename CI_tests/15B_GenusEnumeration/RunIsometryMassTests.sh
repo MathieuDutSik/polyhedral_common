@@ -320,6 +320,13 @@ quadmass_case z16pdy17m2 16 1 1
 quadmass_case s2dy3bm6 8 7 253/768
 quadmass_case z16pdy3am4 16 1 11795/4
 quadmass_case z16pdy3bm4 16 1 11795/4
+# The same with b = e and a + e < c < 2e, the other row of that table that is
+# wrong (the proof is in MassAbelianQuadraticLocal.h). Over Q(zeta_16)^+, e =
+# 4, a = 1, c = 7, s = zeta + 1/zeta, [2 + s, 1; 1, 2 s^2] + [2, 1; 1, k]: k = 4
+# of type (IIIa) and k = 2 of type (IIIb), of factors 6 and 2 at 2 (the table
+# gives 8 for both, so the masses 11125/3 and 365/8)
+quadmass_case z16pdybem4a 16 1 11125/4
+quadmass_case z16pdybem4b 16 1 365/32
 # The same with the other methods for the L-values: lvalue=double (every
 # term in double precision) and lvalue=arb (the integer certified by Arb),
 # the latter skipped when the programs are built without flint
