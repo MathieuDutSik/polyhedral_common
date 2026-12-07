@@ -90,5 +90,21 @@ if [ "$complete" != "false" ]; then
     exit 1
 fi
 
+# The numbers of proper and improper spinor genera (GENUS_SpinorGenera), one
+# genus per line of spinor_genera_list.txt. In the first two genera three
+# dimensions within the scales 2^k, ..., 2^{k+3} make every 2-adic unit a
+# spinor norm, but not from the first Jordan component: the rotations of
+# 32 I_3, and of diag(32, 32, 128), have the spinor norm 3, so there is one
+# spinor genus where the first component alone would leave two. In the third
+# one no four scales have three dimensions and there are two spinor genera.
+echo "--- spinor_genera ---"
+out=$(../../src_genera/GENUS_SpinorGenera list spinor_genera_list.txt 2>/dev/null)
+echo "$out"
+if [ "$out" != "$(cat spinor_genera_expected.txt)" ]; then
+    echo "ERROR: wrong numbers of spinor genera, expected:" >&2
+    cat spinor_genera_expected.txt >&2
+    exit 1
+fi
+
 echo "All genus enumeration tests passed"
 touch CI_CONCLUSION

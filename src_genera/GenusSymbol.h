@@ -589,7 +589,7 @@ MyMatrix<T> TwoAdicLocalGram(std::vector<std::array<int, 5>> const &sym2,
     }
   }
   std::vector<size_t> choice(r, 0);
-  size_t n_tried = 0;
+  [[maybe_unused]] size_t n_tried = 0;
   while (true) {
     std::vector<std::array<int, 5>> raw = sym2;
     for (size_t i = 0; i < r; i++) {

@@ -141,7 +141,8 @@ struct SpinorSubspace {
 /*
   The automorphous numbers at p, as integers representing square classes
   (u p^v, v in {0, 1}), from the Jordan decomposition of the local Gram
-  matrix built from the symbol (Conway-Sloane 15.9.6, as in SageMath).
+  matrix built from the symbol (Conway-Sloane 15.9.6, as in SageMath except
+  for the supplement (i) at 2).
  */
 template <typename T, typename Tint>
 std::vector<Tint> SpinorAutomorphousNumbers(GenusSymbol const &s, int64_t p) {
@@ -227,19 +228,21 @@ std::vector<Tint> SpinorAutomorphousNumbers(GenusSymbol const &s, int64_t p) {
     }
   }
   // supplement (i): three dimensions within the scales 2^k, ..., 2^{k+3}
-  // of the first component. SageMath examines the first component only
-  // (a break at the end of its loop), and so does this port.
-  {
-    int s0 = s.sym2[0][0], dim = 0;
-    for (size_t k = 0; k < s.sym2.size() && k < 3; k++) {
-      if (s.sym2[k][0] - s0 < 4) {
-        dim += s.sym2[k][1];
+  // for some k. It suffices to start at the scale of each component.
+  // SageMath starts at the first component only, which misses for example
+  // the 32 I_3 of diag(1, 32, 32, 32).
+  for (auto const &c0 : s.sym2) {
+    int dim = 0;
+    for (auto const &c1 : s.sym2) {
+      if (c1[0] >= c0[0] && c1[0] - c0[0] < 4) {
+        dim += c1[1];
       }
     }
     if (dim >= 3) {
       for (long c : {1, 3, 5, 7}) {
         automorphs.push_back(Tint(c));
       }
+      break;
     }
   }
   // supplement (ii): the ratios of the diagonal entries, by valuation
