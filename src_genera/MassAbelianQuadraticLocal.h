@@ -1265,7 +1265,20 @@ inline T LocalFactorUnimodularDyadic(KMat<T> const &G, LocalPrimeK<T> &P,
     } else {
       if (c == a + b) {
         lf = 1;
+      } else if (c >= 2 * e && b < e) {
+        // The factor of L itself, not relative to the 2-maximal lattice of
+        // the space: q^{s (r - 1/2) + r} (q^r - eps) (q^{2r-2} - 1) / 2, s =
+        // 2 e - a - b - 3, the same for the types (IIIa) and (IIIb) of
+        // Kirschmer's Habilitation, Prop. 3.3.11. The relative factors that
+        // he lists in Thm 4.4.10 (and Hecke.jl after him) agree with it,
+        // except at c = 2 e: the row c' = infinity lacks a factor q^{r-1} - 1
+        // (see the end of his proof), and the rows c' = infinity and c' = 2 e
+        // are to be exchanged when e - b is even, since each step b -> b + 1
+        // of the induction exchanges (IIIa) and (IIIb).
+        return qp(T(2 * e - b - a - 3) * rh + r) * (QPowRat(q, r) - eps(c)) *
+               (QPowRat(q, 2 * r - 2) - 1) / 2;
       } else if (c >= 2 * e) {
+        // b = e
         int hs = (c == QD_INF || a % 2 == 0) ? 1 : -1;
         int cc;
         if (WittInvariantDyadic(G, P, F) == hs) {
@@ -1273,29 +1286,12 @@ inline T LocalFactorUnimodularDyadic(KMat<T> const &G, LocalPrimeK<T> &P,
         } else {
           cc = (c == QD_INF) ? 2 * e : QD_INF;
         }
-        if (e == b && cc == QD_INF) {
+        if (cc == QD_INF) {
           int ee = eps(c);
           lf = qp(T(e - a - 1) * rh) * (QPowRat(q, r) - ee) *
                (QPowRat(q, r - 1) + ee) / 2;
-        } else if (e == b) {
-          lf = qp(T(e - a - 1) * rh) * T(q + 1);
-        } else if (cc == QD_INF && c == cc) {
-          int ee = eps(c);
-          lf = qp(T(2 * e - b - a - 3) * rh + r) * (QPowRat(q, r) - ee) *
-               (QPowRat(q, 2 * r - 2) - ee) / 2;
-        } else if (cc == QD_INF) {
-          // Kirschmer, Habilitation, Thm 4.4.10: q^{(2e-b-a-3)(r-1/2)+r}
-          // (q+1). Hecke has (2 e - b - a - 3 (r - 1/2) + r), which is a
-          // half-integer here (a + b odd).
-          lf = qp(T(2 * e - b - a - 3) * rh + r) * T(q + 1);
-        } else if (c == cc) {
-          int ee = eps(c);
-          lf = qp(T(2 * e - b - a - 3) * rh + r) *
-               (QPowRat(q, r - 1) + 1) * (QPowRat(q, r) - ee) *
-               (QPowRat(q, r - 1) + ee) / 2;
         } else {
-          lf = qp(T(2 * e - b - a - 3) * rh + r) *
-               (QPowRat(q, r - 1) + 1) * T(q + 1);
+          lf = qp(T(e - a - 1) * rh) * T(q + 1);
         }
       } else if (b == e) {
         lf = 2 * qp(T(c - e - a) * rh);

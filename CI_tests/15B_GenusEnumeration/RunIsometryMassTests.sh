@@ -309,6 +309,17 @@ quadmass_case s3c31m2 372 1,23,35,47,61,85,95,97,109,157,215,263,275,277,287,311
 quadmass_case s2s5dy17m2 40 9,31 3/2
 quadmass_case z16pdy13m2 16 1 1/2
 quadmass_case z16pdy17m2 16 1 1
+# Even rank 2r >= 4, unimodular at a ramified dyadic prime with a + b odd, b <
+# e and c = 2e, where the table of Kirschmer's Thm 4.4.10 (and Hecke.jl) is
+# wrong. Over Q(sqrt 2), [2 + s, 1; 1, 4 - 2 s] + <1,1,1,1>, s = sqrt 2, type
+# (IIIb), e - b = 1: the 22 classes found by the neighbors in Hecke.jl without
+# using the mass have the sum of 1/#O 253/768 (the table gives 253/2304).
+# Over Q(zeta_16)^+, e - b = 2, types (IIIa) and (IIIb): the factor 240 at 2
+# of the chain of overlattices (the table gives 600 and 96, so the masses
+# 58975/8 and 2359/2)
+quadmass_case s2dy3bm6 8 7 253/768
+quadmass_case z16pdy3am4 16 1 11795/4
+quadmass_case z16pdy3bm4 16 1 11795/4
 # The same with the other methods for the L-values: lvalue=double (every
 # term in double precision) and lvalue=arb (the integer certified by Arb),
 # the latter skipped when the programs are built without flint
