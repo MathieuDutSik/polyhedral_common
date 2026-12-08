@@ -3,6 +3,7 @@
 #define SRC_GENERA_MASSGLUE_H_
 
 // clang-format off
+#include "CheckedArithmetic.h"
 #include "MassComponents.h"
 #include "MassLocalImage.h"
 #include "MassQuaternionic.h"
@@ -1202,7 +1203,7 @@ std::vector<MyMatrix<Tint>> LocalReflections(MyMatrix<T> const &A, int64_t p,
   };
   (void)p_T;
   std::vector<MyMatrix<Tint>> res;
-  size_t n_cand = MyPow<size_t>(3, m);
+  size_t n_cand = CheckedPow<size_t>(3, m);
   for (size_t u = 1; u < n_cand && res.size() < count; u++) {
     MyVector<T> v(m);
     size_t t = u;

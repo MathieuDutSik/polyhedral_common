@@ -4,7 +4,9 @@
 
 // clang-format off
 #include "SiegelSpecialValues.h"
+#include "MAT_MatrixInt.h"
 #include <cstdint>
+#include <set>
 #include <vector>
 // clang-format on
 
@@ -45,9 +47,9 @@
   One factor (1 - chi_D(p) p^{-s})^e of the good-prime density; D = 1
   stands for the trivial character.
  */
-struct EulerTerm {
+template <typename Tint> struct EulerTerm {
   int s;
-  int64_t D;
+  Tint D;
   int e;
 };
 
@@ -60,23 +62,25 @@ struct EulerTerm {
   (Derived in the Sage prototype and checked there against the group-order
   formula at many primes, for both parities of n.)
  */
-inline std::vector<EulerTerm> GoodPrimeEulerTerms(int n, int m, int64_t detS,
-                                                  int64_t detT) {
-  std::vector<EulerTerm> terms;
+template <typename Tint>
+std::vector<EulerTerm<Tint>> GoodPrimeEulerTerms(int n, int m, Tint const &detS,
+                                                 Tint const &detT) {
+  std::vector<EulerTerm<Tint>> terms;
   if (n % 2 == 0) {
     int r = n / 2;
-    terms.push_back({r, FundamentalDiscriminant(SignedPower(r, detT)), 1});
+    terms.push_back({r, FundamentalDiscriminantTint(SignedPowerTint(r, detT)), 1});
     if (m % 2 == 0) {
       int rp = (n - m) / 2;
-      int64_t DW = FundamentalDiscriminant(SignedPower(rp, detS * detT));
+      Tint DW =
+          FundamentalDiscriminantTint(SignedPowerTint(rp, Tint(detS * detT)));
       for (int i = rp; i < r; i++) {
-        terms.push_back({2 * i, 1, 1});
+        terms.push_back({2 * i, Tint(1), 1});
       }
       terms.push_back({rp, DW, -1});
     } else {
       int rp = (n - m - 1) / 2;
       for (int i = rp + 1; i < r; i++) {
-        terms.push_back({2 * i, 1, 1});
+        terms.push_back({2 * i, Tint(1), 1});
       }
     }
     return terms;
@@ -84,23 +88,24 @@ inline std::vector<EulerTerm> GoodPrimeEulerTerms(int n, int m, int64_t detS,
   int r = (n - 1) / 2;
   if (m % 2 == 1) {
     int rp = (n - m) / 2;
-    int64_t DW = FundamentalDiscriminant(SignedPower(rp, detS * detT));
+    Tint DW =
+        FundamentalDiscriminantTint(SignedPowerTint(rp, Tint(detS * detT)));
     for (int i = rp; i <= r; i++) {
-      terms.push_back({2 * i, 1, 1});
+      terms.push_back({2 * i, Tint(1), 1});
     }
     terms.push_back({rp, DW, -1});
   } else {
     int rp = (n - m - 1) / 2;
     for (int i = rp + 1; i <= r; i++) {
-      terms.push_back({2 * i, 1, 1});
+      terms.push_back({2 * i, Tint(1), 1});
     }
   }
   return terms;
 }
 
 // prod (1 - chi_D(p) p^{-s})^e at one prime, exactly.
-template <typename T>
-T EulerValueAtPrime(std::vector<EulerTerm> const &terms, int64_t p) {
+template <typename T, typename Tint>
+T EulerValueAtPrime(std::vector<EulerTerm<Tint>> const &terms, int64_t p) {
   T val(1);
   T p_T = UniversalScalarConversion<T, int64_t>(p);
   for (auto const &term : terms) {
@@ -118,15 +123,23 @@ T EulerValueAtPrime(std::vector<EulerTerm> const &terms, int64_t p) {
   return val;
 }
 
-// The primes dividing 2 det S det T, in increasing order.
-inline std::vector<int64_t> BadPrimes(int64_t detS, int64_t detT) {
-  int64_t N = 2 * detS * detT;
-  std::map<int64_t, size_t> fact = FactorsIntMap<int64_t>(N);
-  std::vector<int64_t> list;
-  for (auto &kv : fact) {
-    list.push_back(kv.first);
+// The primes dividing 2 det S det T, in increasing order. The determinants
+// are unbounded integers, factored one by one.
+template <typename Tint>
+std::vector<int64_t> BadPrimes(Tint const &detS, Tint const &detT) {
+  std::set<int64_t> primes{2};
+  for (Tint const &det : {detS, detT}) {
+    for (Tint const &p : PrimeDivisors(det)) {
+      primes.insert(UniversalScalarConversion<int64_t, Tint>(p));
+    }
   }
-  return list;
+  return std::vector<int64_t>(primes.begin(), primes.end());
+}
+
+// The determinant of an integral matrix, an unbounded integer.
+template <typename T, typename Tint>
+Tint DeterminantTint(MyMatrix<T> const &M) {
+  return UniversalScalarConversion<Tint, T>(DeterminantMat(M));
 }
 
 /*
@@ -135,14 +148,15 @@ inline std::vector<int64_t> BadPrimes(int64_t detS, int64_t detT) {
       alpha_oo(S, T) = pi^{m(2n-m+1)/4} / prod_{j=n-m+1}^{n} Gamma(j/2)
                        * det(S)^{(n-m-1)/2} * det(T)^{-m/2}.
  */
-template <typename T>
-PiRadical<T> ArchimedeanFactor(int n, int m, int64_t detS, int64_t detT) {
+template <typename T, typename Tint>
+PiRadical<T> ArchimedeanFactor(int n, int m, Tint const &detS,
+                               Tint const &detT) {
   PiRadical<T> val = {T(1), T(m * (2 * n - m + 1)) / T(4), T(1)};
   for (int j = n - m + 1; j <= n; j++) {
     val = val * PiRadicalInverse(GammaHalfInteger<T>(j));
   }
-  val = val * RationalHalfPower<T>(UniversalScalarConversion<T, int64_t>(detS), n - m - 1);
-  val = val * RationalHalfPower<T>(UniversalScalarConversion<T, int64_t>(detT), -m);
+  val = val * RationalHalfPower<T>(UniversalScalarConversion<T, Tint>(detS), n - m - 1);
+  val = val * RationalHalfPower<T>(UniversalScalarConversion<T, Tint>(detT), -m);
   return val;
 }
 
@@ -151,22 +165,23 @@ PiRadical<T> ArchimedeanFactor(int n, int m, int64_t detS, int64_t detT) {
   without the constant c: the infinite product of the Euler terms over all
   primes, as L-values, divided by their values at the bad primes.
  */
-template <typename T>
-T GenericDensityPart(int n, int m, int64_t detS, int64_t detT) {
+template <typename T, typename Tint>
+T GenericDensityPart(int n, int m, Tint const &detS, Tint const &detT) {
   if (n - m < 1) {
     std::cerr << "LDEN: GenericDensityPart needs n - m >= 1, got n=" << n
               << " m=" << m << "\n";
     throw TerminalException{1};
   }
-  std::vector<EulerTerm> terms = GoodPrimeEulerTerms(n, m, detS, detT);
-  PiRadical<T> val = ArchimedeanFactor<T>(n, m, detS, detT);
+  std::vector<EulerTerm<Tint>> terms = GoodPrimeEulerTerms(n, m, detS, detT);
+  PiRadical<T> val = ArchimedeanFactor<T, Tint>(n, m, detS, detT);
   for (auto const &term : terms) {
-    PiRadical<T> L = LQuadraticValue<T>(term.s, term.D);
+    PiRadical<T> L = LQuadraticValue<T>(
+        term.s, UniversalScalarConversion<int64_t, Tint>(term.D));
     val = val * PiRadicalPower(L, -term.e);
   }
   T rat = PiRadicalToRational(val);
   for (int64_t p : BadPrimes(detS, detT)) {
-    rat /= EulerValueAtPrime<T>(terms, p);
+    rat /= EulerValueAtPrime<T, Tint>(terms, p);
   }
   return rat;
 }

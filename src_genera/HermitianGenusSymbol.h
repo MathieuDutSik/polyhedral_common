@@ -3,6 +3,7 @@
 #define SRC_GENERA_HERMITIANGENUSSYMBOL_H_
 
 // clang-format off
+#include "CheckedArithmetic.h"
 #include "HermitianNeighbor.h"
 #include "HermitianGenus.h"
 #include "LocalJordan.h"
@@ -180,10 +181,7 @@ int HermDyadicNormClass(CMOrder<T, Tint> const &ord,
   int e0 = P.e / 2;
   int M = 2 * (2 * e0 + 1);
   int k = (M + P.e - 1) / P.e;
-  int64_t box = 1;
-  for (int i = 0; i < k; i++) {
-    box *= P.ell;
-  }
+  int64_t box = CheckedPow<int64_t>(P.ell, k);
   std::vector<HermIdealPrime<Tint>> l_other;
   for (size_t j = 0; j < l_prime.size(); j++) {
     if (j != i_P) {
@@ -216,10 +214,7 @@ int HermDyadicNormClass(CMOrder<T, Tint> const &ord,
   MyMatrix<T> M_Pv = mult(Pv).transpose();
   MyVector<T> one = ZeroVector<T>(d);
   one(0) = 1;
-  int64_t total = 1;
-  for (int c = 0; c < d; c++) {
-    total *= box;
-  }
+  int64_t total = CheckedPow<int64_t>(box, d);
   for (int64_t idx = 0; idx < total; idx++) {
     MyVector<Tint> w(d);
     int64_t t = idx;

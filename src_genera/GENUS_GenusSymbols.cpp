@@ -55,10 +55,8 @@ void ProcessLabels(std::string const &file) {
     MyMatrix<T> G(n, n);
     for (int i = 0; i < n; i++) {
       for (int j = i; j < n; j++) {
-        long x;
-        ls >> x;
-        G(i, j) = T(x);
-        G(j, i) = T(x);
+        ls >> G(i, j);
+        G(j, i) = G(i, j);
       }
     }
     auto start = std::chrono::steady_clock::now();
@@ -110,22 +108,19 @@ int main(int argc, char *argv[]) {
     }
     if (mode == "count" && argc == 5) {
       int n = std::stoi(argv[2]);
-      int64_t dmin = std::stoll(argv[3]);
-      int64_t dmax = std::stoll(argv[4]);
-      for (int64_t d = dmin; d <= dmax; d++) {
-        std::vector<GenusSymbol> l =
-            EnumerateGenusSymbols<Tint>(n, Tint(static_cast<long>(d)), even);
+      Tint dmin(argv[3]), dmax(argv[4]);
+      for (Tint d = dmin; d <= dmax; d += 1) {
+        std::vector<GenusSymbol> l = EnumerateGenusSymbols<Tint>(n, d, even);
         std::cout << n << " " << d << " " << l.size() << "\n";
       }
       return 0;
     }
     if (mode == "list" && argc >= 4) {
       int n = std::stoi(argv[2]);
-      int64_t d = std::stoll(argv[3]);
+      Tint d(argv[3]);
       bool build = (argc > 4 && std::string(argv[4]) == "build");
       bool gram = (argc > 5 && std::string(argv[5]) == "gram");
-      std::vector<GenusSymbol> l =
-          EnumerateGenusSymbols<Tint>(n, Tint(static_cast<long>(d)), even);
+      std::vector<GenusSymbol> l = EnumerateGenusSymbols<Tint>(n, d, even);
       for (auto const &g : l) {
         std::cout << GenusSymbolString(g);
         if (build) {

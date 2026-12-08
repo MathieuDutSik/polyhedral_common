@@ -3,6 +3,7 @@
 #define SRC_GENERA_PRIMEDECOMPOSITION_H_
 
 // clang-format off
+#include "CheckedArithmetic.h"
 #include "ScalarFiniteField.h"
 #include "ScalarNumberField.h"
 #include "ScalarPolynomialModQ.h"
@@ -144,7 +145,7 @@ FindLocalGenerator(MyMatrix<T> const &B,
   MyMatrix<T> Binv = Inverse(B);
   // combinations with coefficients in [-2, 2], by increasing size
   std::vector<std::vector<int>> cands;
-  int n_tot = MyPow<int>(5, deg);
+  int n_tot = CheckedPow<int>(5, deg);
   for (int u = 0; u < n_tot; u++) {
     std::vector<int> c(deg);
     int t = u;
@@ -593,7 +594,7 @@ PrimeLocalGenerators(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega
   };
   // the small elements of O_K, by increasing size
   std::vector<std::vector<int>> cands;
-  int n_tot = MyPow<int>(7, deg);
+  int n_tot = CheckedPow<int>(7, deg);
   for (int u = 0; u < n_tot; u++) {
     std::vector<int> c(deg);
     int t = u;

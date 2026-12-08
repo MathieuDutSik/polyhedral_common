@@ -3,6 +3,7 @@
 #define SRC_GENERA_LOCALDENSITYOVERLATTICE_H_
 
 // clang-format off
+#include "CheckedArithmetic.h"
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
 #include "LocalDensityBadPrimes.h"
@@ -210,9 +211,13 @@ std::vector<int> LocalSymbolKey(MyMatrix<T> const &Gram, int64_t p) {
   return key;
 }
 
-inline std::optional<std::vector<int>>
-LocalSymbolKeyModular(MyMatrix<int64_t> const &Gram, T_small_prime p,
-                      int v_det) {
+/*
+  The entries of Gram are of type int64_t or an unbounded integer: only their
+  residues modulo M <= 2^30 are used.
+ */
+template <typename Tval>
+std::optional<std::vector<int>>
+LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, T_small_prime p, int v_det) {
   int n = Gram.rows();
   int K = v_det + 5;
   T_residue M = 1;
@@ -225,7 +230,11 @@ LocalSymbolKeyModular(MyMatrix<int64_t> const &Gram, T_small_prime p,
   ModMatrix A(n, n);
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < n; j++) {
-      A(i, j) = ResModSigned(Gram(i, j), M);
+      if constexpr (std::is_same_v<Tval, int64_t>) {
+        A(i, j) = ResModSigned(Gram(i, j), M);
+      } else {
+        A(i, j) = ResModOf<Tval>(Gram(i, j), M);
+      }
     }
   }
   std::vector<int> active(n);
@@ -260,7 +269,7 @@ LocalSymbolKeyModular(MyMatrix<int64_t> const &Gram, T_small_prime p,
       return {};
     }
     int e = best_v;
-    pe_div = MyPow<T_residue>(p, e);
+    pe_div = CheckedPow<T_residue>(p, e);
     if (bi != bj && p != 2) {
       // x_i <- x_i + x_j makes the diagonal of valuation e
       int i = bi, j = bj;
@@ -487,7 +496,7 @@ std::vector<ModVector> ProjectiveKernelModP(MyMatrix<T> const &G,
   ModMatrix basis = KernelBasisModP(G, p);
   int t = basis.rows();
   std::vector<ModVector> dirs;
-  uint64_t total = MyPow<uint64_t>(p, t);
+  uint64_t total = CheckedPow<uint64_t>(p, t);
   for (uint64_t idx = 1; idx < total; idx++) {
     ModVector coef(t);
     uint64_t w = idx;
@@ -672,34 +681,65 @@ T PrimitiveDensityOverlattices(MyMatrix<T> const &S, OverlatticeSet<T> const &os
  */
 template <typename T> struct ElementaryOverlatticeClass {
   int k;
-  int64_t count;
+  size_t count;
   MyMatrix<T> gram;
 };
 
+/*
+  Whether the sums of m^2 products x_i R_ij y_j, |x_i|, |y_j| <= bound, fit in
+  int64_t (with a margin). The two functions below compute with Tval =
+  int64_t when it is so, and with the unbounded Tint otherwise.
+ */
 template <typename T, typename Tint>
+bool OverlatticeFitsInt64(MyMatrix<T> const &R, Tint const &bound) {
+  Tint m_T(R.rows());
+  Tint max_R(1);
+  for (int i = 0; i < R.rows(); i++) {
+    for (int j = 0; j < R.cols(); j++) {
+      Tint val = T_abs(UniversalScalarConversion<Tint, T>(R(i, j)));
+      if (val > max_R) {
+        max_R = val;
+      }
+    }
+  }
+  Tint total = m_T * m_T * max_R * bound * bound;
+  return total < MyPow<Tint>(Tint(2), 61);
+}
+
+template <typename T, typename Tint, typename Tval>
 std::vector<ElementaryOverlatticeClass<T>>
-ElementaryOverlatticeClasses(MyMatrix<T> const &R, int64_t p) {
+ElementaryOverlatticeClassesKernel(MyMatrix<T> const &R, int64_t p) {
   int m = R.rows();
   // the kernel basis as signed integers: the lifts below are integral
   ModMatrix kb_mod = KernelBasisModP(R, p);
   int t = kb_mod.rows();
-  std::vector<std::vector<int64_t>> kb(t, std::vector<int64_t>(m));
+  std::vector<std::vector<Tval>> kb(t, std::vector<Tval>(m));
   for (int i = 0; i < t; i++) {
     for (int j = 0; j < m; j++) {
-      kb[i][j] = ResToSigned(kb_mod(i, j));
+      kb[i][j] = UniversalScalarConversion<Tval, int64_t>(ResToSigned(kb_mod(i, j)));
     }
   }
-  int64_t p2 = p * p;
-  int64_t mod_q = (p == 2) ? 2 * p2 : p2;
-  std::vector<std::vector<int64_t>> Ri(m, std::vector<int64_t>(m));
+  Tval p_V = UniversalScalarConversion<Tval, int64_t>(p);
+  size_t p_s = static_cast<size_t>(p);
+  Tval p2 = p_V * p_V;
+  Tval mod_q = (p == 2) ? Tval(Tval(2) * p2) : p2;
+  // ResInt of a possibly negative value, in [0, mod)
+  auto reduce = [](Tval const &x, Tval const &mod) -> Tval {
+    Tval r = ResInt(x, mod);
+    if (r < 0) {
+      r += mod;
+    }
+    return r;
+  };
+  std::vector<std::vector<Tval>> Ri(m, std::vector<Tval>(m));
   for (int i = 0; i < m; i++) {
     for (int j = 0; j < m; j++) {
-      Ri[i][j] = UniversalScalarConversion<int64_t, T>(R(i, j));
+      Ri[i][j] = UniversalScalarConversion<Tval, T>(R(i, j));
     }
   }
-  auto form = [&](std::vector<int64_t> const &x,
-                  std::vector<int64_t> const &y) -> int64_t {
-    int64_t s = 0;
+  auto form = [&](std::vector<Tval> const &x,
+                  std::vector<Tval> const &y) -> Tval {
+    Tval s(0);
     for (int i = 0; i < m; i++) {
       if (x[i] != 0) {
         for (int j = 0; j < m; j++) {
@@ -710,30 +750,30 @@ ElementaryOverlatticeClasses(MyMatrix<T> const &R, int64_t p) {
     return s;
   };
   // q on the basis mod 2p^2 (p^2 at odd p), b mod p^2
-  std::vector<int64_t> Qd(t);
-  std::vector<std::vector<int64_t>> Bm(t, std::vector<int64_t>(t));
+  std::vector<Tval> Qd(t);
+  std::vector<std::vector<Tval>> Bm(t, std::vector<Tval>(t));
   for (int i = 0; i < t; i++) {
     for (int j = 0; j < t; j++) {
-      Bm[i][j] = ResModSigned(form(kb[i], kb[j]), p2);
+      Bm[i][j] = reduce(form(kb[i], kb[j]), p2);
     }
-    Qd[i] = ResModSigned(form(kb[i], kb[i]), mod_q);
+    Qd[i] = reduce(form(kb[i], kb[i]), mod_q);
   }
-  auto q_of = [&](std::vector<int64_t> const &a) -> int64_t {
-    int64_t s = 0;
+  auto q_of = [&](std::vector<Tval> const &a) -> Tval {
+    Tval s(0);
     for (int i = 0; i < t; i++) {
       if (a[i] == 0) {
         continue;
       }
       s += a[i] * a[i] * Qd[i];
       for (int j = i + 1; j < t; j++) {
-        s += 2 * a[i] * a[j] * Bm[i][j];
+        s += Tval(2) * a[i] * a[j] * Bm[i][j];
       }
     }
-    return ResModSigned(s, mod_q);
+    return reduce(s, mod_q);
   };
-  auto b_of = [&](std::vector<int64_t> const &a,
-                  std::vector<int64_t> const &a2) -> int64_t {
-    int64_t s = 0;
+  auto b_of = [&](std::vector<Tval> const &a,
+                  std::vector<Tval> const &a2) -> Tval {
+    Tval s(0);
     for (int i = 0; i < t; i++) {
       if (a[i] != 0) {
         for (int j = 0; j < t; j++) {
@@ -741,7 +781,7 @@ ElementaryOverlatticeClasses(MyMatrix<T> const &R, int64_t p) {
         }
       }
     }
-    return ResModSigned(s, p2);
+    return reduce(s, p2);
   };
   // the free column of each kernel vector: kb[i] has a 1 there and 0 at
   // the free columns of the others
@@ -768,23 +808,16 @@ ElementaryOverlatticeClasses(MyMatrix<T> const &R, int64_t p) {
   }
   std::map<std::pair<int, std::vector<int>>, size_t> index;
   std::vector<ElementaryOverlatticeClass<T>> classes;
-  int v_det_R = 0;
-  {
-    int64_t detR = DeterminantInt64<T, Tint>(R);
-    while (detR % p == 0) {
-      detR /= p;
-      v_det_R++;
-    }
-  }
+  int v_det_R = RationalValuation(DeterminantMat(R), p);
   // A basis of R + W: the rows of W lifted to c_r / p replace the basis
   // vectors e_i at the free columns of their pivots (a row of W in reduced
   // echelon form has a 1 at its pivot and 0 at the other pivots, so the
   // lift has a 1 at that free column and 0 at the others). The Gram matrix
-  // is integral and computed in int64.
-  auto record = [&](std::vector<std::vector<int64_t>> const &rows,
+  // is integral.
+  auto record = [&](std::vector<std::vector<Tval>> const &rows,
                     std::vector<int> const &pivots) -> void {
     int k = static_cast<int>(rows.size());
-    std::vector<std::vector<int64_t>> lifts(k, std::vector<int64_t>(m, 0));
+    std::vector<std::vector<Tval>> lifts(k, std::vector<Tval>(m, Tval(0)));
     std::vector<bool> replaced(m, false);
     for (int r = 0; r < k; r++) {
       for (int i = 0; i < t; i++) {
@@ -806,12 +839,12 @@ ElementaryOverlatticeClasses(MyMatrix<T> const &R, int64_t p) {
     for (int r = 0; r < k; r++) {
       vecs.push_back({true, r});
     }
-    std::vector<int64_t> Rx(m);
-    MyMatrix<int64_t> gram(m, m);
+    std::vector<Tval> Rx(m);
+    MyMatrix<Tval> gram(m, m);
     for (int a = 0; a < m; a++) {
       // R times the vector a (times p for a lift)
       for (int j = 0; j < m; j++) {
-        Rx[j] = vecs[a].first ? 0 : Ri[vecs[a].second][j];
+        Rx[j] = vecs[a].first ? Tval(0) : Ri[vecs[a].second][j];
       }
       if (vecs[a].first) {
         for (int j = 0; j < m; j++) {
@@ -821,25 +854,30 @@ ElementaryOverlatticeClasses(MyMatrix<T> const &R, int64_t p) {
         }
       }
       for (int b = 0; b < m; b++) {
-        int64_t val = vecs[b].first ? 0 : Rx[vecs[b].second];
+        Tval val = vecs[b].first ? Tval(0) : Rx[vecs[b].second];
         if (vecs[b].first) {
           for (int j = 0; j < m; j++) {
             val += lifts[vecs[b].second][j] * Rx[j];
           }
         }
-        int64_t div = (vecs[a].first ? p : 1) * (vecs[b].first ? p : 1);
-        gram(a, b) = val / div;
+        if (vecs[a].first) {
+          val /= p_V;
+        }
+        if (vecs[b].first) {
+          val /= p_V;
+        }
+        gram(a, b) = val;
       }
     }
     std::optional<std::vector<int>> opt =
-        LocalSymbolKeyModular(gram, p, v_det_R - 2 * k);
+        LocalSymbolKeyModular<Tval>(gram, p, v_det_R - 2 * k);
     std::vector<int> sym =
         opt ? *opt
-            : LocalSymbolKey<T, Tint>(UniversalMatrixConversion<T, int64_t>(gram),
+            : LocalSymbolKey<T, Tint>(UniversalMatrixConversion<T, Tval>(gram),
                                       p);
 #ifdef SANITY_CHECK_LOCAL_DENSITY_OVERLATTICE_EXTENSIVE
     if (opt && *opt != LocalSymbolKey<T, Tint>(
-                           UniversalMatrixConversion<T, int64_t>(gram), p)) {
+                           UniversalMatrixConversion<T, Tval>(gram), p)) {
       std::cerr << "LDOV: the modular local symbol disagrees\n";
       throw TerminalException{1};
     }
@@ -848,12 +886,12 @@ ElementaryOverlatticeClasses(MyMatrix<T> const &R, int64_t p) {
     auto iter = index.find(key);
     if (iter == index.end()) {
       index[key] = classes.size();
-      classes.push_back({k, 1, UniversalMatrixConversion<T, int64_t>(gram)});
+      classes.push_back({k, 1, UniversalMatrixConversion<T, Tval>(gram)});
     } else {
       classes[iter->second].count++;
     }
   };
-  std::vector<std::vector<int64_t>> rows;
+  std::vector<std::vector<Tval>> rows;
   std::vector<int> pivots;
 #ifdef TIMINGS_LOCAL_DENSITY_OVERLATTICE
   MicrosecondTime time;
@@ -887,14 +925,14 @@ ElementaryOverlatticeClasses(MyMatrix<T> const &R, int64_t p) {
           free_pos.push_back(f);
         }
       }
-      int64_t n_assign = MyPow<int64_t>(p, free_pos.size());
-      std::vector<int64_t> a(t, 0);
+      size_t n_assign = CheckedPow<size_t>(p_s, static_cast<int>(free_pos.size()));
+      std::vector<Tval> a(t, Tval(0));
       a[j] = 1;
-      for (int64_t idx = 0; idx < n_assign; idx++) {
-        int64_t w = idx;
+      for (size_t idx = 0; idx < n_assign; idx++) {
+        size_t w = idx;
         for (int f : free_pos) {
-          a[f] = w % p;
-          w /= p;
+          a[f] = UniversalScalarConversion<Tval, size_t>(w % p_s);
+          w /= p_s;
         }
 #ifdef TIMINGS_LOCAL_DENSITY_OVERLATTICE
         n_candidate++;
@@ -931,6 +969,20 @@ ElementaryOverlatticeClasses(MyMatrix<T> const &R, int64_t p) {
 }
 
 template <typename T, typename Tint>
+std::vector<ElementaryOverlatticeClass<T>>
+ElementaryOverlatticeClasses(MyMatrix<T> const &R, int64_t p) {
+  // the lifts have entries below m p^2, and q_of and b_of sum products of
+  // two residues modulo p by one modulo 2 p^2
+  Tint p_T = UniversalScalarConversion<Tint, int64_t>(p);
+  Tint bound = Tint(R.rows()) * p_T * p_T;
+  if (OverlatticeFitsInt64<T, Tint>(R, bound) &&
+      OverlatticeFitsInt64<T, Tint>(IdentityMat<T>(R.rows()), Tint(2 * bound))) {
+    return ElementaryOverlatticeClassesKernel<T, Tint, int64_t>(R, p);
+  }
+  return ElementaryOverlatticeClassesKernel<T, Tint, Tint>(R, p);
+}
+
+template <typename T, typename Tint>
 T PrimitiveDensityElementary(
     MyMatrix<T> const &S,
     std::vector<ElementaryOverlatticeClass<T>> const &classes, int64_t p,
@@ -943,7 +995,7 @@ T PrimitiveDensityElementary(
     MyMatrix<T> G = (m == 0) ? cls.gram : BlockDiagonal2(S, cls.gram);
     T f = TrueAlphaUnimodularTarget<T, Tint>(G, p, k_N, xi_N, cache);
     T coef = MyPowSigned(p_T, cls.k * (cls.k - 1) / 2 + c * cls.k) *
-             UniversalScalarConversion<T, int64_t>(cls.count);
+             UniversalScalarConversion<T, size_t>(cls.count);
     if (cls.k % 2 == 1) {
       coef = -coef;
     }
@@ -1078,9 +1130,9 @@ std::optional<T> BruteForceDensity(MyMatrix<T> const &S, MyMatrix<T> const &Tgra
   int n = Tgram.rows();
   int m = S.rows();
   auto count_at = [&](int kk) -> T {
-    int64_t q = MyPow<int64_t>(p, kk);
+    int64_t q = CheckedPow<int64_t>(p, kk);
     int64_t q2 = 2 * q;
-    int64_t total = MyPow<int64_t>(q, n * m);
+    int64_t total = CheckedPow<int64_t>(q, n * m);
     std::vector<int64_t> Ti(n * n), Si(m * m);
     for (int i = 0; i < n; i++) {
       for (int j = 0; j < n; j++) {
@@ -1137,11 +1189,11 @@ std::optional<T> BruteForceDensity(MyMatrix<T> const &S, MyMatrix<T> const &Tgra
 // For every S and p, the number of even overlattices of S of each index p^v
 // and local symbol at p: the enumeration does not depend on the genus.
 template <typename T> struct FullRankOverlatticeCache {
-  using SymbolCount = std::map<std::pair<int, std::vector<int>>, int64_t>;
+  using SymbolCount = std::map<std::pair<int, std::vector<int>>, size_t>;
   std::map<int64_t, std::unordered_map<MyMatrix<T>, SymbolCount>> counts;
   // the counts at one index p^h, by (p, h), then S
   std::map<std::pair<int64_t, int>,
-           std::unordered_map<MyMatrix<T>, std::map<std::vector<int>, int64_t>>>
+           std::unordered_map<MyMatrix<T>, std::map<std::vector<int>, size_t>>>
       counts_at_index;
 };
 
@@ -1165,8 +1217,17 @@ OverlatticeSymbolCount(MyMatrix<T> const &S, int64_t p,
 // The canonical row Hermite normal form (positive pivots, the entries above
 // a pivot reduced to [0, pivot)) of an integral matrix of full column rank
 // m, as its m x m upper triangle; small entries, int64.
-inline std::vector<int64_t>
-HermiteNormalFormInt64(std::vector<std::vector<int64_t>> M, int m) {
+// The rows of M span a lattice containing P Z^m, so that the entries may be
+// reduced modulo P right of the pivots: they and the products stay below
+// P^2. The result, the Hermite normal form, is the same.
+template <typename Tval>
+std::vector<Tval> HermiteNormalFormModulusP(std::vector<std::vector<Tval>> M,
+                                            int m, Tval const &P) {
+  auto reduce_after = [&](std::vector<Tval> &row, int c) -> void {
+    for (int j = c + 1; j < m; j++) {
+      row[j] = row[j] % P;
+    }
+  };
   int nr = static_cast<int>(M.size());
   int row = 0;
   for (int c = 0; c < m && row < nr; c++) {
@@ -1183,10 +1244,11 @@ HermiteNormalFormInt64(std::vector<std::vector<int64_t>> M, int m) {
     std::swap(M[row], M[piv]);
     for (int i = row + 1; i < nr; i++) {
       while (M[i][c] != 0) {
-        int64_t q = M[row][c] / M[i][c];
+        Tval q = M[row][c] / M[i][c];
         for (int j = c; j < m; j++) {
           M[row][j] -= q * M[i][j];
         }
+        reduce_after(M[row], c);
         std::swap(M[row], M[i]);
       }
     }
@@ -1196,25 +1258,26 @@ HermiteNormalFormInt64(std::vector<std::vector<int64_t>> M, int m) {
       }
     }
     for (int i = 0; i < row; i++) {
-      int64_t q = M[i][c] / M[row][c];
+      Tval q = M[i][c] / M[row][c];
       if (M[i][c] - q * M[row][c] < 0) {
-        q--;
+        q -= 1;
       }
       if (q != 0) {
         for (int j = c; j < m; j++) {
           M[i][j] -= q * M[row][j];
         }
+        reduce_after(M[i], c);
       }
     }
     row++;
   }
 #ifdef SANITY_CHECK_LOCAL_DENSITY_OVERLATTICE
   if (row != m) {
-    std::cerr << "LDOV: HermiteNormalFormInt64 expects a full rank matrix\n";
+    std::cerr << "LDOV: HermiteNormalFormModulusP expects a full rank matrix\n";
     throw TerminalException{1};
   }
 #endif
-  std::vector<int64_t> key;
+  std::vector<Tval> key;
   for (int i = 0; i < m; i++) {
     for (int j = i; j < m; j++) {
       key.push_back(M[i][j]);
@@ -1230,23 +1293,24 @@ HermiteNormalFormInt64(std::vector<std::vector<int64_t>> M, int m) {
   R (integral, since p^h kills Lambda / R), level by level, each level
   deduplicated; the extensions of Lambda come from the left kernel of its
   Gram matrix mod p, as in EnumerateOverlattices, but only up to the index
-  needed, in int64, and the class from the modular Jordan splitting.
+  needed, and the class from the modular Jordan splitting.
  */
-template <typename T, typename Tint>
-std::map<std::vector<int>, int64_t>
-OverlatticeClassCountsAtIndex(MyMatrix<T> const &R, int64_t p, int h) {
+template <typename T, typename Tint, typename Tval>
+std::map<std::vector<int>, size_t>
+OverlatticeClassCountsAtIndexKernel(MyMatrix<T> const &R, int64_t p, int h) {
   int m = R.rows();
-  std::vector<std::vector<int64_t>> Ri(m, std::vector<int64_t>(m));
+  std::vector<std::vector<Tval>> Ri(m, std::vector<Tval>(m));
   for (int i = 0; i < m; i++) {
     for (int j = 0; j < m; j++) {
-      Ri[i][j] = UniversalScalarConversion<int64_t, T>(R(i, j));
+      Ri[i][j] = UniversalScalarConversion<Tval, T>(R(i, j));
     }
   }
-  int64_t P = MyPow<int64_t>(p, h);
-  int64_t P2 = P * P;
-  int64_t mod_even = (p == 2) ? 2 : 1;
-  auto unpack = [&](std::vector<int64_t> const &key) {
-    std::vector<std::vector<int64_t>> M(m, std::vector<int64_t>(m, 0));
+  Tval p_V = UniversalScalarConversion<Tval, int64_t>(p);
+  Tval P = MyPow<Tval>(p_V, h);
+  Tval P2 = P * P;
+  Tval mod_even((p == 2) ? 2 : 1);
+  auto unpack = [&](std::vector<Tval> const &key) {
+    std::vector<std::vector<Tval>> M(m, std::vector<Tval>(m, Tval(0)));
     size_t pos = 0;
     for (int i = 0; i < m; i++) {
       for (int j = i; j < m; j++) {
@@ -1256,9 +1320,9 @@ OverlatticeClassCountsAtIndex(MyMatrix<T> const &R, int64_t p, int h) {
     return M;
   };
   // the products x R y^t of the rows of M, divided by P^2
-  auto gram_of = [&](std::vector<std::vector<int64_t>> const &M) {
-    MyMatrix<int64_t> G(m, m);
-    std::vector<std::vector<int64_t>> MR(m, std::vector<int64_t>(m, 0));
+  auto gram_of = [&](std::vector<std::vector<Tval>> const &M) {
+    MyMatrix<Tval> G(m, m);
+    std::vector<std::vector<Tval>> MR(m, std::vector<Tval>(m, Tval(0)));
     for (int i = 0; i < m; i++) {
       for (int k = 0; k < m; k++) {
         if (M[i][k] != 0) {
@@ -1270,7 +1334,7 @@ OverlatticeClassCountsAtIndex(MyMatrix<T> const &R, int64_t p, int h) {
     }
     for (int i = 0; i < m; i++) {
       for (int j = 0; j < m; j++) {
-        int64_t v = 0;
+        Tval v(0);
         for (int k = 0; k < m; k++) {
           v += MR[i][k] * M[j][k];
         }
@@ -1279,42 +1343,41 @@ OverlatticeClassCountsAtIndex(MyMatrix<T> const &R, int64_t p, int h) {
     }
     return std::make_pair(G, MR);
   };
-  std::vector<std::vector<int64_t>> frontier;
+  std::vector<std::vector<Tval>> frontier;
   {
-    std::vector<std::vector<int64_t>> M0(m, std::vector<int64_t>(m, 0));
+    std::vector<std::vector<Tval>> M0(m, std::vector<Tval>(m, Tval(0)));
     for (int i = 0; i < m; i++) {
       M0[i][i] = P;
     }
-    frontier.push_back(HermiteNormalFormInt64(M0, m));
+    frontier.push_back(HermiteNormalFormModulusP<Tval>(M0, m, P));
   }
   for (int level = 0; level < h; level++) {
-    std::unordered_set<std::vector<int64_t>, std::hash<std::vector<int64_t>>>
-        seen;
-    std::vector<std::vector<int64_t>> next;
+    std::unordered_set<std::vector<Tval>> seen;
+    std::vector<std::vector<Tval>> next;
     for (auto const &key : frontier) {
-      std::vector<std::vector<int64_t>> M = unpack(key);
+      std::vector<std::vector<Tval>> M = unpack(key);
       auto [G, MR] = gram_of(M);
       for (auto const &c : ProjectiveKernelModP(G, p)) {
-        std::vector<int64_t> v(m, 0);
+        std::vector<Tval> v(m, Tval(0));
         for (int i = 0; i < m; i++) {
           if (c[i] != 0) {
             for (int j = 0; j < m; j++) {
-              v[j] += c[i] * M[i][j];
+              v[j] += UniversalScalarConversion<Tval, T_residue>(c[i]) * M[i][j];
             }
           }
         }
         bool ok = true;
         for (int j = 0; j < m && ok; j++) {
-          if (v[j] % p != 0) {
+          if (v[j] % p_V != 0) {
             ok = false;
           }
-          v[j] /= p;
+          v[j] /= p_V;
         }
         if (!ok) {
           continue;
         }
         // integrality with Lambda and evenness of the new vector
-        std::vector<int64_t> vR(m, 0);
+        std::vector<Tval> vR(m, Tval(0));
         for (int k = 0; k < m; k++) {
           if (v[k] != 0) {
             for (int j = 0; j < m; j++) {
@@ -1323,7 +1386,7 @@ OverlatticeClassCountsAtIndex(MyMatrix<T> const &R, int64_t p, int h) {
           }
         }
         for (int i = 0; i < m && ok; i++) {
-          int64_t s = 0;
+          Tval s(0);
           for (int j = 0; j < m; j++) {
             s += vR[j] * M[i][j];
           }
@@ -1331,16 +1394,16 @@ OverlatticeClassCountsAtIndex(MyMatrix<T> const &R, int64_t p, int h) {
             ok = false;
           }
         }
-        int64_t nv = 0;
+        Tval nv(0);
         for (int j = 0; j < m; j++) {
           nv += vR[j] * v[j];
         }
         if (!ok || nv % (P2 * mod_even) != 0) {
           continue;
         }
-        std::vector<std::vector<int64_t>> Mext = M;
+        std::vector<std::vector<Tval>> Mext = M;
         Mext.push_back(v);
-        std::vector<int64_t> knew = HermiteNormalFormInt64(Mext, m);
+        std::vector<Tval> knew = HermiteNormalFormModulusP<Tval>(Mext, m, P);
         if (seen.insert(knew).second) {
           next.push_back(std::move(knew));
         }
@@ -1348,25 +1411,30 @@ OverlatticeClassCountsAtIndex(MyMatrix<T> const &R, int64_t p, int h) {
     }
     frontier = std::move(next);
   }
-  int v_det = 0;
-  {
-    int64_t d = DeterminantInt64<T, Tint>(R);
-    while (d % p == 0) {
-      d /= p;
-      v_det++;
-    }
-  }
-  std::map<std::vector<int>, int64_t> counts;
+  int v_det = RationalValuation(DeterminantMat(R), p);
+  std::map<std::vector<int>, size_t> counts;
   for (auto const &key : frontier) {
-    MyMatrix<int64_t> G = gram_of(unpack(key)).first;
+    MyMatrix<Tval> G = gram_of(unpack(key)).first;
     std::optional<std::vector<int>> opt =
-        LocalSymbolKeyModular(G, p, v_det - 2 * h);
+        LocalSymbolKeyModular<Tval>(G, p, v_det - 2 * h);
     std::vector<int> sym =
         opt ? *opt
-            : LocalSymbolKey<T, Tint>(UniversalMatrixConversion<T, int64_t>(G), p);
+            : LocalSymbolKey<T, Tint>(UniversalMatrixConversion<T, Tval>(G), p);
     counts[sym]++;
   }
   return counts;
+}
+
+template <typename T, typename Tint>
+std::map<std::vector<int>, size_t>
+OverlatticeClassCountsAtIndex(MyMatrix<T> const &R, int64_t p, int h) {
+  // the vectors have entries of absolute value below m p P
+  Tint p_T = UniversalScalarConversion<Tint, int64_t>(p);
+  Tint bound = Tint(R.rows()) * MyPow<Tint>(p_T, h + 1);
+  if (OverlatticeFitsInt64<T, Tint>(R, bound)) {
+    return OverlatticeClassCountsAtIndexKernel<T, Tint, int64_t>(R, p, h);
+  }
+  return OverlatticeClassCountsAtIndexKernel<T, Tint, Tint>(R, p, h);
 }
 
 /*
@@ -1381,24 +1449,19 @@ OverlatticeClassCountsAtIndex(MyMatrix<T> const &R, int64_t p, int h) {
 template <typename T, typename Tint>
 T FullRankRepresentationMass(MyMatrix<T> const &S, MyMatrix<T> const &Tgram,
                              FullRankOverlatticeCache<T> &cache) {
-  int64_t detS = DeterminantInt64<T, Tint>(S);
-  int64_t detT = DeterminantInt64<T, Tint>(Tgram);
-  if (detT == 0 || detS % detT != 0) {
+  Tint detS = DeterminantTint<T, Tint>(S);
+  Tint detT = DeterminantTint<T, Tint>(Tgram);
+  if (detT == 0 || ResInt(detS, detT) != 0) {
     return T(0);
   }
-  int64_t ratio = detS / detT;
+  T ratio = UniversalScalarConversion<T, Tint>(QuoInt(detS, detT));
   T count(1);
-  for (int64_t p : BadPrimes(1, detS)) {
-    int v = 0;
-    int64_t w = ratio;
-    while (w % p == 0) {
-      w /= p;
-      v++;
-    }
+  for (int64_t p : BadPrimes<Tint>(Tint(1), detS)) {
+    int v = RationalValuation(ratio, p);
     if (v % 2 != 0) {
       return T(0);
     }
-    if (detS % p != 0) {
+    if (ResInt(detS, UniversalScalarConversion<Tint, int64_t>(p)) != 0) {
       // p = 2 with det S odd: both even unimodular at 2, of the same class
       continue;
     }
@@ -1410,13 +1473,13 @@ T FullRankRepresentationMass(MyMatrix<T> const &S, MyMatrix<T> const &Tgram,
     }
     std::vector<int> keyT = LocalSymbolKey<T, Tint>(Tgram, p);
     auto iter = it_S->second.find(keyT);
-    int64_t n_p = (iter == it_S->second.end()) ? 0 : iter->second;
+    size_t n_p = (iter == it_S->second.end()) ? 0 : iter->second;
 #ifdef SANITY_CHECK_LOCAL_DENSITY_OVERLATTICE_EXTENSIVE
     std::cerr << "LDOV: SANITY_CHECK_LOCAL_DENSITY_OVERLATTICE_EXTENSIVE, the "
                  "full rank count against all the overlattices\n";
     auto const &sc = OverlatticeSymbolCount<T, Tint>(S, p, cache);
     auto iter_all = sc.find({v / 2, keyT});
-    int64_t n_all = (iter_all == sc.end()) ? 0 : iter_all->second;
+    size_t n_all = (iter_all == sc.end()) ? 0 : iter_all->second;
     if (n_all != n_p) {
       std::cerr << "LDOV: " << n_p << " overlattices at the index, " << n_all
                 << " among all\n";
@@ -1427,7 +1490,7 @@ T FullRankRepresentationMass(MyMatrix<T> const &S, MyMatrix<T> const &Tgram,
     if (n_p == 0) {
       return T(0);
     }
-    count *= UniversalScalarConversion<T, int64_t>(n_p);
+    count *= UniversalScalarConversion<T, size_t>(n_p);
   }
   return count;
 }
@@ -1443,18 +1506,18 @@ T FullRankRepresentationMass(MyMatrix<T> const &S, MyMatrix<T> const &Tgram,
   even, with c = 2, or c = 1 when n - m = 1. For n = m see
   FullRankRepresentationMass.
  */
-template <typename T> struct GenusDensityDataFull {
-  GenusDensityData odd;
+template <typename T, typename Tint> struct GenusDensityDataFull {
+  GenusDensityData<Tint> odd;
   std::optional<OverlatticeGenusData<T>> two_adic;
 };
 
 template <typename T, typename Tint>
-GenusDensityDataFull<T>
+GenusDensityDataFull<T, Tint>
 ComputeGenusDensityDataFull(MyMatrix<T> const &Tgram,
                             SiegelSeriesCache<T> &cache) {
-  GenusDensityDataFull<T> data;
+  GenusDensityDataFull<T, Tint> data;
   data.odd = ComputeGenusDensityData<T, Tint>(Tgram);
-  if (data.odd.detT % 2 == 0) {
+  if (ResInt(data.odd.detT, Tint(2)) == 0) {
     data.two_adic = ComputeOverlatticeGenusData<T, Tint>(Tgram, 2, cache);
 #ifdef SANITY_CHECK_LOCAL_DENSITY_OVERLATTICE
     if (!data.two_adic) {
@@ -1469,12 +1532,13 @@ ComputeGenusDensityDataFull(MyMatrix<T> const &Tgram,
 // alpha_p(S, T) for T the genus of the data, in the conventions of
 // AlphaUnimodularTarget, at a prime p | 2 det S det T.
 template <typename T, typename Tint>
-T LocalDensityAtPrime(MyMatrix<T> const &S, GenusDensityDataFull<T> const &data,
+T LocalDensityAtPrime(MyMatrix<T> const &S, GenusDensityDataFull<T, Tint> const &data,
                       int64_t p, LocalDensityCache<T> &cache) {
-  int64_t detT = data.odd.detT;
-  if (detT % p != 0) {
+  Tint const &detT = data.odd.detT;
+  Tint p_T = UniversalScalarConversion<Tint, int64_t>(p);
+  if (ResInt(detT, p_T) != 0) {
     int k = data.odd.n / 2;
-    int xi_T = kronecker_symbol<int64_t>(SignedPower(k, detT), p);
+    int xi_T = kronecker_symbol<Tint>(SignedPowerTint(k, detT), p_T);
     return AlphaUnimodularTarget<T, Tint>(S, p, k, xi_T, cache.siegel);
   }
   if (p == 2) {
@@ -1486,7 +1550,7 @@ T LocalDensityAtPrime(MyMatrix<T> const &S, GenusDensityDataFull<T> const &data,
 
 template <typename T, typename Tint>
 T MassRatioFromDensitiesFull(MyMatrix<T> const &S,
-                             GenusDensityDataFull<T> const &data,
+                             GenusDensityDataFull<T, Tint> const &data,
                              LocalDensityCache<T> &cache) {
   int n = data.odd.n;
   int m = S.rows();
@@ -1498,14 +1562,14 @@ T MassRatioFromDensitiesFull(MyMatrix<T> const &S,
     std::cerr << "LDOV: the mass ratio needs n - m >= 1\n";
     throw TerminalException{1};
   }
-  int64_t detS = DeterminantInt64<T, Tint>(S);
-  int64_t detT = data.odd.detT;
+  Tint detS = DeterminantTint<T, Tint>(S);
+  Tint const &detT = data.odd.detT;
   // Siegel's constant: 2 in the conventions of LocalDensity.h, halved when
   // n = m + 1 (checked on the certified representation masses of eleven odd
   // and sixteen even rank-14 genera, ranks 12 and 13)
   T eps = (n - m == 1) ? T(1) : T(2);
-  T val = eps * GenericDensityPart<T>(n, m, detS, detT);
-  for (int64_t p : BadPrimes(detS, detT)) {
+  T val = eps * GenericDensityPart<T, Tint>(n, m, detS, detT);
+  for (int64_t p : BadPrimes<Tint>(detS, detT)) {
     val *= LocalDensityAtPrime<T, Tint>(S, data, p, cache);
   }
   return val;

@@ -192,7 +192,7 @@ AmfZRow AmfZComputeRow(size_t i, int p, InvariantFamily<Tint> const &family,
 #endif
   // the sums of |X| times the number of lines of O sent to O2, divided by
   // |O| at the end
-  std::map<std::tuple<size_t, size_t, size_t>, int64_t> sums;
+  std::map<std::tuple<size_t, size_t, size_t>, Tint> sums;
   AmfZRow row;
   for (size_t i_orbit = 0; i_orbit < ListRepr.size(); i_orbit++) {
     std::vector<int> eLine = ProjectiveLineOfIndex(n, p, ListRepr.at(i_orbit));
@@ -201,8 +201,8 @@ AmfZRow AmfZComputeRow(size_t i, int p, InvariantFamily<Tint> const &family,
     if (!opt) {
       continue;
     }
-    int64_t size_X = static_cast<int64_t>(ListRepr.orbit_size(i_orbit));
-    row.n_neighbor += static_cast<size_t>(size_X);
+    Tint size_X = UniversalScalarConversion<Tint, size_t>(ListRepr.orbit_size(i_orbit));
+    row.n_neighbor += ListRepr.orbit_size(i_orbit);
     MyMatrix<Tint> GramN = UniversalMatrixConversion<Tint, T>(opt->GramN);
     size_t j = family_invariant_index<Tint, Tgroup>(family, GramN, os);
     if (N == 1) {
@@ -272,19 +272,20 @@ AmfZRow AmfZComputeRow(size_t i, int p, InvariantFamily<Tint> const &family,
       count[{static_cast<size_t>(o), static_cast<size_t>(o2)}]++;
     }
     for (auto const &[key, c] : count) {
-      sums[{key.first, j, key.second}] += size_X * c;
+      sums[{key.first, j, key.second}] += size_X * UniversalScalarConversion<Tint, int64_t>(c);
     }
   }
   for (auto const &[key, s] : sums) {
-    int64_t size_O =
-        static_cast<int64_t>(level[i].orbit_size[std::get<0>(key)]);
+    Tint size_O = UniversalScalarConversion<Tint, size_t>(
+        level[i].orbit_size[std::get<0>(key)]);
 #ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z
-    if (s % size_O != 0) {
+    if (ResInt(s, size_O) != 0) {
       std::cerr << "AMFZ: a Hecke matrix entry is not an integer\n";
       throw TerminalException{1};
     }
 #endif
-    row.entries[key] = s / size_O;
+    row.entries[key] =
+        UniversalScalarConversion<int64_t, Tint>(QuoInt(s, size_O));
   }
 #ifdef TIMINGS_ALGEBRAIC_MODULAR_FORMS_Z
   os << "|AMFZ: class " << i << " p=" << p << ", " << ListRepr.size()

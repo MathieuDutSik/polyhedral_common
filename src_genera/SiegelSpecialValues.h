@@ -44,17 +44,33 @@
 // Integers: Kronecker symbol, square-free parts, fundamental discriminants
 //
 
-// chi_D(a) for a fundamental discriminant D (D = 1: the trivial character).
-inline int QuadraticCharacter(int64_t D, int64_t a) {
+// chi_D(a) for a fundamental discriminant D (D = 1: the trivial character),
+// a > 0.
+template <typename Tint>
+int QuadraticCharacter(Tint const &D, int64_t a) {
   if (D == 1) {
     return 1;
   }
-  if (a > 0) {
-    return kronecker_symbol<int64_t>(D, a);
+  return kronecker_symbol<Tint>(D, UniversalScalarConversion<Tint, int64_t>(a));
+}
+
+// The discriminant of Q(sqrt(x)) for a nonzero integer x, 1 when x is a
+// square. x is a determinant: an unbounded integer.
+template <typename Tint> Tint FundamentalDiscriminantTint(Tint const &x) {
+  Tint d = SquareFreePart(x);
+  if (d == 1) {
+    return d;
   }
-  // chi_D(-1) is the sign of D
-  int sign = (D > 0) ? 1 : -1;
-  return sign * kronecker_symbol<int64_t>(D, -a);
+  Tint r = ResInt(d, Tint(4));
+  if (r < 0) {
+    r += 4;
+  }
+  return (r == 1) ? d : Tint(Tint(4) * d);
+}
+
+// (-1)^r x
+template <typename Tint> Tint SignedPowerTint(int r, Tint const &x) {
+  return (r % 2 == 0) ? x : Tint(-x);
 }
 
 //

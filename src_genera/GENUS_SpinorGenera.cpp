@@ -103,10 +103,8 @@ int main(int argc, char *argv[]) {
         MyMatrix<T> G(n, n);
         for (int i = 0; i < n; i++) {
           for (int j = i; j < n; j++) {
-            long x;
-            ls >> x;
-            G(i, j) = T(x);
-            G(j, i) = T(x);
+            ls >> G(i, j);
+            G(j, i) = G(i, j);
           }
         }
         if (n < 3) {

@@ -229,20 +229,23 @@ std::optional<T> RankOneHermitianMassOverK(MyMatrix<T> const &BM,
     std::vector<int64_t> odd(ps.begin(), ps.end());
     odd.erase(std::remove(odd.begin(), odd.end(), 2), odd.end());
     for (uint64_t sub = 0; sub < (uint64_t(1) << odd.size()) && !FE; sub++) {
-      int64_t Dodd = 1;
+      Tint Dodd(1);
       for (size_t i = 0; i < odd.size(); i++) {
         if ((sub >> i) & 1) {
-          Dodd *= (odd[i] % 4 == 1) ? odd[i] : -odd[i];
+          Dodd *= UniversalScalarConversion<Tint, int64_t>(
+              (odd[i] % 4 == 1) ? odd[i] : -odd[i]);
         }
       }
       for (int64_t two : {1, -4, 8, -8}) {
-        int64_t Dq = Dodd * two;
-        if (Dq >= 0) {
+        Tint Dq_T = Dodd * UniversalScalarConversion<Tint, int64_t>(two);
+        if (Dq_T >= 0) {
           continue;
         }
-        if (!SqrtInK(d * UniversalScalarConversion<T, int64_t>(Dq), K)) {
+        if (!SqrtInK(d * UniversalScalarConversion<T, Tint>(Dq_T), K)) {
           continue;
         }
+        // a conductor: the character group modulo Dq is listed
+        int64_t Dq = UniversalScalarConversion<int64_t, Tint>(Dq_T);
         int64_t N = std::lcm(FK.n, std::abs(Dq));
         AbelianField FK2 = LiftAbelianField(FK, N);
         std::vector<int64_t> HE;
@@ -407,8 +410,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
     Tint d_i = SquarefreePart(delta_i);
     int64_t d = UniversalScalarConversion<int64_t, Tint>(d_i);
     Tint s2 = delta_i / d_i;
-    Tint s_i = UniversalScalarConversion<Tint, double>(
-        std::round(std::sqrt(UniversalScalarConversion<double, Tint>(s2))));
+    Tint s_i = IntegerSquareRoot(s2);
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
     if (s_i * s_i != s2) {
       std::cerr << "ALB2_MASS: delta / d is not a square\n";
@@ -907,17 +909,8 @@ std::optional<T> RationalSquareRoot(T const &x) {
     return {};
   }
   Tint num = GetNumerator_z(x), den = GetDenominator_z(x);
-  auto isqrt = [](Tint const &n) -> std::optional<Tint> {
-    Tint s = UniversalScalarConversion<Tint, double>(
-        std::floor(std::sqrt(UniversalScalarConversion<double, Tint>(n))));
-    for (Tint t = s - 2; t <= s + 2; t += 1) {
-      if (t >= 0 && t * t == n) {
-        return t;
-      }
-    }
-    return {};
-  };
-  std::optional<Tint> a = isqrt(num), b = isqrt(den);
+  std::optional<Tint> a = exact_integer_root(num, 2);
+  std::optional<Tint> b = exact_integer_root(den, 2);
   if (!a || !b) {
     return {};
   }

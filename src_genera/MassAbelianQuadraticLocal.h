@@ -3,6 +3,7 @@
 #define SRC_GENERA_MASSABELIANQUADRATICLOCAL_H_
 
 // clang-format off
+#include "CheckedArithmetic.h"
 #include "MAT_MatrixModPrime.h"
 #include "ScalarNumberField.h"
 #include "ScalarAbelianField.h"
@@ -1076,7 +1077,7 @@ inline std::vector<std::vector<FqElt>> FqAllProjectivePoints(FiniteField const &
   std::vector<std::vector<FqElt>> res;
   for (int lead = 0; lead < m; lead++) {
     int nfree = m - lead - 1;
-    int64_t tot = MyPow<int64_t>(qf, nfree);
+    int64_t tot = CheckedPow<int64_t>(qf, nfree);
     for (int64_t u = 0; u < tot; u++) {
       std::vector<FqElt> v(m);
       v[lead] = FqOne(F);
@@ -2012,7 +2013,7 @@ std::optional<AbelianField> AbelianQuadraticExtensionFieldPrimes(
   for (int64_t p : ps) {
     int64_t pk = 1;
     int k = (p == 2) ? std::max(vp(FK.n, 2) + 1, 3) : std::max(vp(FK.n, p), 1);
-    pk *= MyPow<int64_t>(p, k);
+    pk *= CheckedPow<int64_t>(p, k);
     N = std::lcm(N, pk);
   }
   AbelianField FK2 = LiftAbelianField(FK, N);

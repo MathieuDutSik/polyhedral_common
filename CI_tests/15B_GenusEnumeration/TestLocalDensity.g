@@ -1204,6 +1204,59 @@ test_root_free_mass:=function(arith)
     return n_error;
 end;
 
+#
+# Determinants beyond 64 bits. Scaling S and T by c leaves the mass ratio
+# unchanged: for T = c E8 and S = (c a) it is 240 sigma_3(a/2), the number of
+# vectors of norm a of E8. The mass of the genus of c L is that of L, and the
+# number of overlattices c E8 of c E8 is one.
+#
+test_large_determinants:=function(arith)
+    local n_error, E8, ListCA, ListVal, ListC, i, truth;
+    n_error:=0;
+    E8:=cartan_E8();
+    ListCA:=[[1, 2^61], [1, 2^62], [1, 2*3^39], [1, 2^70], [210, 6], [210, 286], [30030, 6], [2^10, 14]];
+    ListVal:=get_genus_local_density(arith, "mass_ratio",
+        List(ListCA, x->Concatenation([8], Concatenation(x[1] * E8), [1], [x[1] * x[2]])));
+    if is_error(ListVal) then
+        return 1;
+    fi;
+    for i in [1..Length(ListCA)]
+    do
+        truth:=240 * Sum(DivisorsInt(ListCA[i][2] / 2), d->d^3);
+        if ListVal[i] <> truth then
+            Print("  mass ratio, [c, a]=", ListCA[i], ": got ", ListVal[i], " expected ", truth, "\n");
+            n_error:=n_error + 1;
+        fi;
+    od;
+    ListC:=[1, 6, 2^7, 210, 2^10, 30030, 3^30];
+    ListVal:=get_genus_local_density(arith, "genus_mass",
+        List(ListC, c->Concatenation([8], Concatenation(c * E8))));
+    if is_error(ListVal) then
+        return n_error + 1;
+    fi;
+    for i in [1..Length(ListC)]
+    do
+        if ListVal[i] <> 1 / 696729600 then
+            Print("  genus mass, c=", ListC[i], ": got ", ListVal[i], "\n");
+            n_error:=n_error + 1;
+        fi;
+    od;
+    ListVal:=get_genus_local_density(arith, "full_rank_mass",
+        List(ListC, c->Concatenation([8], Concatenation(c * E8), Concatenation(c * E8))));
+    if is_error(ListVal) then
+        return n_error + 1;
+    fi;
+    for i in [1..Length(ListC)]
+    do
+        if ListVal[i] <> 1 then
+            Print("  full rank mass, c=", ListC[i], ": got ", ListVal[i], "\n");
+            n_error:=n_error + 1;
+        fi;
+    od;
+    Print("  large determinants: ", Length(ListCA) + 2 * Length(ListC), " values\n");
+    return n_error;
+end;
+
 FullTest:=function()
     local n_error, arith, eTest, n_err;
     n_error:=0;
@@ -1228,7 +1281,8 @@ FullTest:=function()
                       ["certified_high_rank", test_certified_high_rank],
                       ["full_rank_enumerated", test_full_rank_enumerated],
                       ["root_embedding", test_root_embedding],
-                      ["root_free_mass", test_root_free_mass]]
+                      ["root_free_mass", test_root_free_mass],
+                      ["large_determinants", test_large_determinants]]
         do
             n_err:=eTest[2](arith);
             Print("arith=", arith, " test=", eTest[1], " n_error=", n_err, "\n");

@@ -3,6 +3,7 @@
 #define SRC_GENERA_MASSABELIANQUADRATIC_H_
 
 // clang-format off
+#include "CheckedArithmetic.h"
 #include "MassAbelianQuadraticLocal.h"
 #include "MassQuadraticHeckeL.h"
 // clang-format on
@@ -148,20 +149,23 @@ QuadraticMassAbelianLattice(MyMatrix<T> const &B,
       std::vector<int64_t> odd(ps.begin(), ps.end());
       odd.erase(std::remove(odd.begin(), odd.end(), 2), odd.end());
       for (uint64_t sub = 0; sub < (uint64_t(1) << odd.size()) && !sm; sub++) {
-        int64_t Dodd = 1;
+        Tint Dodd(1);
         for (size_t i = 0; i < odd.size(); i++) {
           if ((sub >> i) & 1) {
-            Dodd *= (odd[i] % 4 == 1) ? odd[i] : -odd[i];
+            Dodd *= UniversalScalarConversion<Tint, int64_t>(
+              (odd[i] % 4 == 1) ? odd[i] : -odd[i]);
           }
         }
         for (int64_t two : {1, -4, 8, -8}) {
-          int64_t Dq = Dodd * two;
-          if (Dq == 1) {
+          Tint Dq_T = Dodd * UniversalScalarConversion<Tint, int64_t>(two);
+          if (Dq_T == 1) {
             continue;
           }
-          if (!SqrtInK(d * UniversalScalarConversion<T, int64_t>(Dq), K)) {
+          if (!SqrtInK(d * UniversalScalarConversion<T, Tint>(Dq_T), K)) {
             continue;
           }
+          // a conductor: the character group modulo Dq is listed
+          int64_t Dq = UniversalScalarConversion<int64_t, Tint>(Dq_T);
 #ifdef DEBUG_ABQUAD
           std::cerr << "ABQUAD: E = K(sqrt " << Dq << ")\n";
 #endif
@@ -657,7 +661,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
       return affine(aug, nvar);
     };
     auto n_lifts = [&](std::pair<std::vector<int64_t>, IMat> const &sp) -> size_t {
-      size_t n_y = MyPow<size_t>(static_cast<size_t>(p), sp.second.size());
+      size_t n_y = CheckedPow<size_t>(static_cast<size_t>(p), sp.second.size());
       return n_y;
     };
     auto make_lift = [&](GMat const &gm, int j,

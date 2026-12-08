@@ -110,12 +110,8 @@ std::pair<T, T> DeterminantOverK(ImagQuadRing<T> const &ring,
 
 // Whether the nonzero rational x is a norm from Q_p(sqrt D).
 template <typename T> bool IsLocalNormQuadratic(T const &x, int64_t D, int64_t p) {
-  auto num_z = GetNumerator_z(x);
-  auto den_z = GetDenominator_z(x);
-  int64_t num = UniversalScalarConversion<int64_t, decltype(num_z)>(num_z);
-  int64_t den = UniversalScalarConversion<int64_t, decltype(den_z)>(den_z);
-  // x and x den^2 = num den have the same class
-  PadicClass cx = PadicFromInt64(num * den, p);
+  using Tint = typename underlying_z_ring<T>::ring_type;
+  PadicClass cx = PadicFromRational<T, Tint>(x, p);
   PadicClass cD = PadicFromInt64(D, p);
   return HilbertSymbolClass(cx, cD, p) == 1;
 }

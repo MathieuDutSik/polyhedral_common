@@ -3,6 +3,7 @@
 #define SRC_GENERA_MASSABELIANHERMITIAN_H_
 
 // clang-format off
+#include "CheckedArithmetic.h"
 #include "LocalGramOverOK.h"
 #include "ScalarAbelianField.h"
 #include "ClassicalGroupOrders.h"
@@ -347,10 +348,7 @@ inline bool GDIsLocalNorm(ElemE<T> x, GenericDyadic<T> const &C) {
 inline std::vector<std::vector<size_t>> GDLines(int m, size_t nr) {
   std::vector<std::vector<size_t>> res;
   for (int lead = 0; lead < m; lead++) {
-    size_t n_tail = 1;
-    for (int i = lead + 1; i < m; i++) {
-      n_tail *= nr;
-    }
+    size_t n_tail = CheckedPow<size_t>(nr, m - lead - 1);
     for (size_t u = 0; u < n_tail; u++) {
       std::vector<size_t> a(m, 0);
       a[lead] = 1;

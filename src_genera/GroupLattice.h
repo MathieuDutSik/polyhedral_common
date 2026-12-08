@@ -3,6 +3,7 @@
 #define SRC_GENERA_GROUPLATTICE_H_
 
 // clang-format off
+#include "CheckedArithmetic.h"
 #include "GenusEnumerationGroup.h"
 #include "GroupNeighborModP.h"
 #include "MAT_MatrixModPrime.h"
@@ -101,10 +102,7 @@ IrreducibleSubmodulesOf(RowSpaceModP const &W,
   }
   // the coefficient vectors of W, normalized by a leading 1
   std::vector<T_residue> c(k, 0);
-  size_t total = 1;
-  for (int i = 0; i < k; i++) {
-    total *= p;
-  }
+  size_t total = CheckedPow<size_t>(p, k);
   for (size_t idx = 1; idx < total; idx++) {
     size_t x = idx;
     int lead = -1;

@@ -87,9 +87,7 @@ template <typename T> MyMatrix<T> ReadSquareMatrixEntries(std::istream &is, int 
   MyMatrix<T> S(m, m);
   for (int i = 0; i < m; i++) {
     for (int j = 0; j < m; j++) {
-      long val;
-      is >> val;
-      S(i, j) = T(val);
+      is >> S(i, j);
     }
   }
   return S;
@@ -124,7 +122,7 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
     n_written++;
   };
   LocalDensityCache<T> cache;
-  std::map<std::vector<T>, GenusDensityDataFull<T>> genus_data;
+  std::map<std::vector<T>, GenusDensityDataFull<T, Tint>> genus_data;
   FullRankOverlatticeCache<T> full_rank_cache;
   RootEmbeddingCache<Tint> root_cache;
   std::optional<RootMassSystem<Tint>> root_system;
@@ -146,14 +144,16 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
       push(GeneralizedBernoulli<T>(k, D));
     } else if (task == "euler_value") {
       int n, m;
-      int64_t detS, detT, p;
+      Tint detS, detT;
+      int64_t p;
       is >> n >> m >> detS >> detT >> p;
-      push(EulerValueAtPrime<T>(GoodPrimeEulerTerms(n, m, detS, detT), p));
+      push(EulerValueAtPrime<T, Tint>(
+          GoodPrimeEulerTerms<Tint>(n, m, detS, detT), p));
     } else if (task == "generic_part") {
       int n, m;
-      int64_t detS, detT;
+      Tint detS, detT;
       is >> n >> m >> detS >> detT;
-      push(GenericDensityPart<T>(n, m, detS, detT));
+      push(GenericDensityPart<T, Tint>(n, m, detS, detT));
     } else if (task == "siegel_series") {
       int64_t p;
       int m;
@@ -162,13 +162,14 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
       emit(
           PolynomialToGAP(SiegelSeriesPolynomial<T, Tint>(S, p, cache.siegel)));
     } else if (task == "rank_one_density") {
-      int64_t p, a;
+      int64_t p;
+      T a;
       int n;
       is >> p >> n;
       MyMatrix<T> Tg = ReadSquareMatrixEntries<T>(is, n);
       is >> a;
       SiegelJordanBlocks q = SiegelJordanBlocksOf<T, Tint>(Tg / T(2), p);
-      push(RankOneDensity<T>(q, PadicFromInt64(a, p), cache.bad));
+      push(RankOneDensity<T>(q, PadicFromRational<T, Tint>(a, p), cache.bad));
     } else if (task == "unit_chain") {
       int64_t p;
       int n, m;
@@ -302,14 +303,9 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
         return oss.str();
       };
       std::vector<std::array<int, 5>> raw = TwoAdicSymbolRaw<T, Tint>(Tg);
-      int64_t det = DeterminantInt64<T, Tint>(Tg);
-      int v_det = 0;
-      while (det % 2 == 0) {
-        det /= 2;
-        v_det++;
-      }
-      std::optional<std::vector<int>> key = LocalSymbolKeyModular(
-          UniversalMatrixConversion<int64_t, T>(Tg), 2, v_det);
+      int v_det = RationalValuation(DeterminantMat(Tg), 2);
+      std::optional<std::vector<int>> key =
+          LocalSymbolKeyModular(UniversalMatrixConversion<Tint, T>(Tg), 2, v_det);
       std::vector<std::array<int, 5>> modular;
       if (key) {
         for (size_t i = 0; i + 4 < key->size(); i += 5) {

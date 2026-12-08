@@ -141,7 +141,8 @@ PiRadical<T> PMass(std::vector<int> const &species,
 }
 
 // The standard p-mass std_p of a lattice of rank n and determinant det.
-template <typename T> T StandardPMass(int n, int64_t det, int64_t p) {
+template <typename T, typename Tint>
+T StandardPMass(int n, Tint const &det, int64_t p) {
   int s = (n + 1) / 2;
   T p_T = UniversalScalarConversion<T, int64_t>(p);
   T std_inv(2);
@@ -151,9 +152,10 @@ template <typename T> T StandardPMass(int n, int64_t det, int64_t p) {
     std_inv *= T(1) - T(1) / pk;
   }
   if (n % 2 == 0) {
-    int64_t D = SignedPower(s, det);
+    Tint D = SignedPowerTint(s, det);
     // the Kronecker symbol (4 D / p): 0 at p = 2 and at p | D
-    int eps = (p == 2) ? 0 : kronecker_symbol<int64_t>(D, p);
+    int eps = (p == 2) ? 0 : kronecker_symbol<Tint>(
+                                 D, UniversalScalarConversion<Tint, int64_t>(p));
     T ps = MyPow<T>(p_T, s);
     std_inv *= T(1) - UniversalScalarConversion<T, int64_t>(eps) / ps;
   }
@@ -165,9 +167,9 @@ template <typename T, typename Tint> T GenusMass(MyMatrix<T> const &Gram) {
   if (n == 1) {
     return T(1) / T(2);
   }
-  int64_t det = DeterminantInt64<T, Tint>(Gram);
+  Tint det = DeterminantTint<T, Tint>(Gram);
   int s = (n + 1) / 2;
-  std::vector<int64_t> primes = BadPrimes(1, det);
+  std::vector<int64_t> primes = BadPrimes<Tint>(Tint(1), det);
   // the standard mass
   PiRadical<T> std_mass = {T(2), T(-n * (n + 1)) / T(4), T(1)};
   for (int j = 1; j <= n; j++) {
@@ -177,8 +179,9 @@ template <typename T, typename Tint> T GenusMass(MyMatrix<T> const &Gram) {
     std_mass = std_mass * ZetaEvenValue<T>(2 * k);
   }
   if (n % 2 == 0) {
-    int64_t D = SignedPower(s, det);
-    int64_t d = FundamentalDiscriminant(D);
+    // the conductor of the L-function, whose value is a sum of |d| terms
+    int64_t d = UniversalScalarConversion<int64_t, Tint>(
+        FundamentalDiscriminantTint(SignedPowerTint(s, det)));
     std_mass = std_mass * LQuadraticValue<T>(s, d);
     // the Euler factors at the primes of the local symbols
     for (int64_t p : primes) {
@@ -221,7 +224,7 @@ template <typename T, typename Tint> T GenusMass(MyMatrix<T> const &Gram) {
       m_p = PMass<T>(SpeciesListOdd(sym, p), scale_rank, p);
     }
     mass = mass * m_p *
-           PiRadicalRational<T>(T(1) / StandardPMass<T>(n, det, p));
+           PiRadicalRational<T>(T(1) / StandardPMass<T, Tint>(n, det, p));
   }
   return PiRadicalToRational(mass);
 }

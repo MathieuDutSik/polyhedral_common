@@ -3,6 +3,7 @@
 #define SRC_GENERA_SYMMETRICORBITCOUNTING_H_
 
 // clang-format off
+#include "CheckedArithmetic.h"
 #include "SiegelSeries.h"
 #include "ResidueArithmetic.h"
 #include <algorithm>
@@ -100,7 +101,7 @@ inline std::vector<int> SymmetricOrbitKey(std::vector<T_residue> a, int j,
     }
     T_residue piv = a[i0 * j + i0] % mod;
     int v = val(piv);
-    T_residue pv = MyPow<T_residue>(p, v);
+    T_residue pv = CheckedPow<T_residue>(p, v);
     T_residue u = piv / pv;
     T_residue u_inv = ResInv(u, mod);
     // the Schur complement: a_rs <- a_rs - (a_ri / a_ii) a_is
@@ -149,7 +150,7 @@ inline SymmetricOrbits BuildSymmetricOrbits(T_small_prime p, int k, int j) {
   so.p = p;
   so.k = k;
   so.j = j;
-  so.mod = MyPow<T_residue>(p, k);
+  so.mod = CheckedPow<T_residue>(p, k);
   T_residue nonres = ResLeastNonResidue(p);
   // the levels of the j diagonal entries, non-decreasing, level k for 0
   std::vector<int> levels(j, 0);
@@ -171,12 +172,12 @@ inline SymmetricOrbits BuildSymmetricOrbits(T_small_prime p, int k, int j) {
           int last = -1;
           for (int e = 0; e < j; e++) {
             if (levels[e] == v) {
-              M[e * j + e] = MyPow<T_residue>(p, v);
+              M[e * j + e] = CheckedPow<T_residue>(p, v);
               last = e;
             }
           }
           if (minus) {
-            M[last * j + last] = ResMul(MyPow<T_residue>(p, v), nonres, so.mod);
+            M[last * j + last] = ResMul(CheckedPow<T_residue>(p, v), nonres, so.mod);
           }
         }
         std::vector<int> key = SymmetricOrbitKey(M, j, p, k, so.mod);
@@ -206,11 +207,11 @@ SymmetricOrbitTransitions(SymmetricOrbits &so, int e, T_residue u) {
   }
   int j = so.j;
   T_residue mod = so.mod;
-  T_residue c = (e >= so.k) ? 0 : ResMul(MyPow<T_residue>(so.p, e), u, mod);
+  T_residue c = (e >= so.k) ? 0 : ResMul(CheckedPow<T_residue>(so.p, e), u, mod);
   int no = so.n_orbit();
   std::vector<std::vector<int64_t>> H(no, std::vector<int64_t>(no, 0));
   std::vector<T_residue> x(j, 0);
-  uint64_t n_vec = MyPow<uint64_t>(mod, j);
+  uint64_t n_vec = CheckedPow<uint64_t>(mod, j);
   for (int C = 0; C < no; C++) {
     std::vector<T_residue> const &SC = so.rep[C];
     for (uint64_t idx = 0; idx < n_vec; idx++) {

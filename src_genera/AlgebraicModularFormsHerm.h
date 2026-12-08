@@ -232,16 +232,15 @@ HermLevelSpace HermGetLevelSpace(HermLatticeData<T, Tint> const &L,
   std::vector<int64_t> H = HnfKeyModM(res.rows_nL, n, M);
   int d = L.ord->deg;
   int m = n / d;
-  int64_t target = 1;
-  for (int k = 0; k < m - 1; k++) {
-    target *= M;
-  }
+  Tint target = MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(M), m - 1);
   std::vector<int64_t> diag(n);
-  int64_t total = 1;
+  Tint total_T(1);
   for (int i = 0; i < n; i++) {
     diag[i] = H[i * n + i];
-    total *= diag[i];
+    total_T *= UniversalScalarConversion<Tint, int64_t>(diag[i]);
   }
+  // the vectors of the transversal, which are all visited
+  int64_t total = UniversalScalarConversion<int64_t, Tint>(total_T);
   std::vector<int64_t> z(n, 0);
   for (int64_t idx = 0; idx < total; idx++) {
     int64_t w = idx;
@@ -250,9 +249,9 @@ HermLevelSpace HermGetLevelSpace(HermLatticeData<T, Tint> const &L,
       w /= diag[i];
     }
     std::vector<int64_t> key = res.line_key(z);
-    int64_t index = 1;
+    Tint index(1);
     for (int i = 0; i < n; i++) {
-      index *= key[i * n + i];
+      index *= UniversalScalarConversion<Tint, int64_t>(key[i * n + i]);
     }
     if (index != target || res.map_line.count(key) == 1) {
       continue;
@@ -365,10 +364,10 @@ AmfZRow HermAmfComputeRow(CMOrder<T, Tint> const &ord,
 #endif
   // the sums of |X| times the number of lines of O sent to O2, divided by
   // |O| at the end
-  std::map<std::tuple<size_t, size_t, size_t>, int64_t> sums;
+  std::map<std::tuple<size_t, size_t, size_t>, Tint> sums;
   AmfZRow row;
   for (auto const &[idx, size] : l_orbit) {
-    int64_t size_X = static_cast<int64_t>(size);
+    Tint size_X = UniversalScalarConversion<Tint, size_t>(size);
     for (auto const &Bn : HermNeighbors(L, np, ls.line_vector(idx))) {
       row.n_neighbor += size;
       MyMatrix<T> A_M = Bn * A_i;
@@ -445,20 +444,21 @@ AmfZRow HermAmfComputeRow(CMOrder<T, Tint> const &ord,
                static_cast<size_t>(level_j.orbit_of_line[*opt])}]++;
       }
       for (auto const &[key, c] : count) {
-        sums[{key.first, j, key.second}] += size_X * c;
+        sums[{key.first, j, key.second}] += size_X * UniversalScalarConversion<Tint, int64_t>(c);
       }
     }
   }
   for (auto const &[key, s] : sums) {
-    int64_t size_O =
-        static_cast<int64_t>(level[i].orbit_size[std::get<0>(key)]);
+    Tint size_O = UniversalScalarConversion<Tint, size_t>(
+        level[i].orbit_size[std::get<0>(key)]);
 #ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_HERM
-    if (s % size_O != 0) {
+    if (ResInt(s, size_O) != 0) {
       std::cerr << "AMFH: a Hecke matrix entry is not an integer\n";
       throw TerminalException{1};
     }
 #endif
-    row.entries[key] = s / size_O;
+    row.entries[key] =
+        UniversalScalarConversion<int64_t, Tint>(QuoInt(s, size_O));
   }
 #ifdef TIMINGS_ALGEBRAIC_MODULAR_FORMS_HERM
   os << "|AMFH: class " << i << " " << np.P.name << ", " << l_orbit.size()

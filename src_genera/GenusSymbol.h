@@ -3,6 +3,7 @@
 #define SRC_GENERA_GENUSSYMBOL_H_
 
 // clang-format off
+#include "CheckedArithmetic.h"
 #include "ResidueArithmeticLegacy.h"
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
@@ -117,15 +118,16 @@ template <typename Tint> Tint GenusSymbolDeterminant(GenusSymbol const &s) {
   return det;
 }
 
+// The scales p^k are written as unbounded integers (mpz_class: the symbol
+// carries no arithmetic type).
 inline std::string GenusSymbolString(GenusSymbol const &s) {
   std::string str = s.even ? "II" : "I";
-  auto comp = [](int64_t q, int rank, int sign) -> std::string {
-    return "{" + std::to_string(q) + "}^{" +
+  auto comp = [](mpz_class const &q, int rank, int sign) -> std::string {
+    return "{" + q.get_str() + "}^{" +
            std::to_string(sign * rank) + "}";
   };
-  auto power = [](int64_t p, int k) -> int64_t {
-    int64_t q = MyPow<int64_t>(p, k);
-    return q;
+  auto power = [](int64_t p, int k) -> mpz_class {
+    return MyPow<mpz_class>(UniversalScalarConversion<mpz_class, int64_t>(p), k);
   };
   size_t i = 0;
   while (i < s.sym2.size()) {
@@ -442,7 +444,13 @@ template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) 
   std::map<int64_t, std::vector<std::array<int, 3>>> comps_odd;
   // reads {q}^{n}, returns (p, k, rank, sign)
   auto read_component = [&]() -> std::array<int64_t, 4> {
-    int64_t q = read_integer(read_item(), 18);
+    std::string item_q = read_item();
+    for (char c : item_q) {
+      if (c < '0' || c > '9') {
+        fail("not a scale: " + item_q);
+      }
+    }
+    Tint q(item_q);
     if (pos >= str.size() || str[pos] != '^') {
       fail("a missing ^");
     }
@@ -451,12 +459,14 @@ template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) 
     // 1 is the scale 2^0
     std::pair<int64_t, size_t> pk{2, 0};
     if (q != 1) {
-      std::optional<std::pair<int64_t, size_t>> opt =
-          PrimePowerDecomposition(q);
+      std::optional<std::pair<Tint, size_t>> opt = PrimePowerDecomposition(q);
       if (!opt) {
         fail("a scale that is not a prime power");
       }
-      pk = *opt;
+      if (opt->first > MyPow<Tint>(Tint(2), 62)) {
+        fail("a prime that is too large");
+      }
+      pk = {UniversalScalarConversion<int64_t, Tint>(opt->first), opt->second};
     }
     return {pk.first, static_cast<int64_t>(pk.second), std::abs(e),
             (e < 0) ? -1 : 1};

@@ -3,6 +3,7 @@
 #define SRC_GENERA_MASSGROUPCOMPONENTS_H_
 
 // clang-format off
+#include "CheckedArithmetic.h"
 #include "MassMultiplicityLocalFactor.h"
 #include "MassCyclotomicHermitian.h"
 #include "MassAbelianHermitian.h"
@@ -1234,7 +1235,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
             bool enlarged = false;
             for (Tint const &p_i : pr) {
               int64_t pp = UniversalScalarConversion<int64_t, Tint>(p_i);
-              size_t n_el = MyPow<size_t>(static_cast<size_t>(pp), c);
+              size_t n_el = CheckedPow<size_t>(static_cast<size_t>(pp), c);
               for (size_t sidx = 1; sidx < n_el && !enlarged; sidx++) {
                 size_t tt = sidx;
                 MyMatrix<T> x = ZeroMatrix<T>(mX, mX);

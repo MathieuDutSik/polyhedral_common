@@ -996,10 +996,9 @@ T AlphaUnimodularTarget(MyMatrix<T> const &S, int64_t p, int k, int xi_T,
     val *= T(1) - MyPowSigned(p_T, 2 * i) * X * X;
   }
   if (m % 2 == 0) {
-    Tint detS_int = UniversalScalarConversion<Tint, T>(DeterminantMat(S));
-    int64_t detS = UniversalScalarConversion<int64_t, Tint>(detS_int);
-    int64_t DB = FundamentalDiscriminant(SignedPower(m / 2, detS));
-    int xi_B = QuadraticCharacter(DB, p);
+    T detS = DeterminantMat(S);
+    T disc = (m % 4 == 0) ? detS : T(-detS);
+    int xi_B = ChiPadic(PadicFromRational<T, Tint>(disc, p), p);
     val /= T(1) - MyPowSigned(p_T, m / 2) * T(xi_B) * X;
   }
   if (p == 2) {

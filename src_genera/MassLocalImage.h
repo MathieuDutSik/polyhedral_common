@@ -3,6 +3,7 @@
 #define SRC_GENERA_MASSLOCALIMAGE_H_
 
 // clang-format off
+#include "CheckedArithmetic.h"
 #include "ResidueArithmeticLegacy.h"
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
@@ -272,7 +273,7 @@ inline std::vector<ModRowsI64> LiftSolutions(ModRowsI64 const &g, ModRowsI64 con
     return {};
   }
   std::vector<ModRowsI64> res;
-  size_t n_sol = MyPow<size_t>(static_cast<size_t>(p), sp->ker.size());
+  size_t n_sol = CheckedPow<size_t>(static_cast<size_t>(p), sp->ker.size());
   std::vector<int64_t> coef(sp->ker.size());
   for (size_t s = 0; s < n_sol; s++) {
     size_t t = s;
@@ -291,7 +292,7 @@ SolutionsModP(ModRowsI64 const &A, int64_t p, size_t max_solution,
               size_t max_node) {
   size_t m = A.size();
   std::vector<std::vector<int64_t>> vects;
-  size_t n_vect = MyPow<size_t>(static_cast<size_t>(p), m);
+  size_t n_vect = CheckedPow<size_t>(static_cast<size_t>(p), m);
   for (size_t u = 0; u < n_vect; u++) {
     std::vector<int64_t> v(m);
     size_t t = u;
@@ -482,7 +483,7 @@ inline void HowellFormCheck(ModRowsI64 const &rows, ModRowsI64 const &H,
   if (in_check || rows.empty()) {
     return;
   }
-  int64_t N = MyPow<int64_t>(p, C);
+  int64_t N = CheckedPow<int64_t>(p, C);
   size_t r = rows[0].size();
   double sz = std::pow(static_cast<double>(N), static_cast<double>(r));
   if (sz > 20000) {
@@ -555,7 +556,7 @@ inline ModRowsI64 HowellFormPrimePower(ModRowsI64 rows, int64_t p, int C) {
 #ifdef SANITY_CHECK_HOWELL_FORM_EXTENSIVE
   ModRowsI64 const rows_in = rows;
 #endif
-  int64_t N = MyPow<int64_t>(p, C);
+  int64_t N = CheckedPow<int64_t>(p, C);
   auto mulmod = [&](int64_t x, int64_t y) -> int64_t {
     return ResMulI64(x, y, N);
   };
@@ -597,7 +598,7 @@ inline ModRowsI64 HowellFormPrimePower(ModRowsI64 rows, int64_t p, int C) {
     }
     std::vector<int64_t> pr = W[imin];
     W.erase(W.begin() + static_cast<long>(imin));
-    int64_t pv = MyPow<int64_t>(p, vmin);
+    int64_t pv = CheckedPow<int64_t>(p, vmin);
     // pivot p^vmin
     int64_t u = pr[j] / pv;
     int64_t ui = inv_mod(u);
@@ -633,7 +634,7 @@ inline ModRowsI64 HowellFormPrimePower(ModRowsI64 rows, int64_t p, int C) {
   // the entries above the pivots in [0, p^v)
   for (size_t i = 0; i < R.size(); i++) {
     size_t j = piv_col[i];
-    int64_t pv = MyPow<int64_t>(p, piv_val[i]);
+    int64_t pv = CheckedPow<int64_t>(p, piv_val[i]);
     for (size_t k = 0; k < i; k++) {
       int64_t q = R[k][j] / pv;
       if (q != 0) {
@@ -689,7 +690,7 @@ inline int MultiplicityNewtonPrecision(int64_t p) {
 inline std::pair<ModRowsI64, std::vector<int>>
 JordanBasisModPW(ModRowsI64 const &A, int64_t p, int W) {
   size_t m = A.size();
-  int64_t pW = MyPow<int64_t>(p, W);
+  int64_t pW = CheckedPow<int64_t>(p, W);
   auto mulmod = [&](int64_t x, int64_t y) -> int64_t {
     return ResMulI64(x, y, pW);
   };
@@ -778,7 +779,7 @@ JordanBasisModPW(ModRowsI64 const &A, int64_t p, int W) {
       add(ia, ib, 1);
       diag = ia;
     }
-    int64_t pv = MyPow<int64_t>(p, vmin);
+    int64_t pv = CheckedPow<int64_t>(p, vmin);
     if (diag != m) {
       swap_idx(diag, start);
       int64_t u0 = M[start][start] / pv;
@@ -1048,7 +1049,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
       small_space = false;
     }
   }
-  int64_t pc = MyPow<int64_t>(p, c);
+  int64_t pc = CheckedPow<int64_t>(p, c);
   ModRowsI64 Ap(m, std::vector<int64_t>(m));
   for (size_t a = 0; a < m; a++) {
     for (size_t b = 0; b < m; b++) {
@@ -1076,7 +1077,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
   // the inverse of a modulo M, gcd(a, M) = 1
   auto inv_mod = [](int64_t a, int64_t M) -> int64_t { return ResInvI64(a, M); };
   auto pow_p = [&](int k) -> int64_t {
-    int64_t r = MyPow<int64_t>(p, k);
+    int64_t r = CheckedPow<int64_t>(p, k);
     return r;
   };
   auto mulmod = [](int64_t x, int64_t y, int64_t M) -> int64_t {
@@ -2722,7 +2723,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsSear
   std::cerr << "\n";
 #endif
   int W = MultiplicityNewtonPrecision(p);
-  int64_t pW = MyPow<int64_t>(p, W);
+  int64_t pW = CheckedPow<int64_t>(p, W);
   auto matmul = [](ModRowsI64 const &X, ModRowsI64 const &Y, int64_t M) -> ModRowsI64 {
     return ModRowsProductI64(X, Y, M);
   };
@@ -2868,7 +2869,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsSear
   if (!gens) {
     return {};
   }
-  int64_t pc = MyPow<int64_t>(p, c);
+  int64_t pc = CheckedPow<int64_t>(p, c);
   std::vector<ModRowsI64> res;
   for (auto const &g : *gens) {
     res.push_back(matmul(matmul(P, g, pc), Pinv, pc));
@@ -3092,7 +3093,7 @@ LocalStabilizerImage(ModRowsI64 const &A_in, std::vector<ModRowsI64> const &basi
       }
       ker.push_back(v);
     }
-    size_t n_sol = MyPow<size_t>(static_cast<size_t>(p), ker.size());
+    size_t n_sol = CheckedPow<size_t>(static_cast<size_t>(p), ker.size());
     std::vector<Coord> res;
     for (size_t u = 0; u < n_sol; u++) {
       Coord y = part;

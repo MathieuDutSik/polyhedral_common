@@ -107,7 +107,7 @@ RootFreeMassResult<T> ComputeRootFreeMass(MyMatrix<T> const &Tgram,
   }
   RootFreeMassResult<T> res;
   res.mass = GenusMass<T, Tint>(Tgram);
-  GenusDensityDataFull<T> data =
+  GenusDensityDataFull<T, Tint> data =
       ComputeGenusDensityDataFull<T, Tint>(Tgram, caches.density.siegel);
   size_t n_type = sys.types.size();
   res.x.resize(n_type);

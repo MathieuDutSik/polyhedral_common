@@ -3,6 +3,7 @@
 #define SRC_GENERA_LOCALDENSITYBADPRIMES_H_
 
 // clang-format off
+#include "CheckedArithmetic.h"
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
 #include "SymmetricOrbitCounting.h"
@@ -92,7 +93,7 @@ inline std::pair<int, T_character> ResidueClassKey(T_residue c,
   if (p != 2) {
     return {v, ResKronecker(c, p)};
   }
-  T_residue rem = MyPow<T_residue>(2, k - v);
+  T_residue rem = CheckedPow<T_residue>(2, k - v);
   T_residue mod_u = std::min<T_residue>(8, rem);
   return {v, static_cast<T_character>(c % mod_u)};
 }
@@ -101,7 +102,7 @@ inline ResidueClasses BuildResidueClasses(T_small_prime p, int k) {
   ResidueClasses rc;
   rc.p = p;
   rc.k = k;
-  rc.modulus = MyPow<T_residue>(p, k);
+  rc.modulus = CheckedPow<T_residue>(p, k);
   std::map<std::pair<int, T_character>, int> index;
   rc.class_of.resize(rc.modulus);
   for (T_residue c = 0; c < rc.modulus; c++) {
@@ -268,7 +269,7 @@ T CountRepresentationsModPk(ResidueClasses const &rc,
   if (a.val >= rc.k) {
     a_res = 0;
   } else {
-    a_res = ResMul(MyPow<T_residue>(rc.p, a.val), a.unit, rc.modulus);
+    a_res = ResMul(CheckedPow<T_residue>(rc.p, a.val), a.unit, rc.modulus);
     // a.unit is only known modulo UnitModulus(p), which is all the class
     // of a depends on
   }
@@ -526,7 +527,7 @@ std::optional<T> CountingDensity(std::vector<PadicClass> const &Sigma,
       target[i * j + i] =
           (Sigma[i].val >= k)
               ? 0
-              : ResMul(MyPow<T_residue>(p, Sigma[i].val), Sigma[i].unit, so.mod);
+              : ResMul(CheckedPow<T_residue>(p, Sigma[i].val), Sigma[i].unit, so.mod);
     }
     T N = state[so.index.at(SymmetricOrbitKey(target, j, p, k, so.mod))];
     return N / MyPowSigned(p_T, k * (n * j - j * (j + 1) / 2));
@@ -878,24 +879,18 @@ std::optional<T> UnitChainDensity(MyMatrix<T> const &S,
   determinant, and the diagonal Jordan classes of T / 2 at every odd prime
   dividing the determinant.
  */
-struct GenusDensityData {
+template <typename Tint> struct GenusDensityData {
   int n;
-  int64_t detT;
+  Tint detT;
   std::map<int64_t, std::vector<PadicClass>> odd_diagonal;
 };
 
 template <typename T, typename Tint>
-int64_t DeterminantInt64(MyMatrix<T> const &M) {
-  Tint d = UniversalScalarConversion<Tint, T>(DeterminantMat(M));
-  return UniversalScalarConversion<int64_t, Tint>(d);
-}
-
-template <typename T, typename Tint>
-GenusDensityData ComputeGenusDensityData(MyMatrix<T> const &Tgram) {
-  GenusDensityData data;
+GenusDensityData<Tint> ComputeGenusDensityData(MyMatrix<T> const &Tgram) {
+  GenusDensityData<Tint> data;
   data.n = Tgram.rows();
-  data.detT = DeterminantInt64<T, Tint>(Tgram);
-  for (T_small_prime p : BadPrimes(1, data.detT)) {
+  data.detT = DeterminantTint<T, Tint>(Tgram);
+  for (T_small_prime p : BadPrimes<Tint>(Tint(1), data.detT)) {
     if (p != 2) {
       data.odd_diagonal[p] = OddDiagonalClasses<T, Tint>(Tgram, p);
     }

@@ -236,6 +236,33 @@ A build of polyhedral_common code must produce no compiler warnings. The only wa
 
 When adding code, run a clean build and check the compiler output; do not assume "it worked last time" carries over.
 
+## The integer types: what may be a machine integer
+
+A machine integer wraps around silently, and gives a wrong result rather than
+an error. Its use is decided by what the number is, not by how large it is in
+the cases at hand:
+
+- **The size of an object that exists in RAM** (the length of a list, an index
+  into it): `size_t`.
+- **The order of a group, the size of an orbit that is not listed**: `Tint` or
+  `TintGroup`, never `size_t` or `int64_t`.
+- **A determinant, a discriminant, an index of lattices, a mass**: `T` or
+  `Tint`, never `int64_t`. So are their products, and the powers `p^k`.
+- **The entries of a Gram matrix or of a change of basis**: `T` or `Tint`. A
+  kernel may use `int64_t` for speed when a bound on all of its intermediate
+  values has been checked before, with the `Tint` version run otherwise
+  (`OverlatticeFitsInt64` in `src_genera/LocalDensityOverlattice.h`).
+- **An exact computation never goes through `double`**: the integer square
+  root is `exact_integer_root` or `IntegerSquareRoot`.
+
+A power in a machine integer (the number of vectors of F_p^k to list) is
+computed with `CheckedPow` (`src_genera/CheckedArithmetic.h`), which ends with
+an error when it does not fit, and not with `MyPow<int64_t>` or a loop of
+`*=`. `UniversalScalarConversion` from `Tint` to a machine integer is checked.
+
+When a bug of this kind is found, search for all the others of the same kind;
+correcting the one that was seen is not enough.
+
 ## Reuse existing utilities before writing new ones
 
 The repo has accumulated a substantial library of helpers across `basic_common_cpp/src_basic`, `basic_common_cpp/src_number`, `basic_common_cpp/src_matrix`, `src_basic`, `src_matrix`, `src_number`, `src_poly`, etc. Before writing a new helper, search for an existing one:
