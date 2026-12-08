@@ -2,6 +2,7 @@
 // clang-format off
 #include "NumberTheory.h"
 #include "GenusSpinor.h"
+#include "PrimeSets.h"
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -52,17 +53,11 @@ static void PrintReport(GenusSymbol<Tint> const &s, MyMatrix<T> const &G) {
   Tint d = GenusSymbolDeterminant<Tint>(s);
   std::cout << "components of the l-neighbour graph, odd l prime to det:";
   int n_shown = 0;
-  for (long l = 3; n_shown < 12; l += 2) {
-    bool is_prime = true;
-    for (int64_t f = 3; f * f <= l; f += 2) {
-      if (l % f == 0) {
-        is_prime = false;
-      }
-    }
-    if (!is_prime || ResInt(d, Tint(static_cast<long>(l))) == 0) {
+  for (Tint l(3); n_shown < 12; l = NextPrime(l)) {
+    if (ResInt(d, l) == 0) {
       continue;
     }
-    std::cout << " " << l << ":" << data.neighbor_components(Tint(l));
+    std::cout << " " << l << ":" << data.neighbor_components(l);
     n_shown++;
   }
   std::cout << "\n";

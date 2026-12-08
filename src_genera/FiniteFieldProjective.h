@@ -6,6 +6,7 @@
 #include "ScalarFiniteField.h"
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
+#include "CheckedArithmetic.h"
 #include "MAT_MatrixModPrime.h"
 #include <cstdint>
 #include <iostream>
@@ -32,8 +33,13 @@
   block of size p^{n-ipos-1}, the free coordinates read little-endian
   (v[ipos+1] least significant). ProjectiveLineOfIndex and
   IndexOfProjectiveLine are mutually inverse bijections for this order.
+
+  p may also be the number q of elements of F_q, the coordinates being then
+  the codes of ScalarFiniteField.h. The primes are Tint in the interfaces of
+  the enumerations; here they are residue moduli, and the points are vectors
+  of residues.
  */
-inline size_t NumberProjectiveLines(int n, int p) {
+inline size_t NumberProjectiveLines(int n, T_small_prime p) {
   size_t const max_val = std::numeric_limits<size_t>::max();
   size_t p_s = static_cast<size_t>(p);
   size_t total = 0;
@@ -57,10 +63,10 @@ inline size_t NumberProjectiveLines(int n, int p) {
   return total;
 }
 
-inline std::vector<int> ProjectiveLineOfIndex(int n, int p, size_t index) {
+inline ModVector ProjectiveLineOfIndex(int n, T_small_prime p, size_t index) {
   size_t p_s = static_cast<size_t>(p);
   // block size p^{n-1} of the block ipos = 0
-  size_t block = MyPow<size_t>(p_s, n - 1);
+  size_t block = CheckedPow<size_t>(p_s, n - 1);
   size_t work = index;
   int ipos = 0;
   while (work >= block) {
@@ -74,20 +80,22 @@ inline std::vector<int> ProjectiveLineOfIndex(int n, int p, size_t index) {
     }
 #endif
   }
-  std::vector<int> v(n, 0);
+  ModVector v(n, 0);
   v[ipos] = 1;
   for (int i = ipos + 1; i < n; i++) {
-    v[i] = static_cast<int>(work % p_s);
+    v[i] = static_cast<T_residue>(work % p_s);
     work /= p_s;
   }
   return v;
 }
 
-inline size_t IndexOfProjectiveLine(std::vector<int> const &v, int p) {
+// The coordinates of v are in [0, p); over F_q with q not a prime v must be
+// normalized already.
+inline size_t IndexOfProjectiveLine(ModVector const &v, T_small_prime p) {
   size_t p_s = static_cast<size_t>(p);
   int n = static_cast<int>(v.size());
   int ipos = 0;
-  while (ipos < n && ((v[ipos] % p) + p) % p == 0) {
+  while (ipos < n && v[ipos] == 0) {
     ipos++;
   }
 #ifdef SANITY_CHECK_GENUS_ENUMERATION
@@ -96,11 +104,9 @@ inline size_t IndexOfProjectiveLine(std::vector<int> const &v, int p) {
     throw TerminalException{1};
   }
 #endif
-  int scal = static_cast<int>(
-      ResInv(ResModSigned(v[ipos], static_cast<T_residue>(p)),
-             static_cast<T_residue>(p)));
+  T_residue scal = (v[ipos] == 1) ? 1 : ResInv(v[ipos], p);
   // start of the block: sum_{k < ipos} p^{n-k-1}
-  size_t block = MyPow<size_t>(p_s, n - 1);
+  size_t block = CheckedPow<size_t>(p_s, n - 1);
   size_t index = 0;
   for (int k = 0; k < ipos; k++) {
     index += block;
@@ -109,7 +115,7 @@ inline size_t IndexOfProjectiveLine(std::vector<int> const &v, int p) {
   // offset inside the block, little-endian in the normalized coordinates
   size_t mult = 1;
   for (int i = ipos + 1; i < n; i++) {
-    int val = ((((v[i] % p) + p) % p) * scal) % p;
+    T_residue val = (scal == 1) ? v[i] : ResMul(v[i], scal, p);
     index += mult * static_cast<size_t>(val);
     mult *= p_s;
   }
@@ -119,17 +125,17 @@ inline size_t IndexOfProjectiveLine(std::vector<int> const &v, int p) {
 // Kept only for the sanity check of the indexing, as an INDEPENDENT
 // enumeration of the same order (small cases only); the enumeration itself
 // never materializes the projective space.
-inline std::vector<std::vector<int>> EnumerateProjectiveLines(int n, int p) {
-  std::vector<std::vector<int>> ListLines;
+inline std::vector<ModVector> EnumerateProjectiveLines(int n, T_small_prime p) {
+  std::vector<ModVector> ListLines;
   for (int ipos = 0; ipos < n; ipos++) {
     int n_free = n - ipos - 1;
-    uint64_t n_case = MyPow<uint64_t>(static_cast<uint64_t>(p), n_free);
+    uint64_t n_case = CheckedPow<uint64_t>(p, n_free);
     for (uint64_t idx = 0; idx < n_case; idx++) {
-      std::vector<int> v(n, 0);
+      ModVector v(n, 0);
       v[ipos] = 1;
       uint64_t work = idx;
       for (int i = ipos + 1; i < n; i++) {
-        v[i] = static_cast<int>(work % p);
+        v[i] = work % p;
         work /= p;
       }
       ListLines.push_back(v);
@@ -142,10 +148,10 @@ inline std::vector<std::vector<int>> EnumerateProjectiveLines(int n, int p) {
 // The indexing against the independent enumeration: exhaustive when the
 // space is small, and for a large space the roundtrip index -> line ->
 // index on the block boundaries and on a stride through the range.
-inline void CheckProjectiveLineIndexing(int n, int p) {
+inline void CheckProjectiveLineIndexing(int n, T_small_prime p) {
   size_t n_line = NumberProjectiveLines(n, p);
   if (n_line <= 100000) {
-    std::vector<std::vector<int>> ListLines = EnumerateProjectiveLines(n, p);
+    std::vector<ModVector> ListLines = EnumerateProjectiveLines(n, p);
     if (ListLines.size() != n_line) {
       std::cerr << "GENUS: NumberProjectiveLines disagrees with the "
                    "enumeration\n";
@@ -162,7 +168,7 @@ inline void CheckProjectiveLineIndexing(int n, int p) {
     return;
   }
   auto roundtrip = [&](size_t i) -> void {
-    std::vector<int> v = ProjectiveLineOfIndex(n, p, i);
+    ModVector v = ProjectiveLineOfIndex(n, p, i);
     if (IndexOfProjectiveLine(v, p) != i) {
       std::cerr << "GENUS: projective line roundtrip broken at index " << i
                 << "\n";
@@ -223,7 +229,7 @@ struct ProjectiveLineCoder {
                 << " beyond 2^20\n";
       throw TerminalException{1};
     }
-    size_t block = MyPow<size_t>(p, n - 1);
+    size_t block = CheckedPow<size_t>(p, n - 1);
     block_start[0] = 0;
     for (int ipos = 0; ipos < n; ipos++) {
       block_start[ipos + 1] = block_start[ipos] + block;

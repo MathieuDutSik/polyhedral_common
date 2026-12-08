@@ -84,7 +84,8 @@
   group.
  */
 
-template <typename T, typename Tgroup> struct GenusEnumerationGroupResult {
+template <typename T, typename Tint, typename Tgroup>
+struct GenusEnumerationGroupResult {
   using TintGroup = typename Tgroup::Tint;
   using Tmass = typename overlying_field<TintGroup>::field_type;
   std::vector<MyMatrix<T>> ListGram;
@@ -94,7 +95,7 @@ template <typename T, typename Tgroup> struct GenusEnumerationGroupResult {
   Tmass accumulated_mass;
   Tmass target_mass;
   bool complete;
-  std::vector<int> ListPrimeUsed;
+  std::vector<Tint> ListPrimeUsed;
   std::vector<size_t> ListNewClassPerPrime;
   // the classes found weigh more than the target: the target mass is
   // wrong (or two classes were not recognized as isometric)
@@ -244,9 +245,9 @@ struct GenusMassNotClosedException {};
 int const GENUS_EXIT_MASS_NOT_CLOSED = 2;
 int const GENUS_EXIT_MASS_EXCEEDED = 3;
 
-template <typename T, typename Tgroup>
+template <typename T, typename Tint, typename Tgroup>
 void CheckGenusEnumerationGroupResult(
-    GenusEnumerationGroupResult<T, Tgroup> const &result) {
+    GenusEnumerationGroupResult<T, Tint, Tgroup> const &result) {
   if (result.mass_exceeded()) {
     throw GenusMassExceededException{};
   }
@@ -291,7 +292,7 @@ std::vector<EigenspaceData> ComputeEigenspaces(MyMatrix<Tint> const &P, int m,
                                                T_small_prime p) {
   std::vector<EigenspaceData> res;
   int n = P.rows();
-  T_residue p2 = p * p;
+  T_residue p2 = ResiduePrimePower(p, 2);
   if (IsScalarIsometry(P)) {
     // every vector is an eigenvector, for any p (p = 2 included)
     ModMatrix Id = ModMatrixIdentity(n);
@@ -349,7 +350,7 @@ std::vector<EigenspaceData>
 ComputeJointEigenspaces(std::vector<MyMatrix<Tint>> const &ListP, int m,
                         T_small_prime p) {
   std::vector<EigenspaceData> res = ComputeEigenspaces(ListP[0], m, p);
-  T_residue p2 = p * p;
+  T_residue p2 = ResiduePrimePower(p, 2);
   for (size_t i = 1; i < ListP.size(); i++) {
     if (IsScalarIsometry(ListP[i])) {
       continue;
@@ -394,16 +395,16 @@ MyMatrix<Tint> EigenspaceAction(EigenspaceData const &ed, MyMatrix<Tint> const &
   the eigenvalues +-1.
  */
 template <typename Tint>
-std::optional<std::vector<int>>
-EigenvectorNeighborVector(EigenspaceData const &ed, std::vector<int> const &c,
+std::optional<ModVector>
+EigenvectorNeighborVector(EigenspaceData const &ed, ModVector const &c,
                           MyMatrix<Tint> const &G, T_small_prime p) {
   int n = G.rows();
-  T_residue p2 = p * p;
+  T_residue p2 = ResiduePrimePower(p, 2);
   int k = ed.space.basis.rows();
   ModVector x(n, 0);
   for (int i = 0; i < k; i++) {
     if (c[i] != 0) {
-      T_residue c_i = static_cast<T_residue>(c[i]);
+      T_residue c_i = c[i];
       for (int a = 0; a < n; a++) {
         x[a] = ResAdd(x[a], ResMul(c_i, ed.space.basis(i, a), p), p);
       }
@@ -506,11 +507,7 @@ EigenvectorNeighborVector(EigenspaceData const &ed, std::vector<int> const &c,
     }
 #endif
   }
-  std::vector<int> v_int(n);
-  for (int i = 0; i < n; i++) {
-    v_int[i] = static_cast<int>(v[i]);
-  }
-  return v_int;
+  return v;
 }
 
 /*
@@ -534,10 +531,10 @@ void ProjectiveLineOrbitForEach(int n, T_small_prime p,
                                 std::vector<MyMatrix<Tint>> const &ListGen,
                                 ModMatrix const &form, T_residue form_mod,
                                 F f) {
-  size_t n_line = NumberProjectiveLines(n, static_cast<int>(p));
+  size_t n_line = NumberProjectiveLines(n, p);
   std::vector<std::vector<T_residue>> ListGenRed;
   for (auto &eGen : ListGen) {
-    if (!IsScalarModP(eGen, static_cast<int>(p))) {
+    if (!IsScalarModP(eGen, p)) {
       ModVector gred = FlattenModMatrix(ModMatrixOfMatrix(eGen, p));
       ListGenRed.push_back(gred);
     }
@@ -583,19 +580,19 @@ void ProjectiveLineOrbitForEach(int n, T_small_prime p,
   // the coder against ProjectiveLineOfIndex and IndexOfProjectiveLine
   for (size_t i_line = 0; i_line < std::min(n_line, size_t(1000)); i_line++) {
     coder.decode(i_line, v);
-    std::vector<int> v_ref = ProjectiveLineOfIndex(n, static_cast<int>(p), i_line);
+    ModVector v_ref = ProjectiveLineOfIndex(n, p, i_line);
     for (size_t i_gen = 0; i_gen < ListGenRed.size(); i_gen++) {
       ModVector const &gred = ListGenRed[i_gen];
-      std::vector<int> w_ref(n, 0);
+      ModVector w_ref(n, 0);
       for (int j = 0; j < n; j++) {
         T_residue sum = 0;
         for (int i = 0; i < n; i++) {
-          sum = ResAdd(sum, ResMul(static_cast<T_residue>(v_ref[i]), gred[i * n + j], p), p);
+          sum = ResAdd(sum, ResMul(v_ref[i], gred[i * n + j], p), p);
         }
-        w_ref[j] = static_cast<int>(sum);
+        w_ref[j] = sum;
       }
       if (coder.image(v, ListGenCoord[i_gen], w) !=
-          IndexOfProjectiveLine(w_ref, static_cast<int>(p))) {
+          IndexOfProjectiveLine(w_ref, p)) {
         std::cerr << "GENUS_GROUP: the projective line coder disagrees\n";
         throw TerminalException{1};
       }
@@ -639,7 +636,7 @@ void ProjectiveLineOrbitForEach(int n, T_small_prime p,
 template <typename T, typename Tint>
 std::optional<std::pair<MyMatrix<T>, std::vector<MyMatrix<T>>>>
 GenusNeighborPair(MyMatrix<Tint> const &G, std::vector<MyMatrix<T>> const &ListP,
-                  std::vector<int> const &v, int p, std::ostream &os) {
+                  ModVector const &v, T_small_prime p, std::ostream &os) {
   std::optional<GenusNeighborBasis<T, Tint>> opt =
       GenusNeighborKernel<T, Tint>(G, v, p, os);
   if (!opt) {
@@ -742,14 +739,13 @@ template <typename Tint> int FiniteMatrixOrderInt(MyMatrix<Tint> const &P) {
   space over F_2 is the cheapest of all. For sigma = +-I every sublattice
   is stable and only det matters.
  */
-template <typename T>
-bool IsGoodNeighborPrime(int p, int m, T const &det, bool scalar) {
+template <typename T, typename Tint>
+bool IsGoodNeighborPrime(Tint const &p, int m, T const &det, bool scalar) {
   // for sigma = +-I, the ordinary neighbors at any p not dividing det
-  if (!scalar && m % p == 0) {
+  if (!scalar && ResInt(Tint(m), p) == Tint(0)) {
     return false;
   }
-  T p_T(p);
-  return ResInt(det, p_T) != T(0);
+  return ResInt(det, UniversalScalarConversion<T, Tint>(p)) != T(0);
 }
 
 // The number of points of the projective spaces of the joint eigenspaces
@@ -757,11 +753,13 @@ bool IsGoodNeighborPrime(int p, int m, T const &det, bool scalar) {
 // eigenspace over F_p.
 template <typename Tint>
 double EigenNeighborCost(std::vector<MyMatrix<Tint>> const &ListP_int, int m,
-                         int p) {
+                         Tint const &p) {
   double cost = 0;
-  for (auto const &ed : ComputeJointEigenspaces(ListP_int, m, p)) {
+  T_small_prime p_u = ResidueModulusOf(p);
+  double p_d = static_cast<double>(p_u);
+  for (auto const &ed : ComputeJointEigenspaces(ListP_int, m, p_u)) {
     double k = static_cast<double>(ed.space.basis.rows());
-    cost += (std::pow(static_cast<double>(p), k) - 1) / (p - 1);
+    cost += (std::pow(p_d, k) - 1) / (p_d - 1);
   }
   return cost;
 }
@@ -778,16 +776,16 @@ double EigenNeighborCost(std::vector<MyMatrix<Tint>> const &ListP_int, int m,
   so the first class gives them.
  */
 template <typename T, typename Tint>
-std::vector<int> OrderedNeighborPrimes(std::vector<MyMatrix<T>> const &ListP,
-                                       int m, T const &det, bool scalar) {
+std::vector<Tint> OrderedNeighborPrimes(std::vector<MyMatrix<T>> const &ListP,
+                                        int m, T const &det, bool scalar) {
   std::vector<MyMatrix<Tint>> ListP_int =
       UniversalStdVectorMatrixConversion<Tint, T>(ListP);
   // the first good primes with an eigenspace over F_p
   size_t n_cand = 12;
-  std::vector<std::pair<double, int>> ListCost;
-  int p = 1;
+  std::vector<std::pair<double, Tint>> ListCost;
+  Tint p(1);
   while (ListCost.size() < n_cand) {
-    p = NextPrimeAfter(p);
+    p = NextPrime(p);
     if (!IsGoodNeighborPrime(p, m, det, scalar)) {
       continue;
     }
@@ -798,7 +796,7 @@ std::vector<int> OrderedNeighborPrimes(std::vector<MyMatrix<T>> const &ListP,
     ListCost.push_back({cost, p});
   }
   std::stable_sort(ListCost.begin(), ListCost.end());
-  std::vector<int> res;
+  std::vector<Tint> res;
   for (auto const &pair : ListCost) {
     res.push_back(pair.second);
   }
@@ -815,17 +813,19 @@ std::vector<int> OrderedNeighborPrimes(std::vector<MyMatrix<T>> const &ListP,
   if (m > 2) {
     size_t i_full = res.size();
     for (size_t i2 = 0; i2 < res.size(); i2++) {
-      if (res[i2] % m == 1) {
+      if (ResInt(res[i2], Tint(m)) == Tint(1)) {
         i_full = i2;
         break;
       }
     }
     if (i_full == res.size()) {
-      int q = res.empty() ? 1 : *std::max_element(res.begin(), res.end());
+      Tint q = res.empty() ? Tint(1) : *std::max_element(res.begin(), res.end());
       while (true) {
-        q = NextPrimeAfter(q);
-        if (q % m == 1 && IsGoodNeighborPrime(q, m, det, scalar) &&
-            !ComputeJointEigenspaces(ListP_int, m, q).empty()) {
+        q = NextPrime(q);
+        if (ResInt(q, Tint(m)) == Tint(1) &&
+            IsGoodNeighborPrime(q, m, det, scalar) &&
+            !ComputeJointEigenspaces(ListP_int, m, ResidueModulusOf(q))
+                 .empty()) {
           break;
         }
       }
@@ -833,7 +833,7 @@ std::vector<int> OrderedNeighborPrimes(std::vector<MyMatrix<T>> const &ListP,
       i_full = res.size() - 1;
     }
     if (i_full > 1) {
-      int q = res[i_full];
+      Tint q = res[i_full];
       res.erase(res.begin() + static_cast<std::ptrdiff_t>(i_full));
       res.insert(res.begin() + 1, q);
     }
@@ -915,17 +915,18 @@ GroupModuleAtPrime ComputeGroupModuleAtPrime(MyMatrix<T> const &A,
   std::pair<std::vector<MyMatrix<T>>, std::vector<MyMatrix<T>>> ei =
       GroupElementsAndInverses(ListP);
   std::vector<ModMatrix> elt, eltinv;
+  T_residue p2 = ResiduePrimePower(p, 2);
   for (size_t i = 0; i < ei.first.size(); i++) {
     elt.push_back(ModMatrixOfMatrix(ei.first[i], p));
     eltinv.push_back(ModMatrixOfMatrix(ei.second[i], p));
-    gm.elt2.push_back(ModMatrixOfMatrix(ei.first[i], p * p));
-    gm.eltinv2.push_back(ModMatrixOfMatrix(ei.second[i], p * p));
+    gm.elt2.push_back(ModMatrixOfMatrix(ei.first[i], p2));
+    gm.eltinv2.push_back(ModMatrixOfMatrix(ei.second[i], p2));
   }
   for (auto const &P : ListP) {
     gm.gens.push_back(ModMatrixOfMatrix(P, p));
   }
   // modulo 8 at p = 2: the norms of the lifts are read modulo 8
-  gm.A = ModMatrixOfMatrix(A, (p == 2) ? 8 : p * p);
+  gm.A = ModMatrixOfMatrix(A, (p == 2) ? 8 : p2);
   ModMatrix A_p = ModMatrixOfMatrix(A, p);
   // a fixed seed: the decomposition is deterministic for a given input
   std::mt19937_64 rng(p * 1000003ULL + static_cast<uint64_t>(A.rows()));
@@ -962,13 +963,15 @@ inline double TypeCost(IrreducibleType const &tp, T_small_prime p) {
 
 // The number of points sum_tau (q^m_tau - 1) / (q - 1) of the projective
 // spaces that the module neighbors at p visit.
-template <typename T>
+template <typename T, typename Tint>
 double ModuleNeighborCost(MyMatrix<T> const &A,
-                          std::vector<MyMatrix<T>> const &ListP, int p) {
-  GroupModuleAtPrime gm = ComputeGroupModuleAtPrime(A, ListP, p);
+                          std::vector<MyMatrix<T>> const &ListP,
+                          Tint const &p) {
+  T_small_prime p_u = ResidueModulusOf(p);
+  GroupModuleAtPrime gm = ComputeGroupModuleAtPrime(A, ListP, p_u);
   double cost = 0;
   for (auto const &tp : gm.types) {
-    cost += TypeCost(tp, p);
+    cost += TypeCost(tp, p_u);
   }
   return cost;
 }
@@ -978,22 +981,23 @@ double ModuleNeighborCost(MyMatrix<T> const &A,
   neighbors, in the order of the number of points of their projective
   spaces.
  */
-template <typename T>
-std::vector<int> OrderedNeighborPrimesModule(MyMatrix<T> const &A,
-                                             std::vector<MyMatrix<T>> const &ListP,
-                                             int m, T const &det) {
-  std::vector<std::pair<double, int>> ListCost;
+template <typename T, typename Tint>
+std::vector<Tint>
+OrderedNeighborPrimesModule(MyMatrix<T> const &A,
+                            std::vector<MyMatrix<T>> const &ListP, int m,
+                            T const &det) {
+  std::vector<std::pair<double, Tint>> ListCost;
   // 2 included: it is good when |G| and det are odd
-  int p = 1;
+  Tint p(1);
   while (ListCost.size() < 8) {
-    p = NextPrimeAfter(p);
+    p = NextPrime(p);
     if (!IsGoodNeighborPrime(p, m, det, false)) {
       continue;
     }
     ListCost.push_back({ModuleNeighborCost(A, ListP, p), p});
   }
   std::stable_sort(ListCost.begin(), ListCost.end());
-  std::vector<int> res;
+  std::vector<Tint> res;
   for (auto const &pair : ListCost) {
     res.push_back(pair.second);
   }
@@ -1003,16 +1007,17 @@ std::vector<int> OrderedNeighborPrimesModule(MyMatrix<T> const &A,
   if (m > 2) {
     size_t i_full = res.size();
     for (size_t i2 = 0; i2 < res.size(); i2++) {
-      if (res[i2] % m == 1) {
+      if (ResInt(res[i2], Tint(m)) == Tint(1)) {
         i_full = i2;
         break;
       }
     }
     if (i_full == res.size()) {
-      int q = res.empty() ? 2 : *std::max_element(res.begin(), res.end());
+      Tint q = res.empty() ? Tint(2) : *std::max_element(res.begin(), res.end());
       while (true) {
-        q = NextPrimeAfter(q);
-        if (q % m == 1 && IsGoodNeighborPrime(q, m, det, false)) {
+        q = NextPrime(q);
+        if (ResInt(q, Tint(m)) == Tint(1) &&
+            IsGoodNeighborPrime(q, m, det, false)) {
           break;
         }
       }
@@ -1020,7 +1025,7 @@ std::vector<int> OrderedNeighborPrimesModule(MyMatrix<T> const &A,
       i_full = res.size() - 1;
     }
     if (i_full > 1) {
-      int q = res[i_full];
+      Tint q = res[i_full];
       res.erase(res.begin() + static_cast<std::ptrdiff_t>(i_full));
       res.insert(res.begin() + 1, q);
     }
@@ -1115,13 +1120,13 @@ GroupNeighborPair(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &ListP,
   GenusEnumeration, at most max_prime of them.
  */
 template <typename T, typename Tint, typename Tgroup>
-GenusEnumerationGroupResult<T, Tgroup> GenusEnumerationAbelianGroup(
+GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
     std::vector<std::pair<MyMatrix<T>, std::vector<MyMatrix<T>>>> const
         &ListSeed,
-    typename GenusEnumerationGroupResult<T, Tgroup>::Tmass const &TotalMass,
-    int prime, size_t max_prime, PairMethods const &methods,
+    typename GenusEnumerationGroupResult<T, Tint, Tgroup>::Tmass const &TotalMass,
+    Tint const &prime, size_t max_prime, PairMethods const &methods,
     std::ostream &os) {
-  using Tresult = GenusEnumerationGroupResult<T, Tgroup>;
+  using Tresult = GenusEnumerationGroupResult<T, Tint, Tgroup>;
   using Tmass = typename Tresult::Tmass;
   using TintGroup = typename Tgroup::Tint;
 #ifdef TIMINGS_GENUS_ENUMERATION_GROUP
@@ -1548,7 +1553,8 @@ GenusEnumerationGroupResult<T, Tgroup> GenusEnumerationAbelianGroup(
   for (auto &eSeed : ListSeed) {
     MyMatrix<T> const &A = eSeed.first;
     std::vector<MyMatrix<T>> ListP;
-    int m_seed = 1;
+    // the lcm of the orders, in Tint until it is known to be small
+    Tint m_seed(1);
     bool commuting = true;
     for (auto const &g : eSeed.second) {
       MyMatrix<T> P = g.transpose();
@@ -1563,7 +1569,7 @@ GenusEnumerationGroupResult<T, Tgroup> GenusEnumerationAbelianGroup(
         }
       }
       MyMatrix<Tint> P_int = UniversalMatrixConversion<Tint, T>(P);
-      m_seed = std::lcm(m_seed, FiniteMatrixOrderInt(P_int));
+      m_seed = LCMpair(m_seed, Tint(FiniteMatrixOrderInt(P_int)));
       ListP.push_back(P);
     }
     if (m == -1) {
@@ -1579,14 +1585,14 @@ GenusEnumerationGroupResult<T, Tgroup> GenusEnumerationAbelianGroup(
             GroupElementsAndInverses(ListP).first;
         for (auto const &x : elts) {
           MyMatrix<Tint> x_int = UniversalMatrixConversion<Tint, T>(x);
-          m_seed = std::lcm(m_seed, FiniteMatrixOrderInt(x_int));
+          m_seed = LCMpair(m_seed, Tint(FiniteMatrixOrderInt(x_int)));
         }
       }
-      m = m_seed;
+      m = UniversalScalarConversion<int, Tint>(m_seed);
       n_gen = ListP.size();
       det = DeterminantMat(A);
       scalar = AllScalarIsometries(ListP);
-    } else if ((abelian && m != m_seed) || commuting != abelian ||
+    } else if ((abelian && Tint(m) != m_seed) || commuting != abelian ||
                ListP.size() != n_gen || DeterminantMat(A) != det) {
       std::cerr << "GENUS_GROUP: the seeds have different exponents, numbers "
                    "of isometries or determinants\n";
@@ -1734,7 +1740,9 @@ GenusEnumerationGroupResult<T, Tgroup> GenusEnumerationAbelianGroup(
     neighbors at 2 visit P^11(F_4), 5.6 10^6 points, and close the genus.
    */
   bool module_path = !abelian;
-  auto expand_at = [&](size_t pos, T_small_prime p, size_t i_prime) -> void {
+  auto expand_at = [&](size_t pos, Tint const &p_T, size_t i_prime) -> void {
+    // the residue arithmetic starts here
+    T_small_prime p = ResidueModulusOf(p_T);
     i_prime_cur = i_prime;
     if (module_path) {
       expand_at_module(pos, p, i_prime);
@@ -1768,9 +1776,9 @@ GenusEnumerationGroupResult<T, Tgroup> GenusEnumerationAbelianGroup(
 #ifdef DEBUG_GENUS_ENUMERATION_GROUP
             n_orbit++;
 #endif
-            std::vector<int> c =
+            ModVector c =
                 ProjectiveLineOfIndex(static_cast<int>(k), p, i_line);
-            std::optional<std::vector<int>> opt_v =
+            std::optional<ModVector> opt_v =
                 EigenvectorNeighborVector(ed, c, G_int, p);
             if (!opt_v) {
               return false;
@@ -1824,7 +1832,7 @@ GenusEnumerationGroupResult<T, Tgroup> GenusEnumerationAbelianGroup(
       }
     }
   };
-  if (prime != 0) {
+  if (prime != Tint(0)) {
     if (!IsGoodNeighborPrime(prime, m, det, scalar)) {
       std::cerr << "GENUS_GROUP: the prime " << prime
                 << " divides m det\n";
@@ -1843,11 +1851,11 @@ GenusEnumerationGroupResult<T, Tgroup> GenusEnumerationAbelianGroup(
       expand_at(pos, prime, 0);
     }
   } else {
-    std::vector<int> ListCandidate;
+    std::vector<Tint> ListCandidate;
     if (abelian) {
-      std::vector<int> ListEigen = OrderedNeighborPrimes<T, Tint>(
+      std::vector<Tint> ListEigen = OrderedNeighborPrimes<T, Tint>(
           ListPairWork[0].second, m, det, scalar);
-      std::vector<int> ListModule = OrderedNeighborPrimesModule(
+      std::vector<Tint> ListModule = OrderedNeighborPrimesModule<T, Tint>(
           ListPairWork[0].first, ListPairWork[0].second, m, det);
       std::vector<MyMatrix<Tint>> ListP_int =
           UniversalStdVectorMatrixConversion<Tint, T>(ListPairWork[0].second);
@@ -1865,7 +1873,7 @@ GenusEnumerationGroupResult<T, Tgroup> GenusEnumerationAbelianGroup(
          << " path\n";
 #endif
     } else {
-      ListCandidate = OrderedNeighborPrimesModule(
+      ListCandidate = OrderedNeighborPrimesModule<T, Tint>(
           ListPairWork[0].first, ListPairWork[0].second, m, det);
     }
     std::vector<size_t> next_expand;
@@ -1937,10 +1945,10 @@ GenusEnumerationGroupResult<T, Tgroup> GenusEnumerationAbelianGroup(
 
 // The cyclic case: one isometry per seed.
 template <typename T, typename Tint, typename Tgroup>
-GenusEnumerationGroupResult<T, Tgroup> GenusEnumerationGroup(
+GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationGroup(
     std::vector<std::pair<MyMatrix<T>, MyMatrix<T>>> const &ListSeed,
-    typename GenusEnumerationGroupResult<T, Tgroup>::Tmass const &TotalMass,
-    int prime, size_t max_prime, PairMethods const &methods,
+    typename GenusEnumerationGroupResult<T, Tint, Tgroup>::Tmass const &TotalMass,
+    Tint const &prime, size_t max_prime, PairMethods const &methods,
     std::ostream &os) {
   std::vector<std::pair<MyMatrix<T>, std::vector<MyMatrix<T>>>> ListSeedGroup;
   for (auto const &eSeed : ListSeed) {
@@ -1950,9 +1958,9 @@ GenusEnumerationGroupResult<T, Tgroup> GenusEnumerationGroup(
       ListSeedGroup, TotalMass, prime, max_prime, methods, os);
 }
 
-template <typename T, typename Tgroup>
+template <typename T, typename Tint, typename Tgroup>
 void WriteGenusEnumerationGroupResult(
-    std::ostream &os, GenusEnumerationGroupResult<T, Tgroup> const &result,
+    std::ostream &os, GenusEnumerationGroupResult<T, Tint, Tgroup> const &result,
     std::string const &OutFormat) {
   if (OutFormat == "Summary") {
     os << "primes used (new classes found):";

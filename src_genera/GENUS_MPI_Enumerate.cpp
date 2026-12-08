@@ -31,7 +31,7 @@ int main(int argc, char *argv[]) {
     using Tidx = uint32_t;
     using Telt = permutalib::SingleSidedPerm<Tidx>;
     using Tgroup = permutalib::Group<Telt, mpz_class>;
-    using Tmass = typename GenusEnumerationResult<T, Tgroup>::Tmass;
+    using Tmass = typename GenusEnumerationResult<T, Tint, Tgroup>::Tmass;
     FullNamelist eFull = NAMELIST_GetStandard_GENUS_ENUMERATE();
     if (argc != 2) {
       if (i_rank == 0) {
@@ -50,7 +50,7 @@ int main(int argc, char *argv[]) {
       }
       throw TerminalException{1};
     }
-    GenusEnumerationInput<T, Tgroup> input =
+    GenusEnumerationInput<T, Tint, Tgroup> input =
         ReadGenusEnumerationInput<T, Tint, Tgroup>(eFull, os);
     if (i_rank == 0) {
       std::cerr << "GENUS_MPI_Enumerate: " << comm.size() << " processes\n";
@@ -62,25 +62,25 @@ int main(int argc, char *argv[]) {
       ListSeedEnum = {EvenSublatticeGram<T, Tint>(input.ListSeed[0])};
       TotalMassEnum = GenusMass<T, Tint>(ListSeedEnum[0]);
     }
-    std::pair<GenusEnumerationResult<T, Tgroup>, bool> pair =
+    std::pair<GenusEnumerationResult<T, Tint, Tgroup>, bool> pair =
         GenusEnumerationMPI<T, Tint, Tgroup>(
             comm, ListSeedEnum, TotalMassEnum, input.prime, input.spec,
             input.max_runtime_second, os);
-    GenusEnumerationResult<T, Tgroup> local = pair.first;
+    GenusEnumerationResult<T, Tint, Tgroup> local = pair.first;
     bool complete = pair.second;
     if (!input.even) {
       // the odd classes over the even classes of this node
       local = GenusOddClassesOfEven<T, Tint, Tgroup>(
           input.ListSeed[0], input.TotalMass, local, input.spec.methods, os);
     }
-    GenusEnumerationResult<T, Tgroup> result =
-        GenusMPIGather<T, Tgroup>(comm, local, complete);
+    GenusEnumerationResult<T, Tint, Tgroup> result =
+        GenusMPIGather<T, Tint, Tgroup>(comm, local, complete);
     if (i_rank == 0) {
       result.target_mass = input.TotalMass;
       result.complete = complete && result.accumulated_mass == input.TotalMass;
-      int prime_out = (input.spec.strategy == NeighborStrategy::OutPrime)
-                          ? input.prime
-                          : 0;
+      Tint prime_out = (input.spec.strategy == NeighborStrategy::OutPrime)
+                           ? input.prime
+                           : Tint(0);
       auto f = [&](std::ostream &os_out) -> void {
         WriteGenusEnumerationResult(os_out, result, input.OutFormat,
                                     prime_out);

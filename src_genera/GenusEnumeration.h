@@ -5,6 +5,7 @@
 // clang-format off
 #include "FiniteFieldProjective.h"
 #include "ArithmeticFunctions.h"
+#include "PrimeSets.h"
 #include "ResidueArithmetic.h"
 #include "Boost_bitset.h"
 #include "MAT_Matrix.h"
@@ -186,22 +187,22 @@ struct GenusOrderOptions {
   the determinant, their classes generating the group of the spinor genera).
   With no connecting prime known the enumeration is never complete.
  */
-struct GenusStopOptions {
+template <typename Tint> struct GenusStopOptions {
   bool use_mass = true;
-  std::vector<int> connecting_primes;
+  std::vector<Tint> connecting_primes;
 };
 
 // The parameters of the random neighbors: the random walk phase of the
 // RandomWalk strategy, and the jumps of the TwoPlusJumps strategy.
-struct GenusRandomWalkOptions {
+template <typename Tint> struct GenusRandomWalkOptions {
   uint64_t seed = 1;
   double hits_factor = 0.25;
   size_t failed_draws_factor = 16;
-  int walk_prime_min = 2;
-  int walk_prime_max = 2;
+  Tint walk_prime_min = Tint(2);
+  Tint walk_prime_max = Tint(2);
   // TwoPlusJumps: the primes of the full expansions after 2, in increasing
   // order, and the number of draws of a round of jumps
-  std::vector<int> jump_primes;
+  std::vector<Tint> jump_primes;
   size_t jump_draws = 100;
 };
 
@@ -214,7 +215,8 @@ struct GenusRandomWalkOptions {
   type the matrices happen to have. The mass is a sum of 1 / |Aut(L)| and its
   target is read as a fraction, so it lives in the field over the orders.
  */
-template <typename T, typename Tgroup> struct GenusEnumerationResult {
+template <typename T, typename Tint, typename Tgroup>
+struct GenusEnumerationResult {
   using TintGroup = typename Tgroup::Tint;
   using Tmass = typename overlying_field<TintGroup>::field_type;
   std::vector<MyMatrix<T>> ListGram;
@@ -228,7 +230,7 @@ template <typename T, typename Tgroup> struct GenusEnumerationResult {
   // The primes the neighbor steps used, in the order they came into play,
   // and how many new classes the neighbors at each of them produced. The
   // seeds are not counted. With the out_prime strategy there is one entry.
-  std::vector<int> ListPrimeUsed;
+  std::vector<Tint> ListPrimeUsed;
   std::vector<size_t> ListNewClassPerPrime;
   // The cost in neighbors: how many the full expansion built, and how many
   // the random walk built and how many new classes those gave. Whether the
@@ -292,18 +294,18 @@ template <typename Tint> struct GenusNeighborLine {
  */
 template <typename Tint>
 std::optional<GenusNeighborLine<Tint>>
-GenusNeighborLineData(MyMatrix<Tint> const &G, std::vector<int> const &v_line,
-                      int p) {
+GenusNeighborLineData(MyMatrix<Tint> const &G, ModVector const &v_line,
+                      T_small_prime p) {
   int n = G.rows();
   MyVector<Tint> v(n);
   for (int i = 0; i < n; i++) {
-    v(i) = Tint(v_line[i]);
+    v(i) = UniversalScalarConversion<Tint, T_residue>(v_line[i]);
   }
   // w = G v, the linear form y -> (y, v)
   MyVector<Tint> w = G * v;
   int jpiv = -1;
   for (int i = 0; i < n; i++) {
-    if (ResModOf(w(i), static_cast<T_residue>(p)) != 0) {
+    if (ResModOf(w(i), p) != 0) {
       jpiv = i;
       break;
     }
@@ -326,9 +328,10 @@ GenusNeighborLineData(MyMatrix<Tint> const &G, std::vector<int> const &v_line,
 
 template <typename T, typename Tint>
 std::optional<GenusNeighborBasis<T, Tint>>
-GenusNeighborKernel(MyMatrix<Tint> const &G, std::vector<int> const &v_line,
-                    int p, [[maybe_unused]] std::ostream &os) {
+GenusNeighborKernel(MyMatrix<Tint> const &G, ModVector const &v_line,
+                    T_small_prime p, [[maybe_unused]] std::ostream &os) {
   int n = G.rows();
+  Tint p_T = UniversalScalarConversion<Tint, T_small_prime>(p);
   std::optional<GenusNeighborLine<Tint>> opt_line =
       GenusNeighborLineData(G, v_line, p);
   if (!opt_line) {
@@ -346,14 +349,13 @@ GenusNeighborKernel(MyMatrix<Tint> const &G, std::vector<int> const &v_line,
     // (v - a p e_jpiv, v - a p e_jpiv) = nrm - 2 a p (v, e_jpiv) + a^2 p^2 (..)
     // cancel. Both nrm and 2 p (v,e_jpiv) have valuation e + 1, so the ratio
     // is a p-adic unit and a is well defined.
-    Tint den = Tint(2) * Tint(p) * w(jpiv);
-    Tint p_e1 = MyPow(Tint(p), e + 1);
-    T_small_prime p_u = static_cast<T_small_prime>(p);
+    Tint den = Tint(2) * p_T * w(jpiv);
+    Tint p_e1 = MyPow(p_T, e + 1);
     Tint num_red = nrm / p_e1;
     Tint den_red = den / p_e1;
-    T_residue a = ResMul(ResModOf(num_red, p_u),
-                         ResInv(ResModOf(den_red, p_u), p_u), p_u);
-    v(jpiv) -= UniversalScalarConversion<Tint, T_residue>(a) * Tint(p);
+    T_residue a = ResMul(ResModOf(num_red, p),
+                         ResInv(ResModOf(den_red, p), p), p);
+    v(jpiv) -= UniversalScalarConversion<Tint, T_residue>(a) * p_T;
     w = G * v;
     nrm = v.dot(w);
 #ifdef SANITY_CHECK_GENUS_ENUMERATION
@@ -370,14 +372,13 @@ GenusNeighborKernel(MyMatrix<Tint> const &G, std::vector<int> const &v_line,
     the vectors e_i - c_i e_jpiv for i != jpiv, together with p e_jpiv. That is
     a triangular basis of determinant p, so the index is p as it must be.
    */
-  T_small_prime p_u = static_cast<T_small_prime>(p);
-  T_residue inv_pivot = ResInv(ResModOf(w(jpiv), p_u), p_u);
+  T_residue inv_pivot = ResInv(ResModOf(w(jpiv), p), p);
   MyMatrix<Tint> Bsub = ZeroMatrix<Tint>(n, n);
   for (int i = 0; i < n; i++) {
     if (i == jpiv) {
-      Bsub(i, jpiv) = Tint(p);
+      Bsub(i, jpiv) = p_T;
     } else {
-      T_residue c = ResMul(ResModOf(w(i), p_u), inv_pivot, p_u);
+      T_residue c = ResMul(ResModOf(w(i), p), inv_pivot, p);
       Bsub(i, i) = Tint(1);
       Bsub(i, jpiv) = -UniversalScalarConversion<Tint, T_residue>(c);
     }
@@ -386,7 +387,7 @@ GenusNeighborKernel(MyMatrix<Tint> const &G, std::vector<int> const &v_line,
     N = L_v + Z (v/p), so p N = p L_v + Z v. Take a Z-basis of the lattice
     generated by the rows of p * Bsub together with v, then divide by p.
    */
-  MyMatrix<Tint> Agen = ConcatenateMatVec(MyMatrix<Tint>(Tint(p) * Bsub), v);
+  MyMatrix<Tint> Agen = ConcatenateMatVec(MyMatrix<Tint>(p_T * Bsub), v);
 #ifdef TIMINGS_GENUS_ENUMERATION
   MicrosecondTime time_zb;
 #endif
@@ -403,7 +404,7 @@ GenusNeighborKernel(MyMatrix<Tint> const &G, std::vector<int> const &v_line,
 #endif
   // Gram of the neighbor: (Bp/p) G (Bp/p)^T = Bp G Bp^T / p^2
   MyMatrix<Tint> Prod = Bp * G * Bp.transpose();
-  Tint p2 = Tint(p) * Tint(p);
+  Tint p2 = p_T * p_T;
   MyMatrix<T> GramN(n, n);
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < n; j++) {
@@ -436,8 +437,8 @@ GenusNeighborKernel(MyMatrix<Tint> const &G, std::vector<int> const &v_line,
 
 template <typename T, typename Tint>
 std::optional<MyMatrix<T>>
-GenusNeighbor(MyMatrix<Tint> const &G, std::vector<int> const &v_line, int p,
-              [[maybe_unused]] std::ostream &os) {
+GenusNeighbor(MyMatrix<Tint> const &G, ModVector const &v_line,
+              T_small_prime p, [[maybe_unused]] std::ostream &os) {
   std::optional<GenusNeighborBasis<T, Tint>> opt =
       GenusNeighborKernel<T, Tint>(G, v_line, p, os);
   if (!opt) {
@@ -598,12 +599,12 @@ struct ProjectiveLineSelection {
 };
 
 template <typename Tint>
-bool IsScalarModP(MyMatrix<Tint> const &eGen, int p) {
+bool IsScalarModP(MyMatrix<Tint> const &eGen, T_small_prime p) {
   int n = eGen.rows();
-  int diag = ResModOf(eGen(0, 0), static_cast<T_residue>(p));
+  T_residue diag = ResModOf(eGen(0, 0), p);
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < n; j++) {
-      int res = ResModOf(eGen(i, j), static_cast<T_residue>(p));
+      T_residue res = ResModOf(eGen(i, j), p);
       if (i == j && res != diag) {
         return false;
       }
@@ -618,16 +619,15 @@ bool IsScalarModP(MyMatrix<Tint> const &eGen, int p) {
 template <typename Tint>
 ProjectiveLineSelection
 ProjectiveLineOrbitRepresentativesGeneric(
-    int n, int p, std::vector<MyMatrix<Tint>> const &ListGen) {
+    int n, T_small_prime p, std::vector<MyMatrix<Tint>> const &ListGen) {
   size_t n_line = NumberProjectiveLines(n, p);
-  T_small_prime p_u = static_cast<T_small_prime>(p);
-  ProjectiveLineCoder coder(n, p_u);
+  ProjectiveLineCoder coder(n, p);
   // the generators reduced mod p, scalars dropped
   std::vector<std::vector<ProjectiveLineCoder::T_coord>> ListGenRed;
   for (auto &eGen : ListGen) {
     if (!IsScalarModP(eGen, p)) {
       ListGenRed.push_back(
-          coder.coords(FlattenModMatrix(ModMatrixOfMatrix(eGen, p_u))));
+          coder.coords(FlattenModMatrix(ModMatrixOfMatrix(eGen, p))));
     }
   }
   if (ListGenRed.empty()) {
@@ -788,7 +788,7 @@ ProjectiveLineOrbitRepresentativesP2(int n,
   std::vector<size_t> ListRepr;
   std::vector<size_t> ListOrbitSize;
   std::vector<uint32_t> ListActive;
-  std::vector<int> v(n);
+  ModVector v(n);
   for (uint32_t m0 = 1; m0 <= n_mask; m0++) {
     if (is_visited(m0)) {
       continue;
@@ -820,7 +820,7 @@ ProjectiveLineOrbitRepresentativesP2(int n,
 // n_random and rng: see ProjectiveLineOrbitRepresentativesP2 (p = 2 only).
 template <typename Tint>
 ProjectiveLineSelection
-ProjectiveLineOrbitRepresentatives(int n, int p,
+ProjectiveLineOrbitRepresentatives(int n, T_small_prime p,
                                    std::vector<MyMatrix<Tint>> const &ListGen,
                                    int n_random = 0,
                                    std::mt19937_64 *rng = nullptr) {
@@ -884,10 +884,10 @@ ProjectiveLineOrbitRepresentatives(int n, int p,
   if the graph fails to be connected the accumulated mass simply stops short of
   the target and the program reports the enumeration as incomplete.
  */
-template <typename T> int ChooseNeighborPrime(T const &det) {
+template <typename T, typename Tint> Tint ChooseNeighborPrime(T const &det) {
   // the primes in turn: one of them does not divide det != 0
-  for (int p = 2;; p = NextPrimeAfter(p)) {
-    T p_T(p);
+  for (Tint p(2);; p = NextPrime(p)) {
+    T p_T = UniversalScalarConversion<T, Tint>(p);
     // Divisibility, not an exact division: over a ring "det / p" truncates
     // and would say that every prime divides the determinant. ResInt is
     // defined over both.
@@ -926,7 +926,7 @@ std::map<T, int> GenusIsoInvariant(MyMatrix<T> const &GramMat,
  */
 template <typename T, typename Tint, typename Tgroup>
 struct GenusEnumerationState {
-  using Tmass = typename GenusEnumerationResult<T, Tgroup>::Tmass;
+  using Tmass = typename GenusEnumerationResult<T, Tint, Tgroup>::Tmass;
   using TintGroup = typename Tgroup::Tint;
   int n;
   GenusMethods methods;
@@ -935,7 +935,7 @@ struct GenusEnumerationState {
   std::mt19937_64 orbit_rng{1};
   Tmass const &TotalMass;
   std::ostream &os;
-  GenusEnumerationResult<T, Tgroup> result;
+  GenusEnumerationResult<T, Tint, Tgroup> result;
   // The classes are held in canonical form, so recognizing an already known
   // one is a dictionary lookup rather than a comparison against every class
   // found so far. That is the whole point of canonicalizing: the pairwise
@@ -986,10 +986,10 @@ struct GenusEnumerationState {
   size_t n_pick = 0;
   std::vector<std::vector<Tmass>> hecke_in;
   // hecke_npoint[i]: the number of points giving a neighbor at the i-th
-  // prime, -1 while not computed. Whether a point gives a neighbor depends
+  // prime, once computed. Whether a point gives a neighbor depends
   // on L / p^2 L only, so on L (x) Z_p, which is the same for all the
   // classes of the genus: one number per prime.
-  std::vector<int64_t> hecke_npoint;
+  std::vector<std::optional<size_t>> hecke_npoint;
 #ifdef SANITY_CHECK_GENUS_ENUMERATION_EXTENSIVE
   std::vector<std::map<size_t, std::map<size_t, size_t>>> hecke_row;
 #endif
@@ -1017,8 +1017,8 @@ struct GenusEnumerationState {
 
   // The end of the enumeration, and for each prime the number of classes
   // fully expanded at it (a class is expanded once per prime).
-  GenusStopOptions stop;
-  std::map<int, size_t> n_class_expanded;
+  GenusStopOptions<Tint> stop;
+  std::map<Tint, size_t> n_class_expanded;
 
   bool is_mass_closed() const { return result.accumulated_mass == TotalMass; }
 
@@ -1035,7 +1035,7 @@ struct GenusEnumerationState {
     if (ListGramWork.empty() || stop.connecting_primes.empty()) {
       return false;
     }
-    for (int p : stop.connecting_primes) {
+    for (Tint const &p : stop.connecting_primes) {
       auto iter = n_class_expanded.find(p);
       if (iter == n_class_expanded.end() ||
           iter->second < ListGramWork.size()) {
@@ -1178,11 +1178,11 @@ struct GenusEnumerationState {
 
   // The number of points of the class pos giving a neighbor at p, from the
   // orbits ListRepr of its automorphism group.
-  size_t count_points(int p, ProjectiveLineSelection const &ListRepr,
+  size_t count_points(T_small_prime p, ProjectiveLineSelection const &ListRepr,
                       MyMatrix<Tint> const &G_int) const {
     size_t n_point = 0;
     for (size_t i_orbit = 0; i_orbit < ListRepr.size(); i_orbit++) {
-      std::vector<int> eLine = ProjectiveLineOfIndex(n, p, ListRepr.at(i_orbit));
+      ModVector eLine = ProjectiveLineOfIndex(n, p, ListRepr.at(i_orbit));
       if (GenusNeighborLineData(G_int, eLine, p)) {
         n_point += ListRepr.orbit_size(i_orbit);
       }
@@ -1192,23 +1192,23 @@ struct GenusEnumerationState {
 
   // The number of points giving a neighbor at the i-th prime p, the same
   // for all the classes; computed on the class pos the first time.
-  size_t n_point_genus(size_t pos, int p, size_t i_prime) {
+  size_t n_point_genus(size_t pos, Tint const &p, size_t i_prime) {
     if (hecke_npoint.size() <= i_prime) {
-      hecke_npoint.resize(i_prime + 1, -1);
+      hecke_npoint.resize(i_prime + 1);
     }
-    if (hecke_npoint[i_prime] < 0) {
+    if (!hecke_npoint[i_prime]) {
+      T_small_prime p_u = ResidueModulusOf(p);
       MyMatrix<Tint> G_int = UniversalMatrixConversion<Tint, T>(ListGramWork[pos]);
       ProjectiveLineSelection ListRepr = ProjectiveLineOrbitRepresentatives<Tint>(
-          n, p, ListAutInfo[pos].ListGenMat);
-      hecke_npoint[i_prime] =
-          static_cast<int64_t>(count_points(p, ListRepr, G_int));
+          n, p_u, ListAutInfo[pos].ListGenMat);
+      hecke_npoint[i_prime] = count_points(p_u, ListRepr, G_int);
     }
-    return static_cast<size_t>(hecke_npoint[i_prime]);
+    return *hecke_npoint[i_prime];
   }
 
   // The Hecke deficit of the class pos at p: its points giving a neighbor
   // that the classes expanded at p do not account for.
-  Tmass deficit(size_t pos, int p, size_t i_prime) {
+  Tmass deficit(size_t pos, Tint const &p, size_t i_prime) {
     size_t n_point = n_point_genus(pos, p, i_prime);
     Tmass in(0);
     if (hecke_in.size() > i_prime && hecke_in[i_prime].size() > pos) {
@@ -1222,7 +1222,8 @@ struct GenusEnumerationState {
   // The class to expand next among the unexpanded ones at the i-th prime p,
   // which are listed in increasing order, by the order (see
   // GenusExpansionOrder).
-  size_t pick(std::vector<size_t> const &unexpanded, int p, size_t i_prime) {
+  size_t pick(std::vector<size_t> const &unexpanded, Tint const &p,
+              size_t i_prime) {
     GenusExpansionOrder kind = order.order;
     if (kind == GenusExpansionOrder::Mixed) {
       size_t period =
@@ -1264,12 +1265,14 @@ struct GenusEnumerationState {
   // Stops early when the mass closes. i_prime is the index of p in
   // result.ListPrimeUsed, for the count of the new classes. f_new is called
   // on the index of every new class, as soon as it is inserted.
-  void expand_at(size_t pos, int p, size_t i_prime) {
+  void expand_at(size_t pos, Tint const &p, size_t i_prime) {
     expand_at(pos, p, i_prime, [](size_t) -> void {});
   }
 
   template <typename Fnew>
-  void expand_at(size_t pos, int p, size_t i_prime, Fnew f_new) {
+  void expand_at(size_t pos, Tint const &p, size_t i_prime, Fnew f_new) {
+    // the lines and the neighbors are in residues modulo p
+    T_small_prime p_u = ResidueModulusOf(p);
     MyMatrix<T> GramMat = ListGramWork[pos];
     std::vector<MyMatrix<Tint>> const &ListGenMat = ListAutInfo[pos].ListGenMat;
     MyMatrix<Tint> G_int = UniversalMatrixConversion<Tint, T>(GramMat);
@@ -1278,7 +1281,7 @@ struct GenusEnumerationState {
 #endif
     ProjectiveLineSelection ListRepr =
         ProjectiveLineOrbitRepresentatives<Tint>(
-            n, p, ListGenMat, methods.orbit_random_generators, &orbit_rng);
+            n, p_u, ListGenMat, methods.orbit_random_generators, &orbit_rng);
 #ifdef TIMINGS_GENUS_ENUMERATION
     os << "|GENUS: ProjectiveLineOrbits|=" << time_orb << "\n";
 #endif
@@ -1298,7 +1301,7 @@ struct GenusEnumerationState {
       // the points of the lattice that give a neighbor
       size_t n_point = n_point_genus(pos, p, i_prime);
 #ifdef SANITY_CHECK_GENUS_ENUMERATION
-      size_t n_point_here = count_points(p, ListRepr, G_int);
+      size_t n_point_here = count_points(p_u, ListRepr, G_int);
       if (n_point_here != n_point) {
         std::cerr << "GENUS: lattice " << (pos + 1) << " has " << n_point_here
                   << " points giving a neighbor at p=" << p
@@ -1339,10 +1342,9 @@ struct GenusEnumerationState {
       os << "GENUS: lattice " << (pos + 1) << " orbit " << (i_orbit + 1)
          << " / " << ListRepr.size() << "\n";
 #endif
-      std::vector<int> eLine =
-          ProjectiveLineOfIndex(n, p, ListRepr.at(i_orbit));
+      ModVector eLine = ProjectiveLineOfIndex(n, p_u, ListRepr.at(i_orbit));
       std::optional<MyMatrix<T>> opt =
-          GenusNeighbor<T, Tint>(G_int, eLine, p, os);
+          GenusNeighbor<T, Tint>(G_int, eLine, p_u, os);
       if (opt) {
 #ifdef DEBUG_GENUS_ENUMERATION
         os << "GENUS:   neighbor built, testing against known classes\n";
@@ -1440,7 +1442,7 @@ struct GenusEnumerationState {
  */
 template <typename T, typename Tint, typename Tgroup>
 void GenusEnumerationOutPrime(GenusEnumerationState<T, Tint, Tgroup> &state,
-                              int prime) {
+                              Tint const &prime) {
   auto &result = state.result;
   result.ListPrimeUsed.push_back(prime);
   result.ListNewClassPerPrime.push_back(0);
@@ -1478,7 +1480,7 @@ void GenusEnumerationOutPrime(GenusEnumerationState<T, Tint, Tgroup> &state,
 template <typename T, typename Tint, typename Tgroup>
 void GenusEnumerationIterate(GenusEnumerationState<T, Tint, Tgroup> &state) {
   auto &result = state.result;
-  std::vector<int> &ListPrimeUsed = result.ListPrimeUsed;
+  std::vector<Tint> &ListPrimeUsed = result.ListPrimeUsed;
   std::vector<std::vector<bool>> is_expanded;
   while (!state.is_finished()) {
     if (state.is_mass_exceeded()) {
@@ -1500,7 +1502,8 @@ void GenusEnumerationIterate(GenusEnumerationState<T, Tint, Tgroup> &state) {
       }
     }
     if (i_work == ListPrimeUsed.size()) {
-      int p_new = ListPrimeUsed.empty() ? 2 : NextPrimeAfter(ListPrimeUsed.back());
+      Tint p_new =
+          ListPrimeUsed.empty() ? Tint(2) : NextPrime(ListPrimeUsed.back());
       ListPrimeUsed.push_back(p_new);
       result.ListNewClassPerPrime.push_back(0);
       is_expanded.push_back(std::vector<bool>(n_class, false));
@@ -1509,7 +1512,7 @@ void GenusEnumerationIterate(GenusEnumerationState<T, Tint, Tgroup> &state) {
 #endif
       continue;
     }
-    int p = ListPrimeUsed[i_work];
+    Tint p = ListPrimeUsed[i_work];
     size_t pos = state.pick(unexpanded, p, i_work);
     is_expanded[i_work][pos] = true;
     state.expand_at(pos, p, i_work);
@@ -1525,25 +1528,27 @@ void GenusEnumerationIterate(GenusEnumerationState<T, Tint, Tgroup> &state) {
   <= 2) gives nothing after 64 p tries.
  */
 template <typename Tint, typename Tengine>
-std::optional<std::vector<int>>
-GenusRandomNeighborLine(MyMatrix<Tint> const &G_int, int p, Tengine &engine) {
+std::optional<ModVector> GenusRandomNeighborLine(MyMatrix<Tint> const &G_int,
+                                                 T_small_prime p,
+                                                 Tengine &engine) {
   int n = G_int.rows();
   if (p == 2) {
     return ProjectiveLineOfIndex(
         n, 2, random_index(engine, NumberProjectiveLines(n, 2)));
   }
-  std::vector<int64_t> G_mod(n * n);
-  for (int i = 0; i < n; i++) {
-    for (int j = 0; j < n; j++) {
-      G_mod[i * n + j] = ResModOf(G_int(i, j), static_cast<T_residue>(p));
-    }
+  // about p draws: such a p is far below the bound under which the sums of a
+  // residue and a product of two of them are in 64 bits
+  if (p >= (T_small_prime(1) << 31)) {
+    std::cerr << "GENUS: no random isotropic lines for p=" << p
+              << " beyond 2^31\n";
+    throw TerminalException{1};
   }
-  int64_t p64 = p;
-  std::vector<int> v(n);
-  for (int i_try = 0; i_try < 64 * p; i_try++) {
+  ModVector G_mod = FlattenModMatrix(ModMatrixOfMatrix(G_int, p));
+  ModVector v(n);
+  for (T_small_prime i_try = 0; i_try < 64 * p; i_try++) {
     bool is_zero = true;
     for (int i = 0; i < n; i++) {
-      v[i] = random_int(engine, 0, p - 1);
+      v[i] = random_index(engine, p);
       if (v[i] != 0) {
         is_zero = false;
       }
@@ -1551,13 +1556,13 @@ GenusRandomNeighborLine(MyMatrix<Tint> const &G_int, int p, Tengine &engine) {
     if (is_zero) {
       continue;
     }
-    int64_t q = 0;
+    T_residue q = 0;
     for (int i = 0; i < n; i++) {
-      int64_t row = 0;
+      T_residue row = 0;
       for (int j = 0; j < n; j++) {
-        row = (row + G_mod[i * n + j] * v[j]) % p64;
+        row = (row + G_mod[i * n + j] * v[j]) % p;
       }
-      q = (q + row * v[i]) % p64;
+      q = (q + row * v[i]) % p;
     }
     if (q == 0) {
       return v;
@@ -1589,22 +1594,24 @@ size_t GenusRandomWalkLogOrder(TintGroup const &order) {
  */
 template <typename T, typename Tint, typename Tgroup>
 void GenusEnumerationRandomWalk(GenusEnumerationState<T, Tint, Tgroup> &state,
-                                GenusRandomWalkOptions const &rw) {
+                                GenusRandomWalkOptions<Tint> const &rw) {
   auto &result = state.result;
   std::mt19937_64 engine(rw.seed);
   // The primes of the walk. At p = 2 the lines are drawn uniformly and most
   // of them give a neighbor; at an odd prime only about one line in p is
   // isotropic, so the isotropic ones are drawn directly.
-  std::vector<int> walk_primes;
-  if (rw.walk_prime_max <= 2) {
+  std::vector<T_small_prime> walk_primes;
+  if (rw.walk_prime_max <= Tint(2)) {
     walk_primes.push_back(2);
   } else {
     T det = DeterminantMat(state.ListGramWork[0]);
-    int p_start = std::max(rw.walk_prime_min, 3);
-    for (int p = NextPrimeAfter(p_start - 1); p <= rw.walk_prime_max;
-         p = NextPrimeAfter(p)) {
-      if (ResInt(det, T(p)) != T(0)) {
-        walk_primes.push_back(p);
+    Tint p_before = (rw.walk_prime_min > Tint(3))
+                        ? Tint(rw.walk_prime_min - Tint(1))
+                        : Tint(2);
+    for (Tint p = NextPrime(p_before); p <= rw.walk_prime_max;
+         p = NextPrime(p)) {
+      if (ResInt(det, UniversalScalarConversion<T, Tint>(p)) != T(0)) {
+        walk_primes.push_back(ResidueModulusOf(p));
       }
     }
   }
@@ -1615,7 +1622,7 @@ void GenusEnumerationRandomWalk(GenusEnumerationState<T, Tint, Tgroup> &state,
     throw TerminalException{1};
   }
   auto draw_line = [&](MyMatrix<Tint> const &G_int,
-                       int p) -> std::optional<std::vector<int>> {
+                       T_small_prime p) -> std::optional<ModVector> {
     return GenusRandomNeighborLine(G_int, p, engine);
   };
   // The position, among the indices in vec, of the class of largest |Aut|,
@@ -1643,10 +1650,11 @@ void GenusEnumerationRandomWalk(GenusEnumerationState<T, Tint, Tgroup> &state,
     size_t n_failed = 0;
     while (n_hit < bound && n_failed < max_failed) {
       // with one prime no draw, so that the p = 2 walk keeps its sequence
-      int p = (walk_primes.size() == 1)
-                  ? walk_primes[0]
-                  : walk_primes[random_index(engine, walk_primes.size())];
-      std::optional<std::vector<int>> opt_line = draw_line(G_int, p);
+      T_small_prime p =
+          (walk_primes.size() == 1)
+              ? walk_primes[0]
+              : walk_primes[random_index(engine, walk_primes.size())];
+      std::optional<ModVector> opt_line = draw_line(G_int, p);
       if (!opt_line) {
         n_failed++;
         continue;
@@ -1697,7 +1705,7 @@ void GenusEnumerationRandomWalk(GenusEnumerationState<T, Tint, Tgroup> &state,
 #endif
   // The full expansion: is_expanded[i][pos] tells whether the class pos has
   // been expanded at ListPrimeUsed[i].
-  std::vector<int> &ListPrimeUsed = result.ListPrimeUsed;
+  std::vector<Tint> &ListPrimeUsed = result.ListPrimeUsed;
   std::vector<std::vector<bool>> is_expanded;
   while (!state.is_finished()) {
     if (state.is_mass_exceeded()) {
@@ -1719,7 +1727,8 @@ void GenusEnumerationRandomWalk(GenusEnumerationState<T, Tint, Tgroup> &state,
       }
     }
     if (i_work == ListPrimeUsed.size()) {
-      int p_new = ListPrimeUsed.empty() ? 2 : NextPrimeAfter(ListPrimeUsed.back());
+      Tint p_new =
+          ListPrimeUsed.empty() ? Tint(2) : NextPrime(ListPrimeUsed.back());
       ListPrimeUsed.push_back(p_new);
       result.ListNewClassPerPrime.push_back(0);
       is_expanded.push_back(std::vector<bool>(n_class, false));
@@ -1752,35 +1761,35 @@ void GenusEnumerationRandomWalk(GenusEnumerationState<T, Tint, Tgroup> &state,
 template <typename T, typename Tint, typename Tgroup>
 void GenusEnumerationTwoPlusJumps(
     GenusEnumerationState<T, Tint, Tgroup> &state,
-    GenusRandomWalkOptions const &rw) {
+    GenusRandomWalkOptions<Tint> const &rw) {
   auto &result = state.result;
   std::mt19937_64 engine(rw.seed);
   // the primes of the jumps: the odd primes up to the largest jump prime
-  int p_max_jump = 3;
-  for (int p : rw.jump_primes) {
+  Tint p_max_jump(3);
+  for (Tint const &p : rw.jump_primes) {
     p_max_jump = std::max(p_max_jump, p);
   }
-  std::vector<int> jump_draw_primes;
-  for (int p = 3; p <= p_max_jump; p = NextPrimeAfter(p)) {
-    jump_draw_primes.push_back(p);
+  std::vector<T_small_prime> jump_draw_primes;
+  for (Tint p(3); p <= p_max_jump; p = NextPrime(p)) {
+    jump_draw_primes.push_back(ResidueModulusOf(p));
   }
   // the primes of the full expansions, in their order of entry
-  std::vector<int> ListPrimeOrder{2};
-  for (int p : rw.jump_primes) {
+  std::vector<Tint> ListPrimeOrder{Tint(2)};
+  for (Tint const &p : rw.jump_primes) {
     if (std::find(ListPrimeOrder.begin(), ListPrimeOrder.end(), p) ==
         ListPrimeOrder.end()) {
       ListPrimeOrder.push_back(p);
     }
   }
-  std::vector<int> &ListPrimeUsed = result.ListPrimeUsed;
+  std::vector<Tint> &ListPrimeUsed = result.ListPrimeUsed;
   std::vector<std::vector<bool>> is_expanded;
   auto bring_in_prime = [&]() -> void {
-    int p_new;
+    Tint p_new;
     if (ListPrimeUsed.size() < ListPrimeOrder.size()) {
       p_new = ListPrimeOrder[ListPrimeUsed.size()];
     } else {
-      int p_last = *std::max_element(ListPrimeUsed.begin(), ListPrimeUsed.end());
-      p_new = NextPrimeAfter(p_last);
+      Tint p_last = *std::max_element(ListPrimeUsed.begin(), ListPrimeUsed.end());
+      p_new = NextPrime(p_last);
     }
     ListPrimeUsed.push_back(p_new);
     result.ListNewClassPerPrime.push_back(0);
@@ -1794,10 +1803,11 @@ void GenusEnumerationTwoPlusJumps(
     result.n_walk++;
     for (size_t i_draw = 0; i_draw < rw.jump_draws; i_draw++) {
       size_t pos = random_index(engine, state.ListGramWork.size());
-      int p = jump_draw_primes[random_index(engine, jump_draw_primes.size())];
+      T_small_prime p =
+          jump_draw_primes[random_index(engine, jump_draw_primes.size())];
       MyMatrix<Tint> G_int =
           UniversalMatrixConversion<Tint, T>(state.ListGramWork[pos]);
-      std::optional<std::vector<int>> opt_line =
+      std::optional<ModVector> opt_line =
           GenusRandomNeighborLine(G_int, p, engine);
       if (!opt_line) {
         continue;
@@ -1852,7 +1862,7 @@ void GenusEnumerationTwoPlusJumps(
       bring_in_prime();
       continue;
     }
-    int p = ListPrimeUsed[i_work];
+    Tint p = ListPrimeUsed[i_work];
     size_t pos = state.pick(unexpanded, p, i_work);
     is_expanded[i_work][pos] = true;
     state.expand_at(pos, p, i_work,
@@ -1867,14 +1877,14 @@ void GenusEnumerationTwoPlusJumps(
   accumulated mass reaches the target, or as told by stop.
  */
 template <typename T, typename Tint, typename Tgroup>
-GenusEnumerationResult<T, Tgroup>
+GenusEnumerationResult<T, Tint, Tgroup>
 GenusEnumeration(std::vector<MyMatrix<T>> const &ListSeed,
-                 typename GenusEnumerationResult<T, Tgroup>::Tmass const
+                 typename GenusEnumerationResult<T, Tint, Tgroup>::Tmass const
                      &TotalMass,
-                 int prime, GenusMethods const &methods,
+                 Tint const &prime, GenusMethods const &methods,
                  NeighborStrategy strategy,
-                 GenusRandomWalkOptions const &rw, bool hecke,
-                 GenusOrderOptions const &order, GenusStopOptions const &stop,
+                 GenusRandomWalkOptions<Tint> const &rw, bool hecke,
+                 GenusOrderOptions const &order, GenusStopOptions<Tint> const &stop,
                  int max_runtime_second, std::ostream &os) {
 #ifdef TIMINGS_GENUS_ENUMERATION
   MicrosecondTime time_total;
@@ -1900,7 +1910,7 @@ GenusEnumeration(std::vector<MyMatrix<T>> const &ListSeed,
   } else {
     GenusEnumerationRandomWalk(state, rw);
   }
-  GenusEnumerationResult<T, Tgroup> &result = state.result;
+  GenusEnumerationResult<T, Tint, Tgroup> &result = state.result;
   result.complete = state.is_closed();
 #ifdef DEBUG_GENUS_ISO_STATS
   os << "GENUS_ISO: FINAL isometry_tests=" << state.n_iso_test
@@ -1923,15 +1933,15 @@ GenusEnumeration(std::vector<MyMatrix<T>> const &ListSeed,
 // The method of an enumeration, read from the namelist. `prime` is the prime
 // of the out_prime strategy; 0 means "choose the smallest prime not dividing
 // det". With the Iterate and RandomWalk strategies the prime is ignored.
-struct GenusSpec {
-  int prime;
+template <typename Tint> struct GenusSpec {
+  Tint prime;
   NeighborStrategy strategy;
   GenusMethods methods;
-  GenusRandomWalkOptions rw;
+  GenusRandomWalkOptions<Tint> rw;
   bool hecke;
   GenusOrderOptions order;
   // connecting_primes is filled in by ReadGenusEnumerationInput
-  GenusStopOptions stop;
+  GenusStopOptions<Tint> stop;
 };
 
 /*
@@ -2089,11 +2099,16 @@ is reached the classes found so far are written, with complete false";
   p-neighbor construction preserves it, and the seeds are checked against
   each other (same rank, same determinant) by GENUS_Enumerate.
  */
-inline GenusSpec ReadGenusSpec(FullNamelist const &eFull) {
+template <typename Tint>
+GenusSpec<Tint> ReadGenusSpec(FullNamelist const &eFull) {
   SingleBlock const &BlockMETHOD = eFull.get_block("METHOD");
   SingleBlock const &BlockRW = eFull.get_block("RANDOM_WALK");
-  GenusSpec spec;
-  spec.prime = BlockMETHOD.get_int("prime");
+  GenusSpec<Tint> spec;
+  spec.prime = Tint(BlockMETHOD.get_int("prime"));
+  if (spec.prime != Tint(0) && !IsSmallPrime(spec.prime)) {
+    std::cerr << "GENUS: prime = " << spec.prime << " is neither 0 nor a prime\n";
+    throw TerminalException{1};
+  }
   std::string strat = BlockMETHOD.get_string("strategy");
   if (strat == "out_prime") {
     spec.strategy = NeighborStrategy::OutPrime;
@@ -2201,8 +2216,8 @@ inline GenusSpec ReadGenusSpec(FullNamelist const &eFull) {
   spec.rw.seed = static_cast<uint64_t>(seed);
   spec.rw.hits_factor = BlockRW.get_double("hits_factor");
   spec.rw.failed_draws_factor = static_cast<size_t>(failed_draws_factor);
-  spec.rw.walk_prime_min = BlockRW.get_int("walk_prime_min");
-  spec.rw.walk_prime_max = BlockRW.get_int("walk_prime_max");
+  spec.rw.walk_prime_min = Tint(BlockRW.get_int("walk_prime_min"));
+  spec.rw.walk_prime_max = Tint(BlockRW.get_int("walk_prime_max"));
   return spec;
 }
 
@@ -2230,10 +2245,10 @@ template <typename Tmass> Tmass ReadMassFile(std::string const &file_name) {
   return num / den;
 }
 
-template <typename T, typename Tgroup>
+template <typename T, typename Tint, typename Tgroup>
 void WriteGenusEnumerationResult(
-    std::ostream &os, GenusEnumerationResult<T, Tgroup> const &result,
-    std::string const &OutFormat, int prime) {
+    std::ostream &os, GenusEnumerationResult<T, Tint, Tgroup> const &result,
+    std::string const &OutFormat, Tint const &prime) {
   if (OutFormat == "Summary") {
     os << "prime = " << prime << "\n";
     os << "primes used (new classes found):";

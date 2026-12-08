@@ -36,25 +36,13 @@
 
 namespace {
 
-bool AmfZIsPrime(int p) {
-  if (p < 2) {
-    return false;
-  }
-  for (int d = 2; d * d <= p; d++) {
-    if (p % d == 0) {
-      return false;
-    }
-  }
-  return true;
-}
-
 using T = mpq_class;
 using Tint = mpz_class;
 using Tidx = uint32_t;
 using Telt = permutalib::SingleSidedPerm<Tidx>;
 using TintGroup = mpz_class;
 using Tgroup = permutalib::Group<Telt, TintGroup>;
-using Tmass = typename AmfZResult<TintGroup>::Tmass;
+using Tmass = typename AmfZResult<Tint, TintGroup>::Tmass;
 
 // The classes of a genus as written by GENUS_HermitianEnumerate (CPP).
 template <typename T> struct HermClasses {
@@ -135,7 +123,7 @@ void AmfShare(boost::mpi::communicator &comm, size_t h,
   operators (ListPrime, and ListPrimeName, ListAdjoint over a CM field).
  */
 void AmfAssembleAndWrite(boost::mpi::communicator &comm,
-                         AmfZResult<TintGroup> &res,
+                         AmfZResult<Tint, TintGroup> &res,
                          std::vector<AmfZLevelData> const &ListLevel,
                          std::vector<int64_t> const &my_entries,
                          std::vector<int64_t> const &my_neighbor,
@@ -224,6 +212,15 @@ Tmass AmfMassOfOrders(std::vector<TintGroup> const &ListAutOrder) {
   return mass;
 }
 
+// The primes of the namelist, as Tint.
+std::vector<Tint> ReadListPrime(SingleBlock const &BlockDATA) {
+  std::vector<Tint> ListPrime;
+  for (int p : BlockDATA.get_list_int("ListPrime")) {
+    ListPrime.push_back(Tint(p));
+  }
+  return ListPrime;
+}
+
 void RunAmfZ(boost::mpi::communicator &comm, FullNamelist const &eFull,
              std::ostream &os) {
   int i_rank = comm.rank();
@@ -232,8 +229,8 @@ void RunAmfZ(boost::mpi::communicator &comm, FullNamelist const &eFull,
   SingleBlock const &BlockMETHOD = eFull.get_block("METHOD");
   SingleBlock const &BlockSYSTEM = eFull.get_block("SYSTEM");
   std::string ClassesFile = BlockDATA.get_string("ClassesFile");
-  std::vector<int> ListPrime = BlockDATA.get_list_int("ListPrime");
-  int level = BlockDATA.get_int("level");
+  std::vector<Tint> ListPrime = ReadListPrime(BlockDATA);
+  Tint level(BlockDATA.get_int("level"));
   size_t max_level_lines =
       static_cast<size_t>(BlockDATA.get_int("max_level_lines"));
   std::string OutFormat = BlockSYSTEM.get_string("OutFormat");
@@ -266,13 +263,13 @@ void RunAmfZ(boost::mpi::communicator &comm, FullNamelist const &eFull,
   }
   MyMatrix<T> G0_T = UniversalMatrixConversion<T, Tint>(ListGram[0]);
   Tint det = UniversalScalarConversion<Tint, T>(DeterminantMat(G0_T));
-  if (level != 1 && (!AmfZIsPrime(level) || ResidueOfInteger(det, level) == 0)) {
+  if (level != 1 && (!IsSmallPrime(level) || ResInt(det, level) == 0)) {
     std::cerr << "AMFZ: the level must be 1 or a prime not dividing the "
                  "determinant " << det << "\n";
     throw TerminalException{1};
   }
-  for (int p : ListPrime) {
-    if (!AmfZIsPrime(p) || ResidueOfInteger(det, p) == 0 || p == level) {
+  for (Tint const &p : ListPrime) {
+    if (!IsSmallPrime(p) || ResInt(det, p) == 0 || p == level) {
       std::cerr << "AMFZ: the Hecke prime " << p << " must be a prime not "
                 << "dividing the level and the determinant " << det << "\n";
       throw TerminalException{1};
@@ -327,7 +324,7 @@ void RunAmfZ(boost::mpi::communicator &comm, FullNamelist const &eFull,
       AmfAppendRow(ip, i, row, my_entries, my_neighbor);
     }
   }
-  AmfZResult<TintGroup> res;
+  AmfZResult<Tint, TintGroup> res;
   res.level = level;
   res.ListAutOrder = ph.ListAutOrder;
   res.mass = mass;
@@ -344,7 +341,7 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
   SingleBlock const &BlockDATA = eFull.get_block("DATA");
   SingleBlock const &BlockSYSTEM = eFull.get_block("SYSTEM");
   std::string ClassesFile = BlockDATA.get_string("ClassesFile");
-  std::vector<int> ListPrime = BlockDATA.get_list_int("ListPrime");
+  std::vector<Tint> ListPrime = ReadListPrime(BlockDATA);
   std::string LevelIdeal = BlockDATA.get_string("LevelIdeal");
   size_t max_level_lines =
       static_cast<size_t>(BlockDATA.get_int("max_level_lines"));
@@ -360,8 +357,8 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
   CMOrder<T, Tint> ord = CMOrderOfField<T, Tint>(cls.K, true, os);
   RealifiedRing<T, Tint> ring = CMOrderRealifiedRing<T, Tint>(ord, cls.m, cls.h);
   HermLatticeData<T, Tint> L0 = HermLatticeOfBasis(ord, ring, cls.l_basis[0]);
-  auto check_prime = [&](int p, std::string const &what) -> void {
-    if (!AmfZIsPrime(p) || !HermIsUnimodularAt(L0, Tint(p))) {
+  auto check_prime = [&](Tint const &p, std::string const &what) -> void {
+    if (!IsSmallPrime(p) || !HermIsUnimodularAt(L0, p)) {
       std::cerr << "AMFH: the " << what << " " << p << " must be a prime "
                 << "where the genus is unimodular\n";
       throw TerminalException{1};
@@ -370,7 +367,7 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
   // The level ideal N of E: the factors (ell,k) or (ell,k)^e, the k-th prime
   // above ell as HermIdealPrimesAbove lists them (their names).
   std::optional<HermLevel<Tint>> N;
-  std::vector<int> level_ell;
+  std::vector<Tint> level_ell;
   if (LevelIdeal != "1") {
     std::vector<HermIdealPrime<Tint>> l_fact;
     std::vector<int> l_exp;
@@ -382,10 +379,10 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
       throw TerminalException{1};
     }
     for (auto const &fac : *opt_fact) {
-      int ell = UniversalScalarConversion<int, Tint>(fac.ell);
+      Tint const &ell = fac.ell;
       int64_t k = static_cast<int64_t>(fac.k);
       int64_t e = fac.v;
-      std::string tok = "(" + std::to_string(ell) + "," + std::to_string(k) +
+      std::string tok = "(" + ell.get_str() + "," + std::to_string(k) +
                         ")^" + std::to_string(e);
       if (e < 1) {
         std::cerr << "AMFH: the exponent of " << tok << " must be positive\n";
@@ -413,18 +410,18 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
   }
   // The Hecke operators: every prime of E above the primes of ListPrime.
   std::vector<HermNeighborPrime<T, Tint>> l_np;
-  std::vector<int> ListPrimeOp;
+  std::vector<Tint> ListPrimeOp;
   std::vector<std::string> ListPrimeName;
   std::vector<size_t> ListAdjoint;
-  for (int p : ListPrime) {
+  for (Tint const &p : ListPrime) {
     check_prime(p, "Hecke prime");
-    for (int ell : level_ell) {
+    for (Tint const &ell : level_ell) {
       if (p == ell) {
         std::cerr << "AMFH: the Hecke prime " << p << " divides the level\n";
         throw TerminalException{1};
       }
     }
-    std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, Tint(p));
+    std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, p);
     size_t first = l_np.size();
     for (size_t k = 0; k < l_prime.size(); k++) {
       l_np.push_back(HermGetNeighborPrime(ord, l_prime, k));
@@ -513,9 +510,9 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
       AmfAppendRow(ip, i, row, my_entries, my_neighbor);
     }
   }
-  AmfZResult<TintGroup> res;
+  AmfZResult<Tint, TintGroup> res;
   // the norm of the level ideal, and its factors
-  res.level = N ? static_cast<int>(N->norm) : 1;
+  res.level = N ? N->norm : Tint(1);
   res.level_name = N ? N->name : std::string("1");
   res.ListAutOrder = ph.ListAutOrder;
   res.mass = mass;

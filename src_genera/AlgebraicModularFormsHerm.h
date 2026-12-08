@@ -79,7 +79,7 @@ template <typename Tint> struct HermLevel {
   std::vector<HermIdealPrime<Tint>> l_prime;
   std::vector<int> l_exp;
   MyMatrix<Tint> ideal;
-  int64_t norm = 1;
+  Tint norm = Tint(1);
   std::vector<int> l_tau;
   std::string name;
   bool is_prime() const { return l_prime.size() == 1 && l_exp[0] == 1; }
@@ -112,7 +112,7 @@ HermLevel<Tint> HermGetLevel(CMOrder<T, Tint> const &ord,
         }
       }
       lev.ideal = GetZbasis(Gen);
-      lev.norm *= static_cast<int64_t>(l_prime[i].q());
+      lev.norm *= MyPow<Tint>(l_prime[i].ell, l_prime[i].f);
     }
   }
   // Tr(n) is the Z-span of the traces of a Z-basis (it is an O_{K_0}
@@ -208,7 +208,14 @@ HermLevelSpace HermGetLevelSpace(HermLatticeData<T, Tint> const &L,
     return res;
   }
   res.general = true;
-  int64_t M = lev.norm;
+  // the N(n)^m vectors of L / n L are listed, and the products of two
+  // residues modulo N(n) are in int64_t
+  if (lev.norm >= Tint(1L << 31)) {
+    std::cerr << "AMFH: the norm " << lev.norm
+              << " of the level is beyond 2^31\n";
+    throw TerminalException{1};
+  }
+  int64_t M = UniversalScalarConversion<int64_t, Tint>(lev.norm);
   res.M = M;
   MyMatrix<Tint> nL = HermIdealTimesLattice(L, lev.ideal);
   for (int i = 0; i < nL.rows(); i++) {
@@ -314,13 +321,7 @@ AmfZLevelData HermAmfLevelOrbits(HermLatticeData<T, Tint> const &L,
       size++;
       std::vector<int64_t> z = ls.line_vector(cur);
       for (auto const &gr : gen_red) {
-        for (int j = 0; j < n; j++) {
-          int64_t sum = 0;
-          for (int i = 0; i < n; i++) {
-            sum = (sum + z[i] * gr[i * n + j]) % ell;
-          }
-          w[j] = sum;
-        }
+        ResidueRowTimesMatrix(z, gr, n, ell, w);
         std::optional<size_t> opt = ls.line_index(w);
         if (opt && data.orbit_of_line[*opt] == -2) {
           data.orbit_of_line[*opt] = o;
@@ -426,13 +427,7 @@ AmfZRow HermAmfComputeRow(CMOrder<T, Tint> const &ord,
           continue;
         }
         std::vector<int64_t> z = level_ls[i].line_vector(li);
-        for (int b = 0; b < n; b++) {
-          int64_t sum = 0;
-          for (int a = 0; a < n; a++) {
-            sum = (sum + z[a] * R_red[a * n + b]) % ellN;
-          }
-          w[b] = sum;
-        }
+        ResidueRowTimesMatrix(z, R_red, n, ellN, w);
         std::optional<size_t> opt = level_ls[j].line_index(w);
 #ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_HERM
         if (!opt || level_j.orbit_of_line[*opt] < 0) {

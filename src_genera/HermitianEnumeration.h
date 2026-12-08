@@ -3,6 +3,7 @@
 #define SRC_GENERA_HERMITIANENUMERATION_H_
 
 // clang-format off
+#include "PrimeSets.h"
 #include "HermitianGenusSeed.h"
 #include "MassAbelianHermitian.h"
 #include "CyclotomicArithmetic.h"
@@ -248,7 +249,7 @@ template <typename T, typename Tint> struct HermEnumResult {
   T mass;
   std::optional<T> target_mass;
   bool complete = false;
-  std::vector<int64_t> primes_used;
+  std::vector<Tint> primes_used;
 };
 
 /*
@@ -288,13 +289,7 @@ HermLineOrbits(HermLineSpace const &ls, std::vector<MyMatrix<Tint>> const &l_gen
       size++;
       std::vector<int64_t> z = ls.line_vector(cur);
       for (auto const &gr : gen_red) {
-        for (int j = 0; j < n; j++) {
-          int64_t s = 0;
-          for (int i = 0; i < n; i++) {
-            s = (s + z[i] * gr[i * n + j]) % ell;
-          }
-          w[j] = s;
-        }
+        ResidueRowTimesMatrix(z, gr, n, ell, w);
         std::optional<size_t> opt = ls.line_index(w);
         if (opt && !seen[*opt]) {
           seen[*opt] = 1;
@@ -310,7 +305,8 @@ HermLineOrbits(HermLineSpace const &ls, std::vector<MyMatrix<Tint>> const &l_gen
 template <typename T, typename Tint, typename Tgroup>
 HermEnumResult<T, Tint>
 HermitianEnumeration(CMOrder<T, Tint> const &ord, HermSeed<T, Tint> const &seed,
-                     std::optional<T> const &target_mass, int max_prime,
+                     std::optional<T> const &target_mass,
+                     Tint const &max_prime,
                      std::ostream &os) {
   RealifiedRing<T, Tint> const &ring = seed.ring;
   MyMatrix<T> B_T = UniversalMatrixConversion<T, Tint>(ring.B);
@@ -362,27 +358,20 @@ HermitianEnumeration(CMOrder<T, Tint> const &ord, HermSeed<T, Tint> const &seed,
   // never changes the special genus, so a split prime of small norm comes
   // before it. As N(P) >= ell, the primes above every ell <= N(P) are known
   // before P is taken.
-  std::map<int64_t, std::vector<HermIdealPrime<Tint>>> primes_above;
+  std::map<Tint, std::vector<HermIdealPrime<Tint>>> primes_above;
   // (N(P), ell, index of P above ell), smallest first
-  std::priority_queue<std::tuple<uint64_t, int64_t, size_t>,
-                      std::vector<std::tuple<uint64_t, int64_t, size_t>>,
-                      std::greater<std::tuple<uint64_t, int64_t, size_t>>>
+  using Tpending = std::tuple<Tint, Tint, size_t>;
+  std::priority_queue<Tpending, std::vector<Tpending>, std::greater<Tpending>>
       pending;
-  int64_t next_ell = 2;
-  auto decompose_up_to = [&](uint64_t bound) -> void {
-    while (next_ell <= max_prime && static_cast<uint64_t>(next_ell) <= bound) {
-      int64_t ell = next_ell++;
-      bool is_prime = true;
-      for (int64_t q = 2; q * q <= ell; q++) {
-        if (ell % q == 0) {
-          is_prime = false;
-        }
-      }
-      Tint ell_T = UniversalScalarConversion<Tint, int64_t>(ell);
-      if (!is_prime || !HermIsUnimodularAt(L0, ell_T)) {
+  Tint next_ell(2);
+  auto decompose_up_to = [&](Tint const &bound) -> void {
+    while (next_ell <= max_prime && next_ell <= bound) {
+      Tint ell = next_ell;
+      next_ell = NextPrime(ell);
+      if (!HermIsUnimodularAt(L0, ell)) {
         continue;
       }
-      std::vector<HermIdealPrime<Tint>> l_p = HermIdealPrimesAbove(ord, ell_T);
+      std::vector<HermIdealPrime<Tint>> l_p = HermIdealPrimesAbove(ord, ell);
 #ifdef DEBUG_HERMITIAN_ENUMERATION
       for (auto const &P : l_p) {
         os << "HERMENUM: above " << ell << " the prime " << P.name
@@ -394,7 +383,7 @@ HermitianEnumeration(CMOrder<T, Tint> const &ord, HermSeed<T, Tint> const &seed,
         // the reversed edges of those at P (Hecke.jl uses a single prime
         // too)
         if (l_p[ip].conj_index >= ip) {
-          pending.push({l_p[ip].q(), ell, ip});
+          pending.push({MyPow<Tint>(ell, l_p[ip].f), ell, ip});
         }
       }
       primes_above[ell] = l_p;
@@ -405,12 +394,12 @@ HermitianEnumeration(CMOrder<T, Tint> const &ord, HermSeed<T, Tint> const &seed,
       if (next_ell > max_prime) {
         break;
       }
-      decompose_up_to(static_cast<uint64_t>(next_ell));
+      decompose_up_to(next_ell);
       continue;
     }
     // every ell <= N(P) must be decomposed before the smallest P is taken
-    uint64_t top_norm = std::get<0>(pending.top());
-    if (next_ell <= max_prime && static_cast<uint64_t>(next_ell) <= top_norm) {
+    Tint top_norm = std::get<0>(pending.top());
+    if (next_ell <= max_prime && next_ell <= top_norm) {
       decompose_up_to(top_norm);
       continue;
     }

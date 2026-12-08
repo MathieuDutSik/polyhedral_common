@@ -53,7 +53,7 @@ template <typename T, typename Tint> struct GenusIndefiniteResult {
   // the Gram matrices of the representatives, the given lattice first
   std::vector<MyMatrix<Tint>> l_gram;
   // the primes l used
-  std::vector<int> l_prime;
+  std::vector<Tint> l_prime;
 };
 
 /*
@@ -62,12 +62,14 @@ template <typename T, typename Tint> struct GenusIndefiniteResult {
  */
 template <typename T, typename Tint>
 std::optional<MyMatrix<T>> GenusIndefiniteNeighbor(MyMatrix<Tint> const &G,
-                                                   int l, size_t max_lines,
+                                                   Tint const &l_T,
+                                                   size_t max_lines,
                                                    std::ostream &os) {
   int n = G.rows();
+  T_small_prime l = ResidueModulusOf(l_T);
   size_t n_line = NumberProjectiveLines(n, l);
   for (size_t idx = 0; idx < std::min(n_line, max_lines); idx++) {
-    std::vector<int> v = ProjectiveLineOfIndex(n, l, idx);
+    ModVector v = ProjectiveLineOfIndex(n, l, idx);
     std::optional<GenusNeighborBasis<T, Tint>> opt =
         GenusNeighborKernel<T, Tint>(G, v, l, os);
     if (opt) {
@@ -100,17 +102,12 @@ GenusIndefiniteRepresentatives(MyMatrix<Tint> const &G, std::ostream &os) {
     ResultReduction<T, Tint> red = IndefiniteReduction<T, Tint>(M, os);
     return UniversalMatrixConversion<Tint, T>(red.Mred);
   };
-  for (int l = 3; res.l_gram.size() < static_cast<size_t>(res.n_class); l += 2) {
-    bool is_prime = true;
-    for (int q = 3; q * q <= l; q += 2) {
-      if (l % q == 0) {
-        is_prime = false;
-      }
-    }
-    if (!is_prime || ResInt(det, Tint(l)) == 0) {
+  for (Tint l(3); res.l_gram.size() < static_cast<size_t>(res.n_class);
+       l = NextPrime(l)) {
+    if (ResInt(det, l) == 0) {
       continue;
     }
-    uint64_t delta = K.reduce(SpinorDelta(data.A, Tint(l)));
+    uint64_t delta = K.reduce(SpinorDelta(data.A, l));
     if (delta == 0) {
       continue;
     }

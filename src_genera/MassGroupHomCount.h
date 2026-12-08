@@ -244,22 +244,22 @@ template <typename T, typename Tint, typename Tgroup>
 std::optional<T> HomomorphismGenusMass(MyMatrix<T> const &A,
                                        std::vector<MyMatrix<T>> const &R,
                                        std::ostream &os) {
-  using Tmass = typename GenusEnumerationResult<T, Tgroup>::Tmass;
+  using Tmass = typename GenusEnumerationResult<T, Tint, Tgroup>::Tmass;
   T mass = GenusMass<T, Tint>(A);
   GenusMethods methods;
   bool even = true;
   for (int i = 0; i < A.rows(); i++) {
     even = even && IsInteger(A(i, i) / T(2));
   }
-  GenusEnumerationResult<T, Tgroup> genus =
+  GenusEnumerationResult<T, Tint, Tgroup> genus =
       even ? GenusEnumeration<T, Tint, Tgroup>(
-                 std::vector<MyMatrix<T>>{A}, MassToGroupField<Tmass>(mass), 0,
-                 methods, NeighborStrategy::Iterate, GenusRandomWalkOptions(),
-                 false, GenusOrderOptions(), GenusStopOptions(), -1, os)
+                 std::vector<MyMatrix<T>>{A}, MassToGroupField<Tmass>(mass),
+                 Tint(0), methods, NeighborStrategy::Iterate, GenusRandomWalkOptions<Tint>(),
+                 false, GenusOrderOptions(), GenusStopOptions<Tint>(), -1, os)
            : GenusEnumerationOdd<T, Tint, Tgroup>(
-                 std::vector<MyMatrix<T>>{A}, MassToGroupField<Tmass>(mass), 0,
-                 methods, NeighborStrategy::Iterate, GenusRandomWalkOptions(),
-                 false, GenusOrderOptions(), GenusStopOptions(), -1, os);
+                 std::vector<MyMatrix<T>>{A}, MassToGroupField<Tmass>(mass),
+                 Tint(0), methods, NeighborStrategy::Iterate, GenusRandomWalkOptions<Tint>(),
+                 false, GenusOrderOptions(), GenusStopOptions<Tint>(), -1, os);
   if (!genus.complete) {
     return {};
   }

@@ -140,14 +140,15 @@ template <typename T> size_t GenusMPIHashMatrix(MyMatrix<T> const &M) {
   this node; complete tells whether the mass closed, on every node.
  */
 template <typename T, typename Tint, typename Tgroup>
-std::pair<GenusEnumerationResult<T, Tgroup>, bool>
+std::pair<GenusEnumerationResult<T, Tint, Tgroup>, bool>
 GenusEnumerationMPI(boost::mpi::communicator &comm,
                     std::vector<MyMatrix<T>> const &ListSeed,
-                    typename GenusEnumerationResult<T, Tgroup>::Tmass const
+                    typename GenusEnumerationResult<T, Tint, Tgroup>::Tmass const
                         &TotalMass,
-                    int prime, GenusSpec const &spec, int max_runtime_second,
+                    Tint const &prime, GenusSpec<Tint> const &spec,
+                    int max_runtime_second,
                     std::ostream &os) {
-  using Tmass = typename GenusEnumerationResult<T, Tgroup>::Tmass;
+  using Tmass = typename GenusEnumerationResult<T, Tint, Tgroup>::Tmass;
   using TintGroup = typename Tgroup::Tint;
   using Tentry = GenusMPIEntry<T, Tmass>;
   int i_rank = comm.rank();
@@ -180,14 +181,14 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
   uint64_t n_sent = 0, n_recv = 0;
   bool final = false;
   // the primes in play, the classes expanded at each
-  std::vector<int> &ListPrimeUsed = result.ListPrimeUsed;
+  std::vector<Tint> &ListPrimeUsed = result.ListPrimeUsed;
   std::vector<std::vector<bool>> is_expanded;
-  auto add_prime = [&](int p) -> void {
+  auto add_prime = [&](Tint const &p) -> void {
     ListPrimeUsed.push_back(p);
     result.ListNewClassPerPrime.push_back(0);
     is_expanded.push_back(std::vector<bool>());
   };
-  add_prime(spec.strategy == NeighborStrategy::OutPrime ? prime : 2);
+  add_prime(spec.strategy == NeighborStrategy::OutPrime ? prime : Tint(2));
   //
   // The keys and the owners
   //
@@ -274,7 +275,7 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
   };
   // The control messages are small and blocking: no buffer has to outlive
   // the call.
-  auto send_all = [&](int tag, int val) -> void {
+  auto send_all = [&](int tag, auto const &val) -> void {
     for (int i_proc = 1; i_proc < n_proc; i_proc++) {
       comm.send(i_proc, tag, val);
     }
@@ -341,7 +342,7 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
         ListStatus[src] = status;
         n_reply++;
       } else if (tag == tag_prime) {
-        int p;
+        Tint p;
         comm.recv(src, tag_prime, p);
         add_prime(p);
       } else if (tag == tag_stop) {
@@ -437,9 +438,9 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
       return;
     }
     if (spec.strategy == NeighborStrategy::Iterate) {
-      int p_last =
+      Tint p_last =
           *std::max_element(ListPrimeUsed.begin(), ListPrimeUsed.end());
-      int p_new = NextPrimeAfter(p_last);
+      Tint p_new = NextPrime(p_last);
 #ifdef DEBUG_GENUS_ENUMERATION_MPI
       os << "GENUS_MPI: every class expanded, the prime " << p_new
          << " comes in\n";
@@ -485,7 +486,7 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
       }
       if (work) {
         size_t i = work->first;
-        int p = ListPrimeUsed[i];
+        Tint p = ListPrimeUsed[i];
         size_t pos = state.pick(work->second, p, i);
         is_expanded[i][pos] = true;
         state.expand_at(pos, p, i);
@@ -514,18 +515,18 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
   The classes of all the nodes, gathered on rank 0 into one result (the
   counters summed); on the other ranks the result is empty.
  */
-template <typename T, typename Tgroup>
-GenusEnumerationResult<T, Tgroup>
+template <typename T, typename Tint, typename Tgroup>
+GenusEnumerationResult<T, Tint, Tgroup>
 GenusMPIGather(boost::mpi::communicator &comm,
-               GenusEnumerationResult<T, Tgroup> const &local, bool complete) {
-  using Tmass = typename GenusEnumerationResult<T, Tgroup>::Tmass;
+               GenusEnumerationResult<T, Tint, Tgroup> const &local, bool complete) {
+  using Tmass = typename GenusEnumerationResult<T, Tint, Tgroup>::Tmass;
   using TintGroup = typename Tgroup::Tint;
   GenusMPILocalClasses<T, TintGroup> mine{local.ListGram, local.ListAutOrder,
                                           local.n_expansion,
                                           local.n_neighbor_full};
   std::vector<GenusMPILocalClasses<T, TintGroup>> all;
   boost::mpi::gather(comm, mine, all, 0);
-  GenusEnumerationResult<T, Tgroup> result = local;
+  GenusEnumerationResult<T, Tint, Tgroup> result = local;
   result.ListGram.clear();
   result.ListAutOrder.clear();
   result.accumulated_mass = Tmass(0);

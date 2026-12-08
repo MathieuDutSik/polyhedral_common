@@ -686,18 +686,13 @@ struct HermLineSpace {
   std::vector<int64_t> basis_inv;
   int64_t ell() const { return static_cast<int64_t>(F.p); }
   size_t n_line() const {
-    return NumberProjectiveLines(m, static_cast<int>(F.q));
+    FqCheckCodes(F);
+    return NumberProjectiveLines(m, F.q);
   }
   std::vector<uint64_t> coordinates(std::vector<int64_t> const &z) const {
     int64_t p = ell();
-    std::vector<int64_t> y(n, 0);
-    for (int j = 0; j < n; j++) {
-      int64_t sum = 0;
-      for (int k = 0; k < n; k++) {
-        sum = (sum + z[k] * basis_inv[k * n + j]) % p;
-      }
-      y[j] = sum;
-    }
+    std::vector<int64_t> y(n);
+    ResidueRowTimesMatrix(z, basis_inv, n, p, y);
     std::vector<uint64_t> c(m, 0);
     for (int j = 0; j < m; j++) {
       uint64_t code = 0, pw = 1;
@@ -719,30 +714,29 @@ struct HermLineSpace {
       return {};
     }
     uint64_t scal = FqCodeInv(F, c[ipos]);
-    std::vector<int> v(m);
+    ModVector v(m);
     for (int j = 0; j < m; j++) {
-      v[j] = static_cast<int>(FqCodeMul(F, c[j], scal));
+      v[j] = FqCodeMul(F, c[j], scal);
     }
-    return IndexOfProjectiveLine(v, static_cast<int>(F.q));
+    return IndexOfProjectiveLine(v, F.q);
   }
   std::vector<int64_t> line_vector(size_t const &idx) const {
+    return vector_of_codes(ProjectiveLineOfIndex(m, F.q, idx));
+  }
+  // the vector of coordinates c (codes of F_q) on the F_q-basis
+  std::vector<int64_t> vector_of_codes(ModVector const &c) const {
     int64_t p = ell();
-    std::vector<int> c = ProjectiveLineOfIndex(m, static_cast<int>(F.q), idx);
-    std::vector<int64_t> z(n, 0);
+    std::vector<int64_t> y(n, 0);
     for (int j = 0; j < m; j++) {
-      uint64_t code = static_cast<uint64_t>(c[j]);
+      uint64_t code = c[j];
       for (int t = 0; t < F.f; t++) {
-        int64_t a = static_cast<int64_t>(code % static_cast<uint64_t>(p));
+        y[n_sub + j * F.f + t] =
+            static_cast<int64_t>(code % static_cast<uint64_t>(p));
         code /= static_cast<uint64_t>(p);
-        if (a == 0) {
-          continue;
-        }
-        int row = n_sub + j * F.f + t;
-        for (int k = 0; k < n; k++) {
-          z[k] = (z[k] + a * basis[row * n + k]) % p;
-        }
       }
     }
+    std::vector<int64_t> z(n);
+    ResidueRowTimesMatrix(y, basis, n, p, z);
     return z;
   }
 };
@@ -828,13 +822,27 @@ HermLineSpace HermGetLineSpace(HermLatticeData<T, Tint> const &L,
       ls.basis[i * n + j] = rows[i][j];
     }
   }
-  std::optional<std::vector<int64_t>> opt =
-      InverseMatModInt64(ls.basis, n, ell, true);
-  if (!opt) {
+  // the inverse modulo ell, from the echelon form of (basis | Id)
+  ModMatrix Ext = ZeroMatrix<T_residue>(n, 2 * n);
+  for (int i = 0; i < n; i++) {
+    for (int j = 0; j < n; j++) {
+      Ext(i, j) = static_cast<T_residue>(rows[i][j]);
+    }
+    Ext(i, n + i) = 1;
+  }
+  RowSpaceModP rs = ComputeRowSpaceModP(Ext, C.F.p);
+#ifdef SANITY_CHECK_HERMITIAN_NEIGHBOR
+  if (rs.pivots[n - 1] != static_cast<size_t>(n - 1)) {
     std::cerr << "HERMNB: the adapted basis is not invertible\n";
     throw TerminalException{1};
   }
-  ls.basis_inv = *opt;
+#endif
+  ls.basis_inv.resize(n * n);
+  for (int i = 0; i < n; i++) {
+    for (int j = 0; j < n; j++) {
+      ls.basis_inv[i * n + j] = ResToSigned(rs.basis(i, n + j));
+    }
+  }
   return ls;
 }
 

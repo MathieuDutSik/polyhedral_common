@@ -3,10 +3,12 @@
 #define SRC_GENERA_HERMITIANINDEFINITE_H_
 
 // clang-format off
+#include "PrimeSets.h"
 #include "HermitianGenusSeed.h"
 #include "ImaginaryQuadraticClassGroup.h"
 #include "SignatureSymmetric.h"
 #include <map>
+#include <sstream>
 #include <string>
 #include <vector>
 // clang-format on
@@ -49,7 +51,7 @@ template <typename T, typename Tint> struct HermIndefiniteResult {
   // the bases of the representatives (rows in the coordinates of the
   // ambient space), the given lattice first
   std::vector<MyMatrix<T>> l_basis;
-  std::vector<int64_t> l_prime;
+  std::vector<Tint> l_prime;
 };
 
 /*
@@ -97,7 +99,7 @@ template <typename T, typename Tint>
 HermIndefiniteResult<T, Tint>
 HermIndefiniteRepresentatives(CMOrder<T, Tint> const &ord,
                               RealifiedRing<T, Tint> const &ring,
-                              MyMatrix<T> const &A, int64_t max_prime,
+                              MyMatrix<T> const &A, Tint const &max_prime,
                               [[maybe_unused]] std::ostream &os) {
   HermIndefiniteResult<T, Tint> res;
   HermLatticeData<T, Tint> L0 = HermLatticeOfBasis(ord, ring, A);
@@ -204,19 +206,12 @@ HermIndefiniteRepresentatives(CMOrder<T, Tint> const &ord,
   // the search on Q by neighbors at split primes, by increasing norm
   std::vector<BinaryForm<Tint>> l_elt{Q.canonical(BinaryFormIdentity(D))};
   res.l_basis.push_back(A);
-  for (int64_t ell = 2; res.l_basis.size() < res.n_class && ell <= max_prime;
-       ell++) {
-    bool is_prime = true;
-    for (int64_t q = 2; q * q <= ell; q++) {
-      if (ell % q == 0) {
-        is_prime = false;
-      }
-    }
-    Tint ell_T = UniversalScalarConversion<Tint, int64_t>(ell);
-    if (!is_prime || !HermIsUnimodularAt(L0, ell_T)) {
+  for (Tint ell(2); res.l_basis.size() < res.n_class && ell <= max_prime;
+       ell = NextPrime(ell)) {
+    if (!HermIsUnimodularAt(L0, ell)) {
       continue;
     }
-    std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, ell_T);
+    std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, ell);
     if (l_prime.size() != 2 || l_prime[0].type != HermIdealType::Split) {
       continue;
     }
@@ -260,8 +255,10 @@ HermIndefiniteRepresentatives(CMOrder<T, Tint> const &ord,
   }
   if (res.l_basis.size() < res.n_class) {
     res.done = false;
-    res.reason = "the split primes up to " + std::to_string(max_prime) +
-                 " do not generate the class group quotient";
+    std::ostringstream reason;
+    reason << "the split primes up to " << max_prime
+           << " do not generate the class group quotient";
+    res.reason = reason.str();
   }
   return res;
 }

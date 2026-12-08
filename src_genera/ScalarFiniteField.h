@@ -220,14 +220,13 @@ inline int FqQuadraticCharacter(FiniteField const &F, FqElt const &u) {
   return ResKronecker(prod[0], F.p);
 }
 
-inline void FqCheckCodes([[maybe_unused]] FiniteField const &F) {
-#ifdef SANITY_CHECK_FINITE_FIELD
+// A field of more than 2^62 elements: a case not done.
+inline void FqCheckCodes(FiniteField const &F) {
   if (F.q == 0) {
     std::cerr << "FQ: the field F_" << F.p << "^" << F.f
               << " is too large for the codes of its elements\n";
     throw TerminalException{1};
   }
-#endif
 }
 
 inline uint64_t FqEncode(FiniteField const &F, FqElt const &a) {

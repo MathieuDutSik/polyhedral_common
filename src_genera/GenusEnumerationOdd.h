@@ -111,10 +111,10 @@ void GenusOddOverlattices(MyMatrix<T> const &GramM,
                           std::vector<MyMatrix<Tint>> const &ListGen,
                           typename Tgroup::Tint const &aut_order,
                           std::vector<int> const &key_odd,
-                          GenusEnumerationResult<T, Tgroup> &result,
+                          GenusEnumerationResult<T, Tint, Tgroup> &result,
                           [[maybe_unused]] std::ostream &os) {
   using TintGroup = typename Tgroup::Tint;
-  using Tmass = typename GenusEnumerationResult<T, Tgroup>::Tmass;
+  using Tmass = typename GenusEnumerationResult<T, Tint, Tgroup>::Tmass;
   int n = GramM.rows();
   if (n > 64) {
     std::cerr << "GENUS_ODD: rank " << n << " above 64\n";
@@ -308,13 +308,13 @@ void GenusOddOverlattices(MyMatrix<T> const &GramM,
   corresponding part of the odd genus.
  */
 template <typename T, typename Tint, typename Tgroup>
-GenusEnumerationResult<T, Tgroup> GenusOddClassesOfEven(
+GenusEnumerationResult<T, Tint, Tgroup> GenusOddClassesOfEven(
     MyMatrix<T> const &SeedOdd,
-    typename GenusEnumerationResult<T, Tgroup>::Tmass const &TotalMassOdd,
-    GenusEnumerationResult<T, Tgroup> const &resEven,
+    typename GenusEnumerationResult<T, Tint, Tgroup>::Tmass const &TotalMassOdd,
+    GenusEnumerationResult<T, Tint, Tgroup> const &resEven,
     GenusMethods const &methods, std::ostream &os) {
-  using Tmass = typename GenusEnumerationResult<T, Tgroup>::Tmass;
-  GenusEnumerationResult<T, Tgroup> result = resEven;
+  using Tmass = typename GenusEnumerationResult<T, Tint, Tgroup>::Tmass;
+  GenusEnumerationResult<T, Tint, Tgroup> result = resEven;
   result.ListGram.clear();
   result.ListAutOrder.clear();
   result.accumulated_mass = Tmass(0);
@@ -352,14 +352,14 @@ GenusEnumerationResult<T, Tgroup> GenusOddClassesOfEven(
   result are those of that enumeration.
  */
 template <typename T, typename Tint, typename Tgroup>
-GenusEnumerationResult<T, Tgroup> GenusEnumerationOdd(
+GenusEnumerationResult<T, Tint, Tgroup> GenusEnumerationOdd(
     std::vector<MyMatrix<T>> const &ListSeed,
-    typename GenusEnumerationResult<T, Tgroup>::Tmass const &TotalMassOdd,
-    int prime, GenusMethods const &methods, NeighborStrategy strategy,
-    GenusRandomWalkOptions const &rw, bool hecke,
-    GenusOrderOptions const &order, GenusStopOptions const &stop,
+    typename GenusEnumerationResult<T, Tint, Tgroup>::Tmass const &TotalMassOdd,
+    Tint const &prime, GenusMethods const &methods, NeighborStrategy strategy,
+    GenusRandomWalkOptions<Tint> const &rw, bool hecke,
+    GenusOrderOptions const &order, GenusStopOptions<Tint> const &stop,
     int max_runtime_second, std::ostream &os) {
-  using Tmass = typename GenusEnumerationResult<T, Tgroup>::Tmass;
+  using Tmass = typename GenusEnumerationResult<T, Tint, Tgroup>::Tmass;
   std::vector<MyMatrix<T>> ListSeedEven;
   for (auto &eSeed : ListSeed) {
     ListSeedEven.push_back(EvenSublatticeGram<T, Tint>(eSeed));
@@ -370,7 +370,7 @@ GenusEnumerationResult<T, Tgroup> GenusEnumerationOdd(
   os << "GENUS_ODD: the even sublattice genus has the mass " << TotalMassEven
      << "\n";
 #endif
-  GenusEnumerationResult<T, Tgroup> resEven = GenusEnumeration<T, Tint, Tgroup>(
+  GenusEnumerationResult<T, Tint, Tgroup> resEven = GenusEnumeration<T, Tint, Tgroup>(
       ListSeedEven, TotalMassEven, prime, methods, strategy, rw, hecke, order,
       stop, max_runtime_second, os);
   return GenusOddClassesOfEven<T, Tint, Tgroup>(ListSeed[0], TotalMassOdd,

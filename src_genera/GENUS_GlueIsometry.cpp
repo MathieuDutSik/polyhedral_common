@@ -246,7 +246,7 @@ void process(std::string const &mode, std::string const &FileGram1,
                  "involutions, pieces or factors\n";
     throw TerminalException{1};
   }
-  using Tresult = GenusEnumerationGroupResult<T, Tgroup>;
+  using Tresult = GenusEnumerationGroupResult<T, Tint, Tgroup>;
   using Tmass = typename Tresult::Tmass;
   PairMethods methods = DefaultPairMethods();
   std::set<std::vector<MyMatrix<T>>> known;
@@ -288,7 +288,7 @@ void process(std::string const &mode, std::string const &FileGram1,
     std::vector<std::pair<MyMatrix<T>, std::vector<MyMatrix<T>>>> ListSeed{
         {gp.gram, gens}};
     Tresult result = GenusEnumerationAbelianGroup<T, Tint, Tgroup>(
-        ListSeed, TotalMass, 0, 6, methods, std::cerr);
+        ListSeed, TotalMass, Tint(0), 6, methods, std::cerr);
     for (size_t i = 0; i < result.ListGram.size(); i++) {
       known.insert(key_of(result.ListGram[i], result.ListListIsom[i]));
     }

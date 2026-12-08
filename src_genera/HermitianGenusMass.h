@@ -173,8 +173,7 @@ T HermLocalFactor(CMOrder<T, Tint> const &ord,
       HermLineSpace ls = HermGetLineSpace(LB, P);
       std::vector<MyMatrix<T>> res;
       for (size_t idx = 0; idx < ls.n_line(); idx++) {
-        std::vector<int> c =
-            ProjectiveLineOfIndex(ls.m, static_cast<int>(ls.F.q), idx);
+        ModVector c = ProjectiveLineOfIndex(ls.m, ls.F.q, idx);
         res.push_back(MyMatrix<T>(HermHyperplaneSublattice(LB, ls, c) * B));
       }
       return res;

@@ -251,8 +251,9 @@ the cases at hand:
 - **A prime**: `Tint`, as the primes are those of determinants. Only the
   residue arithmetic (the vectors of F_p, the tables modulo p^k) uses
   `T_small_prime`, converted once, where it starts, with `ResidueModulusOf`,
-  which is checked. The primes chosen for a neighbor search may be small,
-  since their isotropic lines are listed.
+  which is checked. This holds for the primes of a neighbor search too: the
+  lists, the options and the results are in `Tint`, and the enumeration of the
+  lines at one prime converts it.
 - **The entries of a Gram matrix or of a change of basis**: `T` or `Tint`. A
   kernel may use `int64_t` for speed when a bound on all of its intermediate
   values has been checked before, with the `Tint` version run otherwise

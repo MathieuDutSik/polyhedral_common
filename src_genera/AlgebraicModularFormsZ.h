@@ -74,18 +74,22 @@ inline void serialize(Archive &ar, AmfZLevelData &d,
 }
 } // namespace boost::serialization
 
-// Whether the line of L / N L of the vector z is isotropic for (x, x) / 2.
-inline bool AmfZIsotropicLine(MyMatrix<int64_t> const &G,
-                              std::vector<int> const &z, int N) {
-  int n = G.rows();
-  int64_t norm = 0;
+// Whether the line of L / N L of the vector z is isotropic for (x, x) / 2:
+// (x, x) = 0 modulo 2 N, the Gram matrix being given modulo 2 N. The level is
+// below 2^20 (ProjectiveLineCoder), so the products are in 64 bits.
+inline bool AmfZIsotropicLine(ModMatrix const &G_2N, ModVector const &z,
+                              T_small_prime N) {
+  int n = G_2N.rows();
+  T_residue M = 2 * N;
+  T_residue norm = 0;
   for (int a = 0; a < n; a++) {
+    T_residue sum = 0;
     for (int b = 0; b < n; b++) {
-      norm += static_cast<int64_t>(z[a]) * G(a, b) * static_cast<int64_t>(z[b]);
+      sum = (sum + G_2N(a, b) * z[b]) % M;
     }
+    norm = (norm + z[a] * sum) % M;
   }
-  int64_t half = norm / 2;
-  return (half % N) == 0;
+  return norm == 0;
 }
 
 /*
@@ -96,9 +100,10 @@ inline bool AmfZIsotropicLine(MyMatrix<int64_t> const &G,
  */
 template <typename Tint>
 AmfZLevelData AmfZLevelOrbits(MyMatrix<Tint> const &G,
-                              std::vector<MyMatrix<Tint>> const &ListGen, int N,
-                              size_t max_lines) {
+                              std::vector<MyMatrix<Tint>> const &ListGen,
+                              Tint const &N_T, size_t max_lines) {
   AmfZLevelData data;
+  T_small_prime N = ResidueModulusOf(N_T);
   if (N == 1) {
     data.orbit_size = {1};
     return data;
@@ -111,20 +116,19 @@ AmfZLevelData AmfZLevelOrbits(MyMatrix<Tint> const &G,
               << "\n";
     throw TerminalException{1};
   }
-  MyMatrix<int64_t> G64 = UniversalMatrixConversion<int64_t, Tint>(G);
-  T_small_prime N_u = static_cast<T_small_prime>(N);
-  ProjectiveLineCoder coder(n, N_u);
+  ProjectiveLineCoder coder(n, N);
+  ModMatrix G_2N = ModMatrixOfMatrix(G, 2 * N);
   std::vector<std::vector<ProjectiveLineCoder::T_coord>> ListGenRed;
   for (auto &eGen : ListGen) {
     if (!IsScalarModP(eGen, N)) {
       ListGenRed.push_back(
-          coder.coords(FlattenModMatrix(ModMatrixOfMatrix(eGen, N_u))));
+          coder.coords(FlattenModMatrix(ModMatrixOfMatrix(eGen, N))));
     }
   }
   // -2: isotropic and not reached yet
   data.orbit_of_line.assign(n_line, -1);
   for (size_t i_line = 0; i_line < n_line; i_line++) {
-    if (AmfZIsotropicLine(G64, ProjectiveLineOfIndex(n, N, i_line), N)) {
+    if (AmfZIsotropicLine(G_2N, ProjectiveLineOfIndex(n, N, i_line), N)) {
       data.orbit_of_line[i_line] = -2;
     }
   }
@@ -176,11 +180,15 @@ struct AmfZRow {
 };
 
 template <typename T, typename Tint, typename Tgroup>
-AmfZRow AmfZComputeRow(size_t i, int p, InvariantFamily<Tint> const &family,
+AmfZRow AmfZComputeRow(size_t i, Tint const &p_T, InvariantFamily<Tint> const &family,
                        std::vector<MyMatrix<Tint>> const &ListGen_i,
-                       std::vector<AmfZLevelData> const &level, int N,
+                       std::vector<AmfZLevelData> const &level,
+                       Tint const &N_T,
                        GenusMethods const &methods, std::ostream &os) {
   MyMatrix<Tint> const &G_i = family.ListGram[i];
+  // the lines at p and at the level are in residues
+  T_small_prime p = ResidueModulusOf(p_T);
+  T_small_prime N = ResidueModulusOf(N_T);
   int n = G_i.rows();
 #ifdef TIMINGS_ALGEBRAIC_MODULAR_FORMS_Z
   MicrosecondTime time;
@@ -195,7 +203,7 @@ AmfZRow AmfZComputeRow(size_t i, int p, InvariantFamily<Tint> const &family,
   std::map<std::tuple<size_t, size_t, size_t>, Tint> sums;
   AmfZRow row;
   for (size_t i_orbit = 0; i_orbit < ListRepr.size(); i_orbit++) {
-    std::vector<int> eLine = ProjectiveLineOfIndex(n, p, ListRepr.at(i_orbit));
+    ModVector eLine = ProjectiveLineOfIndex(n, p, ListRepr.at(i_orbit));
     std::optional<GenusNeighborBasis<T, Tint>> opt =
         GenusNeighborKernel<T, Tint>(G_i, eLine, p, os);
     if (!opt) {
@@ -236,30 +244,33 @@ AmfZRow AmfZComputeRow(size_t i, int p, InvariantFamily<Tint> const &family,
       }
 #endif
     }
-    MyMatrix<T> B_M = UniversalMatrixConversion<T, Tint>(opt->Bp) / T(p);
+    MyMatrix<T> B_M = UniversalMatrixConversion<T, Tint>(opt->Bp) /
+                      UniversalScalarConversion<T, Tint>(p_T);
     MyMatrix<T> R = Inverse(B_M) * Q;
-    std::vector<int64_t> R_red(n * n);
+    ModVector R_red(n * n);
     for (int a = 0; a < n; a++) {
       for (int b = 0; b < n; b++) {
-        R_red[a * n + b] = order_residue_rat(R(a, b), int64_t(N));
+        R_red[a * n + b] = static_cast<T_residue>(
+            order_residue_rat(R(a, b), ResToSigned(N)));
       }
     }
     AmfZLevelData const &level_i = level[i];
     AmfZLevelData const &level_j = level[j];
     std::map<std::pair<size_t, size_t>, int64_t> count;
-    std::vector<int> w(n);
+    ModVector w(n);
     for (size_t idx = 0; idx < level_i.orbit_of_line.size(); idx++) {
       int64_t o = level_i.orbit_of_line[idx];
       if (o < 0) {
         continue;
       }
-      std::vector<int> z = ProjectiveLineOfIndex(n, N, idx);
+      ModVector z = ProjectiveLineOfIndex(n, N, idx);
       for (int b = 0; b < n; b++) {
-        int64_t sum = 0;
+        // N < 2^20
+        T_residue sum = 0;
         for (int a = 0; a < n; a++) {
           sum = (sum + z[a] * R_red[a * n + b]) % N;
         }
-        w[b] = static_cast<int>(sum);
+        w[b] = sum;
       }
       int64_t o2 = level_j.orbit_of_line[IndexOfProjectiveLine(w, N)];
 #ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z
@@ -302,11 +313,11 @@ AmfZRow AmfZComputeRow(size_t i, int p, InvariantFamily<Tint> const &family,
   The result: the Hecke matrices on the states, sparse, the states of the
   class j being offset[j], ..., offset[j] + n_orbit[j] - 1.
  */
-template <typename TintGroup> struct AmfZResult {
+template <typename Tint, typename TintGroup> struct AmfZResult {
   using Tmass = typename overlying_field<TintGroup>::field_type;
   // the level (over a CM field the norm of the level ideal, whose factors
   // are level_name; empty over Z)
-  int level;
+  Tint level;
   std::string level_name;
   std::vector<TintGroup> ListAutOrder;
   std::vector<size_t> ListNumberOrbit;
@@ -316,7 +327,7 @@ template <typename TintGroup> struct AmfZResult {
   size_t n_state = 0;
   Tmass mass;
   Tmass mass_formula;
-  std::vector<int> ListPrime;
+  std::vector<Tint> ListPrime;
   // over a CM field (AlgebraicModularFormsHerm.h): the prime ideal of each
   // operator, and the index of its adjoint (the operator at the conjugate
   // prime); both empty over Z, where every operator is self-adjoint
@@ -327,8 +338,8 @@ template <typename TintGroup> struct AmfZResult {
   std::vector<std::map<std::pair<size_t, size_t>, int64_t>> ListHecke;
 };
 
-template <typename TintGroup>
-void WriteAmfZResult(std::ostream &os, AmfZResult<TintGroup> const &res,
+template <typename Tint, typename TintGroup>
+void WriteAmfZResult(std::ostream &os, AmfZResult<Tint, TintGroup> const &res,
                      std::string const &OutFormat) {
   if (OutFormat == "GAP") {
     os << "return rec(level:=" << res.level;
@@ -385,10 +396,10 @@ void WriteAmfZResult(std::ostream &os, AmfZResult<TintGroup> const &res,
   that the operators at the different primes commute, which is cubic in
   the number of states.
  */
-template <typename TintGroup>
-void AmfZCheckResult([[maybe_unused]] AmfZResult<TintGroup> const &res) {
+template <typename Tint, typename TintGroup>
+void AmfZCheckResult([[maybe_unused]] AmfZResult<Tint, TintGroup> const &res) {
 #ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z
-  using Tmass = typename AmfZResult<TintGroup>::Tmass;
+  using Tmass = typename AmfZResult<Tint, TintGroup>::Tmass;
   std::vector<Tmass> weight;
   for (size_t j = 0; j < res.ListOrbitSize.size(); j++) {
     Tmass inv_aut =

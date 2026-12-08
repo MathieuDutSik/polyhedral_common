@@ -319,7 +319,7 @@ MyMatrix<T> HermAddIdealTimes(HermLatticeData<T, Tint> const &L,
 template <typename T, typename Tint>
 MyMatrix<T> HermHyperplaneSublattice(HermLatticeData<T, Tint> const &L,
                                      HermLineSpace const &ls,
-                                     std::vector<int> const &c) {
+                                     ModVector const &c) {
   int n = L.n();
   int64_t ell = ls.ell();
   int f = ls.F.f;
@@ -331,7 +331,7 @@ MyMatrix<T> HermHyperplaneSublattice(HermLatticeData<T, Tint> const &L,
     uint64_t val = 0;
     for (int j = 0; j < ls.m; j++) {
       val = FqCodeAdd(ls.F, val,
-                      FqCodeMul(ls.F, coord[j], static_cast<uint64_t>(c[j])));
+                      FqCodeMul(ls.F, coord[j], c[j]));
     }
     std::vector<int64_t> row(f, 0);
     for (int t = 0; t < f; t++) {
@@ -362,18 +362,20 @@ MyMatrix<T> HermHyperplaneSublattice(HermLatticeData<T, Tint> const &L,
   L / P L): R[j][k] = res_P(pi^{-s} h(w_j, w_k)) (codes), pi a uniformizer
   of P prime to the other primes above ell, s = scale such that pi^{-s} h
   is integral at P (s the least valuation of h(L, L) at P, or below it).
+  With right_all the w_k are replaced by the Z-basis of L: at a split P,
+  h(x, y) modulo P depends on x modulo P and on y modulo conj(P).
  */
 template <typename T, typename Tint>
 std::vector<std::vector<uint64_t>>
 HermResidueFormMatrix(HermLatticeData<T, Tint> const &L,
                       std::vector<HermIdealPrime<Tint>> const &l_prime,
-                      size_t i_P, HermLineSpace const &ls, int scale) {
+                      size_t i_P, HermLineSpace const &ls, int scale,
+                      bool right_all = false) {
   CMOrder<T, Tint> const &ord = *L.ord;
   HermIdealPrime<Tint> const &P = l_prime[i_P];
   FiniteField const &F = ls.F;
   int n = L.n();
   int m = ls.m;
-  int q = static_cast<int>(F.q);
   std::vector<HermIdealPrime<Tint>> l_other;
   for (size_t j = 0; j < l_prime.size(); j++) {
     if (j != i_P) {
@@ -388,19 +390,29 @@ HermResidueFormMatrix(HermLatticeData<T, Tint> const &L,
   int n_mul = (scale <= 0) ? -scale : scale;
   std::vector<MyVector<Tint>> l_w;
   for (int j = 0; j < m; j++) {
-    std::vector<int> e(m, 0);
+    ModVector e(m, 0);
     e[j] = 1;
-    std::vector<int64_t> z = ls.line_vector(IndexOfProjectiveLine(e, q));
+    std::vector<int64_t> z = ls.vector_of_codes(e);
     MyVector<Tint> w(n);
     for (int k = 0; k < n; k++) {
       w(k) = UniversalScalarConversion<Tint, int64_t>(z[k]);
     }
     l_w.push_back(w);
   }
-  std::vector<std::vector<uint64_t>> R(m, std::vector<uint64_t>(m));
+  std::vector<MyVector<Tint>> l_right = l_w;
+  if (right_all) {
+    l_right.clear();
+    for (int k = 0; k < n; k++) {
+      MyVector<Tint> ek = ZeroVector<Tint>(n);
+      ek(k) = 1;
+      l_right.push_back(ek);
+    }
+  }
+  int n_right = static_cast<int>(l_right.size());
+  std::vector<std::vector<uint64_t>> R(m, std::vector<uint64_t>(n_right));
   for (int j = 0; j < m; j++) {
-    for (int k = 0; k < m; k++) {
-      MyVector<T> u = L.herm(l_w[j], l_w[k]);
+    for (int k = 0; k < n_right; k++) {
+      MyVector<T> u = L.herm(l_w[j], l_right[k]);
       for (int t = 0; t < n_mul; t++) {
         u = Mul * u;
       }
@@ -457,28 +469,28 @@ HermFqSpanBasis(FiniteField const &F, std::vector<std::vector<uint64_t>> l_v) {
 }
 
 // The lines of the span of the rows of basis (codes): their vectors.
-inline std::vector<std::vector<int>>
+inline std::vector<ModVector>
 HermFqSpanLines(FiniteField const &F,
                 std::vector<std::vector<uint64_t>> const &basis,
                 size_t max_lines) {
-  std::vector<std::vector<int>> res;
+  std::vector<ModVector> res;
   int r = static_cast<int>(basis.size());
   if (r == 0) {
     return res;
   }
   int m = static_cast<int>(basis[0].size());
-  int q = static_cast<int>(F.q);
-  size_t n_line = NumberProjectiveLines(r, q);
+  FqCheckCodes(F);
+  size_t n_line = NumberProjectiveLines(r, F.q);
   for (size_t idx = 0; idx < std::min(n_line, max_lines); idx++) {
-    std::vector<int> a = ProjectiveLineOfIndex(r, q, idx);
-    std::vector<int> c(m, 0);
+    ModVector a = ProjectiveLineOfIndex(r, F.q, idx);
+    ModVector c(m, 0);
     for (int j = 0; j < m; j++) {
       uint64_t val = 0;
       for (int b = 0; b < r; b++) {
         val = FqCodeAdd(F, val,
-                        FqCodeMul(F, static_cast<uint64_t>(a[b]), basis[b][j]));
+                        FqCodeMul(F, a[b], basis[b][j]));
       }
-      c[j] = static_cast<int>(val);
+      c[j] = val;
     }
     res.push_back(c);
   }
@@ -495,8 +507,8 @@ HermFqLeftKernel(FiniteField const &F,
   int m = static_cast<int>(R.size());
   uint64_t minus_one = FqEncode(F, FqNeg(F, FqOne(F)));
   // row reduction of [R | I]: the rows of I next to the zero rows of R
-  std::vector<std::vector<uint64_t>> A(m, std::vector<uint64_t>(2 * m, 0));
   int nc = m == 0 ? 0 : static_cast<int>(R[0].size());
+  std::vector<std::vector<uint64_t>> A(m, std::vector<uint64_t>(nc + m, 0));
   for (int j = 0; j < m; j++) {
     for (int k = 0; k < nc; k++) {
       A[j][k] = R[j][k];
@@ -548,17 +560,19 @@ HermFqLeftKernel(FiniteField const &F,
   per line of their span, at most max_forms of them.
  */
 template <typename T, typename Tint>
-std::vector<std::vector<int>>
+std::vector<ModVector>
 HermFormHyperplanes(HermLatticeData<T, Tint> const &L,
                     std::vector<HermIdealPrime<Tint>> const &l_prime,
                     size_t i_P, HermLineSpace const &ls, int scale,
                     size_t max_forms) {
   std::vector<std::vector<uint64_t>> R =
-      HermResidueFormMatrix(L, l_prime, i_P, ls, scale);
+      HermResidueFormMatrix(L, l_prime, i_P, ls, scale,
+                            l_prime[i_P].type == HermIdealType::Split);
   int m = ls.m;
+  int n_right = m == 0 ? 0 : static_cast<int>(R[0].size());
   // the columns R(., k) = (res_P(rho h(w_j, w_k)))_j
   std::vector<std::vector<uint64_t>> l_col;
-  for (int k = 0; k < m; k++) {
+  for (int k = 0; k < n_right; k++) {
     std::vector<uint64_t> col(m);
     for (int j = 0; j < m; j++) {
       col[j] = R[j][k];
@@ -762,7 +776,10 @@ HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
       // integral), when s = t - 1 that is the linear condition that x mod P
       // is in the radical of the residue form res_P(pi^{-s} h(x, w)): only
       // the lines of the radical are tried, instead of all the lines of
-      // L / P L. Otherwise (s >= t, or a split P) every line is tried.
+      // L / P L. Otherwise (s >= t) every line is tried. At a split P the
+      // condition is h(x, L) in P as well (D = 1, t = 1), it is sufficient
+      // too, and so one line of the radical is enough. Listing the q + 1
+      // lines or more, q the norm of P, is not possible for a large P.
       int t_min = 1;
       if (P.type == HermIdealType::Ramified) {
         t_min = 1 - ((ell == 2) ? HermDifferentVal(ord, l_prime, j) : 1);
@@ -772,13 +789,16 @@ HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
         progress = false;
         HermLatticeData<T, Tint> L = lattice_of(seed.basis);
         HermLineSpace ls = HermGetLineSpace(L, l_prime[j]);
-        std::optional<std::vector<std::vector<int>>> l_radical;
-        if (P.type != HermIdealType::Split) {
+        std::optional<std::vector<ModVector>> l_radical;
+        bool split = P.type == HermIdealType::Split;
+        {
           int sc = 1 << 28;
           for (int k = 0; k < n; k++) {
             MyVector<Tint> ek = ZeroVector<Tint>(n);
             ek(k) = 1;
-            for (int l = k; l < n; l++) {
+            // h(e_l, e_k) is the conjugate, of the same valuation at P when
+            // P = conj(P)
+            for (int l = split ? 0 : k; l < n; l++) {
               MyVector<Tint> el = ZeroVector<Tint>(n);
               el(l) = 1;
               sc = std::min(sc, HermIdealVal(ord, P, L.herm(ek, el)));
@@ -786,9 +806,11 @@ HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
           }
           if (sc == t_min - 1) {
             std::vector<std::vector<uint64_t>> R =
-                HermResidueFormMatrix(L, l_prime, j, ls, sc);
+                HermResidueFormMatrix(L, l_prime, j, ls, sc, split);
+            size_t max_lines =
+                split ? size_t(1) : std::numeric_limits<size_t>::max();
             l_radical = HermFqSpanLines(ls.F, HermFqLeftKernel(ls.F, R),
-                                        std::numeric_limits<size_t>::max());
+                                        max_lines);
           }
         }
         size_t n_cand = l_radical ? l_radical->size() : ls.n_line();
@@ -800,16 +822,16 @@ HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
           size_t idx = u;
           if (l_radical) {
             // the vector normalized (first nonzero coordinate 1)
-            std::vector<int> a = (*l_radical)[u];
+            ModVector a = (*l_radical)[u];
             size_t i0 = 0;
             while (a[i0] == 0) {
               i0++;
             }
-            uint64_t inv = FqCodeInv(ls.F, static_cast<uint64_t>(a[i0]));
+            uint64_t inv = FqCodeInv(ls.F, a[i0]);
             for (auto &x : a) {
-              x = static_cast<int>(FqCodeMul(ls.F, static_cast<uint64_t>(x), inv));
+              x = FqCodeMul(ls.F, x, inv);
             }
-            idx = IndexOfProjectiveLine(a, static_cast<int>(ls.F.q));
+            idx = IndexOfProjectiveLine(a, ls.F.q);
           }
           std::vector<int64_t> z = ls.line_vector(idx);
           MyVector<Tint> x(n);
@@ -883,11 +905,15 @@ HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
           // the hyperplanes given by the form first, then the lines (all of
           // them, or a random sample)
           HermLocalSymbol sym_L = HermLocalSymbolOfLattice(L, l_prime, j);
-          std::vector<std::vector<int>> l_form = HermFormHyperplanes(
-              L, l_prime, side, ls, sym_L.blocks[0][0], 100000);
+          // at a split prime there are no isotropic hyperplanes to look for:
+          // over a large field a part of those of the span is enough
+          bool split = l_prime[side].type == HermIdealType::Split;
+          size_t max_forms = (split && ls.F.q > 1000) ? 1000 : 100000;
+          std::vector<ModVector> l_form = HermFormHyperplanes(
+              L, l_prime, side, ls, sym_L.blocks[0][0], max_forms);
           size_t n_form = l_form.size();
           for (size_t t = 0; t < n_form + n_try && !found; t++) {
-            std::vector<int> c;
+            ModVector c;
             if (t < n_form) {
               c = l_form[t];
             } else {
@@ -895,7 +921,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
               size_t idx = (n_try == n_line)
                                ? u
                                : static_cast<size_t>(random_u64() % n_line);
-              c = ProjectiveLineOfIndex(ls.m, static_cast<int>(ls.F.q), idx);
+              c = ProjectiveLineOfIndex(ls.m, ls.F.q, idx);
             }
             MyMatrix<T> A_sub = HermHyperplaneSublattice(L, ls, c) * A;
             HermLocalSymbol sym =

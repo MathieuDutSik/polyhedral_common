@@ -69,7 +69,7 @@ int main(int argc, char *argv[]) {
                    "genera)\n";
       throw TerminalException{1};
     }
-    int64_t max_prime = 100000;
+    Tint max_prime(100000);
     HermIndefiniteResult<T, Tint> res =
         HermIndefiniteRepresentatives<T, Tint>(ord, ring, A, max_prime,
                                                std::cerr);

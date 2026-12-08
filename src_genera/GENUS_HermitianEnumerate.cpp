@@ -174,7 +174,7 @@ int main(int argc, char *argv[]) {
     if (str_mass != "unset") {
       mass_input = ParseScalar<T>(str_mass);
     }
-    int max_prime = BlockMETHOD.get_int("max_prime");
+    Tint max_prime(BlockMETHOD.get_int("max_prime"));
     CMOrder<T, Tint> ord = CMOrderOfField<T, Tint>(K, true, std::cerr);
     HermSeed<T, Tint> seed = HermSeedFromSymbol<T, Tint>(ord, symbol, std::cerr);
     std::cerr << "GENUS_HermitianEnumerate: seed of " << symbol << " built\n";

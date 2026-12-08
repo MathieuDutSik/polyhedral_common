@@ -28,7 +28,7 @@
 template <typename T, typename Tint, typename Tgroup>
 void process(std::string const &FileGram, std::string const &FileIsom,
              std::string const &FileMass, std::string const &OutFormat,
-             int prime, size_t max_prime, PairMethods const &methods,
+             std::string const &prime_str, size_t max_prime, PairMethods const &methods,
              std::ostream &os) {
   std::vector<MyMatrix<T>> ListGram = ReadListMatrixFile<T>(FileGram);
   std::vector<MyMatrix<T>> ListIsom = ReadListMatrixFile<T>(FileIsom);
@@ -58,9 +58,15 @@ void process(std::string const &FileGram, std::string const &FileIsom,
     }
     ListSeed.push_back({A, ListG});
   }
-  using Tmass = typename GenusEnumerationGroupResult<T, Tgroup>::Tmass;
+  Tint prime = ParseScalar<Tint>(prime_str);
+  if (prime != Tint(0) && !IsSmallPrime(prime)) {
+    std::cerr << "GENUS_EnumerateIsometry: prime = " << prime_str
+              << " is neither 0 nor a prime\n";
+    throw TerminalException{1};
+  }
+  using Tmass = typename GenusEnumerationGroupResult<T, Tint, Tgroup>::Tmass;
   Tmass TotalMass = ReadMassFile<Tmass>(FileMass);
-  GenusEnumerationGroupResult<T, Tgroup> result =
+  GenusEnumerationGroupResult<T, Tint, Tgroup> result =
       GenusEnumerationAbelianGroup<T, Tint, Tgroup>(
           ListSeed, TotalMass, prime, max_prime, methods,
           std::cerr);
@@ -135,7 +141,7 @@ int main(int argc, char *argv[]) {
     std::string FileMass = argv[3];
     std::string OutFormat = (argc >= 5) ? argv[4] : "Summary";
     std::string OutFile = (argc >= 6) ? argv[5] : "stderr";
-    int prime = (argc >= 7) ? std::stoi(argv[6]) : 0;
+    std::string prime = (argc >= 7) ? argv[6] : "0";
     size_t max_prime = (argc >= 8) ? std::stoul(argv[7]) : 6;
     add_rational_integer_arithmetics_by_library(
         dispatch, [&]<typename T, typename Tint>() -> void {
