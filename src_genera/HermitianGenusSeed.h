@@ -61,8 +61,8 @@
 // The primes of O_E above each ell, kept so that their indices stay fixed.
 template <typename T, typename Tint> struct HermPrimeCache {
   CMOrder<T, Tint> const *ord;
-  std::map<int64_t, std::vector<HermIdealPrime<Tint>>> primes;
-  std::vector<HermIdealPrime<Tint>> const &at(int64_t ell) {
+  std::map<Tint, std::vector<HermIdealPrime<Tint>>> primes;
+  std::vector<HermIdealPrime<Tint>> const &at(Tint const &ell) {
     auto iter = primes.find(ell);
     if (iter == primes.end()) {
       iter = primes.emplace(ell, HermIdealPrimesAbove(*ord, ell)).first;
@@ -72,8 +72,8 @@ template <typename T, typename Tint> struct HermPrimeCache {
 };
 
 // A prime of K_0: the rational prime and the index of a prime of E above it.
-struct HermK0Ref {
-  int64_t ell;
+template <typename Tint> struct HermK0Ref {
+  Tint ell;
   size_t i_P;
   bool operator<(HermK0Ref const &o) const {
     return std::make_pair(ell, i_P) < std::make_pair(o.ell, o.i_P);
@@ -94,9 +94,9 @@ size_t HermK0Representative(std::vector<HermIdealPrime<Tint>> const &l_prime,
   The parsed symbol: for each prime, ell, the element named (theta
   coordinates, empty for ell alone) and the local symbol.
  */
-template <typename T> struct HermSymbolInput {
+template <typename T, typename Tint> struct HermSymbolInput {
   int m;
-  std::vector<int64_t> l_ell;
+  std::vector<Tint> l_ell;
   std::vector<std::vector<T>> l_elt;
   std::vector<HermLocalSymbol> l_sym;
 };
@@ -110,9 +110,9 @@ inline std::string HermTrim(std::string const &s) {
   return s.substr(a, b - a + 1);
 }
 
-template <typename T>
-HermSymbolInput<T> ParseHermSymbol(std::string const &str) {
-  HermSymbolInput<T> res;
+template <typename T, typename Tint>
+HermSymbolInput<T, Tint> ParseHermSymbol(std::string const &str) {
+  HermSymbolInput<T, Tint> res;
   std::vector<std::string> parts = STRING_Split(str, ";");
   if (parts.empty()) {
     std::cerr << "HERMSEED: empty symbol\n";
@@ -134,16 +134,16 @@ HermSymbolInput<T> ParseHermSymbol(std::string const &str) {
     std::string name = HermTrim(part.substr(0, pos_colon));
     std::string blocks = HermTrim(part.substr(pos_colon + 1));
     std::vector<T> elt;
-    int64_t ell;
+    Tint ell;
     if (name[0] == '(') {
       size_t pos_comma = name.find(',');
-      ell = ParseScalar<int64_t>(name.substr(1, pos_comma - 1));
+      ell = ParseScalar<Tint>(name.substr(1, pos_comma - 1));
       size_t a = name.find('['), b = name.find(']');
       for (auto &c : STRING_Split(name.substr(a + 1, b - a - 1), ",")) {
         elt.push_back(ParseScalar<T>(HermTrim(c)));
       }
     } else {
-      ell = ParseScalar<int64_t>(name);
+      ell = ParseScalar<Tint>(name);
     }
     HermLocalSymbol sym;
     size_t pos = 0;
@@ -174,7 +174,8 @@ HermSymbolInput<T> ParseHermSymbol(std::string const &str) {
 
 // The prime of K_0 named by ell and the element elt (theta coordinates).
 template <typename T, typename Tint>
-HermK0Ref HermResolvePrime(HermPrimeCache<T, Tint> &cache, int64_t ell,
+HermK0Ref<Tint> HermResolvePrime(HermPrimeCache<T, Tint> &cache,
+                                 Tint const &ell,
                            std::vector<T> const &elt) {
   CMOrder<T, Tint> const &ord = *cache.ord;
   std::vector<HermIdealPrime<Tint>> const &l_prime = cache.at(ell);
@@ -582,15 +583,15 @@ template <typename T, typename Tint>
 HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
                                      std::string const &str, std::ostream &os) {
   int d = ord.deg;
-  HermSymbolInput<T> input = ParseHermSymbol<T>(str);
+  HermSymbolInput<T, Tint> input = ParseHermSymbol<T, Tint>(str);
   int m = input.m;
   HermPrimeCache<T, Tint> cache;
   cache.ord = &ord;
   // the symbol, by prime of K_0
-  std::map<HermK0Ref, HermLocalSymbol> target;
-  std::set<HermK0Ref> non_norm;
+  std::map<HermK0Ref<Tint>, HermLocalSymbol> target;
+  std::set<HermK0Ref<Tint>> non_norm;
   for (size_t i = 0; i < input.l_ell.size(); i++) {
-    HermK0Ref ref = HermResolvePrime(cache, input.l_ell[i], input.l_elt[i]);
+    HermK0Ref<Tint> ref = HermResolvePrime(cache, input.l_ell[i], input.l_elt[i]);
     HermIdealPrime<Tint> const &P = cache.at(ref.ell)[ref.i_P];
     int rk = 0;
     for (auto const &b : input.l_sym[i].blocks) {
@@ -616,26 +617,6 @@ HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
   MyMatrix<Tint> Q = ord.trace_norm_form();
   MyMatrix<T> Q0 = UniversalMatrixConversion<T, Tint>(MyMatrix<Tint>(B0 * Q * B0.transpose()));
   Tint disc = DeterminantMat(Q);
-  auto prime_divisors = [&](Tint x) -> std::vector<int64_t> {
-    std::vector<int64_t> res;
-    x = T_abs(x);
-    for (int64_t p = 2;; p++) {
-      Tint p_T = UniversalScalarConversion<Tint, int64_t>(p);
-      if (p_T * p_T > x) {
-        break;
-      }
-      if (x % p_T == 0) {
-        res.push_back(p);
-        while (x % p_T == 0) {
-          x /= p_T;
-        }
-      }
-    }
-    if (x > 1) {
-      res.push_back(UniversalScalarConversion<int64_t, Tint>(x));
-    }
-    return res;
-  };
   std::optional<MyVector<Tint>> opt_a;
   if (non_norm.empty()) {
     // a = 1, a norm everywhere: the space of O_E^m, whose lattice O_E^m
@@ -660,20 +641,20 @@ HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
           continue;
         }
         Tint nrm = DeterminantMat(ord.mult_matrix(a));
-        std::set<int64_t> l_ell;
-        for (int64_t p : prime_divisors(nrm)) {
+        std::set<Tint> l_ell;
+        for (Tint const &p : PrimeDivisors(nrm)) {
           l_ell.insert(p);
         }
-        for (int64_t p : prime_divisors(disc)) {
+        for (Tint const &p : PrimeDivisors(disc)) {
           l_ell.insert(p);
         }
         for (auto const &ref : non_norm) {
           l_ell.insert(ref.ell);
         }
         bool ok = true;
-        std::set<HermK0Ref> found;
+        std::set<HermK0Ref<Tint>> found;
         MyVector<T> a_T = UniversalVectorConversion<T, Tint>(a);
-        for (int64_t ell : l_ell) {
+        for (Tint const &ell : l_ell) {
           std::vector<HermIdealPrime<Tint>> const &l_prime = cache.at(ell);
           for (size_t j = 0; j < l_prime.size() && ok; j++) {
             if (HermK0Representative(l_prime, j) != j) {
@@ -719,11 +700,11 @@ HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
     return HermLatticeOfBasis(ord, seed.ring, A);
   };
   // the primes to treat: those of the symbol and those above 2 det
-  std::set<int64_t> l_ell_all;
-  for (int64_t p : prime_divisors(T_abs(DeterminantMat(seed.ring.B)))) {
+  std::set<Tint> l_ell_all;
+  for (Tint const &p : PrimeDivisors(Tint(DeterminantMat(seed.ring.B)))) {
     l_ell_all.insert(p);
   }
-  l_ell_all.insert(2);
+  l_ell_all.insert(Tint(2));
   for (auto const &kv : target) {
     l_ell_all.insert(kv.first.ell);
   }
@@ -733,14 +714,14 @@ HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
   // has the symbol already: nothing to do there (the steps 2 and 3 change
   // the lattice only at the primes above ell). This is every prime for
   // the genus of O_E^m.
-  auto has_target_at = [&](int64_t ell) -> bool {
+  auto has_target_at = [&](Tint const &ell) -> bool {
     std::vector<HermIdealPrime<Tint>> const &l_prime = cache.at(ell);
     HermLatticeData<T, Tint> L = lattice_of(seed.basis);
     for (size_t j = 0; j < l_prime.size(); j++) {
       if (HermK0Representative(l_prime, j) != j) {
         continue;
       }
-      HermK0Ref ref{ell, j};
+      HermK0Ref<Tint> ref{ell, j};
       HermLocalSymbol tgt = target.count(ref) ? target[ref] : unimod;
       bool ramified = l_prime[j].type == HermIdealType::Ramified;
       bool dyadic = ramified && ell == 2;
@@ -755,8 +736,8 @@ HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
     }
     return true;
   };
-  std::set<int64_t> l_ell_done;
-  for (int64_t ell : l_ell_all) {
+  std::set<Tint> l_ell_done;
+  for (Tint const &ell : l_ell_all) {
     if (has_target_at(ell)) {
       l_ell_done.insert(ell);
     }
@@ -766,7 +747,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
      << " primes have the symbol already\n";
 #endif
   // 2. a maximal lattice, at the primes of E above them
-  for (int64_t ell : l_ell_all) {
+  for (Tint const &ell : l_ell_all) {
     if (l_ell_done.count(ell)) {
       continue;
     }
@@ -851,7 +832,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
     }
   }
   // 3. the descent, prime of K_0 by prime of K_0
-  for (int64_t ell : l_ell_all) {
+  for (Tint const &ell : l_ell_all) {
     if (l_ell_done.count(ell)) {
       continue;
     }
@@ -860,7 +841,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
       if (HermK0Representative(l_prime, j) != j) {
         continue;
       }
-      HermK0Ref ref{ell, j};
+      HermK0Ref<Tint> ref{ell, j};
       bool ramified = l_prime[j].type == HermIdealType::Ramified;
       bool dyadic = ramified && ell == 2;
       int diff_val = dyadic ? HermDifferentVal(ord, l_prime, j) : 0;
@@ -952,13 +933,13 @@ HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
   }
   // 4. the check
   HermLatticeData<T, Tint> L = lattice_of(seed.basis);
-  for (int64_t ell : l_ell_all) {
+  for (Tint const &ell : l_ell_all) {
     std::vector<HermIdealPrime<Tint>> const &l_prime = cache.at(ell);
     for (size_t j = 0; j < l_prime.size(); j++) {
       if (HermK0Representative(l_prime, j) != j) {
         continue;
       }
-      HermK0Ref ref{ell, j};
+      HermK0Ref<Tint> ref{ell, j};
       HermLocalSymbol tgt = target.count(ref) ? target[ref] : unimod;
       HermLocalSymbol sym = HermLocalSymbolOfLattice(L, l_prime, j);
       bool ramified = l_prime[j].type == HermIdealType::Ramified;

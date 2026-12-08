@@ -361,7 +361,7 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
   RealifiedRing<T, Tint> ring = CMOrderRealifiedRing<T, Tint>(ord, cls.m, cls.h);
   HermLatticeData<T, Tint> L0 = HermLatticeOfBasis(ord, ring, cls.l_basis[0]);
   auto check_prime = [&](int p, std::string const &what) -> void {
-    if (!AmfZIsPrime(p) || !HermIsUnimodularAt(L0, p)) {
+    if (!AmfZIsPrime(p) || !HermIsUnimodularAt(L0, Tint(p))) {
       std::cerr << "AMFH: the " << what << " " << p << " must be a prime "
                 << "where the genus is unimodular\n";
       throw TerminalException{1};
@@ -370,19 +370,19 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
   // The level ideal N of E: the factors (ell,k) or (ell,k)^e, the k-th prime
   // above ell as HermIdealPrimesAbove lists them (their names).
   std::optional<HermLevel<Tint>> N;
-  std::vector<int64_t> level_ell;
+  std::vector<int> level_ell;
   if (LevelIdeal != "1") {
     std::vector<HermIdealPrime<Tint>> l_fact;
     std::vector<int> l_exp;
     std::string error;
-    std::optional<std::vector<HermIdealFactor>> opt_fact =
-        HermParseIdealFactors(LevelIdeal, error);
+    std::optional<std::vector<HermIdealFactor<Tint>>> opt_fact =
+        HermParseIdealFactors<Tint>(LevelIdeal, error);
     if (!opt_fact) {
       std::cerr << "AMFH: LevelIdeal: " << error << "\n";
       throw TerminalException{1};
     }
     for (auto const &fac : *opt_fact) {
-      int64_t ell = fac.ell;
+      int ell = UniversalScalarConversion<int, Tint>(fac.ell);
       int64_t k = static_cast<int64_t>(fac.k);
       int64_t e = fac.v;
       std::string tok = "(" + std::to_string(ell) + "," + std::to_string(k) +
@@ -391,8 +391,8 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
         std::cerr << "AMFH: the exponent of " << tok << " must be positive\n";
         throw TerminalException{1};
       }
-      check_prime(static_cast<int>(ell), "level prime");
-      std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, ell);
+      check_prime(ell, "level prime");
+      std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, fac.ell);
       if (i_rank == 0) {
         for (auto const &P : l_prime) {
           std::cerr << "GENUS_MPI_AlgebraicModularForms: above " << ell
@@ -418,13 +418,13 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
   std::vector<size_t> ListAdjoint;
   for (int p : ListPrime) {
     check_prime(p, "Hecke prime");
-    for (int64_t ell : level_ell) {
+    for (int ell : level_ell) {
       if (p == ell) {
         std::cerr << "AMFH: the Hecke prime " << p << " divides the level\n";
         throw TerminalException{1};
       }
     }
-    std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, p);
+    std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, Tint(p));
     size_t first = l_np.size();
     for (size_t k = 0; k < l_prime.size(); k++) {
       l_np.push_back(HermGetNeighborPrime(ord, l_prime, k));

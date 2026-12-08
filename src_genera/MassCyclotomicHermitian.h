@@ -1055,29 +1055,17 @@ HermitianMassCyclotomicLattice(MyMatrix<T> const &B,
   }
   T res = StandardHermitianMassCyclotomic<T>(d, m);
   T det = DeterminantMat(B);
-  std::set<int64_t> primes;
-  {
-    Tint num = GetNumerator_z(det);
-    if (num < 0) {
-      num = -num;
-    }
-    if (num > 1) {
-      for (Tint const &p : FactorsInt(num)) {
-        primes.insert(UniversalScalarConversion<int64_t, Tint>(p));
-      }
-    }
-    // the primes dividing d, where E/Q ramifies
-    int64_t x = d;
-    for (int64_t p = 2; p <= x; p++) {
-      if (x % p == 0) {
-        primes.insert(p);
-        while (x % p == 0) {
-          x /= p;
-        }
-      }
+  // those of the determinant, and those dividing d, where E/Q ramifies
+  std::set<Tint> primes;
+  for (Tint const &x : {Tint(GetNumerator_z(det)),
+                        UniversalScalarConversion<Tint, int64_t>(d)}) {
+    for (Tint const &p : PrimeDivisors(x)) {
+      primes.insert(p);
     }
   }
-  for (int64_t q : primes) {
+  for (Tint const &q_T : primes) {
+    // the residue fields of the primes over q
+    int64_t q = ResToSigned(ResidueModulusOf(q_T));
     for (auto &hj : HermitianJordanAtPrime(B, Sd, d, q)) {
       if (hj.type == 2) {
         std::optional<T> opt = HermitianLocalFactorRamified(B, Sd, d, q);

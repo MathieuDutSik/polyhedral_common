@@ -127,10 +127,12 @@ HermK0PrimesAbove(CMOrder<T, Tint> const &ord,
     }
     res.push_back({i, l_prime[i].type, ""});
   }
-  int64_t ell = l_prime[0].ell;
+  std::ostringstream os_ell;
+  os_ell << l_prime[0].ell;
+  std::string ell = os_ell.str();
   for (auto &p : res) {
     if (res.size() == 1) {
-      p.name = std::to_string(ell);
+      p.name = ell;
       continue;
     }
     std::vector<HermIdealPrime<Tint>> l_other;
@@ -140,7 +142,7 @@ HermK0PrimesAbove(CMOrder<T, Tint> const &ord,
       }
     }
     MyVector<Tint> a = HermK0ElementIn(ord, l_prime[p.i_P], l_other);
-    p.name = "(" + std::to_string(ell) + "," + HermThetaString(ord, a) + ")";
+    p.name = "(" + ell + "," + HermThetaString(ord, a) + ")";
   }
   return res;
 }
@@ -181,7 +183,7 @@ int HermDyadicNormClass(CMOrder<T, Tint> const &ord,
   int e0 = P.e / 2;
   int M = 2 * (2 * e0 + 1);
   int k = (M + P.e - 1) / P.e;
-  int64_t box = CheckedPow<int64_t>(P.ell, k);
+  int64_t box = CheckedPow<int64_t>(ResToSigned(P.F.p), k);
   std::vector<HermIdealPrime<Tint>> l_other;
   for (size_t j = 0; j < l_prime.size(); j++) {
     if (j != i_P) {
@@ -334,11 +336,10 @@ int HermLocalNormClass(CMOrder<T, Tint> const &ord,
  */
 template <typename T, typename Tint>
 std::vector<MyVector<Tint>> HermLocalBasis(HermLatticeData<T, Tint> const &L,
-                                           int64_t ell) {
+                                           Tint const &ell) {
   int n = L.n();
   int d = L.ord->deg;
   int m = n / d;
-  Tint ell_T = UniversalScalarConversion<Tint, int64_t>(ell);
   for (int iter = 0; iter < 10000; iter++) {
     int range = 1 + iter / 1000;
     std::vector<MyVector<Tint>> l_v;
@@ -357,7 +358,7 @@ std::vector<MyVector<Tint>> HermLocalBasis(HermLatticeData<T, Tint> const &L,
       }
     }
     Tint det = DeterminantMat(Gen);
-    if (det == 0 || det % ell_T == 0) {
+    if (det == 0 || det % ell == 0) {
       continue;
     }
     return l_v;
@@ -514,15 +515,15 @@ HermLocalSymbol HermLocalSymbolOfLattice(
 
 // The global symbol: the prime of K_0, its rational prime and its local
 // symbol.
-struct HermGlobalSymbolEntry {
-  int64_t ell;
+template <typename Tint> struct HermGlobalSymbolEntry {
+  Tint ell;
   std::string name;
   HermLocalSymbol sym;
 };
 
-struct HermGlobalSymbol {
+template <typename Tint> struct HermGlobalSymbol {
   int m;
-  std::vector<HermGlobalSymbolEntry> entries;
+  std::vector<HermGlobalSymbolEntry<Tint>> entries;
 };
 
 inline std::string HermLocalSymbolString(HermLocalSymbol const &sym) {
@@ -538,7 +539,8 @@ inline std::string HermLocalSymbolString(HermLocalSymbol const &sym) {
   return os.str();
 }
 
-inline std::string HermGlobalSymbolString(HermGlobalSymbol const &G) {
+template <typename Tint>
+std::string HermGlobalSymbolString(HermGlobalSymbol<Tint> const &G) {
   std::ostringstream os;
   os << "m=" << G.m;
   for (auto const &e : G.entries) {
@@ -553,35 +555,19 @@ inline std::string HermGlobalSymbolString(HermGlobalSymbol const &G) {
   when dyadic, ramified in E / K_0 or with a symbol that is not unimodular.
  */
 template <typename T, typename Tint>
-HermGlobalSymbol HermGenusSymbolOfLattice(HermLatticeData<T, Tint> const &L) {
+HermGlobalSymbol<Tint> HermGenusSymbolOfLattice(HermLatticeData<T, Tint> const &L) {
   CMOrder<T, Tint> const &ord = *L.ord;
   int m = L.n() / ord.deg;
   Tint det = T_abs(DeterminantMat(L.G));
-  std::vector<int64_t> l_ell{2};
-  Tint rest = det;
-  while (rest % 2 == 0) {
-    rest /= 2;
+  std::vector<Tint> l_ell{Tint(2)};
+  for (Tint const &p : OddPrimeDivisors(det)) {
+    l_ell.push_back(p);
   }
-  for (int64_t p = 3;; p += 2) {
-    Tint p_T = UniversalScalarConversion<Tint, int64_t>(p);
-    if (p_T * p_T > rest) {
-      break;
-    }
-    if (rest % p_T == 0) {
-      l_ell.push_back(p);
-      while (rest % p_T == 0) {
-        rest /= p_T;
-      }
-    }
-  }
-  if (rest > 1) {
-    l_ell.push_back(UniversalScalarConversion<int64_t, Tint>(rest));
-  }
-  HermGlobalSymbol G;
+  HermGlobalSymbol<Tint> G;
   G.m = m;
   HermLocalSymbol unimod;
   unimod.blocks.push_back({0, m, 1});
-  for (int64_t ell : l_ell) {
+  for (Tint const &ell : l_ell) {
     std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, ell);
     for (auto const &p : HermK0PrimesAbove(ord, l_prime)) {
       HermLocalSymbol sym = HermLocalSymbolOfLattice(L, l_prime, p.i_P);

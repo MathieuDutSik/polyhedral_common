@@ -208,7 +208,7 @@ HermLocalGenera(CMOrder<T, Tint> const &ord,
 
 // A relevant prime of K_0 for the listing.
 template <typename Tint> struct HermGeneraPrime {
-  int64_t ell;
+  Tint ell;
   std::vector<HermIdealPrime<Tint>> l_prime;
   HermK0Prime<Tint> p;
   // always written (over 2 or ramified)
@@ -224,7 +224,7 @@ template <typename Tint> struct HermGeneraPrime {
 template <typename T, typename Tint>
 std::vector<std::string>
 HermitianGenera(CMOrder<T, Tint> const &ord, int m,
-                std::vector<std::pair<int64_t, std::map<size_t, HermGeneraBounds>>> const &l_bound,
+                std::vector<std::pair<Tint, std::map<size_t, HermGeneraBounds>>> const &l_bound,
                 int n_odd_signature, [[maybe_unused]] std::ostream &os) {
   std::vector<HermGeneraPrime<Tint>> l_p;
   for (auto const &[ell, bmap] : l_bound) {
@@ -264,7 +264,7 @@ HermitianGenera(CMOrder<T, Tint> const &ord, int m,
       }
     }
     if (n_non_norm % 2 == 0) {
-      HermGlobalSymbol G;
+      HermGlobalSymbol<Tint> G;
       G.m = m;
       for (size_t i = 0; i < l_p.size(); i++) {
         HermLocalSymbol const &sym = l_p[i].l_local[idx[i]];
@@ -297,12 +297,12 @@ HermitianGenera(CMOrder<T, Tint> const &ord, int m,
   prime absent from a symbol being unimodular.
  */
 template <typename T, typename Tint>
-std::map<HermK0Ref, HermLocalSymbol>
+std::map<HermK0Ref<Tint>, HermLocalSymbol>
 HermGenusLocalMap(HermPrimeCache<T, Tint> &cache, std::string const &str,
                   int &m) {
-  HermSymbolInput<T> input = ParseHermSymbol<T>(str);
+  HermSymbolInput<T, Tint> input = ParseHermSymbol<T, Tint>(str);
   m = input.m;
-  std::map<HermK0Ref, HermLocalSymbol> res;
+  std::map<HermK0Ref<Tint>, HermLocalSymbol> res;
   for (size_t i = 0; i < input.l_ell.size(); i++) {
     res[HermResolvePrime(cache, input.l_ell[i], input.l_elt[i])] =
         input.l_sym[i];
@@ -312,11 +312,11 @@ HermGenusLocalMap(HermPrimeCache<T, Tint> &cache, std::string const &str,
 
 template <typename T, typename Tint>
 bool HermGenusEquivalent(HermPrimeCache<T, Tint> &cache, int m,
-                         std::map<HermK0Ref, HermLocalSymbol> const &a,
-                         std::map<HermK0Ref, HermLocalSymbol> const &b) {
+                         std::map<HermK0Ref<Tint>, HermLocalSymbol> const &a,
+                         std::map<HermK0Ref<Tint>, HermLocalSymbol> const &b) {
   HermLocalSymbol unimod;
   unimod.blocks.push_back({0, m, 1});
-  std::set<HermK0Ref> keys;
+  std::set<HermK0Ref<Tint>> keys;
   for (auto const &kv : a) {
     keys.insert(kv.first);
   }

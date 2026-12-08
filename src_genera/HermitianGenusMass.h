@@ -52,13 +52,9 @@
 
 // The norm of the prime of K_0 under P: N(P) when p splits or ramifies,
 // its square root when p is inert.
-template <typename Tint> int64_t HermK0Norm(HermIdealPrime<Tint> const &P) {
+template <typename Tint> Tint HermK0Norm(HermIdealPrime<Tint> const &P) {
   int f = (P.type == HermIdealType::Inert) ? P.f / 2 : P.f;
-  int64_t q = 1;
-  for (int i = 0; i < f; i++) {
-    q *= P.ell;
-  }
-  return q;
+  return MyPow<Tint>(P.ell, f);
 }
 
 template <typename T, typename Tint, typename Tgroup>
@@ -68,7 +64,7 @@ T HermLocalFactor(CMOrder<T, Tint> const &ord,
   HermIdealPrime<Tint> const &P = l_prime[i_P];
   HermLatticeData<T, Tint> L = HermLatticeOfBasis(ord, ring, A);
   int m = L.n() / ord.deg;
-  T q = UniversalScalarConversion<T, int64_t>(HermK0Norm(P));
+  T q = UniversalScalarConversion<T, Tint>(HermK0Norm(P));
   bool ram = P.type == HermIdealType::Ramified;
   bool split = P.type == HermIdealType::Split;
   auto disc_norm_class = [&]() -> int {
@@ -282,23 +278,12 @@ T HermLocalMass(CMOrder<T, Tint> const &ord, RealifiedRing<T, Tint> const &ring,
                 MyMatrix<T> const &A, std::ostream &os) {
   HermLatticeData<T, Tint> L = HermLatticeOfBasis(ord, ring, A);
   Tint det = T_abs(DeterminantMat(L.G));
-  std::set<int64_t> l_ell{2};
-  Tint rest = det;
-  for (int64_t p = 2;; p++) {
-    Tint p_T = UniversalScalarConversion<Tint, int64_t>(p);
-    if (p_T * p_T > rest) {
-      break;
-    }
-    while (rest % p_T == 0) {
-      l_ell.insert(p);
-      rest /= p_T;
-    }
-  }
-  if (rest > 1) {
-    l_ell.insert(UniversalScalarConversion<int64_t, Tint>(rest));
+  std::set<Tint> l_ell{Tint(2)};
+  for (Tint const &p : PrimeDivisors(det)) {
+    l_ell.insert(p);
   }
   T res(1);
-  for (int64_t ell : l_ell) {
+  for (Tint const &ell : l_ell) {
     std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, ell);
     for (size_t j = 0; j < l_prime.size(); j++) {
       if (HermK0Representative(l_prime, j) != j) {
@@ -454,8 +439,8 @@ T DedekindZetaTotallyRealExact(CMOrder<T, Tint> const &ord, int k,
     CVPSolver<T, Tint> solver(TKinv, os);
     T bound = T(N) * T(N);
     std::vector<MyVector<Tint>> l_v = solver.at_most_norm_vectors(bound);
-    std::map<int64_t, std::vector<HermIdealPrime<Tint>>> cache;
-    auto primes = [&](int64_t ell) -> std::vector<HermIdealPrime<Tint>> const & {
+    std::map<Tint, std::vector<HermIdealPrime<Tint>>> cache;
+    auto primes = [&](Tint const &ell) -> std::vector<HermIdealPrime<Tint>> const & {
       auto it = cache.find(ell);
       if (it == cache.end()) {
         it = cache.emplace(ell, HermIdealPrimesAbove(ord, ell)).first;
@@ -492,24 +477,9 @@ T DedekindZetaTotallyRealExact(CMOrder<T, Tint> const &ord, int k,
         T Na2 = NE * dK * dK;
         // the primes of a: the divisors of the numerator of N(a)^2
         Tint num = GetNumerator_z(Na2);
-        std::vector<int64_t> l_ell;
-        for (int64_t p = 2;; p++) {
-          Tint p_T = UniversalScalarConversion<Tint, int64_t>(p);
-          if (p_T * p_T > num) {
-            break;
-          }
-          if (num % p_T == 0) {
-            l_ell.push_back(p);
-            while (num % p_T == 0) {
-              num /= p_T;
-            }
-          }
-        }
-        if (num > 1) {
-          l_ell.push_back(UniversalScalarConversion<int64_t, Tint>(num));
-        }
+        std::vector<Tint> l_ell = PrimeDivisors(num);
         T sigma(1);
-        for (int64_t ell : l_ell) {
+        for (Tint const &ell : l_ell) {
           std::vector<HermIdealPrime<Tint>> const &lp = primes(ell);
           for (size_t i = 0; i < lp.size(); i++) {
             if (HermK0Representative(lp, i) != i) {
@@ -522,7 +492,7 @@ T DedekindZetaTotallyRealExact(CMOrder<T, Tint> const &ord, int k,
               v_D = std::min(v_D, HermIdealVal(ord, lp[i], MyVector<T>(GetMatrixRow(Dual, r))) / e_rel);
             }
             int v = v_nu - v_D;
-            T Np = UniversalScalarConversion<T, int64_t>(HermK0Norm(lp[i]));
+            T Np = UniversalScalarConversion<T, Tint>(HermK0Norm(lp[i]));
             T term(0), pw(1), step(1);
             for (int t = 0; t < 2 * k - 1; t++) {
               step *= Np;
@@ -685,23 +655,13 @@ T HermMassAnyField(CMOrder<T, Tint> const &ord, RealifiedRing<T, Tint> const &ri
   };
   std::set<int64_t> bad{2};
   for (Tint D : {disc_of(PhiE), disc_of(*PhiK0)}) {
-    D = T_abs(D);
-    for (int64_t p = 2;; p++) {
-      Tint p_T = UniversalScalarConversion<Tint, int64_t>(p);
-      if (p_T * p_T > D) {
-        break;
-      }
-      while (D % p_T == 0) {
-        bad.insert(p);
-        D /= p_T;
-      }
-    }
-    if (D > 1) {
-      bad.insert(UniversalScalarConversion<int64_t, Tint>(D));
+    for (Tint const &p : PrimeDivisors(D)) {
+      bad.insert(UniversalScalarConversion<int64_t, Tint>(p));
     }
   }
   auto primes_fn = [&](int64_t p) -> std::vector<QuadHeckePrime> {
-    std::vector<HermIdealPrime<Tint>> lp = HermIdealPrimesAbove(ord, p);
+    std::vector<HermIdealPrime<Tint>> lp = HermIdealPrimesAbove(
+        ord, UniversalScalarConversion<Tint, int64_t>(p));
     std::vector<QuadHeckePrime> res;
     for (size_t i = 0; i < lp.size(); i++) {
       if (HermK0Representative(lp, i) != i) {

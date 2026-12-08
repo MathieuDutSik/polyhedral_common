@@ -61,7 +61,7 @@ template <typename T, typename Tint> struct HermIndefiniteResult {
 template <typename T, typename Tint>
 BinaryForm<Tint> HermPrimeForm(HermIdealPrime<Tint> const &P,
                                MyVector<T> const &sqrt_D, Tint const &D) {
-  Tint ell = UniversalScalarConversion<Tint, int64_t>(P.ell);
+  Tint const &ell = P.ell;
   Tint four_ell = Tint(4) * ell;
   Tint par = ResInt(D, Tint(2));
   if (par < 0) {
@@ -123,8 +123,7 @@ HermIndefiniteRepresentatives(CMOrder<T, Tint> const &ord,
   std::vector<BinaryForm<Tint>> l_gen0;
   std::vector<std::pair<std::vector<HermIdealPrime<Tint>>, size_t>> l_PP;
   // the distinct primes: FactorsInt repeats them, and a prime is once in PP
-  for (auto const &[fac, mult] : FactorsIntMap(Tint(T_abs(D)))) {
-    int64_t ell = UniversalScalarConversion<int64_t, Tint>(fac);
+  for (Tint const &ell : PrimeDivisors(D)) {
     std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, ell);
     for (size_t j = 0; j < l_prime.size(); j++) {
       if (l_prime[j].type != HermIdealType::Ramified) {
@@ -213,10 +212,11 @@ HermIndefiniteRepresentatives(CMOrder<T, Tint> const &ord,
         is_prime = false;
       }
     }
-    if (!is_prime || !HermIsUnimodularAt(L0, ell)) {
+    Tint ell_T = UniversalScalarConversion<Tint, int64_t>(ell);
+    if (!is_prime || !HermIsUnimodularAt(L0, ell_T)) {
       continue;
     }
-    std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, ell);
+    std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, ell_T);
     if (l_prime.size() != 2 || l_prime[0].type != HermIdealType::Split) {
       continue;
     }

@@ -44,7 +44,9 @@ template <typename T> int64_t order_residue_rat(T const &x, int64_t const &ell) 
     throw TerminalException{1};
   }
 #endif
-  return (num * InverseModPrime(den, ell)) % ell;
+  T_residue ell_u = static_cast<T_residue>(ell);
+  T_residue inv = ResInv(static_cast<T_residue>(den), ell_u);
+  return ResToSigned(ResMul(static_cast<T_residue>(num), inv, ell_u));
 }
 
 /*

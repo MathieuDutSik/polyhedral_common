@@ -126,9 +126,9 @@ int main(int argc, char *argv[]) {
     }
     // the ideals: factors (ell, k, v)
     auto parse = [&](std::string const &name, std::string const &str)
-        -> std::vector<HermIdealFactor> {
-      std::optional<std::vector<HermIdealFactor>> opt =
-          HermParseIdealFactors(str, error);
+        -> std::vector<HermIdealFactor<Tint>> {
+      std::optional<std::vector<HermIdealFactor<Tint>>> opt =
+          HermParseIdealFactors<Tint>(str, error);
       if (!opt) {
         std::cerr << "GENUS_HermitianGenera: " << name << ": " << error << "\n";
         throw TerminalException{1};
@@ -137,7 +137,7 @@ int main(int argc, char *argv[]) {
     };
     // an integer n: the ideal n O_E, v_P(n O_E) = e(P) v_ell(n)
     std::string str_det = BlockDATA.get_string("Determinant");
-    std::vector<HermIdealFactor> l_det;
+    std::vector<HermIdealFactor<Tint>> l_det;
     if (str_det.find('(') == std::string::npos) {
       Tint n_det = ParseScalar<Tint>(str_det);
       if (n_det < 1) {
@@ -145,21 +145,8 @@ int main(int argc, char *argv[]) {
                      "positive\n";
         throw TerminalException{1};
       }
-      for (auto const &f : FactorsInt(n_det)) {
-        int64_t ell = UniversalScalarConversion<int64_t, Tint>(f);
-        bool seen = false;
-        for (auto const &g : l_det) {
-          seen = seen || g.ell == ell;
-        }
-        if (seen) {
-          continue;
-        }
-        int a = 0;
-        Tint rest = n_det;
-        while (ResInt(rest, f) == 0) {
-          rest /= f;
-          a++;
-        }
+      for (Tint const &ell : PrimeDivisors(n_det)) {
+        int a = static_cast<int>(prime_valuation(n_det, ell));
         std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, ell);
         for (size_t k = 0; k < l_prime.size(); k++) {
           l_det.push_back({ell, k, a * l_prime[k].e});
@@ -168,12 +155,12 @@ int main(int argc, char *argv[]) {
     } else {
       l_det = parse("Determinant", str_det);
     }
-    std::vector<HermIdealFactor> l_min =
+    std::vector<HermIdealFactor<Tint>> l_min =
         parse("MinScale", BlockDATA.get_string("MinScale"));
     std::string str_max = BlockDATA.get_string("MaxScale");
     bool max_given = str_max != "unset";
-    std::vector<HermIdealFactor> l_max =
-        max_given ? parse("MaxScale", str_max) : std::vector<HermIdealFactor>{};
+    std::vector<HermIdealFactor<Tint>> l_max =
+        max_given ? parse("MaxScale", str_max) : std::vector<HermIdealFactor<Tint>>{};
     std::vector<int> sig = BlockDATA.get_list_int("Signatures");
     int n_real = ord.deg / 2;
     if (sig.size() == 1 && sig[0] == 0) {
@@ -195,11 +182,11 @@ int main(int argc, char *argv[]) {
     }
     // the relevant rational primes: 2, those under the ramified primes (the
     // divisors of the discriminant), those of the ideals
-    std::set<int64_t> l_ell{2};
+    std::set<Tint> l_ell{Tint(2)};
     {
       Tint disc = T_abs(DeterminantMat(ord.trace_norm_form()));
-      for (auto const &f : FactorsInt(disc)) {
-        l_ell.insert(UniversalScalarConversion<int64_t, Tint>(f));
+      for (Tint const &f : PrimeDivisors(disc)) {
+        l_ell.insert(f);
       }
     }
     for (auto const *l : {&l_det, &l_min, &l_max}) {
@@ -209,10 +196,10 @@ int main(int argc, char *argv[]) {
     }
     // the bounds by rational prime and representative index of the prime of
     // K_0
-    std::vector<std::pair<int64_t, std::map<size_t, HermGeneraBounds>>> l_bound;
-    for (int64_t ell : l_ell) {
+    std::vector<std::pair<Tint, std::map<size_t, HermGeneraBounds>>> l_bound;
+    for (Tint const &ell : l_ell) {
       std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, ell);
-      auto val_of = [&](std::vector<HermIdealFactor> const &l, size_t i_P,
+      auto val_of = [&](std::vector<HermIdealFactor<Tint>> const &l, size_t i_P,
                         int def) -> int {
         std::optional<int> v;
         for (auto const &f : l) {
@@ -277,7 +264,7 @@ int main(int argc, char *argv[]) {
       }
       HermPrimeCache<T, Tint> cache;
       cache.ord = &ord;
-      std::vector<std::map<HermK0Ref, HermLocalSymbol>> l_ours, l_other;
+      std::vector<std::map<HermK0Ref<Tint>, HermLocalSymbol>> l_ours, l_other;
       std::vector<std::string> l_other_str;
       for (auto const &sym : l_genus) {
         int mm;

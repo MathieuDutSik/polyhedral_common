@@ -378,10 +378,11 @@ HermitianEnumeration(CMOrder<T, Tint> const &ord, HermSeed<T, Tint> const &seed,
           is_prime = false;
         }
       }
-      if (!is_prime || !HermIsUnimodularAt(L0, ell)) {
+      Tint ell_T = UniversalScalarConversion<Tint, int64_t>(ell);
+      if (!is_prime || !HermIsUnimodularAt(L0, ell_T)) {
         continue;
       }
-      std::vector<HermIdealPrime<Tint>> l_p = HermIdealPrimesAbove(ord, ell);
+      std::vector<HermIdealPrime<Tint>> l_p = HermIdealPrimesAbove(ord, ell_T);
 #ifdef DEBUG_HERMITIAN_ENUMERATION
       for (auto const &P : l_p) {
         os << "HERMENUM: above " << ell << " the prime " << P.name
