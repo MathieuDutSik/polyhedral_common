@@ -200,7 +200,7 @@ template <typename T>
 std::optional<T> RankOneHermitianMassOverK(MyMatrix<T> const &BM,
                                            std::vector<MyMatrix<T>> const &OmegaM,
                                            AbelianField const &FK,
-                                           std::set<int64_t> const &ram_E,
+                                           std::set<typename underlying_z_ring<T>::ring_type> const &ram_E,
                                            QuadLValueMethod method,
                                            [[maybe_unused]] std::ostream &os) {
   std::optional<std::pair<NumberField<T>, ElemE<T>>> Kd =
@@ -221,19 +221,18 @@ std::optional<T> RankOneHermitianMassOverK(MyMatrix<T> const &BM,
     // the primes ramified in E: a rational D with K(sqrt d) = K(sqrt D)
     // is a product of them (and of those of 2 n)
     using Tint = typename underlying_z_ring<T>::ring_type;
-    std::set<int64_t> ps = ram_E;
+    std::set<Tint> ps = ram_E;
     for (Tint const &p :
-         FactorsInt(UniversalScalarConversion<Tint, int64_t>(2 * FK.n))) {
-      ps.insert(UniversalScalarConversion<int64_t, Tint>(p));
+         PrimeDivisors(UniversalScalarConversion<Tint, int64_t>(2 * FK.n))) {
+      ps.insert(p);
     }
-    std::vector<int64_t> odd(ps.begin(), ps.end());
-    odd.erase(std::remove(odd.begin(), odd.end(), 2), odd.end());
+    ps.erase(Tint(2));
+    std::vector<Tint> odd(ps.begin(), ps.end());
     for (uint64_t sub = 0; sub < (uint64_t(1) << odd.size()) && !FE; sub++) {
       Tint Dodd(1);
       for (size_t i = 0; i < odd.size(); i++) {
         if ((sub >> i) & 1) {
-          Dodd *= UniversalScalarConversion<Tint, int64_t>(
-              (odd[i] % 4 == 1) ? odd[i] : -odd[i]);
+          Dodd *= (ResInt(odd[i], Tint(4)) == 1) ? odd[i] : Tint(-odd[i]);
         }
       }
       for (int64_t two : {1, -4, 8, -8}) {
@@ -339,20 +338,19 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
   T dK4 = dK * dK * dK * dK;
   T discD = QuatOrderDisc(*opt_O, 1) / dK4;
   Tint discD_i = UniversalScalarConversion<Tint, T>(discD);
-  std::set<int64_t> ram;
-  std::map<int64_t, int> g_ram;
-  auto decomposition = [&](int64_t p) -> std::tuple<int, int, int> {
+  std::set<Tint> ram;
+  std::map<Tint, int> g_ram;
+  auto decomposition = [&](Tint const &p) -> std::tuple<int, int, int> {
     if (!FK) {
       return {1, 1, 1};
     }
     return AbelianPrimeDecomposition(FK->n, FK->H, p);
   };
   if (discD_i > 1) {
-    for (Tint const &q : FactorsInt(discD_i)) {
-      int64_t p = UniversalScalarConversion<int64_t, Tint>(q);
+    for (Tint const &p : PrimeDivisors(discD_i)) {
       auto [ee, ff, gg] = decomposition(p);
       (void)ee;
-      int v = RationalValuation(discD, p);
+      int v = rational_prime_valuation(discD, p);
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
       if (v % (2 * ff) != 0 || v / (2 * ff) > gg) {
         std::cerr << "ALB2_MASS: v_p(N(d(D))^2)=" << v << " at p=" << p
@@ -555,7 +553,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
       OmegaM.push_back(MyMatrix<T>(Zm.transpose()));
     }
     // the primes ramified in E, those of disc(O_E)
-    std::set<int64_t> ram_E;
+    std::set<Tint> ram_E;
     {
       MyMatrix<T> Gt(nE, nE);
       for (int i = 0; i < nE; i++) {
@@ -568,7 +566,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
       // tr_X = (k / 2c) Tr_{E/Q}: only the primes of k / 2c come in besides
       if (dEi > 1) {
         for (Tint const &q : FactorsInt(dEi)) {
-          ram_E.insert(UniversalScalarConversion<int64_t, Tint>(q));
+          ram_E.insert(q);
         }
       }
     }
@@ -662,37 +660,25 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
     throw TerminalException{1};
   }
 #endif
-  // the primes of the numerator and of the denominator of x
-  auto prime_set = [&](T const &x) -> std::set<int64_t> {
-    std::set<int64_t> Sp;
-    for (Tint xi : {Tint(T_abs(GetNumerator_z(x))), Tint(GetDenominator_z(x))}) {
-      if (xi > 1) {
-        for (Tint const &q : FactorsInt(xi)) {
-          Sp.insert(UniversalScalarConversion<int64_t, Tint>(q));
-        }
-      }
-    }
-    return Sp;
-  };
-  std::set<int64_t> primes{2};
+  std::set<Tint> primes{Tint(2)};
   for (T const &x : {DeterminantMat(B), DeterminantMat(BS), discD, dK,
                      QuatOrderDisc(O0, 1), DeterminantMat(mu), dX.disc_u,
                      dS.disc_u}) {
-    for (int64_t q : prime_set(x)) {
+    for (Tint const &q : PrimesOfRational<T, Tint>(x)) {
       primes.insert(q);
     }
   }
 #ifdef DEBUG_ALBERT_TYPE_TWO_MASS
   os << "ALB2_MASS: E = " << E_name << ", mass_T(max) = " << massT
      << ", Ram(D) =";
-  for (int64_t q : ram) {
+  for (Tint const &q : ram) {
     os << " " << q;
   }
   os << ", det X = " << DeterminantMat(B) << ", det S = " << DeterminantMat(BS)
      << "\n";
 #endif
   // the local factor at p, or nothing beyond the bounds
-  auto local_factor = [&](int64_t p) -> std::optional<T> {
+  auto local_factor = [&](Tint const &p) -> std::optional<T> {
     int cc = (p == 2) ? 2 : 1;
     auto order = [&](LatticeData const &ld, bool torus) -> std::optional<Tint> {
       std::optional<std::pair<Tint, Tint>> o = QuatLocalImageOrders<T, Tint>(
@@ -739,8 +725,8 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
 #endif
     }
     // [T(O_{E,p}) : K_T(X_p)] = vol_T(S_p) / vol_T(X_p)
-    int vX = RationalValuation(dX.disc_u, p);
-    int vS = RationalValuation(dS.disc_u, p);
+    int vX = rational_prime_valuation(dX.disc_u, p);
+    int vS = rational_prime_valuation(dS.disc_u, p);
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
     if ((vX - vS) % 2 != 0) {
       std::cerr << "ALB2_MASS: the Lie discriminants differ by an odd power "
@@ -751,7 +737,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
     T index_T = UniversalScalarConversion<T, Tint>(*bS) /
                 UniversalScalarConversion<T, Tint>(*bX);
     int ex = (vX - vS) / 2;
-    T p_T = UniversalScalarConversion<T, int64_t>(p);
+    T p_T = UniversalScalarConversion<T, Tint>(p);
     for (int i = 0; i < (ex >= 0 ? ex : -ex); i++) {
       index_T = (ex >= 0) ? T(index_T * p_T) : T(index_T / p_T);
     }
@@ -775,7 +761,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
     return factor;
   };
   T mass = massT;
-  for (int64_t p : primes) {
+  for (Tint const &p : primes) {
     std::optional<T> f = local_factor(p);
     if (!f) {
       return {};
@@ -787,7 +773,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS_EXTENSIVE
   std::cerr << "ALB2_MASS: SANITY_CHECK_ALBERT_TYPE_TWO_MASS_EXTENSIVE\n";
   {
-    int64_t p = 2;
+    Tint p(2);
     int n_checked = 0;
     while (n_checked < 3) {
       p++;
@@ -1040,8 +1026,8 @@ ReducedNormsModP(std::vector<MyMatrix<T>> const &O0,
   squared ratios rho_p = vol(K_p) / g_p at the bad primes, from the image
   orders n_p of the connected stabilizer.
  */
-template <typename T> struct TamagawaLocalData {
-  int64_t p;
+template <typename T, typename Tint> struct TamagawaLocalData {
+  Tint p;
   int c;
   // |K_{N^0, p} mod p^c|: the image order divided by [K_N : K_{N^0}]
   T n_over_idx;
@@ -1049,13 +1035,13 @@ template <typename T> struct TamagawaLocalData {
   T g_p;
 };
 
-template <typename T>
+template <typename T, typename Tint>
 T TamagawaMassSquared(T const &tau, T const &Lprod_over_pi, T const &Vinf_over_pi,
-                      int dim_u, std::vector<TamagawaLocalData<T>> const &loc) {
+                      int dim_u, std::vector<TamagawaLocalData<T, Tint>> const &loc) {
   T num = tau * Lprod_over_pi;
   T res = num * num / (Vinf_over_pi * Vinf_over_pi);
   for (auto const &ld : loc) {
-    T pT = UniversalScalarConversion<T, int64_t>(ld.p);
+    T pT = UniversalScalarConversion<T, Tint>(ld.p);
     // vol^2 = n^2 p^{-2 c dim} p^{-v}
     T vol2 = ld.n_over_idx;
     vol2 *= vol2;
@@ -1096,12 +1082,12 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
     return {};
   }
   T discD = QuatOrderDisc(*opt_O, r);
-  std::set<int64_t> ram;
+  std::set<Tint> ram;
   {
     Tint dd = UniversalScalarConversion<Tint, T>(discD);
     if (dd > 1) {
       for (Tint const &q : FactorsInt(dd)) {
-        ram.insert(UniversalScalarConversion<int64_t, Tint>(q));
+        ram.insert(q);
       }
     }
   }
@@ -1166,26 +1152,15 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
   }
 #endif
   // the bad primes
-  auto prime_set = [&](T const &x) -> std::set<int64_t> {
-    std::set<int64_t> Sp;
-    for (Tint xi : {Tint(T_abs(GetNumerator_z(x))), Tint(GetDenominator_z(x))}) {
-      if (xi > 1) {
-        for (Tint const &q : FactorsInt(xi)) {
-          Sp.insert(UniversalScalarConversion<int64_t, Tint>(q));
-        }
-      }
-    }
-    return Sp;
-  };
-  std::set<int64_t> primes{2};
+  std::set<Tint> primes{Tint(2)};
   for (T const &x : {DeterminantMat(B), disc_u, QuatOrderDisc(O0, r), discD,
                      UniversalScalarConversion<T, int64_t>(Df)}) {
-    for (int64_t q : prime_set(x)) {
+    for (Tint const &q : PrimesOfRational<T, Tint>(x)) {
       primes.insert(q);
     }
   }
-  auto g_factor = [&](int64_t p) -> T {
-    T pinv = T(1) / UniversalScalarConversion<T, int64_t>(p);
+  auto g_factor = [&](Tint const &p) -> T {
+    T pinv = T(1) / UniversalScalarConversion<T, Tint>(p);
     T res(1), pw(1);
     for (int i = 1; i < r; i++) {
       pw *= pinv * pinv;
@@ -1195,12 +1170,13 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
     for (int i = 0; i < r; i++) {
       pr *= pinv;
     }
-    int ch = kronecker_symbol<int64_t>(Df, p);
+    int ch = kronecker_symbol<Tint>(
+        UniversalScalarConversion<Tint, int64_t>(Df), p);
     return res * (T(1) - UniversalScalarConversion<T, int64_t>(ch) * pr);
   };
-  std::vector<TamagawaLocalData<T>> loc;
+  std::vector<TamagawaLocalData<T, Tint>> loc;
   int nB = 0;
-  auto local = [&](int64_t p) -> std::optional<std::pair<TamagawaLocalData<T>, int>> {
+  auto local = [&](Tint const &p) -> std::optional<std::pair<TamagawaLocalData<T, Tint>, int>> {
     int cc = (p == 2) ? 2 : 1;
     std::vector<ModRowsI64> img;
     std::optional<std::pair<Tint, Tint>> o = QuatLocalImageOrdersGenerators<T, Tint>(
@@ -1215,12 +1191,12 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
         return {};
       }
       std::optional<std::vector<T_residue>> nrds =
-          ReducedNormsModP(O0, img, k, static_cast<T_small_prime>(p));
+          ReducedNormsModP(O0, img, k, ResidueModulusOf(p));
       if (!nrds) {
         return {};
       }
       for (T_residue x : *nrds) {
-        if (x == static_cast<T_residue>(p - 1)) {
+        if (x == ResidueModulusOf(p) - 1) {
           idx = 2;
         }
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
@@ -1232,12 +1208,12 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
 #endif
       }
     }
-    TamagawaLocalData<T> ld;
+    TamagawaLocalData<T, Tint> ld;
     ld.p = p;
     ld.c = cc;
     ld.n_over_idx = UniversalScalarConversion<T, Tint>(o->first) /
                     UniversalScalarConversion<T, int64_t>(idx);
-    ld.v_disc_u = RationalValuation(disc_u, p);
+    ld.v_disc_u = rational_prime_valuation(disc_u, p);
     ld.g_p = g_factor(p);
 #ifdef DEBUG_ALBERT_TYPE_TWO_MASS
     os << "ALB2_MASS: r=" << r << " p=" << p << (in_ram ? " (ramified in D)" : "")
@@ -1246,7 +1222,7 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
 #endif
     return std::make_pair(ld, (!in_ram && idx == 1) ? 1 : 0);
   };
-  for (int64_t p : primes) {
+  for (Tint const &p : primes) {
     auto res = local(p);
     if (!res) {
       return {};
@@ -1267,7 +1243,7 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
     Vinf *= SphereVolumeRational<T>(j);
   }
   // the square of mass_{N^0}: L(r, chi)^2 enters squared already
-  T m2 = TamagawaMassSquared<T>(T(2), Lprod, Vinf, dim_u, loc) * L2;
+  T m2 = TamagawaMassSquared<T, Tint>(T(2), Lprod, Vinf, dim_u, loc) * L2;
   std::optional<T> m0 = RationalSquareRoot<T, Tint>(m2);
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
   if (!m0) {
@@ -1288,7 +1264,7 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS_EXTENSIVE
   std::cerr << "ALB2_MASS: SANITY_CHECK_ALBERT_TYPE_TWO_MASS_EXTENSIVE\n";
   {
-    int64_t p = 2;
+    Tint p(2);
     int n_checked = 0;
     while (n_checked < 2) {
       p++;
@@ -1297,10 +1273,10 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
       }
       auto res = local(p);
       if (res) {
-        TamagawaLocalData<T> const &ld = res->first;
+        TamagawaLocalData<T, Tint> const &ld = res->first;
         T vol = ld.n_over_idx;
         for (int i = 0; i < ld.c * dim_u + ld.v_disc_u / 2; i++) {
-          vol /= UniversalScalarConversion<T, int64_t>(p);
+          vol /= UniversalScalarConversion<T, Tint>(p);
         }
         if (ld.v_disc_u != 0 || vol != ld.g_p || res->second != 0) {
           std::cerr << "ALB2_MASS: the good prime " << p << " has vol " << vol
@@ -1340,36 +1316,32 @@ std::optional<T> TypeThreeRankOneTamagawaMass(MyMatrix<T> const &B,
     L.push_back(MyMatrix<T>(w.transpose() * B));
   }
   std::vector<MyMatrix<T>> Forms = QuatIntegralPoints<T, Tint>(L, k);
-  std::set<int64_t> primes{2};
+  std::set<Tint> primes{Tint(2)};
   for (T const &x : {DeterminantMat(B), disc_u, QuatOrderDisc(O0, k / 4)}) {
-    for (Tint xi : {Tint(T_abs(GetNumerator_z(x))), Tint(GetDenominator_z(x))}) {
-      if (xi > 1) {
-        for (Tint const &q : FactorsInt(xi)) {
-          primes.insert(UniversalScalarConversion<int64_t, Tint>(q));
-        }
-      }
+    for (Tint const &q : PrimesOfRational<T, Tint>(x)) {
+      primes.insert(q);
     }
   }
-  std::vector<TamagawaLocalData<T>> loc;
-  for (int64_t p : primes) {
+  std::vector<TamagawaLocalData<T, Tint>> loc;
+  for (Tint const &p : primes) {
     int cc = (p == 2) ? 2 : 1;
     std::optional<std::pair<Tint, Tint>> o = QuatLocalImageOrders<T, Tint>(
         B, O0, Lam, Forms, p, cc, bounds.quat.image, os);
     if (!o) {
       return {};
     }
-    TamagawaLocalData<T> ld;
+    TamagawaLocalData<T, Tint> ld;
     ld.p = p;
     ld.c = cc;
     ld.n_over_idx = UniversalScalarConversion<T, Tint>(o->first);
-    ld.v_disc_u = RationalValuation(disc_u, p);
-    ld.g_p = T(1) - T(1) / UniversalScalarConversion<T, int64_t>(p * p);
+    ld.v_disc_u = rational_prime_valuation(disc_u, p);
+    ld.g_p = T(1) - T(1) / UniversalScalarConversion<T, Tint>(p * p);
     loc.push_back(ld);
   }
   // vol^2 = 4 pi^4 k^3
   T Vinf2 = T(4) * UniversalScalarConversion<T, int64_t>(k) * UniversalScalarConversion<T, int64_t>(k) *
             UniversalScalarConversion<T, int64_t>(k);
-  T m2 = TamagawaMassSquared<T>(T(1), ZetaEvenOverPi<T>(1), T(1), 3, loc) / Vinf2;
+  T m2 = TamagawaMassSquared<T, Tint>(T(1), ZetaEvenOverPi<T>(1), T(1), 3, loc) / Vinf2;
   return RationalSquareRoot<T, Tint>(m2);
 }
 

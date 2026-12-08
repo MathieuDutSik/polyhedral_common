@@ -238,7 +238,7 @@ void ProcessComponentMass(FullNamelist const &eFull) {
   if (field == "abelian_real" && output == "local_factors") {
     auto [B, Omega] = lattice();
     AbelianField FK = MakeAbelianRealField(n, gens);
-    std::map<int64_t, std::optional<T>> facs =
+    auto facs =
         QuadraticLocalFactors(B, Omega, FK);
     std::optional<T> local_mass = T(1);
     for (auto const &kv : facs) {

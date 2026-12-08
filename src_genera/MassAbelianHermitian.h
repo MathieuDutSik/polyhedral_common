@@ -895,31 +895,19 @@ HermitianMassAbelianLattice(MyMatrix<T> const &B,
     return RankOneHermitianMassAbelian<T>(F);
   }
   T res = StandardHermitianMassAbelian<T>(F, m);
-  std::set<int64_t> primes;
-  {
-    Tint num = GetNumerator_z(DeterminantMat(B));
-    if (num < 0) {
-      num = -num;
-    }
-    if (num > 1) {
-      for (Tint const &p : FactorsInt(num)) {
-        primes.insert(UniversalScalarConversion<int64_t, Tint>(p));
-      }
-    }
-    int64_t x = F.n;
-    for (int64_t p = 2; p <= x; p++) {
-      if (x % p == 0) {
-        primes.insert(p);
-        while (x % p == 0) {
-          x /= p;
-        }
-      }
+  std::set<Tint> primes;
+  for (Tint const &x : {Tint(GetNumerator_z(DeterminantMat(B))),
+                        UniversalScalarConversion<Tint, int64_t>(F.n)}) {
+    for (Tint const &p : PrimeDivisors(x)) {
+      primes.insert(p);
     }
   }
   DirichletGroup G = ComputeDirichletGroup(F.n);
   std::vector<std::vector<int64_t>> XK = FieldCharacters(G, F.H, true);
   std::vector<std::vector<int64_t>> XE = FieldCharacters(G, F.H, false);
-  for (int64_t q : primes) {
+  for (Tint const &q_T : primes) {
+    // the residue fields of the primes over q
+    int64_t q = ResToSigned(ResidueModulusOf(q_T));
     std::optional<LocalGenerator<T>> lg = FindLocalGenerator(B, Omega, q);
     if (!lg) {
       // a common index divisor

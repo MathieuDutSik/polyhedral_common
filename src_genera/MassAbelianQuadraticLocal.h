@@ -1616,7 +1616,7 @@ QuadLocalFactorAtPrime(MyMatrix<T> const &B,
   over q are left out (their factor is 1); 2 is always listed.
  */
 template <typename T>
-inline std::map<int64_t, std::optional<T>>
+std::map<typename underlying_z_ring<T>::ring_type, std::optional<T>>
 QuadraticLocalFactors(MyMatrix<T> const &B,
                       std::vector<MyMatrix<T>> const &Omega,
                       AbelianField const &F) {
@@ -1634,48 +1634,40 @@ QuadraticLocalFactors(MyMatrix<T> const &B,
     }
   }
   Tint dK(1);
-  std::set<int64_t> primes{2};
-  {
-    int64_t x = F.n;
-    for (int64_t p = 2; p <= x; p++) {
-      if (x % p == 0) {
-        int v = DiscriminantValuationCharacters(G, XK, p);
-        dK *= MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(p), v);
-        while (x % p == 0) {
-          x /= p;
-        }
-      }
-    }
+  for (int64_t p : PrimeDivisors(F.n)) {
+    int v = DiscriminantValuationCharacters(G, XK, p);
+    dK *= MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(p), v);
   }
   T detB = DeterminantMat(B) * T(den * dK);
   for (int i = 1; i < B.rows(); i++) {
     detB *= T(den * dK);
   }
-  Tint num = GetNumerator_z(detB);
-  if (num < 0) {
-    num = -num;
+  std::set<Tint> primes{Tint(2)};
+  for (Tint const &p : PrimeDivisors(Tint(GetNumerator_z(detB)))) {
+    primes.insert(p);
   }
-  if (num > 1) {
-    for (Tint const &p : FactorsInt(num)) {
-      if (p > Tint(1L << 31)) {
-        std::cerr << "ABQUAD: the prime " << p << " is too large\n";
-        throw TerminalException{1};
-      }
-      primes.insert(UniversalScalarConversion<int64_t, Tint>(p));
-    }
-  }
-  std::map<int64_t, std::optional<T>> res;
-  for (int64_t q : primes) {
-    if (q != 2) {
+  Tint n_T = UniversalScalarConversion<Tint, int64_t>(F.n);
+  std::map<Tint, std::optional<T>> res;
+  for (Tint const &q_T : primes) {
+    if (q_T != 2) {
       // the sum over the primes p of K over q of f_p v_p(det phi)
-      int c = RationalValuation(detB, q) -
-              m * DiscriminantValuationCharacters(G, XK, q);
+      int c = rational_prime_valuation(detB, q_T);
+      if (q_T <= n_T) {
+        c -= m * DiscriminantValuationCharacters(
+                     G, XK, UniversalScalarConversion<int64_t, Tint>(q_T));
+      }
       if (c == 0) {
         continue;
       }
     }
-    res[q] = QuadLocalFactorAtPrime(B, Omega, q,
-                                    PrimeDecompositionCharacters(G, XK, q));
+    // from here on, the residue fields of the primes over q
+    if (q_T > Tint(1L << 31)) {
+      std::cerr << "ABQUAD: the prime " << q_T << " is too large\n";
+      throw TerminalException{1};
+    }
+    int64_t q = UniversalScalarConversion<int64_t, Tint>(q_T);
+    res[q_T] = QuadLocalFactorAtPrime(B, Omega, q,
+                                      PrimeDecompositionCharacters(G, XK, q));
   }
   return res;
 }
@@ -1992,30 +1984,30 @@ template <typename T>
 std::optional<AbelianField> AbelianQuadraticExtensionFieldPrimes(
     MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega,
     AbelianField const &FK, ElemE<T> const &d, NumberField<T> const &K,
-    int m, std::set<int64_t> ps) {
+    int m,
+    std::set<typename underlying_z_ring<T>::ring_type> ps) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   std::vector<ElemE<T>> auts = AutomorphismsTotallyReal(K);
   if (!IsAbelianQuadraticExtension(d, K, auts)) {
     return {};
   }
-  for (Tint const &p : FactorsInt(UniversalScalarConversion<Tint, int64_t>(2 * FK.n))) {
-    ps.insert(UniversalScalarConversion<int64_t, Tint>(p));
+  Tint n_T = UniversalScalarConversion<Tint, int64_t>(FK.n);
+  for (Tint const &p : PrimeDivisors(Tint(2 * n_T))) {
+    ps.insert(p);
   }
-  auto vp = [](int64_t x, int64_t p) -> int {
-    int v = 0;
-    while (x % p == 0) {
-      x /= p;
-      v++;
-    }
-    return v;
-  };
-  int64_t N = FK.n;
-  for (int64_t p : ps) {
-    int64_t pk = 1;
-    int k = (p == 2) ? std::max(vp(FK.n, 2) + 1, 3) : std::max(vp(FK.n, p), 1);
-    pk *= CheckedPow<int64_t>(p, k);
-    N = std::lcm(N, pk);
+  Tint N_T = n_T;
+  for (Tint const &p : ps) {
+    int v = static_cast<int>(prime_valuation(n_T, p));
+    int k = (p == 2) ? std::max(v + 1, 3) : std::max(v, 1);
+    N_T = LCMpair(N_T, MyPow<Tint>(p, k));
   }
+  // the conductor, whose units are listed: the products of two residues
+  // modulo N are in int64_t
+  if (N_T > Tint(1L << 31)) {
+    std::cerr << "ABQUAD: the conductor " << N_T << " is too large\n";
+    throw TerminalException{1};
+  }
+  int64_t N = UniversalScalarConversion<int64_t, Tint>(N_T);
   AbelianField FK2 = LiftAbelianField(FK, N);
   bool real = (m % 4 == 0);
   std::vector<std::vector<int64_t>> cands;
@@ -2035,7 +2027,7 @@ std::optional<AbelianField> AbelianQuadraticExtensionFieldPrimes(
     return x >= 2;
   };
   for (int64_t l = 3; cands.size() > 1 && l < 10000000; l += 2) {
-    if (!is_prime(l) || N % l == 0 || ps.count(l) == 1 ||
+    if (!is_prime(l) || N % l == 0 || ps.count(UniversalScalarConversion<Tint, int64_t>(l)) == 1 ||
         HN.count(l % N) == 0) {
       continue;
     }

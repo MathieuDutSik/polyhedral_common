@@ -3,6 +3,7 @@
 #define SRC_GENERA_MASSQUATERNIONIC_H_
 
 // clang-format off
+#include "PrimeSets.h"
 #include "ResidueArithmeticLegacy.h"
 #include "MassLocalImage.h"
 #include "MassAbelianQuadratic.h"
@@ -451,17 +452,24 @@ template <typename T> T QuatTraceDiscriminant(std::vector<MyMatrix<T>> const &L)
   image of the u = 1 mod n', the decomposition group adds a u = p mod n',
   u = 1 mod p^a.
  */
-inline std::tuple<int, int, int> AbelianPrimeDecomposition(int64_t n,
-                                                           std::vector<int64_t> const &H,
-                                                           int64_t p) {
+template <typename Tint>
+std::tuple<int, int, int> AbelianPrimeDecomposition(int64_t n,
+                                                    std::vector<int64_t> const &H,
+                                                    Tint const &p_T) {
   if (n <= 2) {
     return {1, 1, 1};
   }
+  Tint n_T = UniversalScalarConversion<Tint, int64_t>(n);
   int64_t pa = 1, np = n;
-  while (np % p == 0) {
-    np /= p;
-    pa *= p;
+  if (p_T <= n_T) {
+    int64_t p = UniversalScalarConversion<int64_t, Tint>(p_T);
+    while (np % p == 0) {
+      np /= p;
+      pa *= p;
+    }
   }
+  // p modulo n, hence modulo n'
+  int64_t p = UniversalScalarConversion<int64_t, Tint>(ResInt(p_T, n_T));
   auto closure = [&](std::vector<int64_t> const &gens) -> size_t {
     std::set<int64_t> S{1};
     std::vector<int64_t> queue{1};
@@ -616,15 +624,14 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
 #ifdef DEBUG_QUATERNIONIC_MASS
     os << "QUAT_MASS: time " << "loop start" << " " << std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start).count() << "\n";
 #endif
-    for (Tint const &p_i : primes) {
-      int64_t p = UniversalScalarConversion<int64_t, Tint>(p_i);
+    for (Tint const &p : primes) {
       MyMatrix<T> Gt(d, d);
       for (int i = 0; i < d; i++) {
         for (int j = 0; j < d; j++) {
           Gt(i, j) = QuatTrTrd(O[i], O[j], r);
         }
       }
-      T_small_prime p_u = static_cast<T_small_prime>(p);
+      T_small_prime p_u = ResidueModulusOf(p);
       RowSpaceModP rsI = ComputeRowSpaceModP(ModMatrixOfMatrix(Gt, p_u), p_u);
       // the kernel vectors, one per free column in increasing order
       ModMatrix kerI = FreeKernelBasisModP(rsI, d, p_u);
@@ -644,7 +651,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
           Igen.push_back(v);
         }
         MyVector<T> w = ZeroVector<T>(d);
-        w(f) = UniversalScalarConversion<T, int64_t>(p);
+        w(f) = UniversalScalarConversion<T, Tint>(p);
         Igen.push_back(w);
       }
       MyMatrix<T> Iall(static_cast<int>(Igen.size()), d);
@@ -724,8 +731,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
 #ifdef DEBUG_QUATERNIONIC_MASS
     os << "QUAT_MASS: time " << "idealizer done" << " " << std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start).count() << "\n";
 #endif
-    for (Tint const &p_i : primes) {
-      int64_t p = UniversalScalarConversion<int64_t, Tint>(p_i);
+    for (Tint const &p : primes) {
       // whether O contains O_K: its integral center has discriminant d_K
       // (needed by the filter y^2 = 0 mod p O, x^2 = trd(x) x - nrd(x), and
       // by the restriction to the y with a y in p O below)
@@ -764,7 +770,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
         has_OK = (4 * r * cc == k) && (T_abs(DeterminantMat(Gz)) == dK);
       }
       // the x = sum a_i w_i / p in O^#: sum_i a_i Tr trd(w_i w_j) = 0 mod p
-      T_small_prime p_u = static_cast<T_small_prime>(p);
+      T_small_prime p_u = ResidueModulusOf(p);
       MyMatrix<T> GmT(d, d);
       for (int i = 0; i < d; i++) {
         for (int j = 0; j < d; j++) {
@@ -807,18 +813,39 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
 #endif
           return *sol;
         };
-        int64_t pm = p;
+        Tint pm = p;
         while (pm < cc) {
           pm *= p;
         }
+        // the product in O_K / p O_K, on the coordinates
+        T p_T = UniversalScalarConversion<T, Tint>(p);
+        auto element = [&](MyVector<T> const &cz) -> MyMatrix<T> {
+          MyMatrix<T> Z = ZeroMatrix<T>(k, k);
+          for (int t = 0; t < cc; t++) {
+            Z += cz(t) * Zs[t];
+          }
+          return Z;
+        };
+        auto product = [&](MyVector<T> const &x,
+                           MyVector<T> const &y) -> MyVector<T> {
+          MyVector<T> cz = coordsZ(MyMatrix<T>(element(x) * element(y)));
+          for (int t = 0; t < cc; t++) {
+            cz(t) = ResInt(cz(t), p_T);
+          }
+          return cz;
+        };
         // the Frobenius z -> z^{p^m} on O_K / p O_K, columns
         MyMatrix<T> FrT(cc, cc);
         for (int t = 0; t < cc; t++) {
-          MyMatrix<T> Zp = IdentityMat<T>(k);
-          for (int64_t e2 = 0; e2 < pm; e2++) {
-            Zp = Zp * Zs[t];
+          MyVector<T> base = ZeroVector<T>(cc);
+          base(t) = 1;
+          MyVector<T> cz = coordsZ(IdentityMat<T>(k));
+          for (Tint e2 = pm; e2 > 0; e2 = QuoInt(e2, Tint(2))) {
+            if (ResInt(e2, Tint(2)) == 1) {
+              cz = product(cz, base);
+            }
+            base = product(base, base);
           }
-          MyVector<T> cz = coordsZ(Zp);
           for (int u = 0; u < cc; u++) {
             FrT(u, t) = cz(u);
           }
@@ -855,7 +882,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
 #endif
       size_t n_el = 1;
       for (size_t i = 0; i < n_ker; i++) {
-        n_el *= static_cast<size_t>(p);
+        n_el = SaturatedSizeProduct(n_el, p_u);
         if (n_el > bounds.max_overorder) {
 #ifdef DEBUG_QUATERNIONIC_MASS
           os << "QUAT_MASS: the overorder search at p=" << p
@@ -864,6 +891,12 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
           return {};
         }
       }
+      if (n_ker == 0) {
+        continue;
+      }
+      // p <= max_overorder, which is far below 2^31, so p^2 is a modulus; the
+      // products of residues modulo p^2 go through ResMulI64
+      int64_t p_s = ResToSigned(p_u);
       // x = y / p, y = sum a_i w_i: two cheap necessary conditions in
       // integers, Tr trd(y^2) = 0 mod p^2 (x^2 is integral) and y^2 = 0
       // mod p O (p^2 x^2 is in p O'), from Tr trd(w_i w_j) and the
@@ -873,14 +906,14 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
           d, std::vector<std::vector<int64_t>>(d, std::vector<int64_t>(d)));
       std::vector<std::vector<std::vector<int64_t>>> C2(
           d, std::vector<std::vector<int64_t>>(d, std::vector<int64_t>(d)));
-      int64_t p2 = p * p;
+      int64_t p2 = p_s * p_s;
       for (int i = 0; i < d; i++) {
         for (int j = 0; j < d; j++) {
           Tij[i][j] = ResidueOfInteger(
                                QuatTrTrd(O[i], O[j], r), p2);
           MyVector<T> cij = coordsO(MyMatrix<T>(O[i] * O[j]));
           for (int t = 0; t < d; t++) {
-            Sij[i][j][t] = ResidueOfInteger(cij(t), p);
+            Sij[i][j][t] = ResidueOfInteger(cij(t), p_s);
             C2[i][j][t] = ResidueOfInteger(cij(t), p2);
           }
         }
@@ -906,8 +939,8 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
       for (size_t s = 1; s < n_el && !enlarged; s++) {
         size_t tt = s;
         for (size_t i = 0; i < n_ker; i++) {
-          coef[i] = static_cast<int64_t>(tt % static_cast<size_t>(p));
-          tt /= static_cast<size_t>(p);
+          coef[i] = static_cast<int64_t>(tt % p_u);
+          tt /= p_u;
         }
         // x and lambda x (lambda prime to p) generate the same order at p:
         // one coefficient vector per line, the last nonzero one being 1
@@ -926,7 +959,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
         for (int i = 0; i < d; i++) {
           int64_t ai = 0;
           for (size_t j = 0; j < n_ker; j++) {
-            ai = (ai + coef[j] * ResToSigned(ker(static_cast<int>(j), i))) % p;
+            ai = (ai + coef[j] * ResToSigned(ker(static_cast<int>(j), i))) % p_s;
           }
           a[i] = ai;
         }
@@ -934,7 +967,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
         for (int i = 0; i < d; i++) {
           if (a[i] != 0) {
             for (int j = 0; j < d; j++) {
-              q2 = (q2 + a[i] * a[j] % p2 * Tij[i][j]) % p2;
+              q2 = (q2 + ResMulI64(a[i] * a[j] % p2, Tij[i][j], p2)) % p2;
             }
           }
         }
@@ -948,7 +981,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
           for (int i = 0; i < d; i++) {
             if (a[i] != 0) {
               for (int j = 0; j < d; j++) {
-                v = (v + a[i] * a[j] % p2 * T3[i][j][kk]) % p2;
+                v = (v + ResMulI64(a[i] * a[j] % p2, T3[i][j][kk], p2)) % p2;
               }
             }
           }
@@ -968,7 +1001,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
             for (int i = 0; i < d; i++) {
               if (a[i] != 0) {
                 for (int t2 = 0; t2 < d; t2++) {
-                  vk[kk][t2] = (vk[kk][t2] + a[i] * C2[i][kk][t2]) % p2;
+                  vk[kk][t2] = (vk[kk][t2] + ResMulI64(a[i], C2[i][kk][t2], p2)) % p2;
                 }
               }
             }
@@ -978,13 +1011,13 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
             std::vector<int64_t> Tv(d, 0);
             for (int u = 0; u < d; u++) {
               for (int v = 0; v < d; v++) {
-                Tv[u] = (Tv[u] + Tij[u][v] * vk[k1][v]) % p2;
+                Tv[u] = (Tv[u] + ResMulI64(Tij[u][v], vk[k1][v], p2)) % p2;
               }
             }
             for (int k2 = 0; k2 < d && pair_zero; k2++) {
               int64_t w = 0;
               for (int u = 0; u < d; u++) {
-                w = (w + vk[k2][u] * Tv[u]) % p2;
+                w = (w + ResMulI64(vk[k2][u], Tv[u], p2)) % p2;
               }
               if (w != 0) {
                 pair_zero = false;
@@ -1002,7 +1035,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
           for (int i = 0; i < d; i++) {
             if (a[i] != 0) {
               for (int j = 0; j < d; j++) {
-                v = (v + a[i] * a[j] % p * Sij[i][j][t]) % p;
+                v = (v + a[i] * a[j] % p_s * Sij[i][j][t]) % p_s;
               }
             }
           }
@@ -1020,7 +1053,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
             x += UniversalScalarConversion<T, int64_t>(a[i]) * O[i];
           }
         }
-        x /= UniversalScalarConversion<T, int64_t>(p);
+        x /= UniversalScalarConversion<T, Tint>(p);
         n_closure++;
         std::vector<MyMatrix<T>> M = O;
         M.push_back(x);
@@ -1062,22 +1095,24 @@ std::optional<std::pair<Tint, Tint>>
 QuatLocalImageOrdersGenerators(MyMatrix<T> const &B,
                                std::vector<MyMatrix<T>> const &gens,
                                std::vector<MyMatrix<T>> const &Lam,
-                               std::vector<MyMatrix<T>> const &Forms, int64_t p,
-                               int c, MultiplicityFactorBounds const &bounds,
+                               std::vector<MyMatrix<T>> const &Forms,
+                               Tint const &p_T, int c, MultiplicityFactorBounds const &bounds,
                                std::vector<ModRowsI64> *image_gens,
                                [[maybe_unused]] std::ostream &os) {
+  // the searches are in the residues modulo the powers of p
+  int64_t p = ResToSigned(ResidueModulusOf(p_T));
   int m = B.rows();
   int e = 0;
   MyMatrix<T> Binv = Inverse(B);
   for (int i = 0; i < m; i++) {
     for (int j = 0; j < m; j++) {
       if (Binv(i, j) != T(0)) {
-        e = std::max(e, RationalValuation(T(GetDenominator(Binv(i, j))), p));
+        e = std::max(e, -rational_prime_valuation(Binv(i, j), p_T));
       }
     }
   }
   int Wn = MultiplicityNewtonPrecision(p);
-  Tint pW = MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(p), Wn);
+  Tint pW = MyPow<Tint>(p_T, Wn);
   T pe(1);
   pe *= MyPow<T>(UniversalScalarConversion<T, int64_t>(p), e);
   ModRowsI64 A_mod(m, std::vector<int64_t>(m)), Be(m, std::vector<int64_t>(m));
@@ -1128,7 +1163,7 @@ QuatLocalImageOrdersGenerators(MyMatrix<T> const &B,
     for (size_t x : o.orbits) {
       v *= UniversalScalarConversion<Tint, int64_t>(static_cast<int64_t>(x));
     }
-    v *= MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(p), o.layer_exp);
+    v *= MyPow<Tint>(p_T, o.layer_exp);
     return v;
   };
   std::vector<Tint> res;
@@ -1168,7 +1203,8 @@ template <typename T, typename Tint>
 std::optional<std::pair<Tint, Tint>>
 QuatLocalImageOrders(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &gens,
                      std::vector<MyMatrix<T>> const &Lam,
-                     std::vector<MyMatrix<T>> const &Forms, int64_t p, int c,
+                     std::vector<MyMatrix<T>> const &Forms, Tint const &p,
+                     int c,
                      MultiplicityFactorBounds const &bounds, std::ostream &os) {
   return QuatLocalImageOrdersGenerators<T, Tint>(B, gens, Lam, Forms, p, c,
                                                  bounds, nullptr, os);
@@ -1381,9 +1417,8 @@ std::optional<T> QuaternionicComponentMass(
     }
   }
   [[maybe_unused]] int n_ram_places = c;
-  for (Tint const &p_i : ram) {
-    int64_t p = UniversalScalarConversion<int64_t, Tint>(p_i);
-    int v = RationalValuation(qmax, p);
+  for (Tint const &p : ram) {
+    int v = rational_prime_valuation(qmax, p);
     int f = 1;
     [[maybe_unused]] int g = 1;
     if (FK) {
@@ -1401,7 +1436,7 @@ std::optional<T> QuaternionicComponentMass(
 #endif
     int g_ram = v / (2 * f);
     n_ram_places += g_ram;
-    T q = MyPow<T>(UniversalScalarConversion<T, int64_t>(p), f);
+    T q = MyPow<T>(UniversalScalarConversion<T, Tint>(p), f);
     for (int s = 0; s < g_ram; s++) {
       T qi(1);
       for (int i = 1; i <= r; i++) {
@@ -1536,20 +1571,8 @@ std::optional<T> QuaternionicComponentMass(
     }
     LambdaBasis = reduced;
   }
-  // the primes of the numerator and of the denominator of x
-  auto prime_set = [&](T const &x) -> std::set<int64_t> {
-    std::set<int64_t> S;
-    for (Tint xi : {Tint(T_abs(GetNumerator_z(x))), Tint(GetDenominator_z(x))}) {
-      if (xi > 1) {
-        for (Tint const &q : FactorsInt(xi)) {
-          S.insert(UniversalScalarConversion<int64_t, Tint>(q));
-        }
-      }
-    }
-    return S;
-  };
   T detX = DeterminantMat(B);
-  std::set<int64_t> primesX = prime_set(detX);
+  std::set<Tint> primesX = PrimesOfRational<T, Tint>(detX);
   std::optional<MyMatrix<T>> best_G;
   size_t best_extra = 0;
   T best_det(0);
@@ -1609,7 +1632,7 @@ std::optional<T> QuaternionicComponentMass(
       if (!IsZeroMatrix(lam) && QuatIsPositiveDefinite(G)) {
         T det = DeterminantMat(G);
         size_t extra = 0;
-        for (int64_t q : prime_set(det)) {
+        for (Tint const &q : PrimesOfRational<T, Tint>(det)) {
           if (primesX.count(q) == 0) {
             extra++;
           }
@@ -1699,15 +1722,15 @@ std::optional<T> QuaternionicComponentMass(
   std::vector<MyMatrix<T>> FormsX = forms(B, O0);
   std::vector<MyMatrix<T>> FormsS = forms(BS, OmS);
   // the primes where X and S may differ
-  std::set<int64_t> P = primesX;
-  for (int64_t q : prime_set(DeterminantMat(BS))) {
+  std::set<Tint> P = primesX;
+  for (Tint const &q : PrimesOfRational<T, Tint>(DeterminantMat(BS))) {
     P.insert(q);
   }
-  for (int64_t q : prime_set(QuatOrderDisc(O0, r) / QuatOrderDisc(O, r))) {
+  for (Tint const &q : PrimesOfRational<T, Tint>(QuatOrderDisc(O0, r) / QuatOrderDisc(O, r))) {
     P.insert(q);
   }
 #ifdef SANITY_CHECK_QUATERNIONIC_MASS
-  for (int64_t q : prime_set(discX / discS)) {
+  for (Tint const &q : PrimesOfRational<T, Tint>(discX / discS)) {
     if (P.count(q) == 0) {
       std::cerr << "QUAT_MASS: the Lie lattices differ at p=" << q
                 << " outside the bad primes\n";
@@ -1724,7 +1747,7 @@ std::optional<T> QuaternionicComponentMass(
   T mass = mass_S;
   // [O : O_X], whose primes are those where O_X is not maximal
   T index_O = QuatOrderDisc(O0, r) / QuatOrderDisc(O, r);
-  for (int64_t p : P) {
+  for (Tint const &p : P) {
     /*
       r = 1 and O_X maximal at p: X_p = O_p x (left ideals of a local
       maximal order are principal), h(a x, b x) = a h(x, x) b^* with h(x,
@@ -1734,9 +1757,9 @@ std::optional<T> QuaternionicComponentMass(
       run over the orbit, of size about p^{dim u}). The Lie lattices then
       have the same discriminant at p, which is checked.
      */
-    if (r == 1 && RationalValuation(index_O, p) == 0) {
+    if (r == 1 && rational_prime_valuation(index_O, p) == 0) {
 #ifdef SANITY_CHECK_QUATERNIONIC_MASS
-      if (RationalValuation(discX, p) != RationalValuation(discS, p)) {
+      if (rational_prime_valuation(discX, p) != rational_prime_valuation(discS, p)) {
         std::cerr << "QUAT_MASS: rank one over the maximal order at p=" << p
                   << " but the Lie lattices differ there\n";
         throw TerminalException{1};
@@ -1762,7 +1785,7 @@ std::optional<T> QuaternionicComponentMass(
     }
 #ifdef SANITY_CHECK_QUATERNIONIC_MASS_EXTENSIVE
     std::cerr << "QUAT_MASS: SANITY_CHECK_QUATERNIONIC_MASS_EXTENSIVE\n";
-    Tint pdim = MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(p), dim_u);
+    Tint pdim = MyPow<Tint>(p, dim_u);
     if (nX->second != nX->first * pdim || nS->second != nS->first * pdim) {
       std::cerr << "QUAT_MASS: the images at p=" << p << " do not grow by p^"
                 << dim_u << " from p^" << cc << " to p^" << cc + 1 << "\n";
@@ -1770,8 +1793,8 @@ std::optional<T> QuaternionicComponentMass(
     }
     std::cerr << "QUAT_MASS: SANITY_CHECK_QUATERNIONIC_MASS_EXTENSIVE, done\n";
 #endif
-    int vX = RationalValuation(discX, p);
-    int vS = RationalValuation(discS, p);
+    int vX = rational_prime_valuation(discX, p);
+    int vS = rational_prime_valuation(discS, p);
 #ifdef SANITY_CHECK_QUATERNIONIC_MASS
     if ((vX - vS) % 2 != 0) {
       std::cerr << "QUAT_MASS: the Lie discriminants differ by an odd power of "
@@ -1784,9 +1807,9 @@ std::optional<T> QuaternionicComponentMass(
     int ex = (vX - vS) / 2;
     for (int i = 0; i < (ex >= 0 ? ex : -ex); i++) {
       if (ex >= 0) {
-        ratio *= UniversalScalarConversion<T, int64_t>(p);
+        ratio *= UniversalScalarConversion<T, Tint>(p);
       } else {
-        ratio /= UniversalScalarConversion<T, int64_t>(p);
+        ratio /= UniversalScalarConversion<T, Tint>(p);
       }
     }
 #ifdef DEBUG_QUATERNIONIC_MASS

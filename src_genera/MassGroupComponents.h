@@ -1233,20 +1233,21 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
             std::sort(pr.begin(), pr.end());
             pr.erase(std::unique(pr.begin(), pr.end()), pr.end());
             bool enlarged = false;
-            for (Tint const &p_i : pr) {
-              int64_t pp = UniversalScalarConversion<int64_t, Tint>(p_i);
-              size_t n_el = CheckedPow<size_t>(static_cast<size_t>(pp), c);
+            for (Tint const &pp : pr) {
+              // the p^c elements are listed
+              size_t p_s = ResidueModulusOf(pp);
+              size_t n_el = CheckedPow<size_t>(p_s, c);
               for (size_t sidx = 1; sidx < n_el && !enlarged; sidx++) {
                 size_t tt = sidx;
                 MyMatrix<T> x = ZeroMatrix<T>(mX, mX);
                 for (int i = 0; i < c; i++) {
-                  int64_t a = static_cast<int64_t>(tt % static_cast<size_t>(pp));
-                  tt /= static_cast<size_t>(pp);
+                  size_t a = tt % p_s;
+                  tt /= p_s;
                   if (a != 0) {
-                    x += UniversalScalarConversion<T, int64_t>(a) * OK[i];
+                    x += UniversalScalarConversion<T, size_t>(a) * OK[i];
                   }
                 }
-                x /= UniversalScalarConversion<T, int64_t>(pp);
+                x /= UniversalScalarConversion<T, Tint>(pp);
                 if (integral(x)) {
                   std::vector<MyMatrix<T>> L = OK;
                   L.push_back(x);
@@ -1333,8 +1334,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
                   FactorsInt(UniversalScalarConversion<Tint, T>(index_SX));
               std::sort(pr_SX.begin(), pr_SX.end());
               pr_SX.erase(std::unique(pr_SX.begin(), pr_SX.end()), pr_SX.end());
-              for (Tint const &p_i : pr_SX) {
-                int64_t pp = UniversalScalarConversion<int64_t, Tint>(p_i);
+              for (Tint const &pp : pr_SX) {
                 int cc = (pp == 2) ? 2 : 1;
                 auto nX = QuatLocalImageOrders<T, Tint>(GramX, gX, LamX, FormsX,
                                                         pp, cc, ib, os);
@@ -1344,8 +1344,8 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
                   mass_X = {};
                   break;
                 }
-                int vX = RationalValuation(discX, pp);
-                int vS = RationalValuation(discS, pp);
+                int vX = rational_prime_valuation(discX, pp);
+                int vS = rational_prime_valuation(discS, pp);
 #ifdef SANITY_CHECK_ISOMETRY_MASS
                 if ((vX - vS) % 2 != 0) {
                   std::cerr << "ISOM_MASS: the Lie discriminants differ by an "
@@ -1358,9 +1358,9 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
                 int ex = (vX - vS) / 2;
                 for (int i = 0; i < (ex >= 0 ? ex : -ex); i++) {
                   if (ex >= 0) {
-                    ratio *= UniversalScalarConversion<T, int64_t>(pp);
+                    ratio *= UniversalScalarConversion<T, Tint>(pp);
                   } else {
-                    ratio /= UniversalScalarConversion<T, int64_t>(pp);
+                    ratio /= UniversalScalarConversion<T, Tint>(pp);
                   }
                 }
 #ifdef DEBUG_ISOMETRY_MASS

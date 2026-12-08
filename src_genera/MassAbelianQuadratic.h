@@ -3,6 +3,7 @@
 #define SRC_GENERA_MASSABELIANQUADRATIC_H_
 
 // clang-format off
+#include "PrimeSets.h"
 #include "CheckedArithmetic.h"
 #include "MassAbelianQuadraticLocal.h"
 #include "MassQuadraticHeckeL.h"
@@ -73,14 +74,7 @@ AbelianQuadraticExtensionField(MyMatrix<T> const &B,
                                NumberField<T> const &K, int m) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   T Nd = DeterminantMat(EMulMatrix(d, K));
-  std::set<int64_t> ps;
-  for (Tint x : {Tint(T_abs(GetNumerator_z(Nd))), Tint(GetDenominator_z(Nd))}) {
-    if (x > 1) {
-      for (Tint const &p : FactorsInt(x)) {
-        ps.insert(UniversalScalarConversion<int64_t, Tint>(p));
-      }
-    }
-  }
+  std::set<Tint> ps = PrimesOfRational<T, Tint>(Nd);
   return AbelianQuadraticExtensionFieldPrimes(B, Omega, FK, d, K, m, ps);
 }
 
@@ -136,24 +130,19 @@ QuadraticMassAbelianLattice(MyMatrix<T> const &B,
     if (SqrtInK(d, K)) {
       sm = StandardQuadraticMassAbelian<T>(FK, m, true, {});
     } else {
-      std::set<int64_t> ps;
       T Nd = DeterminantMat(EMulMatrix(d, K));
-      for (Tint x : {Tint(abs(GetNumerator_z(Nd))), Tint(GetDenominator_z(Nd)),
-                          UniversalScalarConversion<Tint, int64_t>(2 * FK.n)}) {
-        if (x > 1) {
-          for (Tint const &p : FactorsInt(x)) {
-            ps.insert(UniversalScalarConversion<int64_t, Tint>(p));
-          }
-        }
+      std::set<Tint> ps = PrimesOfRational<T, Tint>(Nd);
+      for (Tint const &p :
+           PrimeDivisors(UniversalScalarConversion<Tint, int64_t>(2 * FK.n))) {
+        ps.insert(p);
       }
-      std::vector<int64_t> odd(ps.begin(), ps.end());
-      odd.erase(std::remove(odd.begin(), odd.end(), 2), odd.end());
+      ps.erase(Tint(2));
+      std::vector<Tint> odd(ps.begin(), ps.end());
       for (uint64_t sub = 0; sub < (uint64_t(1) << odd.size()) && !sm; sub++) {
         Tint Dodd(1);
         for (size_t i = 0; i < odd.size(); i++) {
           if ((sub >> i) & 1) {
-            Dodd *= UniversalScalarConversion<Tint, int64_t>(
-              (odd[i] % 4 == 1) ? odd[i] : -odd[i]);
+            Dodd *= (ResInt(odd[i], Tint(4)) == 1) ? odd[i] : Tint(-odd[i]);
           }
         }
         for (int64_t two : {1, -4, 8, -8}) {

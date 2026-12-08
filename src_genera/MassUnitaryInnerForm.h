@@ -89,20 +89,9 @@ std::optional<T> UnitaryInnerFormMass(MyMatrix<T> const &B,
   T dK = disc_of(FK);
   T dKp = disc_of(FKp);
   // the bad primes
-  auto prime_set = [&](T const &x) -> std::set<int64_t> {
-    std::set<int64_t> Sp;
-    for (Tint xi : {Tint(T_abs(GetNumerator_z(x))), Tint(GetDenominator_z(x))}) {
-      if (xi > 1) {
-        for (Tint const &q : FactorsInt(xi)) {
-          Sp.insert(UniversalScalarConversion<int64_t, Tint>(q));
-        }
-      }
-    }
-    return Sp;
-  };
-  std::set<int64_t> primes{2};
+  std::set<Tint> primes{Tint(2)};
   for (T const &x : {DeterminantMat(B), disc_u, dK}) {
-    for (int64_t q : prime_set(x)) {
+    for (Tint const &q : PrimesOfRational<T, Tint>(x)) {
       primes.insert(q);
     }
   }
@@ -115,12 +104,12 @@ std::optional<T> UnitaryInnerFormMass(MyMatrix<T> const &B,
         Gt(i, j) = QuatTrace(MyMatrix<T>(Lam[i] * Lam[j]));
       }
     }
-    for (int64_t q : prime_set(DeterminantMat(Gt))) {
+    for (Tint const &q : PrimesOfRational<T, Tint>(DeterminantMat(Gt))) {
       primes.insert(q);
     }
   }
   // the generic volume prod_{v | p} prod_i (1 - chi(v)^i q_v^{-i})
-  auto g_factor = [&](int64_t p) -> T {
+  auto g_factor = [&](Tint const &p) -> T {
     auto [eK, fK, gK] = AbelianPrimeDecomposition(FK.n, FK.H, p);
     auto [ep, fp, gp] = AbelianPrimeDecomposition(FKp.n, FKp.H, p);
     int chi = 0;
@@ -138,7 +127,7 @@ std::optional<T> UnitaryInnerFormMass(MyMatrix<T> const &B,
       throw TerminalException{1};
     }
 #endif
-    T q = MyPow<T>(UniversalScalarConversion<T, int64_t>(p), fp);
+    T q = MyPow<T>(UniversalScalarConversion<T, Tint>(p), fp);
     T res(1);
     for (int v = 0; v < gp; v++) {
       // chi^i, the trivial character for i even (also at a ramified v)
@@ -151,19 +140,19 @@ std::optional<T> UnitaryInnerFormMass(MyMatrix<T> const &B,
     }
     return res;
   };
-  std::vector<TamagawaLocalData<T>> loc;
-  for (int64_t p : primes) {
+  std::vector<TamagawaLocalData<T, Tint>> loc;
+  for (Tint const &p : primes) {
     int cc = (p == 2) ? 2 : 1;
     std::optional<std::pair<Tint, Tint>> o = QuatLocalImageOrders<T, Tint>(
         B, O0, Lam, Forms, p, cc, bounds.image, os);
     if (!o) {
       return {};
     }
-    TamagawaLocalData<T> ld;
+    TamagawaLocalData<T, Tint> ld;
     ld.p = p;
     ld.c = cc;
     ld.n_over_idx = UniversalScalarConversion<T, Tint>(o->first);
-    ld.v_disc_u = RationalValuation(disc_u, p);
+    ld.v_disc_u = rational_prime_valuation(disc_u, p);
     ld.g_p = g_factor(p);
 #ifdef DEBUG_UNITARY_INNER_FORM_MASS
     os << "UNIT_MASS: n=" << n << " p=" << p << " |U(X_p) mod p^c|=" << o->first
@@ -205,7 +194,7 @@ std::optional<T> UnitaryInnerFormMass(MyMatrix<T> const &B,
     V2 *= r * r;
   }
   // TamagawaMassSquared squares tau * Lprod / Vinf: pass 1 and multiply
-  T m2 = TamagawaMassSquared<T>(T(2), T(1), T(1), dim_u, loc) * Lsq / V2;
+  T m2 = TamagawaMassSquared<T, Tint>(T(2), T(1), T(1), dim_u, loc) * Lsq / V2;
   std::optional<T> mass = RationalSquareRoot<T, Tint>(m2);
 #ifdef DEBUG_UNITARY_INNER_FORM_MASS
   os << "UNIT_MASS: n=" << n << " c=" << c << " d_K=" << dK << " d_K+=" << dKp
