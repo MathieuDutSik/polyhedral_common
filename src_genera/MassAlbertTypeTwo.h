@@ -11,6 +11,7 @@
 #include "MAT_Matrix.h"
 #include "MAT_MatrixInt.h"
 #include "MAT_MatrixModInt64.h"
+#include <sstream>
 #include <optional>
 #include <set>
 #include <vector>
@@ -96,9 +97,10 @@ template <typename Tint> Tint SquarefreePart(Tint const &x) {
   abelian CM field of conductor |disc| fixed by the kernel of the
   Kronecker character of disc.
  */
-inline AbelianField ImaginaryQuadraticField(int64_t d) {
-  int64_t disc = (d % 4 == 3) ? -d : -4 * d;
-  int64_t n = -disc;
+template <typename Tint> AbelianField ImaginaryQuadraticField(Tint const &d) {
+  Tint n_T = (ResInt(d, Tint(4)) == 3) ? d : Tint(4 * d);
+  int64_t n = ConductorAsInt64(n_T);
+  int64_t disc = -n;
   std::vector<int64_t> H;
   for (int64_t a = 1; a < n; a++) {
     if (std::gcd(a, n) == 1 && kronecker_symbol<int64_t>(disc, a) == 1) {
@@ -245,7 +247,9 @@ std::optional<T> RankOneHermitianMassOverK(MyMatrix<T> const &BM,
         }
         // a conductor: the character group modulo Dq is listed
         int64_t Dq = UniversalScalarConversion<int64_t, Tint>(Dq_T);
-        int64_t N = std::lcm(FK.n, std::abs(Dq));
+        int64_t N = ConductorAsInt64(
+            Tint(LCMpair(UniversalScalarConversion<Tint, int64_t>(FK.n),
+                         Tint(T_abs(Dq_T)))));
         AbelianField FK2 = LiftAbelianField(FK, N);
         std::vector<int64_t> HE;
         for (int64_t a : FK2.H) {
@@ -406,7 +410,6 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
 #endif
     Tint delta_i = UniversalScalarConversion<Tint, T>(delta0);
     Tint d_i = SquarefreePart(delta_i);
-    int64_t d = UniversalScalarConversion<int64_t, Tint>(d_i);
     Tint s2 = delta_i / d_i;
     Tint s_i = IntegerSquareRoot(s2);
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
@@ -415,14 +418,16 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
       throw TerminalException{1};
     }
 #endif
-    massT = RankOneHermitianMassAbelian<T>(ImaginaryQuadraticField(d));
+    massT = RankOneHermitianMassAbelian<T>(ImaginaryQuadraticField(d_i));
     // sqrt(-d) = mu / s and the generator omega of O_E
     MyMatrix<T> sqrtmd = mu / UniversalScalarConversion<T, Tint>(s_i);
-    MyMatrix<T> omega = (d % 4 == 3)
+    MyMatrix<T> omega = (ResInt(d_i, Tint(4)) == 3)
                             ? MyMatrix<T>((IdentityMat<T>(k) + sqrtmd) / T(2))
                             : sqrtmd;
     OE = {IdentityMat<T>(k), omega};
-    E_name = "Q(sqrt(-" + std::to_string(d) + "))";
+    std::ostringstream name;
+    name << "Q(sqrt(-" << d_i << "))";
+    E_name = name.str();
   } else {
     // O_E by Round 2 from the integral points of E = K(mu) on X
     std::vector<MyMatrix<T>> gE = O0;
@@ -876,16 +881,16 @@ template <typename T> T LValueOverPiSquared(int r, int64_t Df) {
 // The fundamental discriminant of Q(sqrt(x)), x a nonzero integer.
 template <typename Tint> int64_t FundamentalDiscriminantOf(Tint const &x) {
   Tint ax = (x < 0) ? Tint(-x) : x;
-  Tint sq = SquarefreePart(ax);
-  int64_t d = UniversalScalarConversion<int64_t, Tint>(sq);
+  Tint d = SquarefreePart(ax);
+  // d modulo 4, then that of -d when x < 0
+  bool is_fundamental = ResInt(d, Tint(4)) == ((x < 0) ? 3 : 1);
+  if (!is_fundamental) {
+    d *= 4;
+  }
   if (x < 0) {
     d = -d;
   }
-  if (d == 1) {
-    return 1;
-  }
-  int64_t m4 = ((d % 4) + 4) % 4;
-  return (m4 == 1) ? d : 4 * d;
+  return UniversalScalarConversion<int64_t, Tint>(d);
 }
 
 // The exact square root of a nonnegative rational, if it is a square.

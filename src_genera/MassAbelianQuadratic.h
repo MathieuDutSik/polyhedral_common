@@ -158,7 +158,9 @@ QuadraticMassAbelianLattice(MyMatrix<T> const &B,
 #ifdef DEBUG_ABQUAD
           std::cerr << "ABQUAD: E = K(sqrt " << Dq << ")\n";
 #endif
-          int64_t N = std::lcm(FK.n, std::abs(Dq));
+          int64_t N = ConductorAsInt64(
+              Tint(LCMpair(UniversalScalarConversion<Tint, int64_t>(FK.n),
+                           Tint(T_abs(Dq_T)))));
           AbelianField FK2 = LiftAbelianField(FK, N);
           std::vector<int64_t> HE;
           for (int64_t a : FK2.H) {

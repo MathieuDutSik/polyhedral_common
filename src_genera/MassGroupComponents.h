@@ -399,8 +399,10 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
     n_cls++;
   }
   std::vector<MyMatrix<T>> ListR(n_cls, ZeroMatrix<T>(n, n));
+  std::vector<int64_t> cls_size(n_cls, 0);
   for (size_t i = 0; i < n_elt; i++) {
     ListR[cls[i]] += elts[i];
+    cls_size[cls[i]]++;
   }
   // the common eigenspaces, refined class sum by class sum
   struct Block {
@@ -408,11 +410,13 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
     std::vector<MyMatrix<T>> conditions;
   };
   std::vector<Block> blocks{{IdentityMat<T>(n), {}}};
-  for (auto const &Rk : ListR) {
+  for (int i_cls = 0; i_cls < n_cls; i_cls++) {
+    MyMatrix<T> const &Rk = ListR[i_cls];
     std::vector<Block> next;
     for (auto const &blk : blocks) {
       int k = blk.E.rows();
-      // the action of R_K on the block, numerically
+      // the action of R_K on the block, numerically: that only orders the
+      // candidates for the eigenvalues, the eigenspaces are exact
       MyMatrix<T> act =
           blk.E * Rk * blk.E.transpose() *
           Inverse(MyMatrix<T>(blk.E * blk.E.transpose()));
@@ -428,19 +432,30 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
         ListLambda.insert(static_cast<int64_t>(std::llround(es.eigenvalues()(i).real())));
       }
       int tot = 0;
-      for (int64_t lambda : ListLambda) {
+      auto add_eigenspace = [&](int64_t lambda) -> void {
         MyMatrix<T> M = Rk - UniversalScalarConversion<T, int64_t>(lambda) * IdentityMat<T>(n);
         MyMatrix<T> EM = blk.E * M;
         MyMatrix<Tint> EM_i = UniversalMatrixConversion<Tint, T>(EM);
         MyMatrix<Tint> K_i = NullspaceIntTrMat(MyMatrix<Tint>(EM_i.transpose()));
         if (K_i.rows() == 0) {
-          continue;
+          return;
         }
         MyMatrix<T> K = UniversalMatrixConversion<T, Tint>(K_i) * blk.E;
         std::vector<MyMatrix<T>> cond = blk.conditions;
         cond.push_back(M);
         next.push_back({K, cond});
         tot += K.rows();
+      };
+      for (int64_t lambda : ListLambda) {
+        add_eigenspace(lambda);
+      }
+      // an eigenvalue missed by the rounding: all of them are integers of
+      // absolute value at most the size of the class
+      for (int64_t lambda = -cls_size[i_cls];
+           tot < k && lambda <= cls_size[i_cls]; lambda++) {
+        if (ListLambda.count(lambda) == 0) {
+          add_eigenspace(lambda);
+        }
       }
 #ifdef SANITY_CHECK_ISOMETRY_MASS
       if (tot != k) {

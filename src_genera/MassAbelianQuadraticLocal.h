@@ -1762,6 +1762,16 @@ inline std::optional<ElemE<T>> SqrtInK(ElemE<T> const &d, NumberField<T> const &
   return {};
 }
 
+// A conductor as a machine integer: the units modulo N are listed, and the
+// products of two residues modulo N are in int64_t.
+template <typename Tint> int64_t ConductorAsInt64(Tint const &N) {
+  if (N > Tint(1L << 31)) {
+    std::cerr << "ABQUAD: the conductor " << N << " is too large\n";
+    throw TerminalException{1};
+  }
+  return UniversalScalarConversion<int64_t, Tint>(N);
+}
+
 // The field (n, H) seen in Q(zeta_N), n | N.
 inline AbelianField LiftAbelianField(AbelianField const &F, int64_t N) {
   std::set<int64_t> Hs(F.H.begin(), F.H.end());
@@ -2001,13 +2011,7 @@ std::optional<AbelianField> AbelianQuadraticExtensionFieldPrimes(
     int k = (p == 2) ? std::max(v + 1, 3) : std::max(v, 1);
     N_T = LCMpair(N_T, MyPow<Tint>(p, k));
   }
-  // the conductor, whose units are listed: the products of two residues
-  // modulo N are in int64_t
-  if (N_T > Tint(1L << 31)) {
-    std::cerr << "ABQUAD: the conductor " << N_T << " is too large\n";
-    throw TerminalException{1};
-  }
-  int64_t N = UniversalScalarConversion<int64_t, Tint>(N_T);
+  int64_t N = ConductorAsInt64(N_T);
   AbelianField FK2 = LiftAbelianField(FK, N);
   bool real = (m % 4 == 0);
   std::vector<std::vector<int64_t>> cands;
