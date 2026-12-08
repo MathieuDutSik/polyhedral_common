@@ -47,11 +47,11 @@
 // chi_D(a) for a fundamental discriminant D (D = 1: the trivial character),
 // a > 0.
 template <typename Tint>
-int QuadraticCharacter(Tint const &D, int64_t a) {
+int QuadraticCharacter(Tint const &D, Tint const &a) {
   if (D == 1) {
     return 1;
   }
-  return kronecker_symbol<Tint>(D, UniversalScalarConversion<Tint, int64_t>(a));
+  return kronecker_symbol<Tint>(D, a);
 }
 
 // The discriminant of Q(sqrt(x)) for a nonzero integer x, 1 when x is a

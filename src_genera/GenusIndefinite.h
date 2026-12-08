@@ -81,8 +81,8 @@ template <typename T, typename Tint>
 GenusIndefiniteResult<T, Tint>
 GenusIndefiniteRepresentatives(MyMatrix<Tint> const &G, std::ostream &os) {
   MyMatrix<T> G_T = UniversalMatrixConversion<T, Tint>(G);
-  GenusSymbol s = GenusSymbolOfGram<T, Tint>(G_T);
-  SpinorGenusData data = GenusSpinorData<T, Tint>(s, G_T, true);
+  GenusSymbol<Tint> s = GenusSymbolOfGram<T, Tint>(G_T);
+  SpinorGenusData<Tint> data = GenusSpinorData<T, Tint>(s, G_T, true);
   SpinorSubspace const &K = data.kernel();
   GenusIndefiniteResult<T, Tint> res;
   res.n_class = data.n_spinor_genera();

@@ -105,9 +105,9 @@ std::vector<EulerTerm<Tint>> GoodPrimeEulerTerms(int n, int m, Tint const &detS,
 
 // prod (1 - chi_D(p) p^{-s})^e at one prime, exactly.
 template <typename T, typename Tint>
-T EulerValueAtPrime(std::vector<EulerTerm<Tint>> const &terms, int64_t p) {
+T EulerValueAtPrime(std::vector<EulerTerm<Tint>> const &terms, Tint const &p) {
   T val(1);
-  T p_T = UniversalScalarConversion<T, int64_t>(p);
+  T p_T = UniversalScalarConversion<T, Tint>(p);
   for (auto const &term : terms) {
     int chi = QuadraticCharacter(term.D, p);
     T ps = MyPow<T>(p_T, term.s);
@@ -126,14 +126,14 @@ T EulerValueAtPrime(std::vector<EulerTerm<Tint>> const &terms, int64_t p) {
 // The primes dividing 2 det S det T, in increasing order. The determinants
 // are unbounded integers, factored one by one.
 template <typename Tint>
-std::vector<int64_t> BadPrimes(Tint const &detS, Tint const &detT) {
-  std::set<int64_t> primes{2};
+std::vector<Tint> BadPrimes(Tint const &detS, Tint const &detT) {
+  std::set<Tint> primes{Tint(2)};
   for (Tint const &det : {detS, detT}) {
     for (Tint const &p : PrimeDivisors(det)) {
-      primes.insert(UniversalScalarConversion<int64_t, Tint>(p));
+      primes.insert(p);
     }
   }
-  return std::vector<int64_t>(primes.begin(), primes.end());
+  return std::vector<Tint>(primes.begin(), primes.end());
 }
 
 // The determinant of an integral matrix, an unbounded integer.
@@ -180,7 +180,7 @@ T GenericDensityPart(int n, int m, Tint const &detS, Tint const &detT) {
     val = val * PiRadicalPower(L, -term.e);
   }
   T rat = PiRadicalToRational(val);
-  for (int64_t p : BadPrimes(detS, detT)) {
+  for (Tint const &p : BadPrimes(detS, detT)) {
     rat /= EulerValueAtPrime<T, Tint>(terms, p);
   }
   return rat;

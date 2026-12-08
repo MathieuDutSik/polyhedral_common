@@ -4,7 +4,6 @@
 
 // clang-format off
 #include "CheckedArithmetic.h"
-#include "ResidueArithmeticLegacy.h"
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
 #include "LocalDensity.h"
@@ -19,7 +18,9 @@
 #include <map>
 #include <optional>
 #include <random>
+#include <sstream>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -88,52 +89,52 @@
 // +-1, type 1 for odd components, the oddity of a compartment on its first
 // component. The odd primes are those dividing the determinant, with
 // (scale exponent, rank, sign) per component, the unimodular one included.
-struct GenusSymbol {
+template <typename Tint> struct GenusSymbol {
   int rank;
   bool even;
   std::vector<std::array<int, 5>> sym2;
-  std::map<int64_t, std::vector<std::array<int, 3>>> sym_odd;
+  std::map<Tint, std::vector<std::array<int, 3>>> sym_odd;
 };
 
-inline bool operator==(GenusSymbol const &a, GenusSymbol const &b) {
+template <typename Tint>
+bool operator==(GenusSymbol<Tint> const &a, GenusSymbol<Tint> const &b) {
   return a.rank == b.rank && a.even == b.even && a.sym2 == b.sym2 &&
          a.sym_odd == b.sym_odd;
 }
 
-inline bool operator!=(GenusSymbol const &a, GenusSymbol const &b) {
+template <typename Tint>
+bool operator!=(GenusSymbol<Tint> const &a, GenusSymbol<Tint> const &b) {
   return !(a == b);
 }
 
-template <typename Tint> Tint GenusSymbolDeterminant(GenusSymbol const &s) {
+template <typename Tint> Tint GenusSymbolDeterminant(GenusSymbol<Tint> const &s) {
   Tint det(1);
   for (auto const &c : s.sym2) {
     det *= MyPow<Tint>(Tint(2), c[0] * c[1]);
   }
   for (auto const &[p, comps] : s.sym_odd) {
-    Tint p_T(static_cast<long>(p));
     for (auto const &c : comps) {
-      det *= MyPow<Tint>(p_T, c[0] * c[1]);
+      det *= MyPow<Tint>(p, c[0] * c[1]);
     }
   }
   return det;
 }
 
-// The scales p^k are written as unbounded integers (mpz_class: the symbol
-// carries no arithmetic type).
-inline std::string GenusSymbolString(GenusSymbol const &s) {
+template <typename Tint>
+std::string GenusSymbolString(GenusSymbol<Tint> const &s) {
   std::string str = s.even ? "II" : "I";
-  auto comp = [](mpz_class const &q, int rank, int sign) -> std::string {
-    return "{" + q.get_str() + "}^{" +
-           std::to_string(sign * rank) + "}";
+  // the component of scale p^k
+  auto comp = [](Tint const &p, int k, int rank, int sign) -> std::string {
+    std::ostringstream os;
+    os << "{" << MyPow<Tint>(p, k) << "}^{" << sign * rank << "}";
+    return os.str();
   };
-  auto power = [](int64_t p, int k) -> mpz_class {
-    return MyPow<mpz_class>(UniversalScalarConversion<mpz_class, int64_t>(p), k);
-  };
+  Tint two(2);
   size_t i = 0;
   while (i < s.sym2.size()) {
     auto const &c = s.sym2[i];
     if (c[3] == 0) {
-      str += comp(power(2, c[0]), c[1], c[2]) + "_{II}";
+      str += comp(two, c[0], c[1], c[2]) + "_{II}";
       i++;
       continue;
     }
@@ -146,10 +147,10 @@ inline std::string GenusSymbolString(GenusSymbol const &s) {
     int oddity = 0;
     std::string inner;
     for (size_t k = i; k < j; k++) {
-      inner += comp(power(2, s.sym2[k][0]), s.sym2[k][1], s.sym2[k][2]);
+      inner += comp(two, s.sym2[k][0], s.sym2[k][1], s.sym2[k][2]);
       oddity += s.sym2[k][4];
     }
-    oddity = static_cast<int>(ResModI64(oddity, 8));
+    oddity = static_cast<int>(ResModSigned(oddity, 8));
     if (j == i + 1) {
       str += inner + "_{" + std::to_string(oddity) + "}";
     } else {
@@ -160,7 +161,7 @@ inline std::string GenusSymbolString(GenusSymbol const &s) {
   for (auto const &[p, comps] : s.sym_odd) {
     for (auto const &c : comps) {
       if (c[0] > 0) {
-        str += comp(power(p, c[0]), c[1], c[2]);
+        str += comp(p, c[0], c[1], c[2]);
       }
     }
   }
@@ -170,27 +171,17 @@ inline std::string GenusSymbolString(GenusSymbol const &s) {
 // The Jordan components (scale exponent, rank, sign) of G at the odd p.
 template <typename T, typename Tint>
 std::vector<std::array<int, 3>> OddPrimeSymbolOfGram(MyMatrix<T> const &G,
-                                                     int64_t p) {
-  std::map<int, std::pair<int, int64_t>> levels;
+                                                     Tint const &p) {
+  std::vector<PadicClass<Tint>> classes;
   for (auto const &x : JordanDiagonalOdd<T, Tint>(G, p)) {
-    PadicClass c = PadicFromRational<T, Tint>(x, p);
-    auto iter = levels.find(c.val);
-    if (iter == levels.end()) {
-      iter = levels.emplace(c.val, std::make_pair(0, int64_t(1))).first;
-    }
-    iter->second.first++;
-    iter->second.second = ResMulI64(iter->second.second, c.unit, p);
+    classes.push_back(PadicFromRational<T, Tint>(x, p));
   }
-  std::vector<std::array<int, 3>> res;
-  for (auto const &[k, rp] : levels) {
-    res.push_back({k, rp.first, kronecker_symbol<int64_t>(rp.second, p)});
-  }
-  return res;
+  return OddLocalSymbolFromClasses(classes, p);
 }
 
 template <typename T, typename Tint>
-GenusSymbol GenusSymbolOfGram(MyMatrix<T> const &G) {
-  GenusSymbol s;
+GenusSymbol<Tint> GenusSymbolOfGram(MyMatrix<T> const &G) {
+  GenusSymbol<Tint> s;
   int n = G.rows();
   s.rank = n;
   s.even = true;
@@ -207,8 +198,7 @@ GenusSymbol GenusSymbolOfGram(MyMatrix<T> const &G) {
   s.sym2 = CanonicalTwoAdicReduction(raw);
   T det = DeterminantMat(G);
   Tint det_i = UniversalScalarConversion<Tint, T>(det);
-  for (Tint const &p_T : OddPrimeDivisors(det_i)) {
-    int64_t p = UniversalScalarConversion<int64_t, Tint>(p_T);
+  for (Tint const &p : OddPrimeDivisors(det_i)) {
     s.sym_odd[p] = OddPrimeSymbolOfGram<T, Tint>(G, p);
   }
   return s;
@@ -287,7 +277,7 @@ inline bool TwoAdicSymbolExists(std::vector<std::array<int, 5>> const &sym2) {
         reach = next;
         i++;
       } while (i < r && sym2[i][3] == 1 && sym2[i][0] == sym2[i - 1][0] + 1);
-      ok = reach[ResModI64(sym2[first][4] - red[first][4], 8)];
+      ok = reach[ResModSigned(sym2[first][4] - red[first][4], 8)];
     }
     if (ok) {
       return true;
@@ -301,7 +291,8 @@ inline bool TwoAdicSymbolExists(std::vector<std::array<int, 5>> const &sym2) {
   15, 7.7): the oddity of the 2-adic symbol minus the sum of the p-excesses
   is the rank modulo 8.
  */
-inline bool GenusSymbolOddityFormula(GenusSymbol const &s) {
+template <typename Tint>
+bool GenusSymbolOddityFormula(GenusSymbol<Tint> const &s) {
   int64_t total = -s.rank;
   for (auto const &c : s.sym2) {
     total += c[4];
@@ -310,27 +301,26 @@ inline bool GenusSymbolOddityFormula(GenusSymbol const &s) {
     }
   }
   for (auto const &[p, comps] : s.sym_odd) {
+    int p8 = UniversalScalarConversion<int, Tint>(ResInt(p, Tint(8)));
     for (auto const &c : comps) {
-      int64_t pk = 1;
-      for (int i = 0; i < c[0]; i++) {
-        pk = (pk * (p % 8)) % 8;
-      }
-      total -= static_cast<int64_t>(c[1]) * (pk - 1);
+      // p^k modulo 8
+      int pk = (c[0] % 2 == 0) ? 1 : p8;
+      total -= c[1] * (pk - 1);
       if (c[0] % 2 == 1 && c[2] == -1) {
         total -= 4;
       }
     }
   }
-  return ResModI64(total, 8) == 0;
+  return ResModSigned(total, 8) == 0;
 }
 
 //
 // Parsing
 //
 
-// An integer written in decimal, with at most max_digit digits.
-inline std::optional<int64_t> ParseSymbolInteger(std::string const &str,
-                                                 size_t max_digit) {
+// A rank, a sign or an oddity written in decimal, with at most 9 digits.
+inline std::optional<int> ParseSymbolInteger(std::string const &str) {
+  size_t const max_digit = 9;
   size_t start = (!str.empty() && (str[0] == '-' || str[0] == '+')) ? 1 : 0;
   size_t n_digit = str.size() - start;
   if (n_digit == 0 || n_digit > max_digit) {
@@ -341,7 +331,7 @@ inline std::optional<int64_t> ParseSymbolInteger(std::string const &str,
       return {};
     }
   }
-  return std::stoll(str);
+  return std::stoi(str);
 }
 
 /*
@@ -351,7 +341,8 @@ inline std::optional<int64_t> ParseSymbolInteger(std::string const &str,
   11: every local symbol exists, their signs match the determinant, and the
   oddity formula holds.
  */
-template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) {
+template <typename Tint>
+GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
   std::string str;
   for (char c : input) {
     if (c != ' ' && c != '\t' && c != '\n') {
@@ -378,14 +369,14 @@ template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) 
     return !x.empty() && x.find_first_not_of("0123456789") == std::string::npos;
   };
   if (fields.size() == 5 && is_number(fields[2])) {
-    std::optional<int64_t> opt_rank = ParseSymbolInteger(fields[0], 9);
-    std::optional<int64_t> opt_nplus = ParseSymbolInteger(fields[1], 9);
+    std::optional<int> opt_rank = ParseSymbolInteger(fields[0]);
+    std::optional<int> opt_nplus = ParseSymbolInteger(fields[1]);
     if (!opt_rank || !opt_nplus) {
       std::cerr << "GSYM: cannot read the prefix of " << input << "\n";
       throw TerminalException{1};
     }
-    prefix_rank = static_cast<int>(*opt_rank);
-    prefix_nplus = static_cast<int>(*opt_nplus);
+    prefix_rank = *opt_rank;
+    prefix_nplus = *opt_nplus;
     prefix_det = Tint(fields[2]);
     str = fields[4];
   } else if (fields.size() != 1) {
@@ -399,7 +390,7 @@ template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) 
               << what << " at position " << pos << "\n";
     throw TerminalException{1};
   };
-  GenusSymbol s;
+  GenusSymbol<Tint> s;
   if (str.compare(0, 2, "II") == 0) {
     s.even = true;
     pos = 2;
@@ -432,8 +423,8 @@ template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) 
     }
     return item;
   };
-  auto read_integer = [&](std::string const &item, size_t max_digit) -> int64_t {
-    std::optional<int64_t> opt = ParseSymbolInteger(item, max_digit);
+  auto read_integer = [&](std::string const &item) -> int {
+    std::optional<int> opt = ParseSymbolInteger(item);
     if (!opt) {
       fail("not an integer: " + item);
     }
@@ -441,9 +432,9 @@ template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) 
   };
   // (scale exponent, rank, sign, type, oddity), oddity -1 when unknown
   std::vector<std::array<int, 5>> comps2;
-  std::map<int64_t, std::vector<std::array<int, 3>>> comps_odd;
+  std::map<Tint, std::vector<std::array<int, 3>>> comps_odd;
   // reads {q}^{n}, returns (p, k, rank, sign)
-  auto read_component = [&]() -> std::array<int64_t, 4> {
+  auto read_component = [&]() -> std::tuple<Tint, int, int, int> {
     std::string item_q = read_item();
     for (char c : item_q) {
       if (c < '0' || c > '9') {
@@ -455,21 +446,19 @@ template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) 
       fail("a missing ^");
     }
     pos++;
-    int e = static_cast<int>(read_integer(read_item(), 9));
+    int e = read_integer(read_item());
     // 1 is the scale 2^0
-    std::pair<int64_t, size_t> pk{2, 0};
+    Tint p(2);
+    int k = 0;
     if (q != 1) {
       std::optional<std::pair<Tint, size_t>> opt = PrimePowerDecomposition(q);
       if (!opt) {
         fail("a scale that is not a prime power");
       }
-      if (opt->first > MyPow<Tint>(Tint(2), 62)) {
-        fail("a prime that is too large");
-      }
-      pk = {UniversalScalarConversion<int64_t, Tint>(opt->first), opt->second};
+      p = opt->first;
+      k = static_cast<int>(opt->second);
     }
-    return {pk.first, static_cast<int64_t>(pk.second), std::abs(e),
-            (e < 0) ? -1 : 1};
+    return {p, k, std::abs(e), (e < 0) ? -1 : 1};
   };
   while (pos < str.size()) {
     if (str[pos] == '[') {
@@ -486,8 +475,7 @@ template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) 
         if (!compart.empty() && k != compart.back()[0] + 1) {
           fail("a compartment whose scales are not consecutive");
         }
-        compart.push_back({static_cast<int>(k), static_cast<int>(r),
-                           static_cast<int>(sign), 1, 0});
+        compart.push_back({k, r, sign, 1, 0});
       }
       if (pos >= str.size()) {
         fail("an unclosed compartment");
@@ -500,8 +488,8 @@ template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) 
         fail("a compartment without its oddity");
       }
       pos++;
-      int64_t t = read_integer(read_item(), 9);
-      compart[0][4] = static_cast<int>(ResModI64(t, 8));
+      int t = read_integer(read_item());
+      compart[0][4] = static_cast<int>(ResModSigned(t, 8));
       comps2.insert(comps2.end(), compart.begin(), compart.end());
       continue;
     }
@@ -513,19 +501,16 @@ template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) 
       pos++;
       std::string sub = read_item();
       if (sub == "II") {
-        comps2.push_back({static_cast<int>(k), static_cast<int>(r),
-                          static_cast<int>(sign), 0, 0});
+        comps2.push_back({k, r, sign, 0, 0});
       } else {
-        comps2.push_back({static_cast<int>(k), static_cast<int>(r),
-                          static_cast<int>(sign), 1,
-                          static_cast<int>(ResModI64(read_integer(sub, 9), 8))});
+        int t = static_cast<int>(ResModSigned(read_integer(sub), 8));
+        comps2.push_back({k, r, sign, 1, t});
       }
     } else {
       if (pos < str.size() && str[pos] == '_') {
         fail("a subscript on an odd prime");
       }
-      comps_odd[p].push_back({static_cast<int>(k), static_cast<int>(r),
-                              static_cast<int>(sign)});
+      comps_odd[p].push_back({k, r, sign});
     }
   }
   // the 2-adic components, by scale; those of rank 0 are dropped
@@ -580,9 +565,8 @@ template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) 
     det *= MyPow<Tint>(Tint(2), c[0] * c[1]);
   }
   for (auto const &[p, comps] : comps_odd) {
-    Tint p_T(static_cast<long>(p));
     for (auto const &c : comps) {
-      det *= MyPow<Tint>(p_T, c[0] * c[1]);
+      det *= MyPow<Tint>(p, c[0] * c[1]);
     }
   }
   if (prefix_det && *prefix_det != det) {
@@ -596,7 +580,7 @@ template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) 
     while (ResInt(u, Tint(2)) == 0) {
       u /= Tint(2);
     }
-    int64_t u8 = UniversalScalarConversion<int64_t, Tint>(ResInt(u, Tint(8)));
+    Tint u8 = ResInt(u, Tint(8));
     int sign = (u8 == 1 || u8 == 7) ? 1 : -1;
     int prod = 1;
     for (auto const &c : raw2) {
@@ -611,13 +595,11 @@ template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) 
   // the odd primes, with their unimodular components
   for (auto &[p, comps] : comps_odd) {
     std::sort(comps.begin(), comps.end());
-    Tint p_T(static_cast<long>(p));
     Tint u = det;
-    while (ResInt(u, p_T) == 0) {
-      u /= p_T;
+    while (ResInt(u, p) == 0) {
+      u = QuoInt(u, p);
     }
-    int64_t u_p = UniversalScalarConversion<int64_t, Tint>(ResInt(u, p_T));
-    int sign_det = kronecker_symbol<int64_t>(u_p, p);
+    int sign_det = jacobi_symbol(u, p);
     int prod = 1, r_other = 0;
     bool has_unimodular = false;
     std::vector<std::array<int, 3>> kept;
@@ -678,19 +660,19 @@ template <typename Tint> GenusSymbol ParseGenusSymbol(std::string const &input) 
 
 // Odd p: p^k diag(1, ..., 1, delta) per component, delta a non-residue for
 // the sign -1.
-template <typename T>
-MyMatrix<T> OddPrimeLocalGram(int64_t p,
+template <typename T, typename Tint>
+MyMatrix<T> OddPrimeLocalGram(Tint const &p,
                               std::vector<std::array<int, 3>> const &comps,
                               int n) {
   MyMatrix<T> G = ZeroMatrix<T>(n, n);
   int pos = 0;
   for (auto const &c : comps) {
-    T q = MyPow<T>(UniversalScalarConversion<T, int64_t>(p), c[0]);
+    T q = MyPow<T>(UniversalScalarConversion<T, Tint>(p), c[0]);
     for (int i = 0; i < c[1]; i++) {
       G(pos + i, pos + i) = q;
     }
     if (c[2] == -1) {
-      G(pos + c[1] - 1, pos + c[1] - 1) *= T(static_cast<long>(ResLeastNonResidue(p)));
+      G(pos + c[1] - 1, pos + c[1] - 1) *= UniversalScalarConversion<T, Tint>(LeastNonResidue(p));
     }
     pos += c[1];
   }
@@ -699,7 +681,7 @@ MyMatrix<T> OddPrimeLocalGram(int64_t p,
 
 // Units u_1, ..., u_r of Z_2 (mod 8) with product of sign `sign` (+1 for
 // +-1 mod 8) and sum t mod 8, by a dynamic programming over (product, sum).
-inline std::optional<std::vector<int64_t>> OddUnitDiagonal(int r, int sign,
+inline std::optional<std::vector<int>> OddUnitDiagonal(int r, int sign,
                                                            int t) {
   // states: product in {1, 3, 5, 7} (index u / 2) and sum mod 8
   std::vector<std::array<int, 32>> pred(r + 1);
@@ -707,17 +689,17 @@ inline std::optional<std::vector<int64_t>> OddUnitDiagonal(int r, int sign,
   for (auto &a : reach) {
     a.fill(false);
   }
-  auto idx = [](int64_t prod, int64_t sum) -> int {
+  auto idx = [](int prod, int sum) -> int {
     return static_cast<int>((prod / 2) * 8 + sum);
   };
   reach[0][idx(1, 0)] = true;
   for (int i = 0; i < r; i++) {
-    for (int64_t prod : {1, 3, 5, 7}) {
-      for (int64_t sum = 0; sum < 8; sum++) {
+    for (int prod : {1, 3, 5, 7}) {
+      for (int sum = 0; sum < 8; sum++) {
         if (!reach[i][idx(prod, sum)]) {
           continue;
         }
-        for (int64_t u : {1, 3, 5, 7}) {
+        for (int u : {1, 3, 5, 7}) {
           int j = idx((prod * u) % 8, (sum + u) % 8);
           if (!reach[i + 1][j]) {
             reach[i + 1][j] = true;
@@ -727,12 +709,12 @@ inline std::optional<std::vector<int64_t>> OddUnitDiagonal(int r, int sign,
       }
     }
   }
-  for (int64_t prod : {1, 3, 5, 7}) {
+  for (int prod : {1, 3, 5, 7}) {
     int s = (prod == 1 || prod == 7) ? 1 : -1;
     if (s != sign || !reach[r][idx(prod, t)]) {
       continue;
     }
-    std::vector<int64_t> units;
+    std::vector<int> units;
     int j = idx(prod, t);
     for (int i = r; i > 0; i--) {
       units.push_back(pred[i][j] % 8);
@@ -778,11 +760,11 @@ MyMatrix<T> TwoAdicLocalGram(std::vector<std::array<int, 5>> const &sym2,
       MyMatrix<T> G = ZeroMatrix<T>(n, n);
       int pos = 0;
       for (auto const &c : raw) {
-        T q = MyPow<T>(UniversalScalarConversion<T, int64_t>(2), c[0]);
+        T q = MyPow<T>(T(2), c[0]);
         if (c[3] == 1) {
-          std::vector<int64_t> units = *OddUnitDiagonal(c[1], c[2], c[4]);
+          std::vector<int> units = *OddUnitDiagonal(c[1], c[2], c[4]);
           for (int i = 0; i < c[1]; i++) {
-            G(pos + i, pos + i) = q * T(static_cast<long>(units[i]));
+            G(pos + i, pos + i) = q * T(units[i]);
           }
         } else {
           // H = [[0, 1], [1, 0]] (sign +1), V = [[2, 1], [1, 2]] (sign -1)
@@ -871,14 +853,14 @@ template <typename T> std::vector<T> RationalDiagonalForm(MyMatrix<T> S) {
 }
 
 template <typename T, typename Tint>
-int HilbertSymbolRational(T const &x, T const &y, int64_t p) {
+int HilbertSymbolRational(T const &x, T const &y, Tint const &p) {
   return HilbertSymbolClass(PadicFromRational<T, Tint>(x, p),
                             PadicFromRational<T, Tint>(y, p), p);
 }
 
 // The Hasse invariant prod_{i < j} (a_i, a_j)_p of diag(a).
 template <typename T, typename Tint>
-int HasseInvariantDiagonal(std::vector<T> const &diag, int64_t p) {
+int HasseInvariantDiagonal(std::vector<T> const &diag, Tint const &p) {
   int h = 1;
   T prod(1);
   for (size_t i = 0; i < diag.size(); i++) {
@@ -899,20 +881,20 @@ int HasseInvariantDiagonal(std::vector<T> const &diag, int64_t p) {
  */
 template <typename T, typename Tint>
 std::vector<T> RationalDiagonalWithInvariants(int n, Tint const &d,
-                                              std::map<int64_t, int> const &hasse) {
+                                              std::map<Tint, int> const &hasse) {
   T d_T = UniversalScalarConversion<T, Tint>(d);
-  auto required = [&](int64_t p) -> int {
+  auto required = [&](Tint const &p) -> int {
     auto iter = hasse.find(p);
     return (iter == hasse.end()) ? 1 : iter->second;
   };
   auto matches = [&](std::vector<T> const &diag,
-                     std::vector<int64_t> const &extra) -> bool {
-    std::set<int64_t> primes;
+                     std::vector<Tint> const &extra) -> bool {
+    std::set<Tint> primes;
     for (auto const &kv : hasse) {
       primes.insert(kv.first);
     }
     primes.insert(extra.begin(), extra.end());
-    for (int64_t p : primes) {
+    for (Tint const &p : primes) {
       if (HasseInvariantDiagonal<T, Tint>(diag, p) != required(p)) {
         return false;
       }
@@ -925,27 +907,27 @@ std::vector<T> RationalDiagonalWithInvariants(int n, Tint const &d,
       return diag;
     }
   } else if (n == 2) {
-    for (int64_t x = 1; x <= 1000000; x++) {
-      if (!IsSquareFree(x)) {
+    for (int x = 1; x <= 1000000; x++) {
+      if (!IsSquareFree(int64_t(x))) {
         continue;
       }
-      T x_T(static_cast<long>(x));
+      T x_T(x);
       std::vector<T> diag{x_T, d_T * x_T};
-      if (matches(diag, PrimeDivisors(x))) {
+      if (matches(diag, PrimeDivisors(Tint(x)))) {
         return diag;
       }
     }
   } else {
-    for (int64_t sum = 2; sum <= 4000; sum++) {
-      for (int64_t x = 1; x < sum; x++) {
-        int64_t y = sum - x;
-        if (!IsSquareFree(x) || !IsSquareFree(y)) {
+    for (int sum = 2; sum <= 4000; sum++) {
+      for (int x = 1; x < sum; x++) {
+        int y = sum - x;
+        if (!IsSquareFree(int64_t(x)) || !IsSquareFree(int64_t(y))) {
           continue;
         }
-        T x_T(static_cast<long>(x)), y_T(static_cast<long>(y));
+        T x_T(x), y_T(y);
         std::vector<T> three{x_T, y_T, d_T * x_T * y_T};
-        std::vector<int64_t> extra = PrimeDivisors(x);
-        for (int64_t q : PrimeDivisors(y)) {
+        std::vector<Tint> extra = PrimeDivisors(Tint(x));
+        for (Tint const &q : PrimeDivisors(Tint(y))) {
           extra.push_back(q);
         }
         if (matches(three, extra)) {
@@ -980,86 +962,91 @@ void ApplyBasisChange(SymbolLattice<T> &L, MyMatrix<T> const &E) {
   L.G = E * L.G * E.transpose();
 }
 
+/*
+  The vectors modulo p of the functions below are residues (ResidueArithmetic
+  .h), so p is at most 2^62 there; the check is in ResidueModulusOf.
+ */
+
 // A non-zero isotropic vector of the quadratic form c M c^T over F_p, p
 // odd, M symmetric, by a diagonalization W M W^T = diag(delta).
-inline std::optional<std::vector<int64_t>>
-IsotropicVectorFp(std::vector<std::vector<int64_t>> M, int64_t p) {
-  int m = M.size();
-  std::vector<std::vector<int64_t>> W(m, std::vector<int64_t>(m, 0));
-  for (int i = 0; i < m; i++) {
-    W[i][i] = 1;
-  }
-  auto add_row = [&](int k, int j, int64_t f) -> void {
+inline std::optional<ModVector> IsotropicVectorFp(ModMatrix M,
+                                                  T_small_prime p) {
+  int m = M.rows();
+  ModMatrix W = ModMatrixIdentity(m);
+  auto add_mul = [&](T_residue &x, T_residue f, T_residue y) -> void {
+    x = ResAdd(x, ResMul(f, y, p), p);
+  };
+  auto add_row = [&](int k, int j, T_residue f) -> void {
     // e_k <- e_k + f e_j
     for (int c = 0; c < m; c++) {
-      W[k][c] = ResModI64(W[k][c] + f * W[j][c], p);
+      add_mul(W(k, c), f, W(j, c));
     }
     for (int c = 0; c < m; c++) {
-      M[k][c] = ResModI64(M[k][c] + f * M[j][c], p);
+      add_mul(M(k, c), f, M(j, c));
     }
     for (int c = 0; c < m; c++) {
-      M[c][k] = M[k][c];
+      M(c, k) = M(k, c);
     }
-    M[k][k] = ResModI64(M[k][k] + f * M[j][k], p);
+    add_mul(M(k, k), f, M(j, k));
   };
-  std::vector<int64_t> delta;
+  std::vector<T_residue> delta;
   for (int k = 0; k < m; k++) {
-    if (M[k][k] == 0) {
+    if (M(k, k) == 0) {
       int j_off = -1;
       for (int j = k + 1; j < m; j++) {
-        if (M[k][j] != 0) {
+        if (M(k, j) != 0) {
           j_off = j;
           break;
         }
       }
       if (j_off == -1) {
         // e_k is in the radical of the remaining form, so isotropic
-        return W[k];
+        return ModVector(W.row(k).begin(), W.row(k).end());
       }
-      if (M[j_off][j_off] == 0) {
+      if (M(j_off, j_off) == 0) {
         add_row(k, j_off, 1);
       } else {
-        std::swap(W[k], W[j_off]);
-        std::swap(M[k], M[j_off]);
-        for (int c = 0; c < m; c++) {
-          std::swap(M[c][k], M[c][j_off]);
-        }
+        W.row(k).swap(W.row(j_off));
+        M.row(k).swap(M.row(j_off));
+        M.col(k).swap(M.col(j_off));
       }
     }
-    int64_t inv = ResInvI64(M[k][k], p);
+    T_residue inv = ResInv(M(k, k), p);
     for (int i = k + 1; i < m; i++) {
-      if (M[i][k] != 0) {
-        add_row(i, k, ResModI64(-ResMulI64(M[i][k], inv, p), p));
+      if (M(i, k) != 0) {
+        add_row(i, k, ResNeg(ResMul(M(i, k), inv, p), p));
       }
     }
-    delta.push_back(M[k][k]);
+    delta.push_back(M(k, k));
   }
-  auto combine = [&](std::vector<std::pair<int, int64_t>> const &terms)
-      -> std::vector<int64_t> {
-    std::vector<int64_t> v(m, 0);
+  auto combine =
+      [&](std::vector<std::pair<int, T_residue>> const &terms) -> ModVector {
+    ModVector v(m, 0);
     for (auto const &[i, f] : terms) {
       for (int c = 0; c < m; c++) {
-        v[c] = ResModI64(v[c] + ResMulI64(f, W[i][c], p), p);
+        add_mul(v[c], f, W(i, c));
       }
     }
     return v;
   };
   for (int i = 0; i < m; i++) {
     for (int j = i + 1; j < m; j++) {
-      int64_t r = ResMulI64(p - delta[i], ResInvI64(delta[j], p), p);
-      if (kronecker_symbol<int64_t>(r, p) == 1) {
-        return combine({{i, 1}, {j, ResSqrtPrime(r, p).value()}});
+      T_residue r = ResMul(ResNeg(delta[i], p), ResInv(delta[j], p), p);
+      std::optional<T_residue> root = ResSqrtPrime(r, p);
+      if (root) {
+        return combine({{i, 1}, {j, *root}});
       }
     }
   }
   if (m >= 3) {
     // delta_0 + delta_1 y^2 + delta_2 z^2 = 0 has a solution
-    int64_t inv2 = ResInvI64(delta[2], p);
-    for (int64_t y = 0; y < p; y++) {
-      int64_t val = ResModI64(delta[0] + ResMulI64(delta[1], ResMulI64(y, y, p), p), p);
-      int64_t r = ResMulI64(p - val, inv2, p);
-      if (r == 0 || kronecker_symbol<int64_t>(r, p) == 1) {
-        return combine({{0, 1}, {1, y}, {2, ResSqrtPrime(r, p).value()}});
+    T_residue inv2 = ResInv(delta[2], p);
+    for (T_residue y = 0; y < p; y++) {
+      T_residue val = ResAdd(delta[0], ResMul(delta[1], ResMul(y, y, p), p), p);
+      std::optional<T_residue> root =
+          ResSqrtPrime(ResMul(ResNeg(val, p), inv2, p), p);
+      if (root) {
+        return combine({{0, 1}, {1, y}, {2, *root}});
       }
     }
   }
@@ -1073,79 +1060,69 @@ IsotropicVectorFp(std::vector<std::vector<int64_t>> M, int64_t p) {
   radical are enumerated, j up to 20.
  */
 template <typename T, typename Tint>
-std::optional<std::vector<int64_t>>
-IsotropicRadicalVector(MyMatrix<T> const &G, int64_t p) {
-  std::vector<std::vector<int64_t>> R =
-      ModRowsOfModMatrixI64(KernelBasisModP(G, p));
-  int m = R.size();
+std::optional<ModVector> IsotropicRadicalVector(MyMatrix<T> const &G,
+                                                Tint const &p) {
+  ModMatrix R = KernelBasisModP(G, p);
+  T_small_prime p_s = ResidueModulusOf(p);
+  int m = R.rows();
   int n = G.rows();
   if (m == 0) {
     return {};
   }
-  auto vec = [&](std::vector<int64_t> const &v) -> MyVector<T> {
-    MyVector<T> w(n);
-    for (int i = 0; i < n; i++) {
-      w(i) = T(static_cast<long>(v[i]));
+  MyMatrix<T> RT = UniversalMatrixConversion<T, T_residue>(R);
+  MyMatrix<T> RGR = RT * G * RT.transpose();
+  // the residues modulo mod of the form on the radical, divided by den
+  auto form = [&](T const &den, T_residue mod) -> ModMatrix {
+    ModMatrix M(m, m);
+    for (int i = 0; i < m; i++) {
+      for (int j = 0; j < m; j++) {
+        T val = RGR(i, j) / den;
+        M(i, j) = ResModOfRational<T, Tint>(val, mod);
+      }
     }
-    return w;
+    return M;
   };
-  std::vector<MyVector<T>> RT;
-  for (auto const &r : R) {
-    RT.push_back(vec(r));
-  }
-  auto combine = [&](std::vector<int64_t> const &c) -> std::vector<int64_t> {
-    std::vector<int64_t> y(n, 0);
+  auto combine = [&](ModVector const &c) -> ModVector {
+    ModVector y(n, 0);
     for (int i = 0; i < m; i++) {
       for (int j = 0; j < n; j++) {
-        y[j] = ResModI64(y[j] + c[i] * R[i][j], p);
+        y[j] = ResAdd(y[j], ResMul(c[i], R(i, j), p_s), p_s);
       }
     }
     return y;
   };
   if (p != 2) {
-    T p_T(static_cast<long>(p));
-    std::vector<std::vector<int64_t>> M(m, std::vector<int64_t>(m));
-    for (int i = 0; i < m; i++) {
-      for (int j = i; j < m; j++) {
-        T val = RT[i].dot(G * RT[j]) / p_T;
-        M[i][j] = M[j][i] = ResModOfRational<T, Tint>(val, p);
-      }
-    }
-    std::optional<std::vector<int64_t>> c = IsotropicVectorFp(M, p);
+    std::optional<ModVector> c = IsotropicVectorFp(
+        form(UniversalScalarConversion<T, Tint>(p), p_s), p_s);
     if (!c) {
       return {};
     }
     return combine(*c);
   }
-  std::vector<std::vector<int64_t>> N(m, std::vector<int64_t>(m));
-  for (int i = 0; i < m; i++) {
-    for (int j = i; j < m; j++) {
-      T val = RT[i].dot(G * RT[j]);
-      N[i][j] = N[j][i] = ResModOfRational<T, Tint>(val, 8);
-    }
-  }
+  ModMatrix N = form(T(1), 8);
   int jmax = std::min(m, 20);
   for (int j = 0; j < jmax; j++) {
     // the vectors with c_j = 1, c_i = 0 for i > j
-    for (int64_t mask = 0; mask < (int64_t(1) << j); mask++) {
-      std::vector<int64_t> c(m, 0);
+    for (uint64_t mask = 0; mask < (uint64_t(1) << j); mask++) {
+      ModVector c(m, 0);
       c[j] = 1;
       for (int i = 0; i < j; i++) {
         c[i] = (mask >> i) & 1;
       }
-      int64_t norm = 0;
+      // a sum of at most 20^2 residues modulo 8
+      T_residue norm = 0;
       for (int a = 0; a <= j; a++) {
         if (c[a] == 0) {
           continue;
         }
-        norm += N[a][a];
+        norm += N(a, a);
         for (int b = a + 1; b <= j; b++) {
           if (c[b] != 0) {
-            norm += 2 * N[a][b];
+            norm += 2 * N(a, b);
           }
         }
       }
-      if (ResModI64(norm, 8) == 0) {
+      if (norm % 8 == 0) {
         return combine(c);
       }
     }
@@ -1153,22 +1130,28 @@ IsotropicRadicalVector(MyMatrix<T> const &G, int64_t p) {
   return {};
 }
 
-// L -> L + Z y / p, y_k made 1 and the k-th basis vector replaced by y / p.
-template <typename T>
-void GoUp(SymbolLattice<T> &L, std::vector<int64_t> y, int64_t p) {
-  int n = L.G.rows();
+// The index of the first non-zero coordinate, and y made 1 there.
+inline int NormalizeModVector(ModVector &y, T_small_prime p) {
   int k = 0;
   while (y[k] == 0) {
     k++;
   }
-  int64_t inv = ResInvI64(y[k], p);
+  T_residue inv = ResInv(y[k], p);
   for (auto &x : y) {
-    x = ResMulI64(x, inv, p);
+    x = ResMul(x, inv, p);
   }
+  return k;
+}
+
+// L -> L + Z y / p, y_k made 1 and the k-th basis vector replaced by y / p.
+template <typename T, typename Tint>
+void GoUp(SymbolLattice<T> &L, ModVector y, Tint const &p) {
+  int n = L.G.rows();
+  int k = NormalizeModVector(y, ResidueModulusOf(p));
   MyMatrix<T> E = IdentityMat<T>(n);
-  T p_T(static_cast<long>(p));
+  T p_T = UniversalScalarConversion<T, Tint>(p);
   for (int j = 0; j < n; j++) {
-    E(k, j) = T(static_cast<long>(y[j])) / p_T;
+    E(k, j) = UniversalScalarConversion<T, T_residue>(y[j]) / p_T;
   }
   ApplyBasisChange(L, E);
 }
@@ -1181,7 +1164,7 @@ void GoUp(SymbolLattice<T> &L, std::vector<int64_t> y, int64_t p) {
  */
 template <typename T, typename Tint>
 std::pair<MyMatrix<T>, std::vector<T>> PadicAdaptedBasis(MyMatrix<T> const &G,
-                                                         int64_t p) {
+                                                         Tint const &p) {
   int n = G.rows();
   MyMatrix<T> S = (p == 2) ? MyMatrix<T>(G / T(2)) : G;
   MyMatrix<T> P = IdentityMat<T>(n);
@@ -1268,45 +1251,39 @@ std::pair<MyMatrix<T>, std::vector<T>> PadicAdaptedBasis(MyMatrix<T> const &G,
   Normalized with first non-zero coordinate 1, without repetition.
  */
 template <typename T, typename Tint>
-std::vector<std::vector<int64_t>> SublatticeForms(MyMatrix<T> const &G,
-                                                  int64_t p, int weight) {
+std::vector<ModVector> SublatticeForms(MyMatrix<T> const &G, Tint const &p,
+                                       int weight) {
   int n = G.rows();
+  T_small_prime p_s = ResidueModulusOf(p);
   auto [P, diag] = PadicAdaptedBasis<T, Tint>(G, p);
   MyMatrix<T> Q = Inverse(P);
-  std::vector<std::vector<int64_t>> Qp(n, std::vector<int64_t>(n));
+  ModMatrix Qp(n, n);
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < n; j++) {
-      Qp[i][j] = ResModOfRational<T, Tint>(Q(i, j), p);
+      Qp(i, j) = ResModOfRational<T, Tint>(Q(i, j), p_s);
     }
   }
-  std::vector<int64_t> lambdas;
-  for (int64_t l = 1; l < p && l <= 12; l++) {
+  std::vector<T_residue> lambdas;
+  for (T_residue l = 1; l < p_s && l <= 12; l++) {
     lambdas.push_back(l);
   }
-  std::vector<PadicClass> cls;
+  std::vector<PadicClass<Tint>> cls;
   for (int i = 0; i < n; i++) {
     cls.push_back(PadicFromRational<T, Tint>(diag[i] == 0 ? T(1) : diag[i], p));
   }
-  std::set<std::vector<int64_t>> seen;
-  std::vector<std::vector<int64_t>> res;
-  auto push = [&](std::vector<std::pair<int, int64_t>> const &c) -> void {
-    std::vector<int64_t> f(n, 0);
+  std::set<ModVector> seen;
+  std::vector<ModVector> res;
+  auto push = [&](std::vector<std::pair<int, T_residue>> const &c) -> void {
+    ModVector f(n, 0);
     for (auto const &[i, l] : c) {
       for (int r = 0; r < n; r++) {
-        f[r] = ResModI64(f[r] + ResMulI64(Qp[r][i], l, p), p);
+        f[r] = ResAdd(f[r], ResMul(Qp(r, i), l, p_s), p_s);
       }
     }
-    int k = 0;
-    while (k < n && f[k] == 0) {
-      k++;
-    }
-    if (k == n) {
+    if (std::all_of(f.begin(), f.end(), [](T_residue x) { return x == 0; })) {
       return;
     }
-    int64_t inv = ResInvI64(f[k], p);
-    for (auto &x : f) {
-      x = ResMulI64(x, inv, p);
-    }
+    NormalizeModVector(f, p_s);
     if (seen.insert(f).second) {
       res.push_back(f);
     }
@@ -1317,14 +1294,17 @@ std::vector<std::vector<int64_t>> SublatticeForms(MyMatrix<T> const &G,
   if (weight >= 2) {
     for (int i = 0; i < n; i++) {
       for (int j = i + 1; j < n; j++) {
-        std::vector<int64_t> ls = lambdas;
+        std::vector<T_residue> ls = lambdas;
         if (p != 2 && diag[i] != 0 && diag[j] != 0 && cls[i].val == cls[j].val) {
-          int64_t r = ResMulI64(p - cls[i].unit, ResInvI64(cls[j].unit, p), p);
-          if (kronecker_symbol<int64_t>(r, p) == 1) {
-            ls.push_back(ResSqrtPrime(r, p).value());
+          T_residue u_i = ResModOf(cls[i].unit, p_s);
+          T_residue u_j = ResModOf(cls[j].unit, p_s);
+          T_residue r = ResMul(ResNeg(u_i, p_s), ResInv(u_j, p_s), p_s);
+          std::optional<T_residue> root = ResSqrtPrime(r, p_s);
+          if (root) {
+            ls.push_back(*root);
           }
         }
-        for (int64_t l : ls) {
+        for (T_residue l : ls) {
           push({{i, 1}, {j, l}});
         }
       }
@@ -1343,15 +1323,15 @@ std::vector<std::vector<int64_t>> SublatticeForms(MyMatrix<T> const &G,
     }
   }
   if (weight >= 3) {
-    std::vector<int64_t> ls3;
-    for (int64_t l = 1; l < p && l <= 4; l++) {
+    std::vector<T_residue> ls3;
+    for (T_residue l = 1; l < p_s && l <= 4; l++) {
       ls3.push_back(l);
     }
     for (int i = 0; i < n; i++) {
       for (int j = i + 1; j < n; j++) {
         for (int k = j + 1; k < n; k++) {
-          for (int64_t l1 : ls3) {
-            for (int64_t l2 : ls3) {
+          for (T_residue l1 : ls3) {
+            for (T_residue l2 : ls3) {
               push({{i, 1}, {j, l1}, {k, l2}});
             }
           }
@@ -1364,8 +1344,8 @@ std::vector<std::vector<int64_t>> SublatticeForms(MyMatrix<T> const &G,
 
 // The kernel of f mod p as a basis change: rows e_i - f_i e_k (i != k) and
 // p e_k, with f_k = 1.
-template <typename T>
-MyMatrix<T> IndexPSublatticeChange(std::vector<int64_t> const &f, int64_t p) {
+template <typename T, typename Tint>
+MyMatrix<T> IndexPSublatticeChange(ModVector const &f, Tint const &p) {
   int n = f.size();
   int k = 0;
   while (f[k] == 0) {
@@ -1374,16 +1354,17 @@ MyMatrix<T> IndexPSublatticeChange(std::vector<int64_t> const &f, int64_t p) {
   MyMatrix<T> E = IdentityMat<T>(n);
   for (int i = 0; i < n; i++) {
     if (i != k) {
-      E(i, k) = -T(static_cast<long>(f[i]));
+      E(i, k) = -UniversalScalarConversion<T, T_residue>(f[i]);
     }
   }
-  E(k, k) = T(static_cast<long>(p));
+  E(k, k) = UniversalScalarConversion<T, Tint>(p);
   return E;
 }
 
 // The largest scale exponent of a Jordan component of G at p: minus the
 // least valuation of an entry of G^{-1}.
-template <typename T, typename Tint> int MaxScaleAt(MyMatrix<T> const &G, int64_t p) {
+template <typename T, typename Tint>
+int MaxScaleAt(MyMatrix<T> const &G, Tint const &p) {
   MyMatrix<T> Ginv = Inverse(G);
   int e = 0;
   for (int i = 0; i < G.rows(); i++) {
@@ -1407,35 +1388,27 @@ template <typename T, typename Tint> int MaxScaleAt(MyMatrix<T> const &G, int64_
  */
 // The precision of SymbolKeyAt for the largest scale exponent e, and the
 // modulus p^{prec+5} of LocalSymbolKeyModular, when it fits.
-inline std::optional<std::pair<int, int64_t>> SymbolKeyModulus(int64_t p,
-                                                               int e) {
+template <typename Tint>
+std::optional<std::pair<int, T_residue>> SymbolKeyModulus(Tint const &p,
+                                                          int e) {
   int prec = (p == 2) ? e + 2 : e + 1;
-  int64_t M = 1;
-  for (int i = 0; i < prec + 5; i++) {
-    if (M > (int64_t(1) << 30) / p) {
-      return {};
-    }
-    M *= p;
+  Tint M = MyPow<Tint>(p, prec + 5);
+  if (M > Tint(1 << 30)) {
+    return {};
   }
-  return std::make_pair(prec, M);
+  return std::make_pair(prec, UniversalScalarConversion<T_residue, Tint>(M));
 }
 
 template <typename T, typename Tint>
-std::vector<int> SymbolKeyAt(MyMatrix<T> const &G, int64_t p, int e) {
+std::vector<int> SymbolKeyAt(MyMatrix<T> const &G, Tint const &p, int e) {
   MyMatrix<T> G2 = (p == 2) ? MyMatrix<T>(T(2) * G) : G;
-  std::optional<std::pair<int, int64_t>> mod = SymbolKeyModulus(p, e);
+  std::optional<std::pair<int, T_residue>> mod = SymbolKeyModulus(p, e);
   if (!mod) {
     return LocalSymbolKey<T, Tint>(G2, p);
   }
   auto [prec, M] = *mod;
-  int n = G.rows();
-  MyMatrix<int64_t> Gm(n, n);
-  for (int i = 0; i < n; i++) {
-    for (int j = 0; j < n; j++) {
-      Gm(i, j) = ResModOfRational<T, Tint>(G2(i, j), M);
-    }
-  }
-  std::optional<std::vector<int>> key = LocalSymbolKeyModular(Gm, p, prec);
+  std::optional<std::vector<int>> key =
+      LocalSymbolKeyModular(ModMatrixOfMatrix(G2, M), p, prec);
   if (key) {
     return *key;
   }
@@ -1447,28 +1420,27 @@ std::vector<int> SymbolKeyAt(MyMatrix<T> const &G, int64_t p, int e) {
   G, in the basis of IndexPSublatticeChange (f_k = 1): O(n^2) operations in
   place of the rational products.
  */
-inline MyMatrix<int64_t> SublatticeGramModular(MyMatrix<int64_t> const &Gm,
-                                               std::vector<int64_t> const &f,
-                                               int64_t p, int64_t M) {
+inline ModMatrix SublatticeGramModular(ModMatrix const &Gm, ModVector const &f,
+                                       T_residue p, T_residue M) {
   int n = Gm.rows();
   int k = 0;
   while (f[k] == 0) {
     k++;
   }
-  MyMatrix<int64_t> H(n, n);
+  ModMatrix H(n, n);
   for (int i = 0; i < n; i++) {
     for (int j = i; j < n; j++) {
-      int64_t val;
+      T_residue val;
       if (i == k && j == k) {
-        val = ResMulI64(ResMulI64(p, p, M), Gm(k, k), M);
+        val = ResMul(ResMul(p, p, M), Gm(k, k), M);
       } else if (i == k || j == k) {
         int o = (i == k) ? j : i;
-        val = ResMulI64(p, Gm(o, k) - ResMulI64(f[o], Gm(k, k), M), M);
+        val = ResMul(p, ResSub(Gm(o, k), ResMul(f[o], Gm(k, k), M), M), M);
       } else {
-        val = Gm(i, j) - ResMulI64(f[j], Gm(i, k), M) -
-              ResMulI64(f[i], Gm(k, j), M) +
-              ResMulI64(ResMulI64(f[i], f[j], M), Gm(k, k), M);
-        val = ResModI64(val, M);
+        T_residue sub = ResAdd(ResMul(f[j], Gm(i, k), M),
+                               ResMul(f[i], Gm(k, j), M), M);
+        T_residue add = ResMul(ResMul(f[i], f[j], M), Gm(k, k), M);
+        val = ResAdd(ResSub(Gm(i, j), sub, M), add, M);
       }
       H(i, j) = val;
       H(j, i) = val;
@@ -1482,21 +1454,21 @@ inline MyMatrix<int64_t> SublatticeGramModular(MyMatrix<int64_t> const &Gm,
   non-zero coordinate 1, when there are at most 2^18 of them; otherwise
   2^18 random ones.
  */
-inline std::vector<std::vector<int64_t>> AllLinearForms(int n, int64_t p) {
-  std::vector<std::vector<int64_t>> res;
-  int64_t total = 1;
+inline std::vector<ModVector> AllLinearForms(int n, T_small_prime p) {
+  std::vector<ModVector> res;
+  uint64_t total = 1;
   bool small = true;
   for (int i = 0; i < n; i++) {
-    if (total > (int64_t(1) << 18) / p) {
+    if (total > (uint64_t(1) << 18) / p) {
       small = false;
       break;
     }
     total *= p;
   }
   if (small) {
-    for (int64_t idx = 1; idx < total; idx++) {
-      std::vector<int64_t> f(n);
-      int64_t w = idx;
+    for (uint64_t idx = 1; idx < total; idx++) {
+      ModVector f(n);
+      uint64_t w = idx;
       for (int i = 0; i < n; i++) {
         f[i] = w % p;
         w /= p;
@@ -1512,24 +1484,18 @@ inline std::vector<std::vector<int64_t>> AllLinearForms(int n, int64_t p) {
     return res;
   }
   std::mt19937_64 gen(1);
-  std::uniform_int_distribution<int64_t> dist(0, p - 1);
+  std::uniform_int_distribution<T_residue> dist(0, p - 1);
   for (int iter = 0; iter < (1 << 18); iter++) {
-    std::vector<int64_t> f(n);
-    int k = -1;
+    ModVector f(n);
+    bool zero = true;
     for (int i = 0; i < n; i++) {
       f[i] = dist(gen);
-      if (k == -1 && f[i] != 0) {
-        k = i;
-      }
+      zero = zero && f[i] == 0;
     }
-    if (k == -1) {
-      continue;
+    if (!zero) {
+      NormalizeModVector(f, p);
+      res.push_back(f);
     }
-    int64_t inv = ResInvI64(f[k], p);
-    for (auto &x : f) {
-      x = ResMulI64(x, inv, p);
-    }
-    res.push_back(f);
   }
   return res;
 }
@@ -1547,7 +1513,8 @@ inline std::vector<std::vector<int64_t>> AllLinearForms(int n, int64_t p) {
   10).
  */
 template <typename T, typename Tint>
-SymbolLattice<T> DescendToLocalSymbol(SymbolLattice<T> const &L, int64_t p,
+SymbolLattice<T> DescendToLocalSymbol(SymbolLattice<T> const &L,
+                                      Tint const &p,
                                       MyMatrix<T> const &Gp,
                                       [[maybe_unused]] std::ostream &os) {
   int n = Gp.rows();
@@ -1564,7 +1531,7 @@ SymbolLattice<T> DescendToLocalSymbol(SymbolLattice<T> const &L, int64_t p,
     chain.push_back(SymbolKeyAt<T, Tint>(M.G, p, e));
     scales.push_back(e);
     while (true) {
-      std::optional<std::vector<int64_t>> y =
+      std::optional<ModVector> y =
           IsotropicRadicalVector<T, Tint>(M.G, p);
       if (!y) {
         break;
@@ -1595,39 +1562,34 @@ SymbolLattice<T> DescendToLocalSymbol(SymbolLattice<T> const &L, int64_t p,
     // weight 2, 3 (and 4 at p = 2) in an adapted basis, then all forms
     int max_weight = (p == 2) ? 4 : 3;
     for (int weight = 2; weight <= max_weight + 1 && !found; weight++) {
-      std::vector<std::vector<int64_t>> forms =
+      std::vector<ModVector> forms =
           (weight <= max_weight) ? SublatticeForms<T, Tint>(cur.G, p, weight)
-                                 : AllLinearForms(n, p);
+                                 : AllLinearForms(n, ResidueModulusOf(p));
 #ifdef DEBUG_GENUS_SYMBOL
       os << "GSYM: p=" << p << " step " << i << " weight " << weight << ", "
          << forms.size() << " forms\n";
 #endif
       // the keys of the candidates from the residues of the Gram matrix
-      std::optional<std::pair<int, int64_t>> mod =
+      std::optional<std::pair<int, T_residue>> mod =
           SymbolKeyModulus(p, scales[i]);
-      MyMatrix<int64_t> Gm;
+      ModMatrix Gm;
       if (mod) {
         MyMatrix<T> G2 = (p == 2) ? MyMatrix<T>(T(2) * cur.G) : cur.G;
-        Gm = MyMatrix<int64_t>(n, n);
-        for (int a = 0; a < n; a++) {
-          for (int b = 0; b < n; b++) {
-            Gm(a, b) = ResModOfRational<T, Tint>(G2(a, b), mod->second);
-          }
-        }
+        Gm = ModMatrixOfMatrix(G2, mod->second);
       }
       for (auto const &f : forms) {
         bool match;
         if (mod) {
           std::optional<std::vector<int>> key = LocalSymbolKeyModular(
-              SublatticeGramModular(Gm, f, p, mod->second), p, mod->first);
+              SublatticeGramModular(Gm, f, ResidueModulusOf(p), mod->second), p, mod->first);
           match = key && *key == chain[i];
         } else {
           SymbolLattice<T> N = cur;
-          ApplyBasisChange(N, IndexPSublatticeChange<T>(f, p));
+          ApplyBasisChange(N, IndexPSublatticeChange<T, Tint>(f, p));
           match = SymbolKeyAt<T, Tint>(N.G, p, scales[i]) == chain[i];
         }
         if (match) {
-          ApplyBasisChange(cur, IndexPSublatticeChange<T>(f, p));
+          ApplyBasisChange(cur, IndexPSublatticeChange<T, Tint>(f, p));
           found = true;
           break;
         }
@@ -1655,27 +1617,27 @@ void LLLReduceSymbolLattice(SymbolLattice<T> &L, std::ostream &os) {
   at the top. T is a field (mpq_class), Tint its ring of integers.
  */
 template <typename T, typename Tint>
-MyMatrix<T> GenusSymbolRepresentative(GenusSymbol const &s, std::ostream &os) {
+MyMatrix<T> GenusSymbolRepresentative(GenusSymbol<Tint> const &s, std::ostream &os) {
   int n = s.rank;
   Tint d = GenusSymbolDeterminant<Tint>(s);
   T d_T = UniversalScalarConversion<T, Tint>(d);
   // 1. the local Gram matrices and their Hasse invariants. The scaling by
   // 4 of an odd genus is a square: it changes neither.
-  std::map<int64_t, MyMatrix<T>> local;
-  local.emplace(2, TwoAdicLocalGram<T>(s.sym2, n));
+  std::map<Tint, MyMatrix<T>> local;
+  local.emplace(Tint(2), TwoAdicLocalGram<T>(s.sym2, n));
   for (auto const &[p, comps] : s.sym_odd) {
-    local.emplace(p, OddPrimeLocalGram<T>(p, comps, n));
+    local.emplace(p, OddPrimeLocalGram<T, Tint>(p, comps, n));
   }
-  std::map<int64_t, int> hasse;
+  std::map<Tint, int> hasse;
   int hasse_prod = 1;
   for (auto const &[p, Gp] : local) {
     std::vector<T> diag = RationalDiagonalForm(Gp);
     // det G_p / d must be a square of Q_p
     T ratio = DeterminantMat(Gp) / d_T;
 #ifdef SANITY_CHECK_GENUS_SYMBOL
-    PadicClass c = PadicFromRational<T, Tint>(ratio, p);
+    PadicClass<Tint> c = PadicFromRational<T, Tint>(ratio, p);
     bool square = (c.val % 2 == 0) &&
-                  ((p == 2) ? (c.unit == 1) : (kronecker_symbol<int64_t>(c.unit, p) == 1));
+                  ((p == 2) ? (c.unit == 1) : (jacobi_symbol(c.unit, p) == 1));
     if (!square) {
       std::cerr << "GSYM: the symbol at p=" << p
                 << " does not match the determinant " << d << "\n";
@@ -1711,13 +1673,13 @@ MyMatrix<T> GenusSymbolRepresentative(GenusSymbol const &s, std::ostream &os) {
   {
     T det = DeterminantMat(L.G);
     Tint det_i = UniversalScalarConversion<Tint, T>(det);
-    std::vector<int64_t> primes{2};
-    for (Tint const &p_T : OddPrimeDivisors(det_i)) {
-      primes.push_back(UniversalScalarConversion<int64_t, Tint>(p_T));
+    std::vector<Tint> primes{Tint(2)};
+    for (Tint const &p : OddPrimeDivisors(det_i)) {
+      primes.push_back(p);
     }
-    for (int64_t p : primes) {
+    for (Tint const &p : primes) {
       while (true) {
-        std::optional<std::vector<int64_t>> y =
+        std::optional<ModVector> y =
             IsotropicRadicalVector<T, Tint>(L.G, p);
         if (!y) {
           break;
@@ -1748,7 +1710,7 @@ MyMatrix<T> GenusSymbolRepresentative(GenusSymbol const &s, std::ostream &os) {
     L.B /= T(2);
   }
   // 5. the check
-  GenusSymbol s_L = GenusSymbolOfGram<T, Tint>(L.G);
+  GenusSymbol<Tint> s_L = GenusSymbolOfGram<T, Tint>(L.G);
 #ifdef SANITY_CHECK_GENUS_SYMBOL
   if (s_L != s) {
     std::cerr << "GSYM: the lattice built has the genus "
@@ -1805,8 +1767,8 @@ inline std::vector<std::vector<int>> JordanRankCompositions(int n, int v) {
 }
 
 template <typename Tint>
-std::vector<GenusSymbol> EnumerateGenusSymbols(int n, Tint const &d, bool even) {
-  std::vector<GenusSymbol> res;
+std::vector<GenusSymbol<Tint>> EnumerateGenusSymbols(int n, Tint const &d, bool even) {
+  std::vector<GenusSymbol<Tint>> res;
   if (n <= 0 || d <= 0) {
     return res;
   }
@@ -1815,11 +1777,10 @@ std::vector<GenusSymbol> EnumerateGenusSymbols(int n, Tint const &d, bool even) 
     fac = FactorsIntMap(d);
   }
   // the local symbols at the odd primes
-  std::vector<int64_t> odd_primes;
+  std::vector<Tint> odd_primes;
   std::vector<std::vector<std::vector<std::array<int, 3>>>> local_odd;
   int v2 = 0;
-  for (auto const &[q, mult] : fac) {
-    int64_t p = UniversalScalarConversion<int64_t, Tint>(q);
+  for (auto const &[p, mult] : fac) {
     int v = static_cast<int>(mult);
     if (p == 2) {
       v2 = v;
@@ -1827,10 +1788,9 @@ std::vector<GenusSymbol> EnumerateGenusSymbols(int n, Tint const &d, bool even) 
     }
     Tint u = d;
     for (int i = 0; i < v; i++) {
-      u /= q;
+      u = QuoInt(u, p);
     }
-    int sign_det = kronecker_symbol<int64_t>(
-        UniversalScalarConversion<int64_t, Tint>(ResInt(u, q)), p);
+    int sign_det = jacobi_symbol(u, p);
     std::vector<std::vector<std::array<int, 3>>> lst;
     for (auto const &comp : JordanRankCompositions(n, v)) {
       std::vector<int> present;
@@ -1863,7 +1823,7 @@ std::vector<GenusSymbol> EnumerateGenusSymbols(int n, Tint const &d, bool even) 
     for (int i = 0; i < v2; i++) {
       u /= Tint(2);
     }
-    int64_t u8 = UniversalScalarConversion<int64_t, Tint>(ResInt(u, Tint(8)));
+    Tint u8 = ResInt(u, Tint(8));
     sign2 = (u8 == 1 || u8 == 7) ? 1 : -1;
   }
   std::set<std::vector<std::array<int, 5>>> local2;
@@ -1944,7 +1904,7 @@ std::vector<GenusSymbol> EnumerateGenusSymbols(int n, Tint const &d, bool even) 
       break;
     }
     while (true) {
-      GenusSymbol g;
+      GenusSymbol<Tint> g;
       g.rank = n;
       g.even = even;
       g.sym2 = s2;
@@ -1969,7 +1929,7 @@ std::vector<GenusSymbol> EnumerateGenusSymbols(int n, Tint const &d, bool even) 
 }
 
 template <typename Tint>
-std::vector<GenusSymbol> EnumerateEvenGenusSymbols(int n, Tint const &d) {
+std::vector<GenusSymbol<Tint>> EnumerateEvenGenusSymbols(int n, Tint const &d) {
   return EnumerateGenusSymbols<Tint>(n, d, true);
 }
 
@@ -1978,16 +1938,13 @@ std::vector<GenusSymbol> EnumerateEvenGenusSymbols(int n, Tint const &d) {
   determinant, where it is one unimodular component (0, rank, (det / p)).
  */
 template <typename Tint>
-std::vector<std::array<int, 3>> OddLocalComponents(GenusSymbol const &g,
-                                                   int64_t p) {
+std::vector<std::array<int, 3>> OddLocalComponents(GenusSymbol<Tint> const &g,
+                                                   Tint const &p) {
   auto iter = g.sym_odd.find(p);
   if (iter != g.sym_odd.end()) {
     return iter->second;
   }
-  Tint d = GenusSymbolDeterminant<Tint>(g);
-  int64_t r = UniversalScalarConversion<int64_t, Tint>(
-      ResInt(d, Tint(static_cast<long>(p))));
-  return {{0, g.rank, kronecker_symbol<int64_t>(r, p)}};
+  return {{0, g.rank, jacobi_symbol(GenusSymbolDeterminant(g), p)}};
 }
 
 /*
@@ -1998,9 +1955,9 @@ std::vector<std::array<int, 3>> OddLocalComponents(GenusSymbol const &g,
   (+) (L_2)_p.
  */
 template <typename Tint>
-bool OddSymbolsAddUp(GenusSymbol const &g1, GenusSymbol const &g2,
-                     GenusSymbol const &s, std::set<int64_t> const &skip) {
-  std::set<int64_t> primes;
+bool OddSymbolsAddUp(GenusSymbol<Tint> const &g1, GenusSymbol<Tint> const &g2,
+                     GenusSymbol<Tint> const &s, std::set<Tint> const &skip) {
+  std::set<Tint> primes;
   for (auto const *g : {&g1, &g2, &s}) {
     for (auto const &kv : g->sym_odd) {
       if (skip.count(kv.first) == 0) {
@@ -2008,7 +1965,7 @@ bool OddSymbolsAddUp(GenusSymbol const &g1, GenusSymbol const &g2,
       }
     }
   }
-  for (int64_t p : primes) {
+  for (Tint const &p : primes) {
     std::map<int, std::pair<int, int>> merged;
     for (auto const *g : {&g1, &g2}) {
       for (auto const &c : OddLocalComponents<Tint>(*g, p)) {
@@ -2048,9 +2005,9 @@ bool OddSymbolsAddUp(GenusSymbol const &g1, GenusSymbol const &g2,
   the orthogonal sum of g_p and of the complement.
  */
 template <typename Tint>
-bool OddSymbolFitsIn(GenusSymbol const &g, GenusSymbol const &s,
-                     std::set<int64_t> const &skip) {
-  std::set<int64_t> primes;
+bool OddSymbolFitsIn(GenusSymbol<Tint> const &g, GenusSymbol<Tint> const &s,
+                     std::set<Tint> const &skip) {
+  std::set<Tint> primes;
   for (auto const *x : {&g, &s}) {
     for (auto const &kv : x->sym_odd) {
       if (skip.count(kv.first) == 0) {
@@ -2058,7 +2015,7 @@ bool OddSymbolFitsIn(GenusSymbol const &g, GenusSymbol const &s,
       }
     }
   }
-  for (int64_t p : primes) {
+  for (Tint const &p : primes) {
     std::map<int, int> rank_s;
     for (auto const &c : OddLocalComponents<Tint>(s, p)) {
       rank_s[c[0]] += c[1];

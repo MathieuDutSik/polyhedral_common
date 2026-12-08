@@ -248,6 +248,11 @@ the cases at hand:
   `TintGroup`, never `size_t` or `int64_t`.
 - **A determinant, a discriminant, an index of lattices, a mass**: `T` or
   `Tint`, never `int64_t`. So are their products, and the powers `p^k`.
+- **A prime**: `Tint`, as the primes are those of determinants. Only the
+  residue arithmetic (the vectors of F_p, the tables modulo p^k) uses
+  `T_small_prime`, converted once, where it starts, with `ResidueModulusOf`,
+  which is checked. The primes chosen for a neighbor search may be small,
+  since their isotropic lines are listed.
 - **The entries of a Gram matrix or of a change of basis**: `T` or `Tint`. A
   kernel may use `int64_t` for speed when a bound on all of its intermediate
   values has been checked before, with the `Tint` version run otherwise

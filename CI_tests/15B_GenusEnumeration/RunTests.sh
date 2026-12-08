@@ -159,5 +159,21 @@ while read -r symbol; do
     echo "$out" | grep "^GSYM:"
 done < invalid_symbols.txt
 
+# A lattice in each genus of a determinant with a prime above 2^32, whose
+# symbol must be the given one (3 * 4294967311).
+echo "--- large_primes ---"
+for spec in "list 4" "listodd 3"; do
+    read -r mode rank <<< "$spec"
+    out=$(../../src_genera/GENUS_GenusSymbols "$mode" "$rank" 12884901933 build \
+          2>/dev/null)
+    echo "$out"
+    n_genus=$(echo "$out" | grep -c .)
+    n_built=$(echo "$out" | grep -c " built$" || true)
+    if [ "$n_built" = 0 ] || [ "$n_built" != "$n_genus" ]; then
+        echo "ERROR: $n_built lattices built for $n_genus genera" >&2
+        exit 1
+    fi
+done
+
 echo "All genus enumeration tests passed"
 touch CI_CONCLUSION

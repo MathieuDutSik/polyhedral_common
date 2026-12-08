@@ -67,9 +67,9 @@ void ProcessLabels(std::string const &file) {
           .count();
     };
     try {
-      GenusSymbol s = ParseGenusSymbol<Tint>(label);
+      GenusSymbol<Tint> s = ParseGenusSymbol<Tint>(label);
       stage = "symbol";
-      GenusSymbol s_G = GenusSymbolOfGram<T, Tint>(G);
+      GenusSymbol<Tint> s_G = GenusSymbolOfGram<T, Tint>(G);
       if (s_G != s) {
         std::cerr << "symbol of the Gram matrix: " << GenusSymbolString(s_G)
                   << "\nparsed label:              " << GenusSymbolString(s)
@@ -110,7 +110,7 @@ int main(int argc, char *argv[]) {
       int n = std::stoi(argv[2]);
       Tint dmin(argv[3]), dmax(argv[4]);
       for (Tint d = dmin; d <= dmax; d += 1) {
-        std::vector<GenusSymbol> l = EnumerateGenusSymbols<Tint>(n, d, even);
+        std::vector<GenusSymbol<Tint>> l = EnumerateGenusSymbols<Tint>(n, d, even);
         std::cout << n << " " << d << " " << l.size() << "\n";
       }
       return 0;
@@ -120,12 +120,12 @@ int main(int argc, char *argv[]) {
       Tint d(argv[3]);
       bool build = (argc > 4 && std::string(argv[4]) == "build");
       bool gram = (argc > 5 && std::string(argv[5]) == "gram");
-      std::vector<GenusSymbol> l = EnumerateGenusSymbols<Tint>(n, d, even);
+      std::vector<GenusSymbol<Tint>> l = EnumerateGenusSymbols<Tint>(n, d, even);
       for (auto const &g : l) {
         std::cout << GenusSymbolString(g);
         if (build) {
           MyMatrix<T> G = GenusSymbolRepresentative<T, Tint>(g, std::cerr);
-          GenusSymbol g2 = GenusSymbolOfGram<T, Tint>(G);
+          GenusSymbol<Tint> g2 = GenusSymbolOfGram<T, Tint>(G);
           std::cout << (g2 == g ? " built" : " MISMATCH");
           if (gram) {
             std::cout << "\n" << G.rows() << " " << G.cols() << "\n";

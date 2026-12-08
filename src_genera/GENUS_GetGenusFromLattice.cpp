@@ -49,7 +49,7 @@ int main(int argc, char *argv[]) {
                    "symmetric, integral and positive definite\n";
       throw TerminalException{1};
     }
-    GenusSymbol s = GenusSymbolOfGram<T, Tint>(G);
+    GenusSymbol<Tint> s = GenusSymbolOfGram<T, Tint>(G);
     std::cerr << "rank " << s.rank << ", determinant "
               << GenusSymbolDeterminant<Tint>(s) << ", "
               << (s.even ? "even" : "odd") << "\n";

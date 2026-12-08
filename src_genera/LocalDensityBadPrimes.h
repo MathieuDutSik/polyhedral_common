@@ -139,24 +139,20 @@ inline ResidueClasses BuildResidueClasses(T_small_prime p, int k) {
   rank one densities come back again and again: T is fixed, and the
   targets take few p-adic classes.
  */
-template <typename T> struct BadPrimeDensityCache {
+template <typename T, typename Tint> struct BadPrimeDensityCache {
   SymmetricOrbitsCache orbits;
-  std::map<std::tuple<int64_t, std::vector<std::pair<int, T_residue>>,
-                      std::vector<std::pair<int, T_residue>>>,
+  std::map<std::tuple<Tint, std::vector<std::pair<int, Tint>>,
+                      std::vector<std::pair<int, Tint>>>,
            std::optional<T>>
       counting;
-  std::map<std::pair<int64_t, int>, ResidueClasses> classes;
-  std::map<std::tuple<int64_t, int, int, int, int64_t>, std::vector<T>>
+  std::map<std::pair<T_small_prime, int>, ResidueClasses> classes;
+  std::map<std::tuple<T_small_prime, int, int, int, Tint>, std::vector<T>>
       block_dist;
-  std::map<std::tuple<std::tuple<int64_t,
-                                 std::vector<std::tuple<int, int, int64_t>>>,
-                      int, int64_t>,
-           T>
-      rank_one;
+  std::map<std::tuple<T_SiegelBlocksKey<Tint>, int, Tint>, T> rank_one;
 };
 
 inline ResidueClasses const &
-GetResidueClasses(std::map<std::pair<int64_t, int>, ResidueClasses> &classes,
+GetResidueClasses(std::map<std::pair<T_small_prime, int>, ResidueClasses> &classes,
                   T_small_prime p, int k) {
   auto key = std::make_pair(p, k);
   auto iter = classes.find(key);
@@ -197,9 +193,9 @@ std::vector<T> ConvolveClassFunctions(ResidueClasses const &rc,
 }
 
 // The class function of the values of one Jordan block modulo p^k.
-template <typename T>
+template <typename T, typename Tint>
 std::vector<T> BlockValueDistribution(ResidueClasses const &rc,
-                                      SiegelJordanBlock const &b) {
+                                      SiegelJordanBlock<Tint> const &b) {
   T_residue M = rc.modulus;
   std::vector<int64_t> hist(M, 0);
   T_residue pe = 1;
@@ -210,7 +206,7 @@ std::vector<T> BlockValueDistribution(ResidueClasses const &rc,
     pe = 0;
   }
   if (b.kind == SiegelBlockKind::Unit) {
-    T_residue pe_u = ResMul(pe, b.unit, M);
+    T_residue pe_u = ResMul(pe, ResModOf(b.unit, M), M);
     for (T_residue x = 0; x < M; x++) {
       hist[ResMul(pe_u, ResMul(x, x, M), M)]++;
     }
@@ -247,10 +243,10 @@ std::vector<T> BlockValueDistribution(ResidueClasses const &rc,
 }
 
 // N_k(a) for the blocks q, a given by its p-adic class.
-template <typename T>
+template <typename T, typename Tint>
 T CountRepresentationsModPk(ResidueClasses const &rc,
-                            SiegelJordanBlocks const &q, PadicClass const &a,
-                            BadPrimeDensityCache<T> &cache) {
+                            SiegelJordanBlocks<Tint> const &q, PadicClass<Tint> const &a,
+                            BadPrimeDensityCache<T, Tint> &cache) {
   int nc = rc.n_class();
   std::vector<T> total(nc, T(0));
   // the distribution of the empty form: only the value 0
@@ -260,7 +256,7 @@ T CountRepresentationsModPk(ResidueClasses const &rc,
                                b.unit);
     auto iter = cache.block_dist.find(key);
     if (iter == cache.block_dist.end()) {
-      iter = cache.block_dist.emplace(key, BlockValueDistribution<T>(rc, b))
+      iter = cache.block_dist.emplace(key, BlockValueDistribution<T, Tint>(rc, b))
                  .first;
     }
     total = ConvolveClassFunctions(rc, total, iter->second);
@@ -269,7 +265,8 @@ T CountRepresentationsModPk(ResidueClasses const &rc,
   if (a.val >= rc.k) {
     a_res = 0;
   } else {
-    a_res = ResMul(CheckedPow<T_residue>(rc.p, a.val), a.unit, rc.modulus);
+    a_res = ResMul(CheckedPow<T_residue>(rc.p, a.val),
+                   ResModOf(a.unit, rc.modulus), rc.modulus);
     // a.unit is only known modulo UnitModulus(p), which is all the class
     // of a depends on
   }
@@ -279,27 +276,25 @@ T CountRepresentationsModPk(ResidueClasses const &rc,
 // #{x in F_p^r : Q(x) = c} for a non-degenerate quadratic form Q of rank r
 // and determinant class d over F_p, p odd (Lidl-Niederreiter, Theorems
 // 6.26 and 6.27).
-template <typename T>
-T QuadraticFormValueCount(int r, int64_t d, int64_t c_in, T_small_prime p) {
-  T p_T = UniversalScalarConversion<T, int64_t>(static_cast<int64_t>(p));
-  T_residue c = ResModSigned(c_in, p);
-  T_residue d_r = ResModSigned(d, p);
+template <typename T, typename Tint>
+T QuadraticFormValueCount(int r, Tint const &d, Tint const &c_in,
+                          Tint const &p) {
+  T p_T = UniversalScalarConversion<T, Tint>(p);
+  Tint c = ResInt(c_in, p);
   if (r == 0) {
     return (c == 0) ? T(1) : T(0);
   }
   T base = MyPowSigned(p_T, r - 1);
   if (r % 2 == 0) {
-    T_residue sgn = ((r / 2) % 2 == 0) ? 1 : p - 1;
-    int eta = ResKronecker(ResMul(sgn, d_r, p), p);
+    int eta = jacobi_symbol(SignedPowerTint(r / 2, d), p);
     T nu = (c == 0) ? p_T - T(1) : T(-1);
-    return base + nu * MyPowSigned(p_T, r / 2 - 1) * UniversalScalarConversion<T, int64_t>(eta);
+    return base + nu * MyPowSigned(p_T, r / 2 - 1) * T(eta);
   }
   if (c == 0) {
     return base;
   }
-  T_residue sgn = (((r - 1) / 2) % 2 == 0) ? 1 : p - 1;
-  int eta = ResKronecker(ResMul(ResMul(sgn, c, p), d_r, p), p);
-  return base + MyPowSigned(p_T, (r - 1) / 2) * UniversalScalarConversion<T, int64_t>(eta);
+  int eta = jacobi_symbol(SignedPowerTint((r - 1) / 2, Tint(c * d)), p);
+  return base + MyPowSigned(p_T, (r - 1) / 2) * T(eta);
 }
 
 /*
@@ -313,29 +308,29 @@ T QuadraticFormValueCount(int r, int64_t d, int64_t c_in, T_small_prime p) {
       alpha(u, T) = #{T_0 = u} / p^{r-1},
       alpha(p a', T) = (#{T_0 = 0} - 1) / p^{r-1} + p^{1-r} alpha(a', T').
  */
-template <typename T>
-T RankOneDensityOddLevels(std::map<int, std::pair<int, T_residue>> const &levels,
-                          int v, int64_t u, T_small_prime p) {
+template <typename T, typename Tint>
+T RankOneDensityOddLevels(std::map<int, std::pair<int, Tint>> const &levels,
+                          int v, Tint const &u, Tint const &p) {
   int r0 = 0;
-  int64_t d0 = 1;
+  Tint d0(1);
   auto iter = levels.find(0);
   if (iter != levels.end()) {
     r0 = iter->second.first;
     d0 = iter->second.second;
   }
-  T p_T = UniversalScalarConversion<T, int64_t>(p);
+  T p_T = UniversalScalarConversion<T, Tint>(p);
   if (v == 0) {
     if (r0 == 0) {
       return T(0);
     }
-    return QuadraticFormValueCount<T>(r0, d0, u, p) / MyPowSigned(p_T, r0 - 1);
+    return QuadraticFormValueCount<T, Tint>(r0, d0, u, p) / MyPowSigned(p_T, r0 - 1);
   }
   T c0(0);
   if (r0 > 0) {
-    c0 = (QuadraticFormValueCount<T>(r0, d0, 0, p) - T(1)) /
+    c0 = (QuadraticFormValueCount<T, Tint>(r0, d0, Tint(0), p) - T(1)) /
          MyPowSigned(p_T, r0 - 1);
   }
-  std::map<int, std::pair<int, T_residue>> next;
+  std::map<int, std::pair<int, Tint>> next;
   for (auto const &kv : levels) {
     int e = (kv.first == 0) ? 1 : kv.first - 1;
     auto &lv = next[e];
@@ -343,16 +338,16 @@ T RankOneDensityOddLevels(std::map<int, std::pair<int, T_residue>> const &levels
       lv.second = 1;
     }
     lv.first += kv.second.first;
-    lv.second = ResMul(lv.second, kv.second.second, p);
+    lv.second = ResidueProduct(lv.second, kv.second.second, p);
   }
   return c0 + MyPowSigned(p_T, 1 - r0) *
-                  RankOneDensityOddLevels<T>(next, v - 1, u, p);
+                  RankOneDensityOddLevels<T, Tint>(next, v - 1, u, p);
 }
 
-template <typename T>
-T RankOneDensityOdd(SiegelJordanBlocks const &q, PadicClass const &a) {
-  T_small_prime p = q.p;
-  std::map<int, std::pair<int, T_residue>> levels;
+template <typename T, typename Tint>
+T RankOneDensityOdd(SiegelJordanBlocks<Tint> const &q, PadicClass<Tint> const &a) {
+  Tint const &p = q.p;
+  std::map<int, std::pair<int, Tint>> levels;
   for (auto const &b : q.blocks) {
 #ifdef SANITY_CHECK_LOCAL_DENSITY_BAD_PRIMES
     if (b.kind != SiegelBlockKind::Unit) {
@@ -365,34 +360,34 @@ T RankOneDensityOdd(SiegelJordanBlocks const &q, PadicClass const &a) {
       lv.second = 1;
     }
     lv.first++;
-    lv.second = ResMul(lv.second, b.unit % p, p);
+    lv.second = ResidueProduct(lv.second, b.unit, p);
   }
-  return RankOneDensityOddLevels<T>(levels, a.val, a.unit % p, p);
+  return RankOneDensityOddLevels<T, Tint>(levels, a.val, a.unit, p);
 }
 
-template <typename T>
-T RankOneDensityCounting(SiegelJordanBlocks const &q, PadicClass const &a,
-                         BadPrimeDensityCache<T> &cache);
+template <typename T, typename Tint>
+T RankOneDensityCounting(SiegelJordanBlocks<Tint> const &q, PadicClass<Tint> const &a,
+                         BadPrimeDensityCache<T, Tint> &cache);
 
 /*
   alpha_p(a, T) for the Jordan blocks q of T/2 and a target a (a p-adic
   class), raising k until two consecutive levels agree.
  */
-template <typename T>
-T RankOneDensity(SiegelJordanBlocks const &q, PadicClass const &a,
-                 BadPrimeDensityCache<T> &cache) {
+template <typename T, typename Tint>
+T RankOneDensity(SiegelJordanBlocks<Tint> const &q, PadicClass<Tint> const &a,
+                 BadPrimeDensityCache<T, Tint> &cache) {
   auto cache_key = std::make_tuple(SiegelBlocksKey(q), a.val, a.unit);
   auto cache_iter = cache.rank_one.find(cache_key);
   if (cache_iter != cache.rank_one.end()) {
     return cache_iter->second;
   }
-  T_small_prime p = q.p;
+  Tint const &p = q.p;
   if (p != 2) {
-    T val = RankOneDensityOdd<T>(q, a);
+    T val = RankOneDensityOdd<T, Tint>(q, a);
 #ifdef SANITY_CHECK_LOCAL_DENSITY_BAD_PRIMES_EXTENSIVE
     std::cerr << "LDBP: SANITY_CHECK_LOCAL_DENSITY_BAD_PRIMES_EXTENSIVE, the "
                  "rank one density against counting\n";
-    if (val != RankOneDensityCounting<T>(q, a, cache)) {
+    if (val != RankOneDensityCounting<T, Tint>(q, a, cache)) {
       std::cerr << "LDBP: the rank one recursion disagrees with counting at "
                    "p=" << p << "\n";
       throw TerminalException{1};
@@ -402,7 +397,7 @@ T RankOneDensity(SiegelJordanBlocks const &q, PadicClass const &a,
     cache.rank_one[cache_key] = val;
     return val;
   }
-  return RankOneDensityCounting<T>(q, a, cache);
+  return RankOneDensityCounting<T, Tint>(q, a, cache);
 }
 
 /*
@@ -410,21 +405,22 @@ T RankOneDensity(SiegelJordanBlocks const &q, PadicClass const &a,
   levels agree: the method at p = 2, and the check of the recursion at odd
   p. The tables have size p^k, so it is for small p only.
  */
-template <typename T>
-T RankOneDensityCounting(SiegelJordanBlocks const &q, PadicClass const &a,
-                         BadPrimeDensityCache<T> &cache) {
+template <typename T, typename Tint>
+T RankOneDensityCounting(SiegelJordanBlocks<Tint> const &q, PadicClass<Tint> const &a,
+                         BadPrimeDensityCache<T, Tint> &cache) {
   auto cache_key = std::make_tuple(SiegelBlocksKey(q), a.val, a.unit);
-  T_small_prime p = q.p;
+  Tint const &p = q.p;
   int n = q.dim();
   int e_max = 0;
   for (auto const &b : q.blocks) {
     e_max = std::max(e_max, b.e);
   }
   int k = a.val + e_max + ((p == 2) ? 4 : 2);
-  T p_T = UniversalScalarConversion<T, int64_t>(p);
+  T p_T = UniversalScalarConversion<T, Tint>(p);
+  T_small_prime p_s = ResidueModulusOf(p);
   auto density_at = [&](int kk) -> T {
-    ResidueClasses const &rc = GetResidueClasses(cache.classes, p, kk);
-    return CountRepresentationsModPk<T>(rc, q, a, cache) /
+    ResidueClasses const &rc = GetResidueClasses(cache.classes, p_s, kk);
+    return CountRepresentationsModPk<T, Tint>(rc, q, a, cache) /
            MyPowSigned(p_T, kk * (n - 1));
   };
   T prev = density_at(k);
@@ -451,14 +447,14 @@ T RankOneDensityCounting(SiegelJordanBlocks const &q, PadicClass const &a,
   consecutive levels agree. Nothing when the counting would exceed the
   budget (p^{kj} times the number of orbits).
  */
-template <typename T>
-std::optional<T> CountingDensity(std::vector<PadicClass> const &Sigma,
-                                 std::vector<PadicClass> const &Cdiag,
-                                 T_small_prime p, BadPrimeDensityCache<T> &cache,
+template <typename T, typename Tint>
+std::optional<T> CountingDensity(std::vector<PadicClass<Tint>> const &Sigma,
+                                 std::vector<PadicClass<Tint>> const &Cdiag,
+                                 Tint const &p, BadPrimeDensityCache<T, Tint> &cache,
                                  double budget = 4.0e8) {
-  auto class_list = [](std::vector<PadicClass> const &L)
-      -> std::vector<std::pair<int, T_residue>> {
-    std::vector<std::pair<int, T_residue>> v;
+  auto class_list = [](std::vector<PadicClass<Tint>> const &L)
+      -> std::vector<std::pair<int, Tint>> {
+    std::vector<std::pair<int, Tint>> v;
     for (auto const &c : L) {
       v.emplace_back(c.val, c.unit);
     }
@@ -482,35 +478,38 @@ std::optional<T> CountingDensity(std::vector<PadicClass> const &Sigma,
   for (auto const &c : Cdiag) {
     e_max = std::max(e_max, c.val);
   }
-  T p_T = UniversalScalarConversion<T, int64_t>(p);
+  T p_T = UniversalScalarConversion<T, Tint>(p);
   // the coefficients of C up to unit squares: one transition table each
-  std::set<std::pair<int, T_residue>> c_classes;
+  std::set<std::pair<int, int>> c_classes;
   for (auto const &c : Cdiag) {
-    c_classes.insert({c.val, kronecker_symbol<int64_t>(c.unit, p)});
+    c_classes.insert({c.val, jacobi_symbol(c.unit, p)});
   }
   double n_c = static_cast<double>(c_classes.size());
   // the cost of the transition tables at level k, p^{jk} * orbits * classes
+  double p_d = UniversalScalarConversion<double, Tint>(p);
   auto too_expensive = [&](int k) -> bool {
     double cost = n_c;
     for (int i = 0; i < j * k; i++) {
-      cost *= static_cast<double>(p);
+      cost *= p_d;
       if (cost > budget) {
         return true;
       }
     }
-    return cost * cache.orbits.get(p, k, j).n_orbit() > budget;
+    return cost * cache.orbits.get(ResidueModulusOf(p), k, j).n_orbit() > budget;
   };
   auto density_at = [&](int k) -> std::optional<T> {
     if (too_expensive(k)) {
       return {};
     }
-    SymmetricOrbits &so = cache.orbits.get(p, k, j);
+    T_small_prime p_s = ResidueModulusOf(p);
+    SymmetricOrbits &so = cache.orbits.get(p_s, k, j);
     int no = so.n_orbit();
     std::vector<T> state(no, T(0));
     std::vector<T_residue> zero(j * j, 0);
-    state[so.index.at(SymmetricOrbitKey(zero, j, p, k, so.mod))] = T(1);
+    state[so.index.at(SymmetricOrbitKey(zero, j, p_s, k, so.mod))] = T(1);
     for (auto const &c : Cdiag) {
-      T_residue u = (ResKronecker(c.unit, p) == 1) ? 1 : c.unit;
+      T_residue u =
+          (jacobi_symbol(c.unit, p) == 1) ? 1 : ResModOf(c.unit, p_s);
       auto const &H = SymmetricOrbitTransitions(so, c.val, u);
       std::vector<T> next(no, T(0));
       for (int Cc = 0; Cc < no; Cc++) {
@@ -527,9 +526,10 @@ std::optional<T> CountingDensity(std::vector<PadicClass> const &Sigma,
       target[i * j + i] =
           (Sigma[i].val >= k)
               ? 0
-              : ResMul(CheckedPow<T_residue>(p, Sigma[i].val), Sigma[i].unit, so.mod);
+              : ResMul(CheckedPow<T_residue>(p_s, Sigma[i].val),
+                       ResModOf(Sigma[i].unit, so.mod), so.mod);
     }
-    T N = state[so.index.at(SymmetricOrbitKey(target, j, p, k, so.mod))];
+    T N = state[so.index.at(SymmetricOrbitKey(target, j, p_s, k, so.mod))];
     return N / MyPowSigned(p_T, k * (n * j - j * (j + 1) / 2));
   };
   int k = v_max + e_max + 2;
@@ -556,9 +556,10 @@ std::optional<T> CountingDensity(std::vector<PadicClass> const &Sigma,
 }
 
 // The blocks of a diagonal form given by p-adic classes.
-inline SiegelJordanBlocks BlocksOfDiagonal(std::vector<PadicClass> const &D,
-                                           T_small_prime p) {
-  SiegelJordanBlocks q;
+template <typename Tint>
+SiegelJordanBlocks<Tint> BlocksOfDiagonal(std::vector<PadicClass<Tint>> const &D,
+                                           Tint const &p) {
+  SiegelJordanBlocks<Tint> q;
   q.p = p;
   for (auto const &c : D) {
     q.blocks.push_back({c.val, SiegelBlockKind::Unit, c.unit});
@@ -578,15 +579,15 @@ inline SiegelJordanBlocks BlocksOfDiagonal(std::vector<PadicClass> const &D,
     r = 2m:    prod_{i<w} (p^{m-i} - eps)(p^{m-i-1} + eps) / (p^{i+1} - 1),
                eps = Legendre((-1)^m det), +1 for the split space.
  */
-template <typename T>
-T IsotropicSubspaceCount(int r, int det_leg, int w, T_small_prime p) {
+template <typename T, typename Tint>
+T IsotropicSubspaceCount(int r, int det_leg, int w, Tint const &p) {
   if (w == 0) {
     return T(1);
   }
   if (2 * w > r) {
     return T(0);
   }
-  T p_T = UniversalScalarConversion<T, int64_t>(p);
+  T p_T = UniversalScalarConversion<T, Tint>(p);
   T res(1);
   if (r % 2 == 1) {
     int m = (r - 1) / 2;
@@ -597,7 +598,7 @@ T IsotropicSubspaceCount(int r, int det_leg, int w, T_small_prime p) {
     return res;
   }
   int m = r / 2;
-  int eps = det_leg * (((m % 2) == 0 || ((p - 1) / 2) % 2 == 0) ? 1 : -1);
+  int eps = det_leg * (((m % 2) == 0 || ResInt(p, Tint(4)) == 1) ? 1 : -1);
   for (int i = 0; i < w; i++) {
     res *= (MyPowSigned(p_T, m - i) - T(eps)) * (MyPowSigned(p_T, m - i - 1) + T(eps));
     res /= MyPowSigned(p_T, i + 1) - T(1);
@@ -605,10 +606,10 @@ T IsotropicSubspaceCount(int r, int det_leg, int w, T_small_prime p) {
   return res;
 }
 
-template <typename T>
-T DensityOddDiagonal(std::vector<PadicClass> const &Sigma,
-                     std::vector<PadicClass> const &Cdiag, T_small_prime p,
-                     BadPrimeDensityCache<T> &cache);
+template <typename T, typename Tint>
+T DensityOddDiagonal(std::vector<PadicClass<Tint>> const &Sigma,
+                     std::vector<PadicClass<Tint>> const &Cdiag, Tint const &p,
+                     BadPrimeDensityCache<T, Tint> &cache);
 
 /*
   alpha_p(Sigma, C) for Sigma = diag(s_1, ..., s_j) with every s_i divisible
@@ -631,34 +632,34 @@ T DensityOddDiagonal(std::vector<PadicClass> const &Sigma,
   (through DensityOddDiagonal, which splits the units of Sigma / p off by the
   unit chain) terminates.
  */
-template <typename T>
-T DensityOddNonUnits(std::vector<PadicClass> const &Sigma,
-                     std::vector<PadicClass> const &Cdiag, T_small_prime p,
-                     BadPrimeDensityCache<T> &cache) {
+template <typename T, typename Tint>
+T DensityOddNonUnits(std::vector<PadicClass<Tint>> const &Sigma,
+                     std::vector<PadicClass<Tint>> const &Cdiag, Tint const &p,
+                     BadPrimeDensityCache<T, Tint> &cache) {
   int j = static_cast<int>(Sigma.size());
   int n = static_cast<int>(Cdiag.size());
   int d = n * j - j * (j + 1) / 2;
-  std::vector<PadicClass> C0, C1;
-  T_residue det0 = 1;
+  std::vector<PadicClass<Tint>> C0, C1;
+  Tint det0(1);
   for (auto const &c : Cdiag) {
     if (c.val == 0) {
       C0.push_back(c);
-      det0 = ResMul(det0, c.unit, p);
+      det0 = ResidueProduct(det0, c.unit, p);
     } else {
       C1.push_back({c.val - 1, c.unit});
     }
   }
   int r = static_cast<int>(C0.size());
-  int det_leg = kronecker_symbol<int64_t>(det0, p);
-  std::vector<PadicClass> SigmaRed;
+  int det_leg = jacobi_symbol(det0, p);
+  std::vector<PadicClass<Tint>> SigmaRed;
   for (auto const &s : Sigma) {
     SigmaRed.push_back({s.val - 1, s.unit});
   }
-  T p_T = UniversalScalarConversion<T, int64_t>(p);
+  T p_T = UniversalScalarConversion<T, Tint>(p);
   int w_max = std::min(j, r / 2);
   std::vector<T> I(w_max + 1);
   for (int w = 0; w <= w_max; w++) {
-    I[w] = IsotropicSubspaceCount<T>(r, det_leg, w, p);
+    I[w] = IsotropicSubspaceCount<T, Tint>(r, det_leg, w, p);
   }
   T total(0);
   for (int wp = 0; wp <= w_max; wp++) {
@@ -678,15 +679,15 @@ T DensityOddNonUnits(std::vector<PadicClass> const &Sigma,
       continue;
     }
     // G'_{wp} = H^{wp} + p C_0'' + C_1
-    std::vector<PadicClass> G;
+    std::vector<PadicClass<Tint>> G;
     for (int i = 0; i < wp; i++) {
       G.push_back({0, 1});
-      G.push_back({0, p - 1});
+      G.push_back({0, Tint(p - 1)});
     }
     int r2 = r - 2 * wp;
     if (r2 > 0) {
       // det C_0'' = (-1)^{wp} det C_0
-      T_residue target = ResMul(det0, (wp % 2 == 0) ? 1 : p - 1, p);
+      Tint target = ResInt(SignedPowerTint(wp, det0), p);
       for (int i = 0; i < r2 - 1; i++) {
         G.push_back({1, 1});
       }
@@ -694,13 +695,13 @@ T DensityOddNonUnits(std::vector<PadicClass> const &Sigma,
     }
     G.insert(G.end(), C1.begin(), C1.end());
     T beta = MyPowSigned(p_T, (n - r + wp) * j - d) *
-             DensityOddDiagonal<T>(SigmaRed, G, p, cache);
+             DensityOddDiagonal<T, Tint>(SigmaRed, G, p, cache);
     total += coef * beta;
   }
 #ifdef SANITY_CHECK_LOCAL_DENSITY_BAD_PRIMES_EXTENSIVE
   std::cerr << "LDBP: SANITY_CHECK_LOCAL_DENSITY_BAD_PRIMES_EXTENSIVE, "
                "the reduction formula against counting\n";
-  std::optional<T> opt_count = CountingDensity<T>(Sigma, Cdiag, p, cache);
+  std::optional<T> opt_count = CountingDensity<T, Tint>(Sigma, Cdiag, p, cache);
   if (opt_count && *opt_count != total) {
     std::cerr << "LDBP: the reduction formula gives " << total
               << " and counting " << *opt_count << " at p=" << p << "\n";
@@ -716,11 +717,11 @@ T DensityOddNonUnits(std::vector<PadicClass> const &Sigma,
   any number of non-unit entries: the unit entries of Sigma by the unit
   chain, the others by the reduction formula.
  */
-template <typename T>
-T DensityOddDiagonal(std::vector<PadicClass> const &Sigma,
-                     std::vector<PadicClass> const &Cdiag, T_small_prime p,
-                     BadPrimeDensityCache<T> &cache) {
-  std::vector<PadicClass> units, nonunits;
+template <typename T, typename Tint>
+T DensityOddDiagonal(std::vector<PadicClass<Tint>> const &Sigma,
+                     std::vector<PadicClass<Tint>> const &Cdiag, Tint const &p,
+                     BadPrimeDensityCache<T, Tint> &cache) {
+  std::vector<PadicClass<Tint>> units, nonunits;
   for (auto const &s : Sigma) {
     if (s.val == 0) {
       units.push_back(s);
@@ -728,14 +729,14 @@ T DensityOddDiagonal(std::vector<PadicClass> const &Sigma,
       nonunits.push_back(s);
     }
   }
-  std::vector<PadicClass> D = Cdiag;
+  std::vector<PadicClass<Tint>> D = Cdiag;
   T alpha(1);
   for (auto const &s : units) {
-    alpha *= RankOneDensity<T>(BlocksOfDiagonal(D, p), s, cache);
+    alpha *= RankOneDensity<T, Tint>(BlocksOfDiagonal(D, p), s, cache);
     if (alpha == 0) {
       return alpha;
     }
-    std::vector<PadicClass> uni, rest;
+    std::vector<PadicClass<Tint>> uni, rest;
     for (auto const &c : D) {
       if (c.val == 0) {
         uni.push_back(c);
@@ -747,17 +748,17 @@ T DensityOddDiagonal(std::vector<PadicClass> const &Sigma,
       D = rest;
       continue;
     }
-    T_residue prod = 1;
+    Tint prod(1);
     for (auto const &c : uni) {
-      prod = ResMul(prod, c.unit, p);
+      prod = ResidueProduct(prod, c.unit, p);
     }
-    std::vector<PadicClass> keep(uni.begin(), uni.end() - 2);
-    T_residue prod_keep = 1;
+    std::vector<PadicClass<Tint>> keep(uni.begin(), uni.end() - 2);
+    Tint prod_keep(1);
     for (auto const &c : keep) {
-      prod_keep = ResMul(prod_keep, c.unit, p);
+      prod_keep = ResidueProduct(prod_keep, c.unit, p);
     }
     keep.push_back(
-        {0, ResMul(prod, ResInv(ResMul(s.unit, prod_keep, p), p), p)});
+        {0, ResidueProduct(prod, mod_inv(ResidueProduct(s.unit, prod_keep, p), p), p)});
     D = keep;
     D.insert(D.end(), rest.begin(), rest.end());
   }
@@ -765,9 +766,9 @@ T DensityOddDiagonal(std::vector<PadicClass> const &Sigma,
     return alpha;
   }
   if (nonunits.size() == 1) {
-    return alpha * RankOneDensity<T>(BlocksOfDiagonal(D, p), nonunits[0], cache);
+    return alpha * RankOneDensity<T, Tint>(BlocksOfDiagonal(D, p), nonunits[0], cache);
   }
-  return alpha * DensityOddNonUnits<T>(nonunits, D, p, cache);
+  return alpha * DensityOddNonUnits<T, Tint>(nonunits, D, p, cache);
 }
 
 //
@@ -777,9 +778,9 @@ T DensityOddDiagonal(std::vector<PadicClass> const &Sigma,
 // The diagonal Jordan entries of the half-integral S / 2 at an odd prime,
 // as p-adic classes in the order produced by the decomposition.
 template <typename T, typename Tint>
-std::vector<PadicClass> OddDiagonalClasses(MyMatrix<T> const &S, T_small_prime p) {
+std::vector<PadicClass<Tint>> OddDiagonalClasses(MyMatrix<T> const &S, Tint const &p) {
   std::vector<T> diag = JordanDiagonalOdd<T, Tint>(S / T(2), p);
-  std::vector<PadicClass> res;
+  std::vector<PadicClass<Tint>> res;
   for (auto const &d : diag) {
     res.push_back(PadicFromRational<T, Tint>(d, p));
   }
@@ -794,18 +795,18 @@ std::vector<PadicClass> OddDiagonalClasses(MyMatrix<T> const &S, T_small_prime p
  */
 template <typename T, typename Tint>
 std::optional<T> UnitChainDensity(MyMatrix<T> const &S,
-                                  std::vector<PadicClass> const &DT, T_small_prime p,
-                                  BadPrimeDensityCache<T> &cache) {
+                                  std::vector<PadicClass<Tint>> const &DT, Tint const &p,
+                                  BadPrimeDensityCache<T, Tint> &cache) {
 #ifdef SANITY_CHECK_LOCAL_DENSITY_BAD_PRIMES
   if (p == 2) {
     std::cerr << "LDBP: the unit chain is for odd primes\n";
     throw TerminalException{1};
   }
 #endif
-  std::vector<PadicClass> D = DT;
-  std::vector<PadicClass> DS = OddDiagonalClasses<T, Tint>(S, p);
-  std::vector<PadicClass> chain;
-  std::vector<PadicClass> nonunits;
+  std::vector<PadicClass<Tint>> D = DT;
+  std::vector<PadicClass<Tint>> DS = OddDiagonalClasses<T, Tint>(S, p);
+  std::vector<PadicClass<Tint>> chain;
+  std::vector<PadicClass<Tint>> nonunits;
   for (auto const &c : DS) {
     if (c.val == 0) {
       chain.push_back(c);
@@ -819,14 +820,14 @@ std::optional<T> UnitChainDensity(MyMatrix<T> const &S,
   chain.insert(chain.end(), nonunits.begin(), nonunits.end());
   T alpha(1);
   for (size_t i = 0; i < chain.size(); i++) {
-    PadicClass const &s = chain[i];
-    alpha *= RankOneDensity<T>(BlocksOfDiagonal(D, p), s, cache);
+    PadicClass<Tint> const &s = chain[i];
+    alpha *= RankOneDensity<T, Tint>(BlocksOfDiagonal(D, p), s, cache);
     if (i + 1 == chain.size()) {
       break;
     }
     // split off a unit-norm vector: the unimodular part loses one entry and
     // its determinant is divided by s
-    std::vector<PadicClass> uni, rest;
+    std::vector<PadicClass<Tint>> uni, rest;
     for (auto const &c : D) {
       if (c.val == 0) {
         uni.push_back(c);
@@ -841,16 +842,16 @@ std::optional<T> UnitChainDensity(MyMatrix<T> const &S,
       D = rest;
       continue;
     }
-    T_residue prod = 1;
+    Tint prod(1);
     for (auto const &c : uni) {
-      prod = ResMul(prod, c.unit, p);
+      prod = ResidueProduct(prod, c.unit, p);
     }
-    std::vector<PadicClass> keep(uni.begin(), uni.end() - 2);
-    T_residue prod_keep = 1;
+    std::vector<PadicClass<Tint>> keep(uni.begin(), uni.end() - 2);
+    Tint prod_keep(1);
     for (auto const &c : keep) {
-      prod_keep = ResMul(prod_keep, c.unit, p);
+      prod_keep = ResidueProduct(prod_keep, c.unit, p);
     }
-    T_residue last = ResMul(prod, ResInv(ResMul(s.unit, prod_keep, p), p), p);
+    Tint last = ResidueProduct(prod, mod_inv(ResidueProduct(s.unit, prod_keep, p), p), p);
     keep.push_back({0, last});
     D = keep;
     D.insert(D.end(), rest.begin(), rest.end());
@@ -882,7 +883,7 @@ std::optional<T> UnitChainDensity(MyMatrix<T> const &S,
 template <typename Tint> struct GenusDensityData {
   int n;
   Tint detT;
-  std::map<int64_t, std::vector<PadicClass>> odd_diagonal;
+  std::map<Tint, std::vector<PadicClass<Tint>>> odd_diagonal;
 };
 
 template <typename T, typename Tint>
@@ -890,7 +891,7 @@ GenusDensityData<Tint> ComputeGenusDensityData(MyMatrix<T> const &Tgram) {
   GenusDensityData<Tint> data;
   data.n = Tgram.rows();
   data.detT = DeterminantTint<T, Tint>(Tgram);
-  for (T_small_prime p : BadPrimes<Tint>(Tint(1), data.detT)) {
+  for (Tint const &p : BadPrimes<Tint>(Tint(1), data.detT)) {
     if (p != 2) {
       data.odd_diagonal[p] = OddDiagonalClasses<T, Tint>(Tgram, p);
     }
@@ -898,9 +899,9 @@ GenusDensityData<Tint> ComputeGenusDensityData(MyMatrix<T> const &Tgram) {
   return data;
 }
 
-template <typename T> struct LocalDensityCache {
-  SiegelSeriesCache<T> siegel;
-  BadPrimeDensityCache<T> bad;
+template <typename T, typename Tint> struct LocalDensityCache {
+  SiegelSeriesCache<T, Tint> siegel;
+  BadPrimeDensityCache<T, Tint> bad;
 };
 
 // clang-format off

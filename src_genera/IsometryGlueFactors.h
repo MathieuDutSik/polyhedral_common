@@ -894,7 +894,7 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
   [[maybe_unused]] int n = A.rows();
   T det = DeterminantMat(A);
   Tint d = UniversalScalarConversion<Tint, T>(det);
-  GenusSymbol S = GenusSymbolOfGram<T, Tint>(A);
+  GenusSymbol<Tint> S = GenusSymbolOfGram<T, Tint>(A);
   int sum_rank = 0;
   for (auto const &f : factors) {
     if (f.rank < 0) {
@@ -934,10 +934,10 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
     std::vector<Tint> dets = SublatticeDeterminants(d, S_i);
     // at an odd prime outside the glue the piece is an orthogonal summand
     // of L locally: its odd symbol fits in that of L
-    std::set<int64_t> glue_primes;
+    std::set<Tint> glue_primes;
     if (S_i > 1) {
       for (auto const &[q, mult] : FactorsIntMap(S_i)) {
-        glue_primes.insert(UniversalScalarConversion<int64_t, Tint>(q));
+        glue_primes.insert(q);
       }
     }
     if (f.orth) {
@@ -1041,11 +1041,11 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
       -> std::vector<MyMatrix<T>> {
     return std::vector<MyMatrix<T>>(gens.begin() + 1, gens.end());
   };
-  auto primes_of = [](Tint const &x) -> std::set<int64_t> {
-    std::set<int64_t> res;
+  auto primes_of = [](Tint const &x) -> std::set<Tint> {
+    std::set<Tint> res;
     if (x > 1) {
       for (auto const &[q, mult] : FactorsIntMap(x)) {
-        res.insert(UniversalScalarConversion<int64_t, Tint>(q));
+        res.insert(q);
       }
     }
     return res;
@@ -1124,10 +1124,10 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
     std::vector<GluedPair<T>> seeds_a = seeds(idx_a, false);
     std::vector<GluedPair<T>> seeds_b = seeds(idx_b, false);
     GlueBound<Tint> gb = GlueBounds<T, Tint>(factors, idx_a, idx_b);
-    std::set<int64_t> glue_primes = primes_of(gb.order);
+    std::set<Tint> glue_primes = primes_of(gb.order);
     // the conditions on the sum of idx, primitive in L
     std::optional<std::vector<Tint>> dets;
-    std::set<int64_t> sum_primes;
+    std::set<Tint> sum_primes;
     if (!top) {
       dets = FactorDeterminants(factors, idx, d);
       std::vector<size_t> rest;
@@ -1142,7 +1142,7 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
     if (top) {
       target = det;
     }
-    std::vector<GenusSymbol> sym_a, sym_b;
+    std::vector<GenusSymbol<Tint>> sym_a, sym_b;
     if (top) {
       for (auto const &x : seeds_a) {
         sym_a.push_back(GenusSymbolOfGram<T, Tint>(x.gram));

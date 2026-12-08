@@ -52,7 +52,7 @@ ReadGenusEnumerationInput(FullNamelist const &eFull, std::ostream &os) {
                  "GetGenusFromLattice gives the symbol of a lattice)\n";
     throw TerminalException{1};
   }
-  GenusSymbol symbol = ParseGenusSymbol<mpz_class>(GenusSymbolStr);
+  GenusSymbol<mpz_class> symbol = ParseGenusSymbol<mpz_class>(GenusSymbolStr);
   MyMatrix<mpq_class> Seed =
       GenusSymbolRepresentative<mpq_class, mpz_class>(symbol, os);
   os << "GENUS_Enumerate: the seed built from the genus symbol "
@@ -96,7 +96,7 @@ ReadGenusEnumerationInput(FullNamelist const &eFull, std::ostream &os) {
     }
     return l >= 3 && l % 2 == 1;
   };
-  std::optional<SpinorGenusData> spinor;
+  std::optional<SpinorGenusData<mpz_class>> spinor;
   if (rank >= 3) {
     MyMatrix<mpq_class> G_enum = UniversalMatrixConversion<mpq_class, T>(
         even ? ListSeed[0] : EvenSublatticeGram<T, Tint>(ListSeed[0]));
@@ -115,7 +115,7 @@ ReadGenusEnumerationInput(FullNamelist const &eFull, std::ostream &os) {
       std::optional<int> connected;
       for (int l = 3; l < 1000 && !connected; l += 2) {
         if (is_odd_prime(l) && ResInt(det_enum, T(l)) != 0 &&
-            spinor->neighbor_components<mpz_class>(l) == 1) {
+            spinor->neighbor_components(l) == 1) {
           connected = l;
         }
       }
@@ -139,7 +139,7 @@ ReadGenusEnumerationInput(FullNamelist const &eFull, std::ostream &os) {
     // the spinor genera (GenusSpinor.h, for l odd; at 2, one spinor genus).
     bool connects = ResInt(det_enum, T(prime)) != 0 &&
                     (prime == 2 ? spinor->n_spinor_genera() == 1
-                                : spinor->neighbor_components<mpz_class>(
+                                : spinor->neighbor_components(
                                       prime) == 1);
     if (connects) {
       spec.stop.connecting_primes = {prime};

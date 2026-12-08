@@ -37,7 +37,7 @@ The spinor genera of a genus of positive definite lattices of rank >= 3.
 )";
 }
 
-static void PrintReport(GenusSymbol const &s, MyMatrix<T> const &G) {
+static void PrintReport(GenusSymbol<Tint> const &s, MyMatrix<T> const &G) {
   std::cout << "genus " << GenusSymbolString(s) << "\n";
   std::cout << "rank " << s.rank << ", determinant "
             << GenusSymbolDeterminant<Tint>(s) << "\n";
@@ -46,13 +46,13 @@ static void PrintReport(GenusSymbol const &s, MyMatrix<T> const &G) {
                  "neighbour graphs\n";
     return;
   }
-  SpinorGenusData data = GenusSpinorData<T, Tint>(s, G);
+  SpinorGenusData<Tint> data = GenusSpinorData<T, Tint>(s, G);
   std::cout << "proper spinor genera " << data.n_proper() << "\n";
   std::cout << "improper spinor genera " << *data.n_improper() << "\n";
   Tint d = GenusSymbolDeterminant<Tint>(s);
   std::cout << "components of the l-neighbour graph, odd l prime to det:";
   int n_shown = 0;
-  for (int64_t l = 3; n_shown < 12; l += 2) {
+  for (long l = 3; n_shown < 12; l += 2) {
     bool is_prime = true;
     for (int64_t f = 3; f * f <= l; f += 2) {
       if (l % f == 0) {
@@ -62,7 +62,7 @@ static void PrintReport(GenusSymbol const &s, MyMatrix<T> const &G) {
     if (!is_prime || ResInt(d, Tint(static_cast<long>(l))) == 0) {
       continue;
     }
-    std::cout << " " << l << ":" << data.neighbor_components<Tint>(l);
+    std::cout << " " << l << ":" << data.neighbor_components(Tint(l));
     n_shown++;
   }
   std::cout << "\n";
@@ -78,7 +78,7 @@ int main(int argc, char *argv[]) {
     std::string mode = argv[1];
     std::string arg = argv[2];
     if (mode == "symbol") {
-      GenusSymbol s = ParseGenusSymbol<Tint>(arg);
+      GenusSymbol<Tint> s = ParseGenusSymbol<Tint>(arg);
       MyMatrix<T> G = GenusSymbolRepresentative<T, Tint>(s, std::cerr);
       PrintReport(s, G);
     } else if (mode == "gram") {
@@ -111,7 +111,7 @@ int main(int argc, char *argv[]) {
           std::cout << label << " rank_below_3\n";
           continue;
         }
-        SpinorGenusData data =
+        SpinorGenusData<Tint> data =
             GenusSpinorData<T, Tint>(GenusSymbolOfGram<T, Tint>(G), G);
         std::cout << label << " " << data.n_proper() << " "
                   << *data.n_improper() << "\n";

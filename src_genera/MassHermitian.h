@@ -109,10 +109,11 @@ std::pair<T, T> DeterminantOverK(ImagQuadRing<T> const &ring,
 }
 
 // Whether the nonzero rational x is a norm from Q_p(sqrt D).
-template <typename T> bool IsLocalNormQuadratic(T const &x, int64_t D, int64_t p) {
-  using Tint = typename underlying_z_ring<T>::ring_type;
-  PadicClass cx = PadicFromRational<T, Tint>(x, p);
-  PadicClass cD = PadicFromInt64(D, p);
+template <typename T, typename Tint>
+bool IsLocalNormQuadratic(T const &x, int64_t D, Tint const &p) {
+  PadicClass<Tint> cx = PadicFromRational<T, Tint>(x, p);
+  PadicClass<Tint> cD =
+      PadicFromRational<T, Tint>(UniversalScalarConversion<T, int64_t>(D), p);
   return HilbertSymbolClass(cx, cD, p) == 1;
 }
 
@@ -210,17 +211,14 @@ std::optional<T> HermitianGenusMass(RealifiedRing<T, Tint> const &ring, [[maybe_
       norm_gen = GcdPair(norm_gen, val);
     }
   }
-  for (int64_t p = 2; p <= absD; p++) {
-    if (absD % p != 0 || !IsPrime<int64_t>(p)) {
-      continue;
-    }
+  for (Tint const &p : PrimeDivisors(UniversalScalarConversion<Tint, int64_t>(absD))) {
     bool d_is_norm = IsLocalNormQuadratic(d, D, p);
     T lambda;
     if (p != 2) {
       if (m % 2 == 1) {
         lambda = T(1) / T(2);
       } else {
-        lambda = (MyPowSigned<T>(UniversalScalarConversion<T, int64_t>(p), m / 2) + UniversalScalarConversion<T, int64_t>(d_is_norm ? 1 : -1)) / T(2);
+        lambda = (MyPowSigned<T>(UniversalScalarConversion<T, Tint>(p), m / 2) + UniversalScalarConversion<T, int64_t>(d_is_norm ? 1 : -1)) / T(2);
       }
     } else {
       int e = 0;

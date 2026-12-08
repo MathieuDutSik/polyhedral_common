@@ -314,7 +314,7 @@ void process(std::string const &mode, std::string const &FileGram1,
   if (odd_gram) {
     // the classes of the odd pairs (L, sigma), L in the genus of odd_gram:
     // the orbits of the odd overlattices of the classes of the even pairs
-    GenusSymbol S_odd = GenusSymbolOfGram<T, Tint>(*odd_gram);
+    GenusSymbol<Tint> S_odd = GenusSymbolOfGram<T, Tint>(*odd_gram);
     Tmass total_odd(0);
     size_t n_odd = 0;
     bool all_complete = n_without_mass == 0;

@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <optional>
 #include <random>
+#include <type_traits>
 #include <vector>
 // clang-format on
 
@@ -43,17 +44,17 @@
  */
 
 // The vector space A: its coordinate primes, 2 first.
-struct SpinorSpace {
-  std::vector<int64_t> primes;
+template <typename Tint> struct SpinorSpace {
+  std::vector<Tint> primes;
   int dim() const { return static_cast<int>(primes.size()) + 1; }
 };
 
 // The square class of the q-adic unit x as bits of A at the place q.
 template <typename Tint>
-uint64_t SpinorSquareClassBits(SpinorSpace const &A, Tint const &x,
-                               int64_t q) {
+uint64_t SpinorSquareClassBits(SpinorSpace<Tint> const &A, Tint const &x,
+                               std::type_identity_t<Tint> const &q) {
   if (q == 2) {
-    int64_t u = UniversalScalarConversion<int64_t, Tint>(ResInt(x, Tint(8)));
+    Tint u = ResInt(x, Tint(8));
     uint64_t bits = 0;
     if (u == 3 || u == 7) {
       bits |= 1;
@@ -67,7 +68,7 @@ uint64_t SpinorSquareClassBits(SpinorSpace const &A, Tint const &x,
   while (A.primes[idx] != q) {
     idx++;
   }
-  if (LegendreModQ<Tint>(x, q) == -1) {
+  if (jacobi_symbol(x, q) == -1) {
     return uint64_t(1) << (idx + 1);
   }
   return 0;
@@ -76,19 +77,18 @@ uint64_t SpinorSquareClassBits(SpinorSpace const &A, Tint const &x,
 // Delta_p(r) of Conway-Sloane: the unit part of r at p, and p^{v_p(r)}
 // at the other places.
 template <typename Tint>
-uint64_t SpinorDeltaAt(SpinorSpace const &A, Tint r, int64_t p) {
-  Tint p_T(static_cast<long>(p));
+uint64_t SpinorDeltaAt(SpinorSpace<Tint> const &A, Tint r, Tint const &p) {
   int v = 0;
-  while (ResInt(r, p_T) == 0) {
-    r /= p_T;
+  while (ResInt(r, p) == 0) {
+    r /= p;
     v++;
   }
   Tint pv(1);
   for (int i = 0; i < v; i++) {
-    pv *= p_T;
+    pv *= p;
   }
   uint64_t bits = SpinorSquareClassBits(A, r, p);
-  for (int64_t q : A.primes) {
+  for (Tint const &q : A.primes) {
     if (q != p) {
       bits ^= SpinorSquareClassBits(A, pv, q);
     }
@@ -98,9 +98,9 @@ uint64_t SpinorDeltaAt(SpinorSpace const &A, Tint r, int64_t p) {
 
 // Delta(r) for r prime to the primes of A: its class at every place.
 template <typename Tint>
-uint64_t SpinorDelta(SpinorSpace const &A, Tint const &r) {
+uint64_t SpinorDelta(SpinorSpace<Tint> const &A, Tint const &r) {
   uint64_t bits = 0;
-  for (int64_t q : A.primes) {
+  for (Tint const &q : A.primes) {
     bits ^= SpinorSquareClassBits(A, r, q);
   }
   return bits;
@@ -145,7 +145,8 @@ struct SpinorSubspace {
   for the supplement (i) at 2).
  */
 template <typename T, typename Tint>
-std::vector<Tint> SpinorAutomorphousNumbers(GenusSymbol const &s, int64_t p) {
+std::vector<Tint> SpinorAutomorphousNumbers(GenusSymbol<Tint> const &s,
+                                            Tint const &p) {
   int n = s.rank;
   std::vector<Tint> automorphs;
   auto count = [](std::vector<Tint> const &V, Tint const &x) -> int {
@@ -153,8 +154,8 @@ std::vector<Tint> SpinorAutomorphousNumbers(GenusSymbol const &s, int64_t p) {
   };
   if (p != 2) {
     std::vector<std::array<int, 3>> const &comps = s.sym_odd.at(p);
-    MyMatrix<T> G = OddPrimeLocalGram<T>(p, comps, n);
-    Tint up(static_cast<long>(ResLeastNonResidue(p)));
+    MyMatrix<T> G = OddPrimeLocalGram<T, Tint>(p, comps, n);
+    Tint up = LeastNonResidue(p);
     // the diagonal entries, each kept at most twice
     std::vector<Tint> I;
     for (int i = 0; i < n; i++) {
@@ -176,17 +177,16 @@ std::vector<Tint> SpinorAutomorphousNumbers(GenusSymbol const &s, int64_t p) {
       }
     }
     // the square classes u p^v
-    Tint p_T(static_cast<long>(p));
     std::vector<Tint> res;
     for (auto x : automorphs) {
       int v = 0;
-      while (ResInt(x, p_T) == 0) {
-        x /= p_T;
+      while (ResInt(x, p) == 0) {
+        x /= p;
         v++;
       }
-      Tint sq = (LegendreModQ<Tint>(x, p) == -1) ? up : Tint(1);
+      Tint sq = (jacobi_symbol(x, p) == -1) ? up : Tint(1);
       if (v % 2 == 1) {
-        sq *= p_T;
+        sq *= p;
       }
       if (count(res, sq) == 0) {
         res.push_back(sq);
@@ -270,9 +270,8 @@ std::vector<Tint> SpinorAutomorphousNumbers(GenusSymbol const &s, int64_t p) {
         ub /= Tint(2);
       }
       // u = ua / ub mod 8
-      int64_t ua8 = UniversalScalarConversion<int64_t, Tint>(ResInt(ua, Tint(8)));
-      int64_t ub8 = UniversalScalarConversion<int64_t, Tint>(ResInt(ub, Tint(8)));
-      int64_t u = ResMulI64(ua8, ResInvI64(ub8, 8), 8);
+      // (ub is its own inverse modulo 8)
+      Tint u = ResInt(Tint(ua * ub), Tint(8));
       if (v == 0 && u == 1) {
         automorphs.push_back(Tint(2));
       }
@@ -308,8 +307,8 @@ std::vector<Tint> SpinorAutomorphousNumbers(GenusSymbol const &s, int64_t p) {
   return res;
 }
 
-struct SpinorGenusData {
-  SpinorSpace A;
+template <typename Tint> struct SpinorGenusData {
+  SpinorSpace<Tint> A;
   SpinorSubspace kernel_proper;
   // with a representative: the improper kernel
   std::optional<SpinorSubspace> kernel_improper;
@@ -327,8 +326,8 @@ struct SpinorGenusData {
   int n_spinor_genera() const { return 1 << (A.dim() - kernel().rank()); }
   // The number of connected components of the l-neighbour graph, l odd and
   // prime to d: |Q| / |<Delta(l)>|.
-  template <typename Tint> int neighbor_components(int64_t l) const {
-    uint64_t delta = SpinorDelta(A, Tint(static_cast<long>(l)));
+  int neighbor_components(Tint const &l) const {
+    uint64_t delta = SpinorDelta(A, l);
     int n = n_spinor_genera();
     return kernel().contains(delta) ? n : n / 2;
   }
@@ -346,11 +345,11 @@ struct SpinorGenusData {
   the classes.
  */
 template <typename T, typename Tint>
-SpinorGenusData GenusSpinorData(GenusSymbol const &s,
+SpinorGenusData<Tint> GenusSpinorData(GenusSymbol<Tint> const &s,
                                 std::optional<MyMatrix<T>> const &G,
                                 bool indefinite = false) {
-  SpinorGenusData data;
-  data.A.primes.push_back(2);
+  SpinorGenusData<Tint> data;
+  data.A.primes.push_back(Tint(2));
   for (auto const &kv : s.sym_odd) {
     data.A.primes.push_back(kv.first);
   }
@@ -358,7 +357,7 @@ SpinorGenusData GenusSpinorData(GenusSymbol const &s,
     std::cerr << "GSPIN: too many primes in the determinant\n";
     throw TerminalException{1};
   }
-  for (int64_t p : data.A.primes) {
+  for (Tint const &p : data.A.primes) {
     for (auto const &r : SpinorAutomorphousNumbers<T, Tint>(s, p)) {
       data.kernel_proper.insert(SpinorDeltaAt(data.A, r, p));
     }
@@ -374,7 +373,7 @@ SpinorGenusData GenusSpinorData(GenusSymbol const &s,
   }
   // the norm valuations at the primes of A
   std::vector<int> norm_val;
-  for (int64_t p : data.A.primes) {
+  for (Tint const &p : data.A.primes) {
     if (p == 2) {
       norm_val.push_back(s.sym2[0][0] + 1 - s.sym2[0][3]);
     } else {
@@ -400,7 +399,7 @@ SpinorGenusData GenusSpinorData(GenusSymbol const &s,
     Tint q = UniversalScalarConversion<Tint, T>(qT);
     bool ok = true;
     for (size_t k = 0; k < data.A.primes.size(); k++) {
-      Tint p_T(static_cast<long>(data.A.primes[k]));
+      Tint const &p_T = data.A.primes[k];
       Tint y = q;
       int v = 0;
       while (ResInt(y, p_T) == 0) {
@@ -425,9 +424,8 @@ SpinorGenusData GenusSpinorData(GenusSymbol const &s,
       mult[f]++;
     }
     for (auto const &[f, m] : mult) {
-      int64_t f_i = UniversalScalarConversion<int64_t, Tint>(f);
       bool in_A = std::find(data.A.primes.begin(), data.A.primes.end(),
-                            f_i) != data.A.primes.end();
+                            f) != data.A.primes.end();
       if (!in_A && m % 2 == 1) {
         r *= f;
       }

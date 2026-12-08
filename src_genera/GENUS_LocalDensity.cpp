@@ -121,12 +121,12 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
     os.flush();
     n_written++;
   };
-  LocalDensityCache<T> cache;
+  LocalDensityCache<T, Tint> cache;
   std::map<std::vector<T>, GenusDensityDataFull<T, Tint>> genus_data;
-  FullRankOverlatticeCache<T> full_rank_cache;
+  FullRankOverlatticeCache<T, Tint> full_rank_cache;
   RootEmbeddingCache<Tint> root_cache;
   std::optional<RootMassSystem<Tint>> root_system;
-  RootFreeMassCaches<T> root_free_caches;
+  RootFreeMassCaches<T, Tint> root_free_caches;
   auto push = [&](T const &val) -> void {
     std::ostringstream oss;
     oss << val;
@@ -145,7 +145,7 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
     } else if (task == "euler_value") {
       int n, m;
       Tint detS, detT;
-      int64_t p;
+      Tint p;
       is >> n >> m >> detS >> detT >> p;
       push(EulerValueAtPrime<T, Tint>(
           GoodPrimeEulerTerms<Tint>(n, m, detS, detT), p));
@@ -155,23 +155,23 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
       is >> n >> m >> detS >> detT;
       push(GenericDensityPart<T, Tint>(n, m, detS, detT));
     } else if (task == "siegel_series") {
-      int64_t p;
+      Tint p;
       int m;
       is >> p >> m;
       MyMatrix<T> S = ReadSquareMatrixEntries<T>(is, m);
       emit(
           PolynomialToGAP(SiegelSeriesPolynomial<T, Tint>(S, p, cache.siegel)));
     } else if (task == "rank_one_density") {
-      int64_t p;
+      Tint p;
       T a;
       int n;
       is >> p >> n;
       MyMatrix<T> Tg = ReadSquareMatrixEntries<T>(is, n);
       is >> a;
-      SiegelJordanBlocks q = SiegelJordanBlocksOf<T, Tint>(Tg / T(2), p);
-      push(RankOneDensity<T>(q, PadicFromRational<T, Tint>(a, p), cache.bad));
+      SiegelJordanBlocks<Tint> q = SiegelJordanBlocksOf<T, Tint>(Tg / T(2), p);
+      push(RankOneDensity<T, Tint>(q, PadicFromRational<T, Tint>(a, p), cache.bad));
     } else if (task == "unit_chain") {
-      int64_t p;
+      Tint p;
       int n, m;
       is >> p >> n;
       MyMatrix<T> Tg = ReadSquareMatrixEntries<T>(is, n);
@@ -185,13 +185,13 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
         emit("fail");
       }
     } else if (task == "counting") {
-      int64_t p;
+      Tint p;
       int n, m;
       is >> p >> n;
       MyMatrix<T> Tg = ReadSquareMatrixEntries<T>(is, n);
       is >> m;
       MyMatrix<T> S = ReadSquareMatrixEntries<T>(is, m);
-      std::optional<T> opt = CountingDensity<T>(
+      std::optional<T> opt = CountingDensity<T, Tint>(
           OddDiagonalClasses<T, Tint>(S, p), OddDiagonalClasses<T, Tint>(Tg, p),
           p, cache.bad);
       if (opt) {
@@ -200,17 +200,17 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
         emit("fail");
       }
     } else if (task == "reduction") {
-      int64_t p;
+      Tint p;
       int n, m;
       is >> p >> n;
       MyMatrix<T> Tg = ReadSquareMatrixEntries<T>(is, n);
       is >> m;
       MyMatrix<T> S = ReadSquareMatrixEntries<T>(is, m);
-      push(DensityOddDiagonal<T>(OddDiagonalClasses<T, Tint>(S, p),
+      push(DensityOddDiagonal<T, Tint>(OddDiagonalClasses<T, Tint>(S, p),
                                  OddDiagonalClasses<T, Tint>(Tg, p), p,
                                  cache.bad));
     } else if (task == "overlattice") {
-      int64_t p;
+      Tint p;
       int n, m;
       is >> p >> n;
       MyMatrix<T> Tg = ReadSquareMatrixEntries<T>(is, n);
@@ -224,13 +224,13 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
         emit("fail");
       }
     } else if (task == "brute_force") {
-      int64_t p;
+      Tint p;
       int k, n, m;
       is >> p >> k >> n;
       MyMatrix<T> Tg = ReadSquareMatrixEntries<T>(is, n);
       is >> m;
       MyMatrix<T> S = ReadSquareMatrixEntries<T>(is, m);
-      std::optional<T> opt = BruteForceDensity<T>(S, Tg, p, k);
+      std::optional<T> opt = BruteForceDensity<T, Tint>(S, Tg, p, k);
       if (opt) {
         push(*opt);
       } else {
@@ -305,7 +305,7 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
       std::vector<std::array<int, 5>> raw = TwoAdicSymbolRaw<T, Tint>(Tg);
       int v_det = RationalValuation(DeterminantMat(Tg), 2);
       std::optional<std::vector<int>> key =
-          LocalSymbolKeyModular(UniversalMatrixConversion<Tint, T>(Tg), 2, v_det);
+          LocalSymbolKeyModular(UniversalMatrixConversion<Tint, T>(Tg), Tint(2), v_det);
       std::vector<std::array<int, 5>> modular;
       if (key) {
         for (size_t i = 0; i + 4 < key->size(); i += 5) {
@@ -327,7 +327,7 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
       MyMatrix<T> S = ReadSquareMatrixEntries<T>(is, n);
       push(FullRankRepresentationMass<T, Tint>(S, Tg, full_rank_cache));
     } else if (task == "alpha_unimodular") {
-      int64_t p;
+      Tint p;
       int k, xi_T, m;
       is >> p >> k >> xi_T >> m;
       MyMatrix<T> S = ReadSquareMatrixEntries<T>(is, m);

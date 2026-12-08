@@ -26,13 +26,14 @@
  */
 
 // The diagonal factor M_p(species) of Conway-Sloane, Table 2.
-template <typename T> T DiagonalFactorMp(int species, int64_t p) {
+template <typename T, typename Tint>
+T DiagonalFactorMp(int species, Tint const &p) {
   if (species == 0) {
     return T(1);
   }
   int n = (species > 0) ? species : -species;
   int s = (n + 1) / 2;
-  T p_T = UniversalScalarConversion<T, int64_t>(p);
+  T p_T = UniversalScalarConversion<T, Tint>(p);
   T mp(2);
   T pk(1);
   for (int k = 1; k < s; k++) {
@@ -51,9 +52,9 @@ template <typename T> T DiagonalFactorMp(int species, int64_t p) {
 // of the determinant of the component of the Gram matrix itself).
 template <typename T, typename Tint>
 std::vector<std::array<int, 3>> OddSymbolOfGram(MyMatrix<T> const &Gram,
-                                                int64_t p) {
+                                                Tint const &p) {
   std::vector<std::array<int, 3>> sym = OddLocalSymbol<T, Tint>(Gram, p);
-  int leg2 = kronecker_symbol<int64_t>(2, p);
+  int leg2 = kronecker_symbol<Tint>(Tint(2), p);
   for (auto &c : sym) {
     if (c[1] % 2 == 1) {
       c[2] *= leg2;
@@ -62,9 +63,10 @@ std::vector<std::array<int, 3>> OddSymbolOfGram(MyMatrix<T> const &Gram,
   return sym;
 }
 
-inline std::vector<int> SpeciesListOdd(std::vector<std::array<int, 3>> const &sym,
-                                       int64_t p) {
-  int leg_m1 = (p % 4 == 1) ? 1 : -1;
+template <typename Tint>
+std::vector<int> SpeciesListOdd(std::vector<std::array<int, 3>> const &sym,
+                                       Tint const &p) {
+  int leg_m1 = (ResInt(p, Tint(4)) == 1) ? 1 : -1;
   std::vector<int> res;
   for (auto const &c : sym) {
     int n = c[1];
@@ -121,13 +123,13 @@ SpeciesListTwo(std::vector<std::array<int, 5>> const &sym) {
 
 // The p-mass m_p, as q * sqrt(r): the cross terms may be half-integral
 // powers of p.
-template <typename T>
+template <typename T, typename Tint>
 PiRadical<T> PMass(std::vector<int> const &species,
                    std::vector<std::array<int, 2>> const &scale_rank,
-                   int64_t p) {
+                   Tint const &p) {
   T val(1);
   for (int s : species) {
-    val *= DiagonalFactorMp<T>(s, p);
+    val *= DiagonalFactorMp<T, Tint>(s, p);
   }
   int ct2 = 0;
   for (size_t j = 0; j < scale_rank.size(); j++) {
@@ -137,14 +139,14 @@ PiRadical<T> PMass(std::vector<int> const &species,
     }
   }
   return PiRadicalRational<T>(val) *
-         RationalHalfPower<T>(UniversalScalarConversion<T, int64_t>(p), ct2);
+         RationalHalfPower<T>(UniversalScalarConversion<T, Tint>(p), ct2);
 }
 
 // The standard p-mass std_p of a lattice of rank n and determinant det.
 template <typename T, typename Tint>
-T StandardPMass(int n, Tint const &det, int64_t p) {
+T StandardPMass(int n, Tint const &det, Tint const &p) {
   int s = (n + 1) / 2;
-  T p_T = UniversalScalarConversion<T, int64_t>(p);
+  T p_T = UniversalScalarConversion<T, Tint>(p);
   T std_inv(2);
   T pk(1);
   for (int k = 1; k < s; k++) {
@@ -155,7 +157,7 @@ T StandardPMass(int n, Tint const &det, int64_t p) {
     Tint D = SignedPowerTint(s, det);
     // the Kronecker symbol (4 D / p): 0 at p = 2 and at p | D
     int eps = (p == 2) ? 0 : kronecker_symbol<Tint>(
-                                 D, UniversalScalarConversion<Tint, int64_t>(p));
+                                 D, p);
     T ps = MyPow<T>(p_T, s);
     std_inv *= T(1) - UniversalScalarConversion<T, int64_t>(eps) / ps;
   }
@@ -169,7 +171,7 @@ template <typename T, typename Tint> T GenusMass(MyMatrix<T> const &Gram) {
   }
   Tint det = DeterminantTint<T, Tint>(Gram);
   int s = (n + 1) / 2;
-  std::vector<int64_t> primes = BadPrimes<Tint>(Tint(1), det);
+  std::vector<Tint> primes = BadPrimes<Tint>(Tint(1), det);
   // the standard mass
   PiRadical<T> std_mass = {T(2), T(-n * (n + 1)) / T(4), T(1)};
   for (int j = 1; j <= n; j++) {
@@ -180,18 +182,18 @@ template <typename T, typename Tint> T GenusMass(MyMatrix<T> const &Gram) {
   }
   if (n % 2 == 0) {
     // the conductor of the L-function, whose value is a sum of |d| terms
-    int64_t d = UniversalScalarConversion<int64_t, Tint>(
-        FundamentalDiscriminantTint(SignedPowerTint(s, det)));
-    std_mass = std_mass * LQuadraticValue<T>(s, d);
+    Tint d = FundamentalDiscriminantTint(SignedPowerTint(s, det));
+    std_mass = std_mass * LQuadraticValue<T>(
+                              s, UniversalScalarConversion<int64_t, Tint>(d));
     // the Euler factors at the primes of the local symbols
-    for (int64_t p : primes) {
-      T ps = MyPow<T>(UniversalScalarConversion<T, int64_t>(p), s);
-      T fac = T(1) - UniversalScalarConversion<T, int64_t>(kronecker_symbol<int64_t>(d, p)) / ps;
+    for (Tint const &p : primes) {
+      T ps = MyPow<T>(UniversalScalarConversion<T, Tint>(p), s);
+      T fac = T(1) - UniversalScalarConversion<T, int64_t>(kronecker_symbol<Tint>(d, p)) / ps;
       std_mass = std_mass * PiRadicalRational<T>(fac);
     }
   }
   PiRadical<T> mass = std_mass;
-  for (int64_t p : primes) {
+  for (Tint const &p : primes) {
     PiRadical<T> m_p = PiRadicalRational<T>(T(1));
     if (p == 2) {
       std::vector<std::array<int, 5>> sym = TwoAdicSymbolRaw<T, Tint>(Gram);
@@ -207,7 +209,7 @@ template <typename T, typename Tint> T GenusMass(MyMatrix<T> const &Gram) {
           n_I_I++;
         }
       }
-      m_p = PMass<T>(SpeciesListTwo(sym), scale_rank, p);
+      m_p = PMass<T, Tint>(SpeciesListTwo(sym), scale_rank, p);
       T type_factor(1);
       int e = n_I_I - n_II;
       type_factor *= MyPow<T>(T(2), (e >= 0 ? e : -e));
@@ -221,7 +223,7 @@ template <typename T, typename Tint> T GenusMass(MyMatrix<T> const &Gram) {
       for (auto const &c : sym) {
         scale_rank.push_back({c[0], c[1]});
       }
-      m_p = PMass<T>(SpeciesListOdd(sym, p), scale_rank, p);
+      m_p = PMass<T, Tint>(SpeciesListOdd(sym, p), scale_rank, p);
     }
     mass = mass * m_p *
            PiRadicalRational<T>(T(1) / StandardPMass<T, Tint>(n, det, p));

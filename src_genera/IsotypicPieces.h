@@ -39,14 +39,11 @@
   modulo 8 at 2) and the Hasse invariant.
  */
 template <typename T, typename Tint>
-std::vector<int64_t> StartKey(GenusSymbol const &gs, Tint const &d,
-                              std::vector<Tint> const &group_primes,
-                              std::ostream &os) {
-  std::set<int64_t> gp;
-  for (auto const &p : group_primes) {
-    gp.insert(UniversalScalarConversion<int64_t, Tint>(p));
-  }
-  std::vector<int64_t> key{gs.rank, gs.even ? 1 : 0};
+std::vector<Tint> StartKey(GenusSymbol<Tint> const &gs, Tint const &d,
+                           std::vector<Tint> const &group_primes,
+                           std::ostream &os) {
+  std::set<Tint> gp(group_primes.begin(), group_primes.end());
+  std::vector<Tint> key{Tint(gs.rank), Tint(gs.even ? 1 : 0)};
   for (auto const &[p, comps] : gs.sym_odd) {
     if (gp.count(p) == 0) {
       key.push_back(p);
@@ -55,38 +52,23 @@ std::vector<int64_t> StartKey(GenusSymbol const &gs, Tint const &d,
       }
     }
   }
-  key.push_back(-1);
-  if (gp.count(2) == 0) {
+  key.push_back(Tint(-1));
+  if (gp.count(Tint(2)) == 0) {
     for (auto const &cc : gs.sym2) {
       key.insert(key.end(), cc.begin(), cc.end());
     }
   }
-  key.push_back(-1);
+  key.push_back(Tint(-1));
   std::vector<T> diag =
       RationalDiagonalForm(GenusSymbolRepresentative<T, Tint>(gs, os));
-  for (int64_t p : gp) {
-    Tint u = d;
-    int v = 0;
-    Tint p_i(static_cast<long>(p));
-    while (ResInt(u, p_i) == 0) {
-      u /= p_i;
-      v++;
-    }
-    int64_t m = (p == 2) ? 8 : p;
-    int64_t u_m = UniversalScalarConversion<int64_t, Tint>(ResInt(u, Tint(static_cast<long>(m))));
-    int64_t cls = u_m;
-    if (p != 2) {
-      // the Legendre symbol of u modulo p
-      int64_t x = 1;
-      for (int64_t k = 0; k < (p - 1) / 2; k++) {
-        x = (x * u_m) % p;
-      }
-      cls = (x == 1) ? 1 : -1;
-    }
+  for (Tint const &p : gp) {
+    PadicClass<Tint> c =
+        PadicFromRational<T, Tint>(UniversalScalarConversion<T, Tint>(d), p);
     key.push_back(p);
-    key.push_back(v % 2);
-    key.push_back(cls);
-    key.push_back(HasseInvariantDiagonal<T, Tint>(diag, p));
+    key.push_back(Tint(c.val % 2));
+    // the Legendre symbol of the unit part at an odd p
+    key.push_back((p == 2) ? c.unit : Tint(jacobi_symbol(c.unit, p)));
+    key.push_back(Tint(HasseInvariantDiagonal<T, Tint>(diag, p)));
   }
   return key;
 }
@@ -588,7 +570,7 @@ IsotypicPiecesMaximalOrder(GroupLattice<T> const &M, int c,
     }
     extra = next;
   }
-  std::map<std::vector<int64_t>, std::pair<Tint, GenusSymbol>> starts_X;
+  std::map<std::vector<Tint>, std::pair<Tint, GenusSymbol<Tint>>> starts_X;
   for (auto const &d_out : dets_X_out) {
     for (auto const &e : extra) {
       for (bool even : {true, false}) {
@@ -597,7 +579,7 @@ IsotypicPiecesMaximalOrder(GroupLattice<T> const &M, int c,
           // class at them (several when End_G(rho) is a field K != Q: a
           // hermitian form <a> over K / K^+ depends on a modulo the local
           // norms)
-          std::vector<int64_t> key = StartKey<T, Tint>(gs, d_out * e,
+          std::vector<Tint> key = StartKey<T, Tint>(gs, d_out * e,
                                                        group_primes, os);
           auto iter = starts_X.find(key);
           if (iter == starts_X.end() || d_out * e < iter->second.first) {

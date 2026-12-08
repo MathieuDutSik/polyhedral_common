@@ -35,28 +35,29 @@
 // The Jordan invariants at an odd prime: for every level, its rank and the
 // Legendre symbol of the product of its units (of T / 2; the factor 2 is a
 // unit and changes the classes of both sides alike).
-inline std::vector<std::array<int, 3>>
-OddLocalSymbolFromClasses(std::vector<PadicClass> const &classes,
-                          T_small_prime p) {
-  std::map<int, std::pair<int, T_residue>> levels;
+template <typename Tint>
+std::vector<std::array<int, 3>>
+OddLocalSymbolFromClasses(std::vector<PadicClass<Tint>> const &classes,
+                          Tint const &p) {
+  std::map<int, std::pair<int, Tint>> levels;
   for (auto const &c : classes) {
     auto &lv = levels[c.val];
     if (lv.first == 0) {
       lv.second = 1;
     }
     lv.first++;
-    lv.second = ResMul(lv.second, c.unit, p);
+    lv.second = ResidueProduct(lv.second, c.unit, p);
   }
   std::vector<std::array<int, 3>> res;
   for (auto const &kv : levels) {
-    res.push_back({kv.first, kv.second.first, ResKronecker(kv.second.second, p)});
+    res.push_back({kv.first, kv.second.first, jacobi_symbol(kv.second.second, p)});
   }
   return res;
 }
 
 template <typename T, typename Tint>
 std::vector<std::array<int, 3>> OddLocalSymbol(MyMatrix<T> const &Gram,
-                                               int64_t p) {
+                                               Tint const &p) {
   return OddLocalSymbolFromClasses(OddDiagonalClasses<T, Tint>(Gram, p), p);
 }
 
@@ -152,8 +153,9 @@ CanonicalTwoAdicReduction(std::vector<std::array<int, 5>> sym) {
 // <u> + h = <u, 1, -1> have the oddity u of <u>. The determinants are kept
 // mod 8 (Sage's symbol_tuple_list); they depend on the decomposition, the
 // canonical symbol below does not.
-inline std::vector<std::array<int, 5>>
-TwoAdicSymbolFromSplitting(std::vector<SiegelJordanBlock> const &blocks) {
+template <typename Tint>
+std::vector<std::array<int, 5>>
+TwoAdicSymbolFromSplitting(std::vector<SiegelJordanBlock<Tint>> const &blocks) {
   std::map<int, std::array<int, 5>> comp;
   for (auto const &b : blocks) {
     int s = (b.kind == SiegelBlockKind::Unit) ? b.e + 1 : b.e;
@@ -164,9 +166,9 @@ TwoAdicSymbolFromSplitting(std::vector<SiegelJordanBlock> const &blocks) {
     auto &c = iter->second;
     if (b.kind == SiegelBlockKind::Unit) {
       c[1] += 1;
-      c[2] = (c[2] * static_cast<int>(b.unit)) % 8;
+      c[2] = (c[2] * UniversalScalarConversion<int, Tint>(b.unit)) % 8;
       c[3] = 1;
-      c[4] = (c[4] + static_cast<int>(b.unit)) % 8;
+      c[4] = (c[4] + UniversalScalarConversion<int, Tint>(b.unit)) % 8;
     } else if (b.kind == SiegelBlockKind::H) {
       c[1] += 2;
       c[2] = (c[2] * 7) % 8;
@@ -197,7 +199,7 @@ std::vector<std::array<int, 5>> TwoAdicSymbol(MyMatrix<T> const &Gram) {
 
 // The local symbol at p flattened to integers: equal iff locally isometric
 template <typename T, typename Tint>
-std::vector<int> LocalSymbolKey(MyMatrix<T> const &Gram, int64_t p) {
+std::vector<int> LocalSymbolKey(MyMatrix<T> const &Gram, Tint const &p) {
   std::vector<int> key;
   if (p == 2) {
     for (auto const &c : TwoAdicSymbol<T, Tint>(Gram)) {
@@ -215,9 +217,13 @@ std::vector<int> LocalSymbolKey(MyMatrix<T> const &Gram, int64_t p) {
   The entries of Gram are of type int64_t or an unbounded integer: only their
   residues modulo M <= 2^30 are used.
  */
-template <typename Tval>
+template <typename Tval, typename Tint>
 std::optional<std::vector<int>>
-LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, T_small_prime p, int v_det) {
+LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, Tint const &p_T, int v_det) {
+  if (p_T > Tint(1 << 30)) {
+    return {};
+  }
+  T_small_prime p = UniversalScalarConversion<T_small_prime, Tint>(p_T);
   int n = Gram.rows();
   int K = v_det + 5;
   T_residue M = 1;
@@ -232,6 +238,8 @@ LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, T_small_prime p, int v_det) {
     for (int j = 0; j < n; j++) {
       if constexpr (std::is_same_v<Tval, int64_t>) {
         A(i, j) = ResModSigned(Gram(i, j), M);
+      } else if constexpr (std::is_same_v<Tval, T_residue>) {
+        A(i, j) = Gram(i, j) % M;
       } else {
         A(i, j) = ResModOf<Tval>(Gram(i, j), M);
       }
@@ -245,8 +253,8 @@ LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, T_small_prime p, int v_det) {
     active.erase(std::find(active.begin(), active.end(), i));
   };
   T_residue pe_div;
-  std::vector<SiegelJordanBlock> blocks2;
-  std::vector<PadicClass> classes;
+  std::vector<SiegelJordanBlock<int64_t>> blocks2;
+  std::vector<PadicClass<int64_t>> classes;
   T_residue inv2 = (p == 2) ? 0 : ResInv(T_residue(2), p);
   while (!active.empty()) {
     int best_v = K + 1, bi = -1, bj = -1;
@@ -301,9 +309,9 @@ LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, T_small_prime p, int v_det) {
         }
       }
       if (p == 2) {
-        blocks2.push_back({e - 1, SiegelBlockKind::Unit, u % 8});
+        blocks2.push_back({e - 1, SiegelBlockKind::Unit, ResToSigned(u % 8)});
       } else {
-        classes.push_back({e, ResMul(u % p, inv2, p)});
+        classes.push_back({e, ResToSigned(ResMul(u % p, inv2, p))});
       }
     } else {
       int i = bi, j = bj;
@@ -345,7 +353,7 @@ LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, T_small_prime p, int v_det) {
       key.insert(key.end(), c.begin(), c.end());
     }
   } else {
-    for (auto const &c : OddLocalSymbolFromClasses(classes, p)) {
+    for (auto const &c : OddLocalSymbolFromClasses(classes, ResToSigned(p))) {
       key.insert(key.end(), c.begin(), c.end());
     }
   }
@@ -353,7 +361,7 @@ LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, T_small_prime p, int v_det) {
 }
 
 template <typename T, typename Tint>
-bool LocallyIsometric(MyMatrix<T> const &G1, MyMatrix<T> const &G2, int64_t p) {
+bool LocallyIsometric(MyMatrix<T> const &G1, MyMatrix<T> const &G2, Tint const &p) {
   return LocalSymbolKey<T, Tint>(G1, p) == LocalSymbolKey<T, Tint>(G2, p);
 }
 
@@ -386,29 +394,29 @@ bool LocallyIsometric(MyMatrix<T> const &G1, MyMatrix<T> const &G2, int64_t p) {
  */
 
 // The unimodular / non-unimodular split of a Gram matrix at p.
-template <typename T> struct UnimodularSplit {
+template <typename T, typename Tint> struct UnimodularSplit {
   // the rank of the unimodular component, and its determinant class
   int r_U;
-  T_residue detU_unit;
+  Tint detU_unit;
   // the Gram matrix of the rest, integral, in the normalization of the input
   MyMatrix<T> P;
 };
 
 template <typename T, typename Tint>
-UnimodularSplit<T> ComputeUnimodularSplit(MyMatrix<T> const &Tgram,
-                                          T_small_prime p) {
-  UnimodularSplit<T> res;
+UnimodularSplit<T, Tint> ComputeUnimodularSplit(MyMatrix<T> const &Tgram,
+                                          Tint const &p) {
+  UnimodularSplit<T, Tint> res;
   res.r_U = 0;
-  T_residue M = UnitModulus(p);
+  Tint M = UnitModulus(p);
   res.detU_unit = 1;
   std::vector<MyMatrix<T>> blocksP;
   if (p == 2) {
-    SiegelJordanBlocks q = JordanBlocks2<T, Tint>(Tgram / T(2));
+    SiegelJordanBlocks<Tint> q = JordanBlocks2<T, Tint>(Tgram / T(2));
     for (auto const &b : q.blocks) {
       if (b.kind == SiegelBlockKind::Unit) {
         // 2^e u in T / 2, so 2^{e+1} u in T: never unimodular for even T
         MyMatrix<T> G(1, 1);
-        G(0, 0) = MyPowSigned(T(2), b.e + 1) * UniversalScalarConversion<T, int64_t>(b.unit);
+        G(0, 0) = MyPowSigned(T(2), b.e + 1) * UniversalScalarConversion<T, Tint>(b.unit);
         blocksP.push_back(G);
         continue;
       }
@@ -425,23 +433,23 @@ UnimodularSplit<T> ComputeUnimodularSplit(MyMatrix<T> const &Tgram,
       G(1, 0) = scale;
       if (b.e == 0) {
         res.r_U += 2;
-        res.detU_unit = ResMul(res.detU_unit,
-                               T_residue((b.kind == SiegelBlockKind::H) ? 7 : 3), M);
+        res.detU_unit = ResidueProduct(
+            res.detU_unit, Tint((b.kind == SiegelBlockKind::H) ? 7 : 3), M);
       } else {
         blocksP.push_back(G);
       }
     }
   } else {
-    std::vector<PadicClass> D = OddDiagonalClasses<T, Tint>(Tgram, p);
+    std::vector<PadicClass<Tint>> D = OddDiagonalClasses<T, Tint>(Tgram, p);
     for (auto const &c : D) {
       // the diagonal entry 2 c of T
       if (c.val == 0) {
         res.r_U++;
-        res.detU_unit = ResMul(res.detU_unit, ResMul(T_residue(2), c.unit, M), M);
+        res.detU_unit = ResidueProduct(res.detU_unit, Tint(2 * c.unit), M);
       } else {
         MyMatrix<T> G(1, 1);
-        G(0, 0) = T(2) * MyPowSigned(UniversalScalarConversion<T, int64_t>(p), c.val) *
-                  UniversalScalarConversion<T, int64_t>(c.unit);
+        G(0, 0) = T(2) * MyPowSigned(UniversalScalarConversion<T, Tint>(p), c.val) *
+                  UniversalScalarConversion<T, Tint>(c.unit);
         blocksP.push_back(G);
       }
     }
@@ -479,8 +487,9 @@ template <typename T> bool LatticeContained(MyMatrix<T> const &B1,
 // A basis of the left kernel {c : c G = 0 mod p} of an integral G, one
 // vector per free unknown of the echelon form of the system: the vector of
 // the free unknown f has a 1 at f and 0 at the other free unknowns.
-template <typename T>
-ModMatrix KernelBasisModP(MyMatrix<T> const &G, T_small_prime p) {
+template <typename T, typename Tint>
+ModMatrix KernelBasisModP(MyMatrix<T> const &G, Tint const &p_T) {
+  T_small_prime p = ResidueModulusOf(p_T);
   // the columns of G mod p, as the rows of the system c G = 0
   RowSpaceModP rs =
       ComputeRowSpaceModP(ModMatrixOfMatrix(MyMatrix<T>(G.transpose()), p), p);
@@ -489,11 +498,12 @@ ModMatrix KernelBasisModP(MyMatrix<T> const &G, T_small_prime p) {
 
 // The vectors c of (Z/p)^m with c G = 0 mod p, one per line (first non-zero
 // coordinate 1).
-template <typename T>
+template <typename T, typename Tint>
 std::vector<ModVector> ProjectiveKernelModP(MyMatrix<T> const &G,
-                                            T_small_prime p) {
+                                            Tint const &p_T) {
   int m = G.rows();
-  ModMatrix basis = KernelBasisModP(G, p);
+  ModMatrix basis = KernelBasisModP(G, p_T);
+  T_small_prime p = ResidueModulusOf(p_T);
   int t = basis.rows();
   std::vector<ModVector> dirs;
   uint64_t total = CheckedPow<uint64_t>(p, t);
@@ -525,10 +535,10 @@ std::vector<ModVector> ProjectiveKernelModP(MyMatrix<T> const &G,
 }
 
 template <typename T, typename Tint>
-OverlatticeSet<T> EnumerateOverlattices(MyMatrix<T> const &R, int64_t p) {
+OverlatticeSet<T> EnumerateOverlattices(MyMatrix<T> const &R, Tint const &p) {
   int m = R.rows();
   bool even = (p == 2);
-  T p_T = UniversalScalarConversion<T, int64_t>(p);
+  T p_T = UniversalScalarConversion<T, Tint>(p);
   OverlatticeSet<T> os;
   os.basis.push_back(IdentityMat<T>(m));
   os.gram.push_back(R);
@@ -613,8 +623,8 @@ MyMatrix<T> BlockDiagonal2(MyMatrix<T> const &A, MyMatrix<T> const &B) {
   densities themselves, since its two sides have different ranks.
  */
 template <typename T, typename Tint>
-T TrueAlphaUnimodularTarget(MyMatrix<T> const &S, int64_t p, int k, int xi_T,
-                            SiegelSeriesCache<T> &cache) {
+T TrueAlphaUnimodularTarget(MyMatrix<T> const &S, Tint const &p, int k, int xi_T,
+                            SiegelSeriesCache<T, Tint> &cache) {
   T val = AlphaUnimodularTarget<T, Tint>(S, p, k, xi_T, cache);
   if (p == 2) {
     val /= MyPowSigned(T(2), S.rows() - 1);
@@ -630,11 +640,11 @@ T TrueAlphaUnimodularTarget(MyMatrix<T> const &S, int64_t p, int k, int xi_T,
  */
 template <typename T, typename Tint>
 T PrimitiveDensityOverlattices(MyMatrix<T> const &S, OverlatticeSet<T> const &os,
-                               int64_t p, int k_N, int xi_N, int n,
-                               SiegelSeriesCache<T> &cache) {
+                               Tint const &p, int k_N, int xi_N, int n,
+                               SiegelSeriesCache<T, Tint> &cache) {
   int m = S.rows();
   int c = m + 1 - n;
-  T p_T = UniversalScalarConversion<T, int64_t>(p);
+  T p_T = UniversalScalarConversion<T, Tint>(p);
   size_t K = os.basis.size();
   std::vector<T> f(K), g(K);
   for (size_t i = 0; i < K; i++) {
@@ -708,7 +718,7 @@ bool OverlatticeFitsInt64(MyMatrix<T> const &R, Tint const &bound) {
 
 template <typename T, typename Tint, typename Tval>
 std::vector<ElementaryOverlatticeClass<T>>
-ElementaryOverlatticeClassesKernel(MyMatrix<T> const &R, int64_t p) {
+ElementaryOverlatticeClassesKernel(MyMatrix<T> const &R, Tint const &p) {
   int m = R.rows();
   // the kernel basis as signed integers: the lifts below are integral
   ModMatrix kb_mod = KernelBasisModP(R, p);
@@ -719,8 +729,8 @@ ElementaryOverlatticeClassesKernel(MyMatrix<T> const &R, int64_t p) {
       kb[i][j] = UniversalScalarConversion<Tval, int64_t>(ResToSigned(kb_mod(i, j)));
     }
   }
-  Tval p_V = UniversalScalarConversion<Tval, int64_t>(p);
-  size_t p_s = static_cast<size_t>(p);
+  Tval p_V = UniversalScalarConversion<Tval, Tint>(p);
+  size_t p_s = ResidueModulusOf(p);
   Tval p2 = p_V * p_V;
   Tval mod_q = (p == 2) ? Tval(Tval(2) * p2) : p2;
   // ResInt of a possibly negative value, in [0, mod)
@@ -808,7 +818,7 @@ ElementaryOverlatticeClassesKernel(MyMatrix<T> const &R, int64_t p) {
   }
   std::map<std::pair<int, std::vector<int>>, size_t> index;
   std::vector<ElementaryOverlatticeClass<T>> classes;
-  int v_det_R = RationalValuation(DeterminantMat(R), p);
+  int v_det_R = rational_prime_valuation(DeterminantMat(R), p);
   // A basis of R + W: the rows of W lifted to c_r / p replace the basis
   // vectors e_i at the free columns of their pivots (a row of W in reduced
   // echelon form has a 1 at its pivot and 0 at the other pivots, so the
@@ -870,7 +880,7 @@ ElementaryOverlatticeClassesKernel(MyMatrix<T> const &R, int64_t p) {
       }
     }
     std::optional<std::vector<int>> opt =
-        LocalSymbolKeyModular<Tval>(gram, p, v_det_R - 2 * k);
+        LocalSymbolKeyModular<Tval, Tint>(gram, p, v_det_R - 2 * k);
     std::vector<int> sym =
         opt ? *opt
             : LocalSymbolKey<T, Tint>(UniversalMatrixConversion<T, Tval>(gram),
@@ -970,11 +980,10 @@ ElementaryOverlatticeClassesKernel(MyMatrix<T> const &R, int64_t p) {
 
 template <typename T, typename Tint>
 std::vector<ElementaryOverlatticeClass<T>>
-ElementaryOverlatticeClasses(MyMatrix<T> const &R, int64_t p) {
+ElementaryOverlatticeClasses(MyMatrix<T> const &R, Tint const &p) {
   // the lifts have entries below m p^2, and q_of and b_of sum products of
   // two residues modulo p by one modulo 2 p^2
-  Tint p_T = UniversalScalarConversion<Tint, int64_t>(p);
-  Tint bound = Tint(R.rows()) * p_T * p_T;
+  Tint bound = Tint(R.rows()) * p * p;
   if (OverlatticeFitsInt64<T, Tint>(R, bound) &&
       OverlatticeFitsInt64<T, Tint>(IdentityMat<T>(R.rows()), Tint(2 * bound))) {
     return ElementaryOverlatticeClassesKernel<T, Tint, int64_t>(R, p);
@@ -985,11 +994,11 @@ ElementaryOverlatticeClasses(MyMatrix<T> const &R, int64_t p) {
 template <typename T, typename Tint>
 T PrimitiveDensityElementary(
     MyMatrix<T> const &S,
-    std::vector<ElementaryOverlatticeClass<T>> const &classes, int64_t p,
-    int k_N, int xi_N, int n, SiegelSeriesCache<T> &cache) {
+    std::vector<ElementaryOverlatticeClass<T>> const &classes, Tint const &p,
+    int k_N, int xi_N, int n, SiegelSeriesCache<T, Tint> &cache) {
   int m = S.rows();
   int c = m + 1 - n;
-  T p_T = UniversalScalarConversion<T, int64_t>(p);
+  T p_T = UniversalScalarConversion<T, Tint>(p);
   T g(0);
   for (auto const &cls : classes) {
     MyMatrix<T> G = (m == 0) ? cls.gram : BlockDiagonal2(S, cls.gram);
@@ -1012,17 +1021,17 @@ T PrimitiveDensityElementary(
  */
 template <typename T, typename Tint>
 std::optional<T> OverlatticeDensity(MyMatrix<T> const &S, MyMatrix<T> const &Tgram,
-                                    int64_t p, SiegelSeriesCache<T> &cache) {
+                                    Tint const &p, SiegelSeriesCache<T, Tint> &cache) {
   int n = Tgram.rows();
-  UnimodularSplit<T> us = ComputeUnimodularSplit<T, Tint>(Tgram, p);
+  UnimodularSplit<T, Tint> us = ComputeUnimodularSplit<T, Tint>(Tgram, p);
   int mP = us.P.rows();
   int n_N = n + mP;
   if (n_N % 2 != 0) {
     return {};
   }
   // det N = (-1)^{mP} det U up to squares
-  int64_t detN = SignedPower(mP, ResToSigned(us.detU_unit));
-  int xi_N = kronecker_symbol<int64_t>(SignedPower(n_N / 2, detN), p);
+  Tint detN = SignedPowerTint(mP, us.detU_unit);
+  int xi_N = kronecker_symbol<Tint>(SignedPowerTint(n_N / 2, detN), p);
   if (mP == 0) {
     return AlphaUnimodularTarget<T, Tint>(S, p, n / 2, xi_N, cache);
   }
@@ -1062,8 +1071,8 @@ std::optional<T> OverlatticeDensity(MyMatrix<T> const &S, MyMatrix<T> const &Tgr
   What the gluing needs of a genus at p, computed once: the overlattices of
   R, the class of N, and the denominator alpha^*(R, N).
  */
-template <typename T> struct OverlatticeGenusData {
-  int64_t p;
+template <typename T, typename Tint> struct OverlatticeGenusData {
+  Tint p;
   int n;
   int n_N;
   int xi_N;
@@ -1073,20 +1082,20 @@ template <typename T> struct OverlatticeGenusData {
 };
 
 template <typename T, typename Tint>
-std::optional<OverlatticeGenusData<T>>
-ComputeOverlatticeGenusData(MyMatrix<T> const &Tgram, int64_t p,
-                            SiegelSeriesCache<T> &cache) {
-  OverlatticeGenusData<T> data;
+std::optional<OverlatticeGenusData<T, Tint>>
+ComputeOverlatticeGenusData(MyMatrix<T> const &Tgram, Tint const &p,
+                            SiegelSeriesCache<T, Tint> &cache) {
+  OverlatticeGenusData<T, Tint> data;
   data.p = p;
   data.n = Tgram.rows();
-  UnimodularSplit<T> us = ComputeUnimodularSplit<T, Tint>(Tgram, p);
+  UnimodularSplit<T, Tint> us = ComputeUnimodularSplit<T, Tint>(Tgram, p);
   int mP = us.P.rows();
   data.n_N = data.n + mP;
   if (data.n_N % 2 != 0) {
     return {};
   }
-  int64_t detN = SignedPower(mP, ResToSigned(us.detU_unit));
-  data.xi_N = kronecker_symbol<int64_t>(SignedPower(data.n_N / 2, detN), p);
+  Tint detN = SignedPowerTint(mP, us.detU_unit);
+  data.xi_N = kronecker_symbol<Tint>(SignedPowerTint(data.n_N / 2, detN), p);
   data.unimodular = (mP == 0);
   if (!data.unimodular) {
     data.classes = ElementaryOverlatticeClasses<T, Tint>(-us.P, p);
@@ -1105,9 +1114,9 @@ ComputeOverlatticeGenusData(MyMatrix<T> const &Tgram, int64_t p,
 // AlphaUnimodularTarget.
 template <typename T, typename Tint>
 T OverlatticeDensityFromData(MyMatrix<T> const &S,
-                             OverlatticeGenusData<T> const &data,
-                             SiegelSeriesCache<T> &cache) {
-  int64_t p = data.p;
+                             OverlatticeGenusData<T, Tint> const &data,
+                             SiegelSeriesCache<T, Tint> &cache) {
+  Tint const &p = data.p;
   if (data.unimodular) {
     return AlphaUnimodularTarget<T, Tint>(S, p, data.n / 2, data.xi_N, cache);
   }
@@ -1124,13 +1133,14 @@ T OverlatticeDensityFromData(MyMatrix<T> const &S,
   oracle (at p = 2 the other functions differ from it by 2^{m-1}).
   Returns the value at level k and fails unless it equals the value at k-1.
  */
-template <typename T>
+template <typename T, typename Tint>
 std::optional<T> BruteForceDensity(MyMatrix<T> const &S, MyMatrix<T> const &Tgram,
-                                   int64_t p, int k) {
+                                   Tint const &p, int k) {
   int n = Tgram.rows();
   int m = S.rows();
+  int64_t p_s = UniversalScalarConversion<int64_t, Tint>(p);
   auto count_at = [&](int kk) -> T {
-    int64_t q = CheckedPow<int64_t>(p, kk);
+    int64_t q = CheckedPow<int64_t>(p_s, kk);
     int64_t q2 = 2 * q;
     int64_t total = CheckedPow<int64_t>(q, n * m);
     std::vector<int64_t> Ti(n * n), Si(m * m);
@@ -1171,7 +1181,7 @@ std::optional<T> BruteForceDensity(MyMatrix<T> const &S, MyMatrix<T> const &Tgra
         cnt++;
       }
     }
-    T p_T = UniversalScalarConversion<T, int64_t>(p);
+    T p_T = UniversalScalarConversion<T, Tint>(p);
     return UniversalScalarConversion<T, int64_t>(cnt) / MyPowSigned(p_T, kk * (n * m - m * (m + 1) / 2));
   };
   T v1 = count_at(k - 1);
@@ -1188,25 +1198,25 @@ std::optional<T> BruteForceDensity(MyMatrix<T> const &S, MyMatrix<T> const &Tgra
 
 // For every S and p, the number of even overlattices of S of each index p^v
 // and local symbol at p: the enumeration does not depend on the genus.
-template <typename T> struct FullRankOverlatticeCache {
+template <typename T, typename Tint> struct FullRankOverlatticeCache {
   using SymbolCount = std::map<std::pair<int, std::vector<int>>, size_t>;
-  std::map<int64_t, std::unordered_map<MyMatrix<T>, SymbolCount>> counts;
+  std::map<Tint, std::unordered_map<MyMatrix<T>, SymbolCount>> counts;
   // the counts at one index p^h, by (p, h), then S
-  std::map<std::pair<int64_t, int>,
+  std::map<std::pair<Tint, int>,
            std::unordered_map<MyMatrix<T>, std::map<std::vector<int>, size_t>>>
       counts_at_index;
 };
 
 template <typename T, typename Tint>
-typename FullRankOverlatticeCache<T>::SymbolCount const &
-OverlatticeSymbolCount(MyMatrix<T> const &S, int64_t p,
-                       FullRankOverlatticeCache<T> &cache) {
+typename FullRankOverlatticeCache<T, Tint>::SymbolCount const &
+OverlatticeSymbolCount(MyMatrix<T> const &S, Tint const &p,
+                       FullRankOverlatticeCache<T, Tint> &cache) {
   auto &by_S = cache.counts[p];
   auto iter = by_S.find(S);
   if (iter != by_S.end()) {
     return iter->second;
   }
-  typename FullRankOverlatticeCache<T>::SymbolCount sc;
+  typename FullRankOverlatticeCache<T, Tint>::SymbolCount sc;
   OverlatticeSet<T> os = EnumerateOverlattices<T, Tint>(S, p);
   for (size_t i = 0; i < os.basis.size(); i++) {
     sc[{os.val[i], LocalSymbolKey<T, Tint>(os.gram[i], p)}]++;
@@ -1297,7 +1307,7 @@ std::vector<Tval> HermiteNormalFormModulusP(std::vector<std::vector<Tval>> M,
  */
 template <typename T, typename Tint, typename Tval>
 std::map<std::vector<int>, size_t>
-OverlatticeClassCountsAtIndexKernel(MyMatrix<T> const &R, int64_t p, int h) {
+OverlatticeClassCountsAtIndexKernel(MyMatrix<T> const &R, Tint const &p, int h) {
   int m = R.rows();
   std::vector<std::vector<Tval>> Ri(m, std::vector<Tval>(m));
   for (int i = 0; i < m; i++) {
@@ -1305,7 +1315,7 @@ OverlatticeClassCountsAtIndexKernel(MyMatrix<T> const &R, int64_t p, int h) {
       Ri[i][j] = UniversalScalarConversion<Tval, T>(R(i, j));
     }
   }
-  Tval p_V = UniversalScalarConversion<Tval, int64_t>(p);
+  Tval p_V = UniversalScalarConversion<Tval, Tint>(p);
   Tval P = MyPow<Tval>(p_V, h);
   Tval P2 = P * P;
   Tval mod_even((p == 2) ? 2 : 1);
@@ -1411,12 +1421,12 @@ OverlatticeClassCountsAtIndexKernel(MyMatrix<T> const &R, int64_t p, int h) {
     }
     frontier = std::move(next);
   }
-  int v_det = RationalValuation(DeterminantMat(R), p);
+  int v_det = rational_prime_valuation(DeterminantMat(R), p);
   std::map<std::vector<int>, size_t> counts;
   for (auto const &key : frontier) {
     MyMatrix<Tval> G = gram_of(unpack(key)).first;
     std::optional<std::vector<int>> opt =
-        LocalSymbolKeyModular<Tval>(G, p, v_det - 2 * h);
+        LocalSymbolKeyModular<Tval, Tint>(G, p, v_det - 2 * h);
     std::vector<int> sym =
         opt ? *opt
             : LocalSymbolKey<T, Tint>(UniversalMatrixConversion<T, Tval>(G), p);
@@ -1427,10 +1437,9 @@ OverlatticeClassCountsAtIndexKernel(MyMatrix<T> const &R, int64_t p, int h) {
 
 template <typename T, typename Tint>
 std::map<std::vector<int>, size_t>
-OverlatticeClassCountsAtIndex(MyMatrix<T> const &R, int64_t p, int h) {
+OverlatticeClassCountsAtIndex(MyMatrix<T> const &R, Tint const &p, int h) {
   // the vectors have entries of absolute value below m p P
-  Tint p_T = UniversalScalarConversion<Tint, int64_t>(p);
-  Tint bound = Tint(R.rows()) * MyPow<Tint>(p_T, h + 1);
+  Tint bound = Tint(R.rows()) * MyPow<Tint>(p, h + 1);
   if (OverlatticeFitsInt64<T, Tint>(R, bound)) {
     return OverlatticeClassCountsAtIndexKernel<T, Tint, int64_t>(R, p, h);
   }
@@ -1448,7 +1457,7 @@ OverlatticeClassCountsAtIndex(MyMatrix<T> const &R, int64_t p, int h) {
  */
 template <typename T, typename Tint>
 T FullRankRepresentationMass(MyMatrix<T> const &S, MyMatrix<T> const &Tgram,
-                             FullRankOverlatticeCache<T> &cache) {
+                             FullRankOverlatticeCache<T, Tint> &cache) {
   Tint detS = DeterminantTint<T, Tint>(S);
   Tint detT = DeterminantTint<T, Tint>(Tgram);
   if (detT == 0 || ResInt(detS, detT) != 0) {
@@ -1456,12 +1465,12 @@ T FullRankRepresentationMass(MyMatrix<T> const &S, MyMatrix<T> const &Tgram,
   }
   T ratio = UniversalScalarConversion<T, Tint>(QuoInt(detS, detT));
   T count(1);
-  for (int64_t p : BadPrimes<Tint>(Tint(1), detS)) {
-    int v = RationalValuation(ratio, p);
+  for (Tint const &p : BadPrimes<Tint>(Tint(1), detS)) {
+    int v = rational_prime_valuation(ratio, p);
     if (v % 2 != 0) {
       return T(0);
     }
-    if (ResInt(detS, UniversalScalarConversion<Tint, int64_t>(p)) != 0) {
+    if (ResInt(detS, p) != 0) {
       // p = 2 with det S odd: both even unimodular at 2, of the same class
       continue;
     }
@@ -1508,17 +1517,17 @@ T FullRankRepresentationMass(MyMatrix<T> const &S, MyMatrix<T> const &Tgram,
  */
 template <typename T, typename Tint> struct GenusDensityDataFull {
   GenusDensityData<Tint> odd;
-  std::optional<OverlatticeGenusData<T>> two_adic;
+  std::optional<OverlatticeGenusData<T, Tint>> two_adic;
 };
 
 template <typename T, typename Tint>
 GenusDensityDataFull<T, Tint>
 ComputeGenusDensityDataFull(MyMatrix<T> const &Tgram,
-                            SiegelSeriesCache<T> &cache) {
+                            SiegelSeriesCache<T, Tint> &cache) {
   GenusDensityDataFull<T, Tint> data;
   data.odd = ComputeGenusDensityData<T, Tint>(Tgram);
   if (ResInt(data.odd.detT, Tint(2)) == 0) {
-    data.two_adic = ComputeOverlatticeGenusData<T, Tint>(Tgram, 2, cache);
+    data.two_adic = ComputeOverlatticeGenusData<T, Tint>(Tgram, Tint(2), cache);
 #ifdef SANITY_CHECK_LOCAL_DENSITY_OVERLATTICE
     if (!data.two_adic) {
       std::cerr << "LDOV: the gluing at p = 2 gave a lattice of odd rank\n";
@@ -1533,25 +1542,24 @@ ComputeGenusDensityDataFull(MyMatrix<T> const &Tgram,
 // AlphaUnimodularTarget, at a prime p | 2 det S det T.
 template <typename T, typename Tint>
 T LocalDensityAtPrime(MyMatrix<T> const &S, GenusDensityDataFull<T, Tint> const &data,
-                      int64_t p, LocalDensityCache<T> &cache) {
+                      Tint const &p, LocalDensityCache<T, Tint> &cache) {
   Tint const &detT = data.odd.detT;
-  Tint p_T = UniversalScalarConversion<Tint, int64_t>(p);
-  if (ResInt(detT, p_T) != 0) {
+  if (ResInt(detT, p) != 0) {
     int k = data.odd.n / 2;
-    int xi_T = kronecker_symbol<Tint>(SignedPowerTint(k, detT), p_T);
+    int xi_T = kronecker_symbol<Tint>(SignedPowerTint(k, detT), p);
     return AlphaUnimodularTarget<T, Tint>(S, p, k, xi_T, cache.siegel);
   }
   if (p == 2) {
     return OverlatticeDensityFromData<T, Tint>(S, *data.two_adic, cache.siegel);
   }
-  return DensityOddDiagonal<T>(OddDiagonalClasses<T, Tint>(S, p),
+  return DensityOddDiagonal<T, Tint>(OddDiagonalClasses<T, Tint>(S, p),
                                data.odd.odd_diagonal.at(p), p, cache.bad);
 }
 
 template <typename T, typename Tint>
 T MassRatioFromDensitiesFull(MyMatrix<T> const &S,
                              GenusDensityDataFull<T, Tint> const &data,
-                             LocalDensityCache<T> &cache) {
+                             LocalDensityCache<T, Tint> &cache) {
   int n = data.odd.n;
   int m = S.rows();
   if (n % 2 != 0) {
@@ -1569,7 +1577,7 @@ T MassRatioFromDensitiesFull(MyMatrix<T> const &S,
   // and sixteen even rank-14 genera, ranks 12 and 13)
   T eps = (n - m == 1) ? T(1) : T(2);
   T val = eps * GenericDensityPart<T, Tint>(n, m, detS, detT);
-  for (int64_t p : BadPrimes<Tint>(detS, detT)) {
+  for (Tint const &p : BadPrimes<Tint>(detS, detT)) {
     val *= LocalDensityAtPrime<T, Tint>(S, data, p, cache);
   }
   return val;

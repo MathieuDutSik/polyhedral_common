@@ -90,15 +90,15 @@ template <typename T> struct RootFreeMassResult {
   std::vector<T> x;
 };
 
-template <typename T> struct RootFreeMassCaches {
-  LocalDensityCache<T> density;
-  FullRankOverlatticeCache<T> full_rank;
+template <typename T, typename Tint> struct RootFreeMassCaches {
+  LocalDensityCache<T, Tint> density;
+  FullRankOverlatticeCache<T, Tint> full_rank;
 };
 
 template <typename T, typename Tint>
 RootFreeMassResult<T> ComputeRootFreeMass(MyMatrix<T> const &Tgram,
                                           RootMassSystem<Tint> const &sys,
-                                          RootFreeMassCaches<T> &caches) {
+                                          RootFreeMassCaches<T, Tint> &caches) {
   int n = Tgram.rows();
   if (n > sys.max_rank) {
     std::cerr << "RFM: the system is built for rank " << sys.max_rank
