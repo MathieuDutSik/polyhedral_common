@@ -1,5 +1,4 @@
 &DATA
- arithmetic = "gmp"
  GenusSymbol = "I{1}^{12}_{4}"
 /
 

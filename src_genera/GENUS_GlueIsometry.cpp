@@ -432,7 +432,9 @@ int main(int argc, char *argv[]) {
     using Telt = permutalib::SingleSidedPerm<Tidx>;
     using TintGroup = mpz_class;
     using Tgroup = permutalib::Group<Telt, TintGroup>;
-    std::string arith = ExtractArithmeticOption(argc, argv, "gmp");
+    // empty when not given: gmp, or flint in a build without gmp (see
+    // DISABLE_GMP_ARITHMETIC)
+    std::string arith = ExtractArithmeticOption(argc, argv, "");
     ArithmeticDispatch dispatch;
     QuadLValueMethod lvalue = ExtractQuadLValueOption(argc, argv);
     std::optional<std::string> target = ExtractTargetOption(argc, argv);
@@ -493,9 +495,14 @@ int main(int argc, char *argv[]) {
       std::cerr << "        with E not abelian, in double precision (when\n";
       std::cerr << "        it suffices), MPFR (default) or certified with\n";
       std::cerr << "        Arb (needs flint, about twice the time)\n";
-      std::cerr << "arithmetic=NAME (anywhere, optional, default gmp): the\n";
-      std::cerr << "        arithmetic of the computation, among\n";
-      dispatch.print_descriptions(std::cerr);
+      std::cerr << "arithmetic=NAME (anywhere, optional, default gmp, or\n";
+      std::cerr << "        flint in a build without gmp): the arithmetic of\n";
+      std::cerr << "        the computation, among\n";
+      // the entries of dispatch are registered further down
+      ArithmeticDispatch doc_dispatch;
+      add_rational_integer_arithmetics_by_library(
+          doc_dispatch, []<typename T, typename Tint>() -> void {});
+      doc_dispatch.print_descriptions(std::cerr);
       return -1;
     }
     std::string mode = argv[1];
@@ -524,6 +531,9 @@ int main(int argc, char *argv[]) {
           };
           FILE_PrintStderrStdoutFile(OutFile, f);
         });
+    if (arith.empty()) {
+      arith = default_rational_integer_arithmetic_by_library();
+    }
     dispatch.run(arith);
     std::cerr << "Normal termination of GENUS_GlueIsometry\n";
   } catch (GenusMassExceededException const &) {

@@ -39,8 +39,10 @@ inline FullNamelist NAMELIST_GetStandard_GENUS_ISOMETRY_MASS() {
   // DATA
   {
     std::map<std::string, std::string> ListStringValues_doc;
-    ListStringValues_doc["arithmetic"] = "Default: gmp\n\
-The arithmetic of the Gram matrices";
+    // gmp, or flint in a build without gmp (DISABLE_GMP_ARITHMETIC)
+    ListStringValues_doc["arithmetic"] =
+        "Default: " + default_rational_integer_arithmetic_by_library() +
+        "\nThe arithmetic of the Gram matrices";
     ListStringValues_doc["GramFile"] = "Default: unset (required)\n\
 The Gram matrix A of an even positive definite lattice L";
     ListStringValues_doc["GeneratorsFile"] = "Default: unset (required)\n\

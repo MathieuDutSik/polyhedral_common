@@ -10,7 +10,8 @@ Print("Beginning TestLocalDensity\n");
 # from Sage's own special values.
 
 # The arithmetics the binary was built with, read off its usage text: flint
-# is there only in a build with ENABLE_FLINT_SUPPORT.
+# is there only in a build with ENABLE_FLINT_SUPPORT, gmp only in a build
+# without DISABLE_GMP_ARITHMETIC.
 available_arith:=function()
     local TmpDir, FileE, eProg, text, ListArith;
     TmpDir:=DirectoryTemporary();
@@ -18,7 +19,10 @@ available_arith:=function()
     eProg:=GetBinaryFilename("GENUS_LocalDensity");
     run_binary(eProg, [], FileE);
     text:=StringFile(FileE);
-    ListArith:=["gmp"];
+    ListArith:=[];
+    if PositionSublist(text, "GMP mpq_class") <> fail then
+        Add(ListArith, "gmp");
+    fi;
     if PositionSublist(text, "FLINT") <> fail then
         Add(ListArith, "flint");
     fi;

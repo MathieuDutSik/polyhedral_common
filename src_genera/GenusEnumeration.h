@@ -20,6 +20,7 @@
 #include "ClassicLLL.h"
 #include "Positivity.h"
 #include "Namelist.h"
+#include "Arithmetic_dispatch_types.h"
 #include "Basic_random.h"
 #include "ResidueArithmetic.h"
 #include <limits>
@@ -1952,8 +1953,10 @@ inline FullNamelist NAMELIST_GetStandard_GENUS_ENUMERATE() {
   // DATA
   {
     std::map<std::string, std::string> ListStringValues_doc;
-    ListStringValues_doc["arithmetic"] = "Default: gmp\n\
-The arithmetic of the Gram matrices";
+    // gmp, or flint in a build without gmp (DISABLE_GMP_ARITHMETIC)
+    ListStringValues_doc["arithmetic"] =
+        "Default: " + default_rational_integer_arithmetic_by_library() +
+        "\nThe arithmetic of the Gram matrices";
     ListStringValues_doc["GenusSymbol"] = "Default: unset (required)\n\
 The genus to enumerate, as a Conway-Sloane symbol in the notation of the\n\
 DefLatDB labels, e.g. II{1}^{8}_{II}{2}^{2}_{2}{5}^{2} or\n\

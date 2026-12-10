@@ -30,8 +30,10 @@ inline FullNamelist NAMELIST_GetStandard_GENUS_COMPONENT_MASS() {
   {
     std::map<std::string, std::string> ListStringValues_doc;
     std::map<std::string, std::string> ListIntValues_doc;
-    ListStringValues_doc["arithmetic"] = "Default: gmp\n\
-The arithmetic of the Gram matrices";
+    // gmp, or flint in a build without gmp (DISABLE_GMP_ARITHMETIC)
+    ListStringValues_doc["arithmetic"] =
+        "Default: " + default_rational_integer_arithmetic_by_library() +
+        "\nThe arithmetic of the Gram matrices";
     ListStringValues_doc["field"] = "Default: unset (required)\n\
 cyclotomic: Q(zeta_n), Hermitian lattices over it\n\
 abelian_cm: the CM subfield of Q(zeta_n) fixed by H, Hermitian lattices\n\

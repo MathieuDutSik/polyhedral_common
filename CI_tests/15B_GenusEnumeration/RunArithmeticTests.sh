@@ -1,7 +1,7 @@
 #!/bin/bash
 # The programs of the genera of pairs with every arithmetic compiled in
 # (arithmetic=gmp, flint, gmp_boost, multi_boost): the masses must be those
-# of gmp, and the enumerations must close with the same number of classes.
+# of gmp (of flint in a build without gmp), and the enumerations must close with the same number of classes.
 # An arithmetic that was not compiled is skipped.
 set -e
 . ./MassPrograms.sh
@@ -58,6 +58,13 @@ mass_of() {
           arithmetic=$arith 2>/dev/null | sed -n 's/^  mass:=\(.*\));$/\1/p'
 }
 
+# the reference: gmp, or flint in a build without gmp (DISABLE_GMP_ARITHMETIC)
+REF=gmp
+if ! compiled gmp; then
+    REF=flint
+fi
+echo "--- reference arithmetic: $REF ---"
+
 n_arith=0
 for arith in gmp flint gmp_boost multi_boost; do
     if ! compiled $arith; then
@@ -68,21 +75,21 @@ for arith in gmp flint gmp_boost multi_boost; do
     echo "--- arithmetic=$arith ---"
     echo "$MASS_CASES" | while read lat isom; do
         [ -z "$lat" ] && continue
-        ref=$(mass_of gmp $lat $isom)
+        ref=$(mass_of $REF $lat $isom)
         val=$(mass_of $arith $lat $isom)
         echo "mass ($lat, $isom): $val"
         if [ -z "$ref" ] || [ "$val" != "$ref" ]; then
-            echo "ERROR: ($lat, $isom) with $arith gave '$val', gmp '$ref'" >&2
+            echo "ERROR: ($lat, $isom) with $arith gave '$val', $REF '$ref'" >&2
             exit 1
         fi
     done
     echo "$ABMASS_CASES" | while read field tag n H; do
         [ -z "$field" ] && continue
-        ref=$(abmass_of gmp $field $tag $n $H)
+        ref=$(abmass_of $REF $field $tag $n $H)
         val=$(abmass_of $arith $field $tag $n $H)
         echo "mass ($tag): $val"
         if [ -z "$ref" ] || [ "$val" != "$ref" ]; then
-            echo "ERROR: $tag with $arith gave '$val', gmp '$ref'" >&2
+            echo "ERROR: $tag with $arith gave '$val', $REF '$ref'" >&2
             exit 1
         fi
     done
