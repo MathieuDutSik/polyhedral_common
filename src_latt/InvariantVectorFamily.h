@@ -208,6 +208,8 @@ template <typename T> bool has_duplication(MyMatrix<T> const &SHV) {
 
 template <typename T> void check_antipodality_mymatrix(MyMatrix<T> const &SHV) {
   if (!is_antipodal(SHV)) {
+    // A wrapped value of a try-type is reported as an overflow instead.
+    terminate_in_arithmetic_error<T>();
     std::cerr << "TSPACE: The family SHV is not antipodal\n";
     throw TerminalException{1};
   }
@@ -377,12 +379,14 @@ struct ShellFamilyBuilder {
       return;
     }
     if (exhausted_) {
+      terminate_in_arithmetic_error<Tint>();
       std::cerr << "IVF: failed to find a relevant vector configuration\n";
       throw TerminalException{1};
     }
     T radius = norm_;
     if constexpr (rational_scalars) {
       if (radius > max_norm_) {
+        terminate_in_arithmetic_error<Tint>();
         std::cerr << "IVF: failed to find a relevant vector configuration\n";
         throw TerminalException{1};
       }
@@ -949,6 +953,43 @@ MyMatrix<Tint> ivf_z_spanning(MyMatrix<T> const &GramMat,
   lattices S1 and P1, not on their bases. A caller with neither passes
   nullptr for both, as for the chamber.
  */
+/*
+  IntegralSpaceSaturation and ComputeTranslationClasses work through the
+  overlying field of their integer type, which the try-types of
+  NumberTheoryTryInt.h do not have. Over a try-type, they are run over the
+  exact ring of T and the result is converted back, which raises
+  TryIntException when it does not fit; the flag of the try-type is checked
+  first, so that no wrapped value is handed over.
+ */
+template <typename T, typename Tint>
+MyMatrix<Tint> InnerSpanSaturation(MyMatrix<Tint> const &M) {
+  if constexpr (uses_deferred_overflow<Tint>::value) {
+    using Tring = typename underlying_ring<T>::ring_type;
+    terminate_in_arithmetic_error<Tint>();
+    MyMatrix<Tring> M_ring = UniversalMatrixConversion<Tring, Tint>(M);
+    MyMatrix<Tring> P_ring = IntegralSpaceSaturation(M_ring);
+    return UniversalMatrixConversion<Tint, Tring>(P_ring);
+  } else {
+    return IntegralSpaceSaturation(M);
+  }
+}
+
+template <typename T, typename Tint>
+std::vector<MyVector<Tint>> InnerSpanTranslationClasses(MyMatrix<Tint> const &C) {
+  if constexpr (uses_deferred_overflow<Tint>::value) {
+    using Tring = typename underlying_ring<T>::ring_type;
+    terminate_in_arithmetic_error<Tint>();
+    MyMatrix<Tring> C_ring = UniversalMatrixConversion<Tring, Tint>(C);
+    std::vector<MyVector<Tint>> cosets;
+    for (auto &v : ComputeTranslationClasses<Tring, Tring>(C_ring)) {
+      cosets.push_back(UniversalVectorConversion<Tint, Tring>(v));
+    }
+    return cosets;
+  } else {
+    return ComputeTranslationClasses<Tint, Tint>(C);
+  }
+}
+
 template <typename Tint>
 using InnerSpanChamber = std::function<std::vector<MyVector<Tint>>(
     MyVector<Tint> const &, std::vector<MyVector<Tint>> const &)>;
@@ -996,7 +1037,7 @@ inner_span_iterated_shortest_rec(MyMatrix<T> const &G, bool use_roots,
       cvL.push_back(GetMatrixRow(SHV, i));
     }
   }
-  MyMatrix<Tint> P1 = IntegralSpaceSaturation(S1);
+  MyMatrix<Tint> P1 = InnerSpanSaturation<T, Tint>(S1);
   // C: the coordinates of S1 in P1, i.e. the integer matrix with S1 = C P1.
   // |det C| = [P1 : S1] is the index whose cosets the completion runs over.
   MyMatrix<Tint> C(r, r);
@@ -1015,6 +1056,21 @@ inner_span_iterated_shortest_rec(MyMatrix<T> const &G, bool use_roots,
     }
   }
   MyMatrix<T> S1_T = UniversalMatrixConversion<T, Tint>(S1);
+  /*
+    G = G_num / G_den with G_num integral. The products of G with the
+    integral matrices below are made as products of G_num over the ring
+    Tint, which gives the same values as over the field without the gcd
+    normalization of every product and sum.
+   */
+  FractionMatrixRing<T> frG = RemoveFractionMatrixPlusCoeffRing(G);
+  using Tring = typename underlying_ring<T>::ring_type;
+  MyMatrix<Tint> G_num = UniversalMatrixConversion<Tint, Tring>(frG.TheMat);
+  T const &G_den = frG.TheMult;
+  // The Gram matrix X G X^T of the integral rows X, over the ring.
+  auto gram_of_rows = [&](MyMatrix<Tint> const &X) -> MyMatrix<T> {
+    MyMatrix<Tint> XGX = X * G_num * X.transpose();
+    return UniversalMatrixConversion<T, Tint>(XGX) / G_den;
+  };
   // The representatives in Z^n of P1 / S1, for the chamber variant.
   std::vector<MyVector<Tint>> P1reps{ZeroVector<Tint>(n)};
   // Saturation completion S1 -> P1: only needed when S1 is a proper
@@ -1022,7 +1078,7 @@ inner_span_iterated_shortest_rec(MyMatrix<T> const &G, bool use_roots,
   bool S1_saturated = T_abs(DeterminantMatBareiss(C)) == Tint(1);
   if (!S1_saturated && chamber != nullptr) {
     std::vector<MyVector<Tint>> cosets =
-        ComputeTranslationClasses<Tint, Tint>(C);
+        InnerSpanTranslationClasses<T, Tint>(C);
 #ifdef TIMINGS_INVARIANT_VECTOR_FAMILY
     os << "|IVF: inner_span n=" << n << ", " << cosets.size()
        << " translation classes|=" << time << "\n";
@@ -1043,10 +1099,10 @@ inner_span_iterated_shortest_rec(MyMatrix<T> const &G, bool use_roots,
 #endif
   }
   if (!S1_saturated && chamber == nullptr) {
-    MyMatrix<T> G_S1 = S1_T * G * S1_T.transpose();
+    MyMatrix<T> G_S1 = gram_of_rows(S1);
     CVPSolver<T, Tint> solverS1(G_S1, os);
     std::vector<MyVector<Tint>> cosets =
-        ComputeTranslationClasses<Tint, Tint>(C);
+        InnerSpanTranslationClasses<T, Tint>(C);
     for (auto &cr : cosets) {
       if (IsZeroVector(cr)) {
         continue;
@@ -1078,18 +1134,62 @@ inner_span_iterated_shortest_rec(MyMatrix<T> const &G, bool use_roots,
   if (r == n) {
     return cvL;
   }
-  // The G-orthogonal projection onto the span of P1 and its complement:
-  // pr1 = G P1^T (P1 G P1^T)^{-1} P1, proj2 = I - pr1.
-  MyMatrix<T> P1_T = UniversalMatrixConversion<T, Tint>(P1);
-  MyMatrix<T> GP1t = G * P1_T.transpose();
-  MyMatrix<T> P1GP1t = P1_T * GP1t;
-  MyMatrix<T> P1GP1t_inv = Inverse(P1GP1t);
-  MyMatrix<T> pr1 = GP1t * P1GP1t_inv * P1_T;
-  MyMatrix<T> proj2 = IdentityMat<T>(n) - pr1;
-  // L2 = projection of Z^n onto the complement, as a rational row basis:
-  // clear denominators, take an integer Z-basis, divide back.
-  FractionMatrix<T> fr = RemoveFractionMatrixPlusCoeff(proj2);
-  MyMatrix<Tint> proj2_scaled = UniversalMatrixConversion<Tint, T>(fr.TheMat);
+  /*
+    The G-orthogonal projection onto the span of P1 and its complement:
+    pr1 = G P1^T (P1 G P1^T)^{-1} P1, proj2 = I - pr1. The scaling of G
+    cancels: with (P1 G_num P1^T)^{-1} = K / k, K integral and k > 0, it is
+    pr1 = M / k with M = G_num P1^T K P1, so k proj2 = k I - M is integral,
+    and only the inverse of the r x r matrix is computed over the field.
+   */
+  MyMatrix<Tint> GP1t_num = G_num * P1.transpose();
+  MyMatrix<Tint> P1GP1t_num = P1 * GP1t_num;
+  MyMatrix<T> P1GP1t = UniversalMatrixConversion<T, Tint>(P1GP1t_num) / G_den;
+  FractionMatrixRing<T> frInv = RemoveFractionMatrixPlusCoeffRing(
+      Inverse(UniversalMatrixConversion<T, Tint>(P1GP1t_num)));
+  // (P1 G_num P1^T)^{-1} = K / frInv.TheMult, with k = 1 / frInv.TheMult
+  // up to the content of K: k proj2 is formed from K and its multiplier.
+  MyMatrix<Tint> K = UniversalMatrixConversion<Tint, Tring>(frInv.TheMat);
+  MyMatrix<Tint> M = GP1t_num * K * P1;
+  // K / frInv.TheMult = (P1 G_num P1^T)^{-1}, so pr1 = M / frInv.TheMult and
+  // proj2 = (frInv.TheMult I - M) / frInv.TheMult: the numerator over the
+  // ring when frInv.TheMult = a / b, as (a I - b M) / a.
+  Tint mult_a = UniversalScalarConversion<Tint, Tring>(GetNumerator_z(frInv.TheMult));
+  Tint mult_b = UniversalScalarConversion<Tint, Tring>(GetDenominator_z(frInv.TheMult));
+  MyMatrix<Tint> N = M * Tint(-mult_b);
+  for (int i = 0; i < n; i++) {
+    N(i, i) += mult_a;
+  }
+  // proj2 = N / mult_a. Its reduction to coprime entries: proj2_scaled =
+  // N / content, with proj2 = proj2_scaled / (mult_a / content).
+  Tint content(0);
+  for (int i = 0; i < n; i++) {
+    for (int j = 0; j < n; j++) {
+      content = GcdPair(content, N(i, j));
+    }
+  }
+  if (content < 0) {
+    content = -content;
+  }
+  MyMatrix<Tint> proj2_scaled = N / content;
+  FractionMatrix<T> fr{UniversalScalarConversion<T, Tint>(mult_a) /
+                           UniversalScalarConversion<T, Tint>(content),
+                       MyMatrix<T>()};
+#ifdef SANITY_CHECK_INVARIANT_VECTOR_FAMILY
+  {
+    terminate_in_arithmetic_error<Tint>();
+    MyMatrix<T> G_T = G;
+    MyMatrix<T> P1_T = UniversalMatrixConversion<T, Tint>(P1);
+    MyMatrix<T> GP1t = G_T * P1_T.transpose();
+    MyMatrix<T> pr1 = GP1t * Inverse(MyMatrix<T>(P1_T * GP1t)) * P1_T;
+    MyMatrix<T> proj2_field = IdentityMat<T>(n) - pr1;
+    FractionMatrix<T> fr_field = RemoveFractionMatrixPlusCoeff(proj2_field);
+    if (fr_field.TheMult != fr.TheMult ||
+        fr_field.TheMat != UniversalMatrixConversion<T, Tint>(proj2_scaled)) {
+      std::cerr << "IVF: inner_span, the projection over the ring differs\n";
+      throw TerminalException{1};
+    }
+  }
+#endif
   // The nonzero rows of the row Hermite normal form: a Z-basis of the lattice
   // of the rows, in echelon form, which the coordinates P_Z below use.
   MyMatrix<Tint> H2 = ComputeRowHermiteNormalForm_second(proj2_scaled);
@@ -1102,7 +1202,7 @@ inner_span_iterated_shortest_rec(MyMatrix<T> const &G, bool use_roots,
   }
   MyMatrix<Tint> B2int = MatrixFromVectorFamilyDim(n, rows2);
   MyMatrix<T> L2basis = UniversalMatrixConversion<T, Tint>(B2int) / fr.TheMult;
-  MyMatrix<T> G_L2 = L2basis * G * L2basis.transpose();
+  MyMatrix<T> G_L2 = gram_of_rows(B2int) / (fr.TheMult * fr.TheMult);
   // P_Z: coordinates of proj2(e_i) in the basis of L2, an integer n x (n-r)
   // matrix mapping x in Z^n to its projection in L2 coordinates.
   int nc = L2basis.rows();
@@ -1155,7 +1255,9 @@ inner_span_iterated_shortest_rec(MyMatrix<T> const &G, bool use_roots,
   } else {
     SolutionMatRepetitive<T> smr(L2basis);
     for (int i = 0; i < n; i++) {
-      MyVector<T> row = GetMatrixRow(proj2, i);
+      MyVector<T> row =
+          UniversalVectorConversion<T, Tint>(GetMatrixRow(proj2_scaled, i)) /
+          fr.TheMult;
       std::optional<MyVector<T>> opt = smr.GetSolution(row);
 #ifdef SANITY_CHECK_INVARIANT_VECTOR_FAMILY
       if (!opt || !IsIntegralVector(*opt)) {
@@ -1246,17 +1348,12 @@ inner_span_iterated_shortest_rec(MyMatrix<T> const &G, bool use_roots,
       }
       continue;
     }
-    MyVector<T> vL_T = UniversalVectorConversion<T, Tint>(vL);
-    MyVector<T> w_amb = pr1.transpose() * vL_T;
-    std::optional<MyVector<T>> w_opt = SolutionMat(P1_T, w_amb);
-#ifdef SANITY_CHECK_INVARIANT_VECTOR_FAMILY
-    if (!w_opt) {
-      std::cerr << "IVF: inner_span, the P1 part is not in the span of P1\n";
-      throw TerminalException{1};
-    }
-#endif
+    // The coordinates in the basis P1 of the projection of vL on the span
+    // of P1: (P1 G P1^T)^{-1} P1 G vL = K (G_num P1^T)^T vL / frInv.TheMult.
+    MyVector<Tint> w_num = K * (GP1t_num.transpose() * vL);
+    MyVector<T> w = UniversalVectorConversion<T, Tint>(w_num) / frInv.TheMult;
     CVPSolver<T, Tint> &solverP1 = get_solverP1();
-    resultCVP<T, Tint> cvp = solverP1.nearest_vectors(*w_opt);
+    resultCVP<T, Tint> cvp = solverP1.nearest_vectors(w);
     for (int rr = 0; rr < cvp.ListVect.rows(); rr++) {
       MyVector<Tint> jp = GetMatrixRow(cvp.ListVect, rr);
       // vL - jp P1, a minimal integral lift of a into Z^n.
@@ -1464,6 +1561,7 @@ MyMatrix<Tint> FilterByNorm(MyMatrix<T> const &GramMat,
     pos += 1;
 #endif
   }
+  terminate_in_arithmetic_error<Tint>();
   std::cerr
       << "Failed to terminate and find a correct family for the filtration\n";
   std::cerr

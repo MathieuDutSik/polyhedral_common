@@ -30,7 +30,7 @@ LIBS		= -lm $(GMP_CXX_LINK) -pthread $(LIBBLISS_LINK) $(BOOST_LINK) $(NAUTY_LINK
 # L-values of MassQuadraticHeckeL.h.
 MPFR_INCDIR	?= $(GMP_INCDIR)
 MPFR_LINK	?= -lmpfr
-CTOTAL		+= -I$(MPFR_INCDIR) -I../basic_common_cpp/ExternalLib/mpfrc++-3.6.8
+CTOTAL		+= -I$(MPFR_INCDIR) -I../basic_common_cpp/ExternalLib/mpfrc++-3.7.2
 LIBS		+= $(MPFR_LINK)
 
 # Optional flint arithmetic: build with `make ENABLE_FLINT_SUPPORT=1`.

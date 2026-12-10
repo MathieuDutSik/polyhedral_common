@@ -634,6 +634,8 @@ template <typename T, typename Tfield>
 MyMatrix<T> RingRepresentationOfIntegralMatrix(MyMatrix<Tfield> const &M) {
   std::optional<MyMatrix<T>> opt = UniversalMatrixConversionCheck<T, Tfield>(M);
   if (!opt) {
+    // A wrapped value of a try-type is reported as an overflow instead.
+    terminate_in_arithmetic_error<T>();
     std::cerr << "PES: the matrix of the integral machinery should be "
                  "representable over the ring\n";
     throw TerminalException{1};

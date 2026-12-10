@@ -681,20 +681,23 @@ MyMatrix<Tint> WeylChamberCharacteristicFamily(MyMatrix<T> const &GramMat,
   return MatrixFromVectorFamilyDim(n, family);
 }
 
-template <typename T, typename Tint, typename Tgroup>
-MyMatrix<Tint> ComputeCanonicalFormWeylChamber(MyMatrix<T> const &GramMat,
-                                               std::ostream &os) {
+/*
+  The canonical basis of the Weyl-chamber method for the reduced form
+  GramMat, or nothing when the lattice has no roots. Tint is the integer
+  type of the whole computation: the caller runs it over TryInt64 first.
+ */
+template <typename T, typename Tint>
+std::optional<MyMatrix<Tint>>
+ComputeCanonicalFormWeylChamber_kernel(MyMatrix<T> const &GramRed,
+                                       std::ostream &os) {
 #ifdef TIMINGS_LATTICE_ROOT_DECOMPOSITION
   MicrosecondTime time;
 #endif
-  // GramMat is LLL-reduced by the caller (LatticeCanonicalBasis reduces its
-  // input): the canonical form does not depend on the basis, but the cost of
-  // the closest vector problems and of the Hermite normal form does.
-  MyMatrix<T> const &GramRed = GramMat;
   RootSystemData<Tint> rs =
       ComputeRootSystem<T, Tint>(GramRed, GramReduction::AlreadyReduced, os);
+  terminate_in_arithmetic_error<Tint>();
   if (rs.n_roots == 0) {
-    return ComputeCanonicalForm<T, Tint, Tgroup>(GramMat, os);
+    return {};
   }
 #ifdef TIMINGS_LATTICE_ROOT_DECOMPOSITION
   os << "|ROOTDEC: WeylChamber, LLL and root system|=" << time << "\n";
@@ -706,9 +709,12 @@ MyMatrix<Tint> ComputeCanonicalFormWeylChamber(MyMatrix<T> const &GramMat,
      << " vectors|=" << time << "\n";
 #endif
 #ifdef SANITY_CHECK_LATTICE_ROOT_DECOMPOSITION
+  terminate_in_arithmetic_error<Tint>();
   MyMatrix<Tint> Zbasis = GetZbasis(family);
-  if (Zbasis.rows() != GramMat.rows() ||
+  terminate_in_arithmetic_error<Tint>();
+  if (Zbasis.rows() != GramRed.rows() ||
       T_abs(DeterminantMatBareiss(Zbasis)) != Tint(1)) {
+    terminate_in_arithmetic_error<Tint>();
     std::cerr << "ROOTDEC: the Weyl-chamber family does not span L\n";
     throw TerminalException{1};
   }
@@ -716,10 +722,57 @@ MyMatrix<Tint> ComputeCanonicalFormWeylChamber(MyMatrix<T> const &GramMat,
   std::vector<MyMatrix<T>> ListMat{GramRed};
   MyMatrix<Tint> B_red =
       ComputeCanonicalForm_inner<T, Tint>(ListMat, family, os);
+  terminate_in_arithmetic_error<Tint>();
 #ifdef TIMINGS_LATTICE_ROOT_DECOMPOSITION
   os << "|ROOTDEC: WeylChamber, canonical form|=" << time << "\n";
 #endif
   return B_red;
+}
+
+/*
+  GramMat is LLL-reduced by the caller (LatticeCanonicalBasis reduces its
+  input): the canonical form does not depend on the basis, but the cost of
+  the closest vector problems and of the Hermite normal form does.
+
+  The computation is first run over TryInt64, the int64_t with deferred
+  overflow detection of basic_common_cpp: any overflow, or a vector that
+  does not fit, raises TryIntException and the computation is rerun over
+  Tint. The two runs do the same operations on the same values, so the
+  canonical form does not depend on which one succeeded.
+ */
+template <typename T, typename Tint, typename Tgroup>
+MyMatrix<Tint> ComputeCanonicalFormWeylChamber(MyMatrix<T> const &GramMat,
+                                               std::ostream &os) {
+  std::optional<MyMatrix<Tint>> opt;
+  bool done = false;
+  if constexpr (use_try_int64<Tint>::value) {
+    try {
+      std::optional<MyMatrix<TryInt64>> opt_try =
+          ComputeCanonicalFormWeylChamber_kernel<T, TryInt64>(GramMat, os);
+      if (opt_try) {
+        opt = UniversalMatrixConversion<Tint, TryInt64>(*opt_try);
+      }
+      done = true;
+#ifdef SANITY_CHECK_LATTICE_ROOT_DECOMPOSITION
+      if (ComputeCanonicalFormWeylChamber_kernel<T, Tint>(GramMat, os) != opt) {
+        std::cerr << "ROOTDEC: WeylChamber, the canonical forms over TryInt64 "
+                     "and over Tint differ\n";
+        throw TerminalException{1};
+      }
+#endif
+    } catch (TryIntException const &) {
+#ifdef DEBUG_LATTICE_ROOT_DECOMPOSITION
+      os << "ROOTDEC: WeylChamber, overflow of TryInt64, rerun over Tint\n";
+#endif
+    }
+  }
+  if (!done) {
+    opt = ComputeCanonicalFormWeylChamber_kernel<T, Tint>(GramMat, os);
+  }
+  if (!opt) {
+    return ComputeCanonicalForm<T, Tint, Tgroup>(GramMat, os);
+  }
+  return *opt;
 }
 
 // clang-format off

@@ -346,15 +346,39 @@ void CheckLatticeMethodPositiveDefinite(MyMatrix<T> const &GramMat,
 }
 #endif
 
-// The forms of ListMat in the basis Pmat, rows: Pmat M Pmat^T for each M.
+/*
+  The form M in the basis P, rows: P M P^T. An integral form is transformed
+  over the ring Tint, which gives the same matrix without the gcd
+  normalization of every product and sum over the field.
+ */
+template <typename T, typename Tint>
+MyMatrix<T> LatticeMethodsChangeBasisForm(MyMatrix<T> const &M,
+                                          MyMatrix<Tint> const &P) {
+  if (IsIntegralMatrix(M)) {
+    MyMatrix<Tint> M_int = UniversalMatrixConversion<Tint, T>(M);
+    MyMatrix<Tint> R = P * M_int * P.transpose();
+    return UniversalMatrixConversion<T, Tint>(R);
+  }
+  MyMatrix<T> P_T = UniversalMatrixConversion<T, Tint>(P);
+  return P_T * M * P_T.transpose();
+}
+
+/*
+  The forms of ListMat in the basis red.Pmat of the LLL reduction of the
+  first, rows: Pmat M Pmat^T for each M. The first is the reduced form of
+  the reduction itself, which in exact arithmetic is that product.
+ */
 template <typename T, typename Tint>
 std::vector<MyMatrix<T>>
 LatticeMethodsChangeBasis(std::vector<MyMatrix<T>> const &ListMat,
-                          MyMatrix<Tint> const &Pmat) {
-  MyMatrix<T> Pmat_T = UniversalMatrixConversion<T, Tint>(Pmat);
+                          LLLreduction<T, Tint> const &red) {
   std::vector<MyMatrix<T>> ListMatRed;
-  for (auto &M : ListMat) {
-    ListMatRed.push_back(Pmat_T * M * Pmat_T.transpose());
+  for (size_t i = 0; i < ListMat.size(); i++) {
+    if (i == 0 && is_exact_arithmetic<T>::value) {
+      ListMatRed.push_back(red.GramMatRed);
+    } else {
+      ListMatRed.push_back(LatticeMethodsChangeBasisForm(ListMat[i], red.Pmat));
+    }
   }
   return ListMatRed;
 }
@@ -535,7 +559,7 @@ LatticeCanonicalBasisMultiple(std::vector<MyMatrix<T>> const &ListMat,
 #endif
   LLLreduction<T, Tint> red = LLLreducedBasis<T, Tint>(ListMat[0], os);
   std::vector<MyMatrix<T>> ListMatRed =
-      LatticeMethodsChangeBasis(ListMat, red.Pmat);
+      LatticeMethodsChangeBasis(ListMat, red);
   if (ListMat.size() > 1 && LatticeMethodsProportionalRatios(ListMat)) {
     ListMatRed = {ListMatRed[0]};
   }
@@ -551,6 +575,111 @@ MyMatrix<Tint> LatticeCanonicalBasis(MyMatrix<T> const &GramMat,
                                      std::ostream &os) {
   std::vector<MyMatrix<T>> ListMat{GramMat};
   return LatticeCanonicalBasisMultiple<T, Tint, Tgroup>(ListMat, choice, os);
+}
+
+/*
+  The inverse of the unimodular matrix P, over the field T: Tint may be one
+  of the try-types, which have no overlying field. The caller checks the
+  overflow flag of Tint before, so that P is not a wrapped value.
+ */
+template <typename T, typename Tint>
+MyMatrix<Tint> LatticeMethodsInverseUnimodular(MyMatrix<Tint> const &P) {
+  MyMatrix<T> P_T = UniversalMatrixConversion<T, Tint>(P);
+  return UniversalMatrixConversion<Tint, T>(Inverse(P_T));
+}
+
+/*
+  The canonical form B GramMat B^T itself, with B the basis of
+  LatticeCanonicalBasis. As B = B_red Pmat and Pmat GramMat Pmat^T is the
+  reduced form, it is B_red GramRed B_red^T: the product of small matrices,
+  while the entries of Pmat grow with those of GramMat.
+ */
+template <typename T, typename Tint, typename Tgroup>
+MyMatrix<T> LatticeCanonicalGram_general(MyMatrix<T> const &GramMat,
+                                         LatticeMethodChoice choice,
+                                         std::ostream &os) {
+  LLLreduction<T, Tint> red = LLLreducedBasis<T, Tint>(GramMat, os);
+  std::vector<MyMatrix<T>> ListMat{GramMat};
+  std::vector<MyMatrix<T>> ListMatRed = LatticeMethodsChangeBasis(ListMat, red);
+  MyMatrix<Tint> B_red = LatticeCanonicalBasisMultipleReduced<T, Tint, Tgroup>(
+      ListMatRed, choice, os);
+  MyMatrix<T> GramCan = LatticeMethodsChangeBasisForm(ListMatRed[0], B_red);
+#ifdef SANITY_CHECK_LATTICE_METHODS
+  if (GramCan != LatticeMethodsChangeBasisForm(
+                     GramMat, MyMatrix<Tint>(B_red * red.Pmat))) {
+    std::cerr << "LATTICE_METHODS: the canonical Gram from the reduced form "
+                 "differs\n";
+    throw TerminalException{1};
+  }
+#endif
+  return GramCan;
+}
+
+/*
+  The canonical Gram matrix of the method weyl_chamber, the whole of it over
+  the integer type Tint: the LLL reduction, the method and the final
+  product. Nothing when the lattice has no roots: the method is then the
+  graph of the characteristic family, which needs the linear algebra over
+  the overlying field of Tint. The operations and the values are those of
+  LatticeCanonicalGram_general, the reduction being decided over the field
+  T.
+ */
+template <typename T, typename Tint>
+std::optional<MyMatrix<T>>
+LatticeCanonicalGramWeylChamber_kernel(MyMatrix<T> const &GramMat,
+                                       std::ostream &os) {
+  LLLreduction<T, Tint> red = LLLreducedBasis<T, Tint>(GramMat, os);
+  std::vector<MyMatrix<T>> ListMat{GramMat};
+  MyMatrix<T> GramRed = LatticeMethodsChangeBasis(ListMat, red)[0];
+  std::optional<MyMatrix<Tint>> opt =
+      ComputeCanonicalFormWeylChamber_kernel<T, Tint>(GramRed, os);
+  if (!opt) {
+    return {};
+  }
+  MyMatrix<T> GramCan = LatticeMethodsChangeBasisForm(GramRed, *opt);
+  terminate_in_arithmetic_error<Tint>();
+  return GramCan;
+}
+
+/*
+  For the method weyl_chamber on an integral form, the canonical Gram matrix
+  is first computed over TryInt64 (the int64_t with deferred overflow
+  detection of basic_common_cpp), with the matrices converted only at the
+  ends. On an overflow, or for a lattice without roots, it is computed by
+  the general path over Tint.
+ */
+template <typename T, typename Tint, typename Tgroup>
+MyMatrix<T> LatticeCanonicalGram(MyMatrix<T> const &GramMat,
+                                 LatticeMethodChoice choice,
+                                 std::ostream &os) {
+#ifdef SANITY_CHECK_LATTICE_METHODS
+  CheckLatticeMethodPositiveDefinite(GramMat, "LatticeCanonicalGram", os);
+#endif
+  if constexpr (use_try_int64<Tint>::value) {
+    if (choice.method == LatticeStabCanIsomMethod::WeylChamber &&
+        IsIntegralMatrix(GramMat)) {
+      try {
+        std::optional<MyMatrix<T>> opt =
+            LatticeCanonicalGramWeylChamber_kernel<T, TryInt64>(GramMat, os);
+        if (opt) {
+#ifdef SANITY_CHECK_LATTICE_METHODS
+          if (*opt != LatticeCanonicalGram_general<T, Tint, Tgroup>(
+                          GramMat, choice, os)) {
+            std::cerr << "LATTICE_METHODS: the canonical Gram over TryInt64 "
+                         "differs\n";
+            throw TerminalException{1};
+          }
+#endif
+          return *opt;
+        }
+      } catch (TryIntException const &) {
+#ifdef DEBUG_LATTICE_METHODS
+        os << "LATTICE_METHODS: canonical Gram, overflow of TryInt64\n";
+#endif
+      }
+    }
+  }
+  return LatticeCanonicalGram_general<T, Tint, Tgroup>(GramMat, choice, os);
 }
 
 template <typename T, typename Tint, typename Tgroup>
@@ -828,9 +957,9 @@ LatticeIsometry(std::vector<MyMatrix<T>> const &ListMat1,
     ListGenAut2Red.push_back(red2.Pmat * g * P2inv);
   }
   std::vector<MyMatrix<T>> ListMatRed1 =
-      LatticeMethodsChangeBasis(ListMat1, red1.Pmat);
+      LatticeMethodsChangeBasis(ListMat1, red1);
   std::vector<MyMatrix<T>> ListMatRed2 =
-      LatticeMethodsChangeBasis(ListMat2, red2.Pmat);
+      LatticeMethodsChangeBasis(ListMat2, red2);
   if (ListMat1.size() > 1) {
     // proportional tuples: the same ratios, then the first forms alone
     std::optional<std::vector<T>> r1 = LatticeMethodsProportionalRatios(ListMat1);
@@ -919,6 +1048,61 @@ LatticeAutomorphismGroupReduced(std::vector<MyMatrix<T>> const &ListMat,
   throw TerminalException{1};
 }
 
+/*
+  The automorphism group of the method weyl_chamber, the whole of it over
+  the integer type Tint: the LLL reduction, the method and the conjugation
+  of the generators back to the basis of GramMat. Nothing when the lattice
+  has no roots, as for LatticeCanonicalGramWeylChamber_kernel. The
+  operations are those of the general path of LatticeAutomorphismGroup.
+ */
+template <typename T, typename Tint, typename Tgroup>
+std::optional<IntAutomorphismGroup<Tint, Tgroup>>
+LatticeAutomorphismGroupWeylChamber_kernel(MyMatrix<T> const &GramMat,
+                                           std::ostream &os) {
+  LLLreduction<T, Tint> red = LLLreducedBasis<T, Tint>(GramMat, os);
+  std::vector<MyMatrix<T>> ListMat{GramMat};
+  MyMatrix<T> GramRed = LatticeMethodsChangeBasis(ListMat, red)[0];
+  std::optional<VinbergAutom<Tint, Tgroup>> opt =
+      ComputeAutomorphismWeylChamber_kernel<T, Tint, Tgroup>(GramRed, os);
+  if (!opt) {
+    return {};
+  }
+  IntAutomorphismGroup<Tint, Tgroup> aut{std::move(opt->ListGen), opt->order};
+  terminate_in_arithmetic_error<Tint>();
+  MyMatrix<Tint> PmatInv = LatticeMethodsInverseUnimodular<T, Tint>(red.Pmat);
+  for (auto &g : aut.ListGen) {
+    g = PmatInv * g * red.Pmat;
+  }
+  terminate_in_arithmetic_error<Tint>();
+  return aut;
+}
+
+template <typename T, typename Tint, typename Tgroup>
+IntAutomorphismGroup<Tint, Tgroup>
+LatticeAutomorphismGroup_general(std::vector<MyMatrix<T>> const &ListMat,
+                                 LatticeMethodChoice choice, std::ostream &os) {
+  LLLreduction<T, Tint> red = LLLreducedBasis<T, Tint>(ListMat[0], os);
+  std::vector<MyMatrix<T>> ListMatRed =
+      LatticeMethodsChangeBasis(ListMat, red);
+  if (ListMat.size() > 1 && LatticeMethodsProportionalRatios(ListMat)) {
+    ListMatRed = {ListMatRed[0]};
+  }
+  IntAutomorphismGroup<Tint, Tgroup> aut =
+      LatticeAutomorphismGroupReduced<T, Tint, Tgroup>(ListMatRed, choice, os);
+  // g_red preserves Pmat M Pmat^T, so Pmat^{-1} g_red Pmat preserves M.
+  MyMatrix<Tint> PmatInv = LatticeMethodsInverseUnimodular<T, Tint>(red.Pmat);
+  for (auto &g : aut.ListGen) {
+    g = PmatInv * g * red.Pmat;
+  }
+  return aut;
+}
+
+/*
+  For the method weyl_chamber on a single integral form, the group is first
+  computed over TryInt64, with the generators converted only at the end. On
+  an overflow, or for a lattice without roots, it is computed by the general
+  path over Tint.
+ */
 template <typename T, typename Tint, typename Tgroup>
 IntAutomorphismGroup<Tint, Tgroup>
 LatticeAutomorphismGroup(std::vector<MyMatrix<T>> const &ListMat,
@@ -927,19 +1111,47 @@ LatticeAutomorphismGroup(std::vector<MyMatrix<T>> const &ListMat,
   CheckLatticeMethodPositiveDefinite(ListMat[0], "LatticeAutomorphismGroup",
                                      os);
 #endif
-  LLLreduction<T, Tint> red = LLLreducedBasis<T, Tint>(ListMat[0], os);
-  std::vector<MyMatrix<T>> ListMatRed =
-      LatticeMethodsChangeBasis(ListMat, red.Pmat);
-  if (ListMat.size() > 1 && LatticeMethodsProportionalRatios(ListMat)) {
-    ListMatRed = {ListMatRed[0]};
+  std::optional<IntAutomorphismGroup<Tint, Tgroup>> opt;
+  if constexpr (use_try_int64<Tint>::value) {
+    if (choice.method == LatticeStabCanIsomMethod::WeylChamber &&
+        ListMat.size() == 1 && IsIntegralMatrix(ListMat[0])) {
+      try {
+        std::optional<IntAutomorphismGroup<TryInt64, Tgroup>> opt_try =
+            LatticeAutomorphismGroupWeylChamber_kernel<T, TryInt64, Tgroup>(
+                ListMat[0], os);
+        if (opt_try) {
+          IntAutomorphismGroup<Tint, Tgroup> aut;
+          aut.order = opt_try->order;
+          for (auto &g : opt_try->ListGen) {
+            aut.ListGen.push_back(UniversalMatrixConversion<Tint, TryInt64>(g));
+          }
+#ifdef SANITY_CHECK_LATTICE_METHODS
+          // The generators are drawn at random by the group computations, so
+          // two runs of the same path differ in them: only the orders are
+          // compared, the generators being checked below on the forms.
+          IntAutomorphismGroup<Tint, Tgroup> aut_gen =
+              LatticeAutomorphismGroup_general<T, Tint, Tgroup>(ListMat,
+                                                                choice, os);
+          if (aut_gen.order != aut.order) {
+            std::cerr << "LATTICE_METHODS: the automorphism group over "
+                         "TryInt64 has another order\n";
+            throw TerminalException{1};
+          }
+#endif
+          opt = std::move(aut);
+        }
+      } catch (TryIntException const &) {
+#ifdef DEBUG_LATTICE_METHODS
+        os << "LATTICE_METHODS: automorphism group, overflow of TryInt64\n";
+#endif
+      }
+    }
   }
-  IntAutomorphismGroup<Tint, Tgroup> aut =
-      LatticeAutomorphismGroupReduced<T, Tint, Tgroup>(ListMatRed, choice, os);
-  // g_red preserves Pmat M Pmat^T, so Pmat^{-1} g_red Pmat preserves M.
-  MyMatrix<Tint> PmatInv = Inverse(red.Pmat);
-  for (auto &g : aut.ListGen) {
-    g = PmatInv * g * red.Pmat;
+  if (!opt) {
+    opt = LatticeAutomorphismGroup_general<T, Tint, Tgroup>(ListMat, choice,
+                                                            os);
   }
+  IntAutomorphismGroup<Tint, Tgroup> &aut = *opt;
 #ifdef SANITY_CHECK_LATTICE_METHODS
   for (auto &g : aut.ListGen) {
     MyMatrix<T> g_T = UniversalMatrixConversion<T, Tint>(g);
@@ -953,7 +1165,7 @@ LatticeAutomorphismGroup(std::vector<MyMatrix<T>> const &ListMat,
     }
   }
 #endif
-  return aut;
+  return std::move(aut);
 }
 
 // The definitions of the method eichler_heuristic, which use the dispatchers

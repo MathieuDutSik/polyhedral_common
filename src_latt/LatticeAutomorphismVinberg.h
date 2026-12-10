@@ -234,16 +234,18 @@ ComputeIsometryVinberg(MyMatrix<T> const &GramMat1,
   LLL-reduced by the caller (LatticeAutomorphismGroup reduces its input).
  */
 template <typename T, typename Tint, typename Tgroup>
-VinbergAutom<Tint, Tgroup>
-ComputeAutomorphismWeylChamber(MyMatrix<T> const &GramMat, std::ostream &os) {
+std::optional<VinbergAutom<Tint, Tgroup>>
+ComputeAutomorphismWeylChamber_kernel(MyMatrix<T> const &GramMat,
+                                      std::ostream &os) {
 #ifdef TIMINGS_LATTICE_AUTOMORPHISM_VINBERG
   MicrosecondTime time;
 #endif
   MyMatrix<T> const &GramRed = GramMat;
   RootSystemData<Tint> rs =
       ComputeRootSystem<T, Tint>(GramRed, GramReduction::AlreadyReduced, os);
+  terminate_in_arithmetic_error<Tint>();
   if (rs.n_roots == 0) {
-    return ComputeAutomorphismRootFree<T, Tint, Tgroup>(GramMat, os);
+    return {};
   }
   MyMatrix<Tint> SHV =
       WeylChamberCharacteristicFamily<T, Tint>(GramRed, rs, false, os);
@@ -271,9 +273,11 @@ ComputeAutomorphismWeylChamber(MyMatrix<T> const &GramMat, std::ostream &os) {
   for (auto &g : resAut.ListGen) {
     res.ListGen.push_back(g);
   }
+  terminate_in_arithmetic_error<Tint>();
 #ifdef SANITY_CHECK_LATTICE_AUTOMORPHISM_VINBERG
   for (auto &g : res.ListGen) {
     if (g * G_int * g.transpose() != G_int) {
+      terminate_in_arithmetic_error<Tint>();
       std::cerr << "VINBERG: a Weyl-chamber generator does not preserve the "
                    "form\n";
       throw TerminalException{1};
@@ -287,6 +291,48 @@ ComputeAutomorphismWeylChamber(MyMatrix<T> const &GramMat, std::ostream &os) {
 }
 
 /*
+  The automorphism group of the Weyl-chamber method. As for the canonical
+  form (ComputeCanonicalFormWeylChamber), the computation is first run over
+  TryInt64 and rerun over Tint on TryIntException; only the generators are
+  converted back.
+ */
+template <typename T, typename Tint, typename Tgroup>
+VinbergAutom<Tint, Tgroup>
+ComputeAutomorphismWeylChamber(MyMatrix<T> const &GramMat, std::ostream &os) {
+  std::optional<VinbergAutom<Tint, Tgroup>> opt;
+  bool done = false;
+  if constexpr (use_try_int64<Tint>::value) {
+    try {
+      std::optional<VinbergAutom<TryInt64, Tgroup>> opt_try =
+          ComputeAutomorphismWeylChamber_kernel<T, TryInt64, Tgroup>(GramMat,
+                                                                     os);
+      if (opt_try) {
+        VinbergAutom<Tint, Tgroup> res;
+        res.order = opt_try->order;
+        res.weyl_order = opt_try->weyl_order;
+        res.residual_order = opt_try->residual_order;
+        for (auto &g : opt_try->ListGen) {
+          res.ListGen.push_back(UniversalMatrixConversion<Tint, TryInt64>(g));
+        }
+        opt = std::move(res);
+      }
+      done = true;
+    } catch (TryIntException const &) {
+#ifdef DEBUG_LATTICE_AUTOMORPHISM_VINBERG
+      os << "VINBERG: WeylChamber, overflow of TryInt64, rerun over Tint\n";
+#endif
+    }
+  }
+  if (!done) {
+    opt = ComputeAutomorphismWeylChamber_kernel<T, Tint, Tgroup>(GramMat, os);
+  }
+  if (!opt) {
+    return ComputeAutomorphismRootFree<T, Tint, Tgroup>(GramMat, os);
+  }
+  return std::move(*opt);
+}
+
+/*
   The isometry test on the Weyl-chamber families. An isometry phi from L1 to
   L2, composed with the element of W(R2) bringing the image of the chamber
   of rho1 back to that of rho2, maps the family of L1 onto that of L2; and
@@ -295,34 +341,39 @@ ComputeAutomorphismWeylChamber(MyMatrix<T> const &GramMat, std::ostream &os) {
   satisfies P * GramMat1 * P^T = GramMat2. Both matrices are LLL-reduced by
   the caller (LatticeIsometry reduces its input).
  */
+// The outcome of the Weyl-chamber isometry test: root_free when both
+// lattices have no roots (the test is then made on the whole characteristic
+// families), otherwise the isometry P, or nothing.
+template <typename Tint> struct WeylChamberIsometryResult {
+  bool root_free = false;
+  std::optional<MyMatrix<Tint>> P;
+};
+
 template <typename T, typename Tint, typename Tgroup>
-std::optional<MyMatrix<Tint>>
-ComputeIsometryWeylChamber(MyMatrix<T> const &GramMat1,
-                           MyMatrix<T> const &GramMat2, std::ostream &os) {
-  if (GramMat1.rows() != GramMat2.rows()) {
-    return {};
-  }
+WeylChamberIsometryResult<Tint>
+ComputeIsometryWeylChamber_kernel(MyMatrix<T> const &GramMat1,
+                                  MyMatrix<T> const &GramMat2,
+                                  std::ostream &os) {
+  WeylChamberIsometryResult<Tint> res;
   RootSystemData<Tint> rs1 =
       ComputeRootSystem<T, Tint>(GramMat1, GramReduction::AlreadyReduced, os);
   RootSystemData<Tint> rs2 =
       ComputeRootSystem<T, Tint>(GramMat2, GramReduction::AlreadyReduced, os);
+  terminate_in_arithmetic_error<Tint>();
   if (rs1.n_roots != rs2.n_roots || rs1.rank != rs2.rank) {
-    return {};
+    return res;
   }
   if (rs1.n_roots == 0) {
-    // Root free on both sides (the counts agree): the test on the whole
-    // characteristic families, as ComputeIsometryVinberg does.
-    std::vector<MyMatrix<T>> ListMat1{GramMat1};
-    std::vector<MyMatrix<T>> ListMat2{GramMat2};
-    return ArithmeticEquivalenceMultiple<T, Tint, Tgroup>(ListMat1, ListMat2,
-                                                          os);
+    res.root_free = true;
+    return res;
   }
   MyMatrix<Tint> SHV1 =
       WeylChamberCharacteristicFamily<T, Tint>(GramMat1, rs1, false, os);
   MyMatrix<Tint> SHV2 =
       WeylChamberCharacteristicFamily<T, Tint>(GramMat2, rs2, false, os);
   if (SHV1.rows() != SHV2.rows()) {
-    return {};
+    terminate_in_arithmetic_error<Tint>();
+    return res;
   }
   std::vector<T> Vdiag(SHV1.rows(), T(0));
   std::vector<MyMatrix<T>> ListMat1{GramMat1};
@@ -330,8 +381,9 @@ ComputeIsometryWeylChamber(MyMatrix<T> const &GramMat1,
   std::optional<MyMatrix<Tint>> opt =
       TestIntEquivalence_ListMat_Vdiag<T, Tint, Tgroup>(
           SHV1, ListMat1, Vdiag, SHV2, ListMat2, Vdiag, os);
+  terminate_in_arithmetic_error<Tint>();
   if (!opt) {
-    return {};
+    return res;
   }
   MyMatrix<Tint> P = *opt;
 #ifdef SANITY_CHECK_LATTICE_AUTOMORPHISM_VINBERG
@@ -341,7 +393,53 @@ ComputeIsometryWeylChamber(MyMatrix<T> const &GramMat1,
     throw TerminalException{1};
   }
 #endif
-  return P;
+  res.P = P;
+  return res;
+}
+
+/*
+  The isometry test of the Weyl-chamber method, first run over TryInt64 and
+  rerun over Tint on TryIntException, as ComputeCanonicalFormWeylChamber.
+ */
+template <typename T, typename Tint, typename Tgroup>
+std::optional<MyMatrix<Tint>>
+ComputeIsometryWeylChamber(MyMatrix<T> const &GramMat1,
+                           MyMatrix<T> const &GramMat2, std::ostream &os) {
+  if (GramMat1.rows() != GramMat2.rows()) {
+    return {};
+  }
+  WeylChamberIsometryResult<Tint> res;
+  bool done = false;
+  if constexpr (use_try_int64<Tint>::value) {
+    try {
+      WeylChamberIsometryResult<TryInt64> res_try =
+          ComputeIsometryWeylChamber_kernel<T, TryInt64, Tgroup>(GramMat1,
+                                                                 GramMat2, os);
+      res.root_free = res_try.root_free;
+      if (res_try.P) {
+        res.P = UniversalMatrixConversion<Tint, TryInt64>(*res_try.P);
+      }
+      done = true;
+    } catch (TryIntException const &) {
+#ifdef DEBUG_LATTICE_AUTOMORPHISM_VINBERG
+      os << "VINBERG: WeylChamber isometry, overflow of TryInt64, rerun over "
+            "Tint\n";
+#endif
+    }
+  }
+  if (!done) {
+    res = ComputeIsometryWeylChamber_kernel<T, Tint, Tgroup>(GramMat1, GramMat2,
+                                                              os);
+  }
+  if (res.root_free) {
+    // Root free on both sides (the counts agree): the test on the whole
+    // characteristic families, as ComputeIsometryVinberg does.
+    std::vector<MyMatrix<T>> ListMat1{GramMat1};
+    std::vector<MyMatrix<T>> ListMat2{GramMat2};
+    return ArithmeticEquivalenceMultiple<T, Tint, Tgroup>(ListMat1, ListMat2,
+                                                          os);
+  }
+  return res.P;
 }
 
 // clang-format off

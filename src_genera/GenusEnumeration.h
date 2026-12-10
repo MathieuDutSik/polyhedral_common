@@ -558,12 +558,11 @@ MyMatrix<T> GenusCanonicalGram(MyMatrix<T> const &GramMat,
 #ifdef TIMINGS_GENUS_ENUMERATION
   MicrosecondTime time_can;
 #endif
-  MyMatrix<Tint> B = LatticeCanonicalBasis<T, Tint, Tgroup>(GramMat, method, os);
+  MyMatrix<T> GramCan = LatticeCanonicalGram<T, Tint, Tgroup>(GramMat, method, os);
 #ifdef TIMINGS_GENUS_ENUMERATION
   os << "|GENUS: GenusCanonicalGram|=" << time_can << "\n";
 #endif
-  MyMatrix<T> B_T = UniversalMatrixConversion<T, Tint>(B);
-  return B_T * GramMat * B_T.transpose();
+  return GramCan;
 }
 
 /*
