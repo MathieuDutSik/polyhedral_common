@@ -1179,9 +1179,9 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
   // a few random points first, which close at once the genera with few
   // classes before a traversal of up to 4 10^8 points
   size_t const n_sample_before_orbits = 20;
-  // the (class, prime index, space) whose medium space was cut into orbits
-  // at once; a class has several spaces at a prime (eigenspaces, module
-  // types), some cut at once and some deferred to the orbit phase
+  // the (class, prime index, space) whose space was cut into orbits, small
+  // or medium, at once or in an orbit phase: there is nothing left to visit
+  // in it
   std::set<std::tuple<size_t, size_t, size_t>> orbits_done;
   size_t n_sample = 200;
   size_t i_round = 0;
@@ -1193,29 +1193,30 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
   // 0: nothing to do, 1: build the orbits, 2: random points, 3: a few
   // random points then the orbits
   auto visit_mode = [&](size_t n_point, size_t pos, size_t i_space) -> int {
-    bool medium = n_point > small_space && n_point <= large_space;
-    if (orbit_phase) {
-      return (medium && orbits_done.count({pos, i_prime_cur, i_space}) == 0)
-                 ? 1
-                 : 0;
-    }
-    if (n_point <= small_space) {
-      return (i_round == 0) ? 1 : 0;
-    }
     if (n_point <= large_space) {
-      if (i_round == 0) {
-        double cent = UniversalScalarConversion<double, TintGroup>(
-            ListAutInfo[pos].order);
-        if (static_cast<double>(n_point) <= orbit_budget * cent) {
-          orbits_done.insert({pos, i_prime_cur, i_space});
-          return 3;
-        }
-        if (deferred.size() <= i_prime_cur) {
-          deferred.resize(i_prime_cur + 1, 0);
-        }
-        deferred[i_prime_cur] = 1;
-        return 2;
+      std::tuple<size_t, size_t, size_t> space{pos, i_prime_cur, i_space};
+      if (orbits_done.count(space) > 0) {
+        return 0;
       }
+      // also the spaces of the classes found by the last rounds of random
+      // points, which come after the orbit phases
+      if (n_point <= small_space || orbit_phase || i_round > 0) {
+        orbits_done.insert(space);
+        return 1;
+      }
+      double cent = UniversalScalarConversion<double, TintGroup>(
+          ListAutInfo[pos].order);
+      if (static_cast<double>(n_point) <= orbit_budget * cent) {
+        orbits_done.insert(space);
+        return 3;
+      }
+      if (deferred.size() <= i_prime_cur) {
+        deferred.resize(i_prime_cur + 1, 0);
+      }
+      deferred[i_prime_cur] = 1;
+      return 2;
+    }
+    if (orbit_phase) {
       return 0;
     }
     more_rounds = true;
@@ -1832,6 +1833,9 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
       }
     }
   };
+  // the primes that may be used, in this order
+  std::vector<Tint> ListCandidate;
+  size_t n_prime_max = max_prime;
   if (prime != Tint(0)) {
     if (!IsGoodNeighborPrime(prime, m, det, scalar)) {
       std::cerr << "GENUS_GROUP: the prime " << prime
@@ -1843,15 +1847,9 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
           UniversalStdVectorMatrixConversion<Tint, T>(ListPairWork[0].second);
       module_path = EigenNeighborCost<Tint>(ListP_int, m, prime) == 0;
     }
-    result.ListPrimeUsed.push_back(prime);
-    result.ListNewClassPerPrime.push_back(0);
-    for (size_t pos = 0;
-         pos < ListPairWork.size() && result.accumulated_mass < TotalMass;
-         pos++) {
-      expand_at(pos, prime, 0);
-    }
+    ListCandidate = {prime};
+    n_prime_max = 1;
   } else {
-    std::vector<Tint> ListCandidate;
     if (abelian) {
       std::vector<Tint> ListEigen = OrderedNeighborPrimes<T, Tint>(
           ListPairWork[0].second, m, det, scalar);
@@ -1876,49 +1874,49 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
       ListCandidate = OrderedNeighborPrimesModule<T, Tint>(
           ListPairWork[0].first, ListPairWork[0].second, m, det);
     }
-    std::vector<size_t> next_expand;
-    while (result.accumulated_mass < TotalMass) {
-      size_t i_work = result.ListPrimeUsed.size();
-      for (size_t i = 0; i < result.ListPrimeUsed.size(); i++) {
-        if (next_expand[i] < ListPairWork.size()) {
-          i_work = i;
-          break;
-        }
+  }
+  std::vector<size_t> next_expand;
+  while (result.accumulated_mass < TotalMass) {
+    size_t i_work = result.ListPrimeUsed.size();
+    for (size_t i = 0; i < result.ListPrimeUsed.size(); i++) {
+      if (next_expand[i] < ListPairWork.size()) {
+        i_work = i;
+        break;
       }
-      if (i_work == result.ListPrimeUsed.size()) {
-        // the deferred orbits of the medium spaces at the primes in use
-        bool did_orbits = false;
-        for (size_t i = 0; i < deferred.size() &&
-                           result.accumulated_mass < TotalMass;
-             i++) {
-          if (!deferred[i]) {
-            continue;
-          }
-          deferred[i] = 0;
-          did_orbits = true;
-          orbit_phase = true;
-          size_t n_class = ListPairWork.size();
-          for (size_t pos = 0;
-               pos < n_class && result.accumulated_mass < TotalMass; pos++) {
-            expand_at(pos, result.ListPrimeUsed[i], i);
-          }
-          orbit_phase = false;
-        }
-        if (did_orbits) {
+    }
+    if (i_work == result.ListPrimeUsed.size()) {
+      // the deferred orbits of the medium spaces at the primes in use
+      bool did_orbits = false;
+      for (size_t i = 0; i < deferred.size() &&
+                         result.accumulated_mass < TotalMass;
+           i++) {
+        if (!deferred[i]) {
           continue;
         }
-        if (result.ListPrimeUsed.size() == max_prime ||
-            result.ListPrimeUsed.size() == ListCandidate.size()) {
-          break;
+        deferred[i] = 0;
+        did_orbits = true;
+        orbit_phase = true;
+        size_t n_class = ListPairWork.size();
+        for (size_t pos = 0;
+             pos < n_class && result.accumulated_mass < TotalMass; pos++) {
+          expand_at(pos, result.ListPrimeUsed[i], i);
         }
-        result.ListPrimeUsed.push_back(ListCandidate[i_work]);
-        result.ListNewClassPerPrime.push_back(0);
-        next_expand.push_back(0);
+        orbit_phase = false;
+      }
+      if (did_orbits) {
         continue;
       }
-      expand_at(next_expand[i_work], result.ListPrimeUsed[i_work], i_work);
-      next_expand[i_work]++;
+      if (result.ListPrimeUsed.size() == n_prime_max ||
+          result.ListPrimeUsed.size() == ListCandidate.size()) {
+        break;
+      }
+      result.ListPrimeUsed.push_back(ListCandidate[i_work]);
+      result.ListNewClassPerPrime.push_back(0);
+      next_expand.push_back(0);
+      continue;
     }
+    expand_at(next_expand[i_work], result.ListPrimeUsed[i_work], i_work);
+    next_expand[i_work]++;
   }
   // more random points while the mass is not closed
   while (more_rounds && result.accumulated_mass < TotalMass && i_round < 6) {

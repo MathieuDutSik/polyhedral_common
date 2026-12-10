@@ -5,7 +5,9 @@
 // clang-format off
 #include "GenusEnumerationInput.h"
 #include "MPI_functionality.h"
+#include <algorithm>
 #include <boost/mpi.hpp>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -108,6 +110,7 @@ inline void serialize(Archive &ar, GenusMPIStatus &s,
 template <typename T, typename TintGroup> struct GenusMPILocalClasses {
   std::vector<MyMatrix<T>> ListGram;
   std::vector<TintGroup> ListAutOrder;
+  std::vector<size_t> ListNewClassPerPrime;
   uint64_t n_expansion;
   uint64_t n_neighbor;
 };
@@ -118,6 +121,7 @@ inline void serialize(Archive &ar, GenusMPILocalClasses<T, TintGroup> &c,
                       [[maybe_unused]] const unsigned int version) {
   ar &make_nvp("ListGram", c.ListGram);
   ar &make_nvp("ListAutOrder", c.ListAutOrder);
+  ar &make_nvp("ListNewClassPerPrime", c.ListNewClassPerPrime);
   ar &make_nvp("n_expansion", c.n_expansion);
   ar &make_nvp("n_neighbor", c.n_neighbor);
 }
@@ -185,7 +189,10 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
   std::vector<std::vector<bool>> is_expanded;
   auto add_prime = [&](Tint const &p) -> void {
     ListPrimeUsed.push_back(p);
-    result.ListNewClassPerPrime.push_back(0);
+    // the entries of the other nodes at p may have come before p itself
+    if (result.ListNewClassPerPrime.size() < ListPrimeUsed.size()) {
+      result.ListNewClassPerPrime.push_back(0);
+    }
     is_expanded.push_back(std::vector<bool>());
   };
   add_prime(spec.strategy == NeighborStrategy::OutPrime ? prime : Tint(2));
@@ -239,7 +246,13 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
     }
     // the new classes of the local expansions are counted by expand_at
     if (add_contrib && pair.first && e.i_prime >= 0) {
-      result.ListNewClassPerPrime[static_cast<size_t>(e.i_prime)]++;
+      size_t i = static_cast<size_t>(e.i_prime);
+      // the messages of different nodes are not ordered: an entry at a new
+      // prime may come before the prime itself
+      if (result.ListNewClassPerPrime.size() <= i) {
+        result.ListNewClassPerPrime.resize(i + 1, 0);
+      }
+      result.ListNewClassPerPrime[i]++;
     }
     return pair;
   };
@@ -522,6 +535,7 @@ GenusMPIGather(boost::mpi::communicator &comm,
   using Tmass = typename GenusEnumerationResult<T, Tint, Tgroup>::Tmass;
   using TintGroup = typename Tgroup::Tint;
   GenusMPILocalClasses<T, TintGroup> mine{local.ListGram, local.ListAutOrder,
+                                          local.ListNewClassPerPrime,
                                           local.n_expansion,
                                           local.n_neighbor_full};
   std::vector<GenusMPILocalClasses<T, TintGroup>> all;
@@ -530,6 +544,7 @@ GenusMPIGather(boost::mpi::communicator &comm,
   result.ListGram.clear();
   result.ListAutOrder.clear();
   result.accumulated_mass = Tmass(0);
+  result.ListNewClassPerPrime.assign(result.ListPrimeUsed.size(), 0);
   result.n_expansion = 0;
   result.n_neighbor_full = 0;
   result.complete = complete;
@@ -540,6 +555,9 @@ GenusMPIGather(boost::mpi::communicator &comm,
       result.accumulated_mass +=
           Tmass(1) / UniversalScalarConversion<Tmass, TintGroup>(
                          c.ListAutOrder[i]);
+    }
+    for (size_t i = 0; i < c.ListNewClassPerPrime.size(); i++) {
+      result.ListNewClassPerPrime[i] += c.ListNewClassPerPrime[i];
     }
     result.n_expansion += c.n_expansion;
     result.n_neighbor_full += c.n_neighbor;

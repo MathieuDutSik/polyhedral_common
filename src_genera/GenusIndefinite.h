@@ -9,6 +9,8 @@
 #include "Indefinite_LLL.h"
 #include "SignatureSymmetric.h"
 #include <map>
+#include <optional>
+#include <random>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -58,7 +60,11 @@ template <typename T, typename Tint> struct GenusIndefiniteResult {
 
 /*
   An l-neighbor of the lattice of Gram matrix G (even), or nothing when no
-  line of P^{n-1}(F_l) among the first max_lines gives one.
+  line of P^{n-1}(F_l) among those tried gives one: max_lines lines of small
+  coordinates count, those of the first m coordinates, m <= n being such that
+  their number fits a size_t; if they leave lines out, then max_lines random
+  ones (the first ones may all have the same norm, when the first vectors of
+  the basis span an isotropic lattice).
  */
 template <typename T, typename Tint>
 std::optional<MyMatrix<T>> GenusIndefiniteNeighbor(MyMatrix<Tint> const &G,
@@ -67,13 +73,47 @@ std::optional<MyMatrix<T>> GenusIndefiniteNeighbor(MyMatrix<Tint> const &G,
                                                    std::ostream &os) {
   int n = G.rows();
   T_small_prime l = ResidueModulusOf(l_T);
-  size_t n_line = NumberProjectiveLines(n, l);
-  for (size_t idx = 0; idx < std::min(n_line, max_lines); idx++) {
-    ModVector v = ProjectiveLineOfIndex(n, l, idx);
+  auto try_line = [&](ModVector const &v) -> std::optional<MyMatrix<T>> {
     std::optional<GenusNeighborBasis<T, Tint>> opt =
         GenusNeighborKernel<T, Tint>(G, v, l, os);
     if (opt) {
       return opt->GramN;
+    }
+    return {};
+  };
+  int m = 1;
+  size_t power = static_cast<size_t>(l);
+  while (m < n && power <= (std::numeric_limits<size_t>::max() / 4) / l) {
+    power *= l;
+    m++;
+  }
+  size_t n_line = NumberProjectiveLines(m, l);
+  for (size_t idx = 0; idx < std::min(n_line, max_lines); idx++) {
+    ModVector v = ProjectiveLineOfIndex(m, l, idx);
+    v.resize(n, 0);
+    std::optional<MyMatrix<T>> opt = try_line(v);
+    if (opt) {
+      return opt;
+    }
+  }
+  if (m == n && n_line <= max_lines) {
+    return {};
+  }
+  std::mt19937_64 rng(1);
+  std::uniform_int_distribution<T_residue> unif(0, l - 1);
+  for (size_t i_try = 0; i_try < max_lines; i_try++) {
+    ModVector v(n, 0);
+    bool is_zero = true;
+    for (auto &x : v) {
+      x = unif(rng);
+      is_zero = is_zero && x == 0;
+    }
+    if (is_zero) {
+      continue;
+    }
+    std::optional<MyMatrix<T>> opt = try_line(v);
+    if (opt) {
+      return opt;
     }
   }
   return {};
@@ -122,14 +162,12 @@ GenusIndefiniteRepresentatives(MyMatrix<Tint> const &G, std::ostream &os) {
       MyMatrix<Tint> Ge = scale * res.l_gram[i];
       std::optional<MyMatrix<T>> opt =
           GenusIndefiniteNeighbor<T, Tint>(Ge, l, 1000000, os);
-#ifdef SANITY_CHECK_GENUS_INDEFINITE
       if (!opt) {
-        std::cerr << "GINDEF: no " << l << "-neighbor found, but an "
-                  << "indefinite lattice of rank >= 3 has isotropic lines "
-                     "modulo l\n";
+        // there are isotropic lines modulo l, as l does not divide 2 det and
+        // the rank is >= 3, but none was met
+        std::cerr << "GINDEF: no " << l << "-neighbor found\n";
         throw TerminalException{1};
       }
-#endif
       MyMatrix<T> M = *opt / UniversalScalarConversion<T, Tint>(scale);
       MyMatrix<Tint> M_red = reduce(M);
 #ifdef SANITY_CHECK_GENUS_INDEFINITE
