@@ -1089,6 +1089,17 @@ compute_test_shortest(const FullGramInfo<T> &request, MyVector<T> const &coset,
   return {std::move(shortest), std::move(better_vector)};
 }
 
+// The ring of the fraction-free enumeration of CVPSolver: Tint, or the
+// exact ring of T for a Tint with deferred overflow (see request_ring).
+template <typename T, typename Tint,
+          bool deferred = uses_deferred_overflow<Tint>::value>
+struct shvec_ring_type {
+  using type = Tint;
+};
+template <typename T, typename Tint> struct shvec_ring_type<T, Tint, true> {
+  using type = typename underlying_ring<T>::ring_type;
+};
+
 template <typename T, typename Tint> struct CVPSolver {
 public:
   MyMatrix<T> GramMat;
@@ -1113,7 +1124,17 @@ private:
    */
   static constexpr bool ring_path =
       is_implementation_of_Q<T>::value && !shvec_has_fast_path<T>::value;
-  std::optional<FullGramInfo<Tint>> request_ring;
+  /*
+    The ring of that enumeration: Tint, except for a Tint with deferred
+    overflow (TryInt64), for which it is the exact ring of T. The
+    fraction-free quantities grow like the entries of the form to the power
+    2 dim (see Bound_Floor), about 10^20 for a form of rank 8 with entries
+    near 20, so over TryInt64 the enumeration overflowed and the whole
+    computation of the caller was redone over its exact type. Only the
+    arithmetic of the enumeration is exact; the coordinates stay in Tint.
+   */
+  using Tring = typename shvec_ring_type<T, Tint>::type;
+  std::optional<FullGramInfo<Tring>> request_ring;
 
   void init_from_reduction() {
     // The identity, for a matrix the caller has already reduced
@@ -1129,15 +1150,15 @@ private:
     }
     if constexpr (ring_path) {
       if (IsIntegralMatrix(eRec.GramMatRed)) {
-        request_ring = FullGramInfo<Tint>(
-            UniversalMatrixConversion<Tint, T>(eRec.GramMatRed));
+        request_ring = FullGramInfo<Tring>(
+            UniversalMatrixConversion<Tring, T>(eRec.GramMatRed));
         // The decomposition of an integral form is integral (its entries are
         // minors), so the one over the field is the conversion of the one
         // over the ring rather than a second elimination.
         request = FullGramInfo<T>(
             eRec.GramMatRed,
-            UniversalVectorConversion<T, Tint>(request_ring->d),
-            UniversalMatrixConversion<T, Tint>(request_ring->Nmat));
+            UniversalVectorConversion<T, Tring>(request_ring->d),
+            UniversalMatrixConversion<T, Tring>(request_ring->Nmat));
         return;
       }
     }
@@ -1156,12 +1177,12 @@ private:
         if (bound < 0) {
           return;
         }
-        Tint bound_ring = UniversalFloorScalarInteger<Tint, T>(bound);
-        MyVector<Tint> coset = ZeroVector<Tint>(dim);
-        auto f_ring = [&](MyVector<Tint> const &V, Tint const &norm) -> bool {
-          return f_insert(V, UniversalScalarConversion<T, Tint>(norm));
+        Tring bound_ring = UniversalFloorScalarInteger<Tring, T>(bound);
+        MyVector<Tring> coset = ZeroVector<Tring>(dim);
+        auto f_ring = [&](MyVector<Tint> const &V, Tring const &norm) -> bool {
+          return f_insert(V, UniversalScalarConversion<T, Tring>(norm));
         };
-        (void)computeIt<Tint, Tint, decltype(f_ring)>(
+        (void)computeIt<Tring, Tint, decltype(f_ring)>(
             *request_ring, coset, true, bound_ring, f_ring, nullptr);
         return;
       }
@@ -1296,15 +1317,15 @@ public:
         for (int i = 0; i < dim; i++) {
           cden_T = LCMpair(cden_T, GetDenominator(coset(i)));
         }
-        Tint cden = UniversalScalarConversion<Tint, T>(cden_T);
-        MyVector<Tint> Cnum(dim);
+        Tring cden = UniversalScalarConversion<Tring, T>(cden_T);
+        MyVector<Tring> Cnum(dim);
         for (int i = 0; i < dim; i++) {
-          Cnum(i) = UniversalScalarConversion<Tint, T>(cden_T * coset(i));
+          Cnum(i) = UniversalScalarConversion<Tring, T>(cden_T * coset(i));
         }
-        T_shvec_info<Tint, Tint> info_ring =
-            compute_minimum_scaled<Tint, Tint>(*request_ring, Cnum, cden);
+        T_shvec_info<Tring, Tint> info_ring =
+            compute_minimum_scaled<Tring, Tint>(*request_ring, Cnum, cden);
         info.short_vectors = std::move(info_ring.short_vectors);
-        info.minimum = UniversalScalarConversion<T, Tint>(info_ring.minimum) /
+        info.minimum = UniversalScalarConversion<T, Tring>(info_ring.minimum) /
                        (cden_T * cden_T);
         done = true;
       }
@@ -1337,11 +1358,11 @@ public:
     bool done = false;
     if constexpr (ring_path) {
       if (request_ring) {
-        MyVector<Tint> coset = ZeroVector<Tint>(dim);
-        T_shvec_info<Tint, Tint> info_ring =
-            compute_minimum<Tint, Tint>(*request_ring, coset, central, nullptr);
+        MyVector<Tring> coset = ZeroVector<Tring>(dim);
+        T_shvec_info<Tring, Tint> info_ring =
+            compute_minimum<Tring, Tint>(*request_ring, coset, central, nullptr);
         info.short_vectors = std::move(info_ring.short_vectors);
-        info.minimum = UniversalScalarConversion<T, Tint>(info_ring.minimum);
+        info.minimum = UniversalScalarConversion<T, Tring>(info_ring.minimum);
         done = true;
       }
     }

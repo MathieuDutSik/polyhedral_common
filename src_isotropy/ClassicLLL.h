@@ -285,7 +285,27 @@ LLLreduction<Tmat, Tint> LLLreducedBasisDual(MyMatrix<Tmat> const &GramMat,
   // adjugate is a positive multiple of G^{-1} and LLL, being invariant under
   // a positive scaling of the form, returns the same transformation P. This
   // keeps the whole computation over the ring.
-  std::pair<MyMatrix<Tmat>, Tmat> pair = AdjugateDeterminant(GramMat);
+  //
+  // For an integral form over the rationals, the adjugate and the product
+  // below are computed over the integer ring of Tmat: the values are the
+  // same, without the normalization of a fraction at every operation.
+  bool integral = false;
+  if constexpr (is_implementation_of_Q<Tmat>::value) {
+    integral = IsIntegralMatrix(GramMat);
+  }
+  auto adjugate = [&]() -> std::pair<MyMatrix<Tmat>, Tmat> {
+    if constexpr (is_implementation_of_Q<Tmat>::value) {
+      if (integral) {
+        using Tring = typename underlying_ring<Tmat>::ring_type;
+        std::pair<MyMatrix<Tring>, Tring> pair_ring =
+            AdjugateDeterminant(UniversalMatrixConversion<Tring, Tmat>(GramMat));
+        return {UniversalMatrixConversion<Tmat, Tring>(pair_ring.first),
+                UniversalScalarConversion<Tmat, Tring>(pair_ring.second)};
+      }
+    }
+    return AdjugateDeterminant(GramMat);
+  };
+  std::pair<MyMatrix<Tmat>, Tmat> pair = adjugate();
 #ifdef SANITY_CHECK_CLASSIC_LLL
   if (pair.second <= 0) {
     std::cerr << "LLL: LLLreducedBasisDual expects a positive definite form, "
@@ -301,8 +321,21 @@ LLLreduction<Tmat, Tint> LLLreducedBasisDual(MyMatrix<Tmat> const &GramMat,
   // obtained from it directly: (P^-1)^T G P^-1, with no inversion of a Gram
   // matrix anywhere.
   MyMatrix<Tint> Pinv = Inverse(P);
-  MyMatrix<Tmat> Pinv_T = UniversalMatrixConversion<Tmat, Tint>(Pinv);
-  MyMatrix<Tmat> GredInv = Pinv_T.transpose() * GramMat * Pinv_T;
+  auto reduced_form = [&]() -> MyMatrix<Tmat> {
+    if constexpr (is_implementation_of_Q<Tmat>::value) {
+      if (integral) {
+        using Tring = typename underlying_ring<Tmat>::ring_type;
+        MyMatrix<Tring> Pinv_ring = UniversalMatrixConversion<Tring, Tint>(Pinv);
+        MyMatrix<Tring> G_ring = UniversalMatrixConversion<Tring, Tmat>(GramMat);
+        MyMatrix<Tring> Gred_ring =
+            Pinv_ring.transpose() * G_ring * Pinv_ring;
+        return UniversalMatrixConversion<Tmat, Tring>(Gred_ring);
+      }
+    }
+    MyMatrix<Tmat> Pinv_T = UniversalMatrixConversion<Tmat, Tint>(Pinv);
+    return Pinv_T.transpose() * GramMat * Pinv_T;
+  };
+  MyMatrix<Tmat> GredInv = reduced_form();
   MyMatrix<Tint> Q = TransposedMat(Pinv);
   LLLreduction<Tmat, Tint> res = {std::move(GredInv), std::move(Q)};
 #ifdef SANITY_CHECK_CLASSIC_LLL

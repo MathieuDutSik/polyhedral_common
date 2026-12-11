@@ -1890,7 +1890,32 @@ std::optional<MyMatrix<Tint>> CharacteristicVectorSetCV_solver(
   // B_1 is a Z-basis of L_1 = satspan(Min(A)), r x n.
   MyMatrix<Tint> B1 = IntegralSpaceSaturation(GetZbasis(SHV));
   MyMatrix<T> B1_T = UniversalMatrixConversion<T, Tint>(B1);
-  MyMatrix<T> Gram1 = B1_T * GramMat * B1_T.transpose();
+  /*
+    For an integral form over the rationals, the products of the projection
+    are computed over the integer ring of T: Gram1 = B1 A B1^T, its adjugate
+    adj1 = det1 Gram1^{-1}, the scaled projection B2s = det1 B2 = det1 C -
+    (C A B1^T) adj1 B1, and Gram2 = B2s A B2s^T / det1^2, whose primitive
+    integral multiple is the form of the recursion. The values are those of
+    the field computation, without the normalization of a fraction at every
+    operation.
+   */
+  bool integral = false;
+  if constexpr (is_implementation_of_Q<T>::value) {
+    integral = IsIntegralMatrix(GramMat);
+  }
+  MyMatrix<T> Gram1;
+  if constexpr (is_implementation_of_Q<T>::value) {
+    if (integral) {
+      using Tring = typename underlying_ring<T>::ring_type;
+      MyMatrix<Tring> B1_ring = UniversalMatrixConversion<Tring, Tint>(B1);
+      MyMatrix<Tring> G_ring = UniversalMatrixConversion<Tring, T>(GramMat);
+      Gram1 = UniversalMatrixConversion<T, Tring>(B1_ring * G_ring *
+                                                  B1_ring.transpose());
+    }
+  }
+  if (!integral) {
+    Gram1 = B1_T * GramMat * B1_T.transpose();
+  }
   // One solver on Gram1, for its minimal vectors and for the closest
   // vectors below.
   CVPSolver<T, Tint> solver1(Gram1, os);
@@ -1907,29 +1932,63 @@ std::optional<MyMatrix<Tint>> CharacteristicVectorSetCV_solver(
   // L_2 = proj(Z^n) since proj has kernel L_1 on Z^n, L_1 being saturated.
   MyMatrix<Tint> C = SubspaceCompletionInt(B1, n);
   MyMatrix<T> C_T = UniversalMatrixConversion<T, Tint>(C);
-  MyMatrix<T> CrossGram = C_T * GramMat * B1_T.transpose();
-  MyMatrix<T> Gram1inv = Inverse(Gram1);
-  MyMatrix<T> Coeff = CrossGram * Gram1inv;
-  MyMatrix<T> B2 = C_T - Coeff * B1_T;
-  MyMatrix<T> Gram2 = B2 * GramMat * B2.transpose();
+  // The recursion runs on the primitive integral multiple Gram2_rec of
+  // Gram2 = B2 A B2^T, which has the same argmin sets: its solvers then
+  // reduce an integral form and enumerate over the ring (see
+  // CVPSolver::request_ring). Since V_cv only depends on argmin sets, it is
+  // invariant under a positive scaling of the Gram matrix.
+  MyMatrix<T> Gram1inv, B2, Gram2_rec;
+  if constexpr (is_implementation_of_Q<T>::value) {
+    if (integral) {
+      using Tring = typename underlying_ring<T>::ring_type;
+      MyMatrix<Tring> G_ring = UniversalMatrixConversion<Tring, T>(GramMat);
+      MyMatrix<Tring> B1_ring = UniversalMatrixConversion<Tring, Tint>(B1);
+      MyMatrix<Tring> C_ring = UniversalMatrixConversion<Tring, Tint>(C);
+      std::pair<MyMatrix<Tring>, Tring> adj1 =
+          AdjugateDeterminant(UniversalMatrixConversion<Tring, T>(Gram1));
+      Tring const &det1 = adj1.second;
+      MyMatrix<Tring> B2s = C_ring * det1 - C_ring * G_ring *
+                                                B1_ring.transpose() *
+                                                adj1.first * B1_ring;
+      T det1_T = UniversalScalarConversion<T, Tring>(det1);
+      Gram1inv = UniversalMatrixConversion<T, Tring>(adj1.first) / det1_T;
+      B2 = UniversalMatrixConversion<T, Tring>(B2s) / det1_T;
+      Gram2_rec = RemoveFractionMatrix(UniversalMatrixConversion<T, Tring>(
+          MyMatrix<Tring>(B2s * G_ring * B2s.transpose())));
+    }
+  }
+  if (!integral) {
+    MyMatrix<T> CrossGram = C_T * GramMat * B1_T.transpose();
+    Gram1inv = Inverse(Gram1);
+    MyMatrix<T> Coeff = CrossGram * Gram1inv;
+    B2 = C_T - Coeff * B1_T;
+    Gram2_rec = B2 * GramMat * B2.transpose();
+    if constexpr (is_implementation_of_Q<T>::value) {
+      Gram2_rec = RemoveFractionMatrix(Gram2_rec);
+    }
+  }
 #ifdef SANITY_CHECK_INVARIANT_VECTOR_FAMILY
   MyMatrix<T> Ortho = B2 * GramMat * B1_T.transpose();
   if (!IsZeroMatrix(Ortho)) {
     std::cerr << "IVF: the projection B2 is not A-orthogonal to L_1\n";
     throw TerminalException{1};
   }
+  if constexpr (is_implementation_of_Q<T>::value) {
+    MyMatrix<T> Gram2 = B2 * GramMat * B2.transpose();
+    if (Gram2_rec != RemoveFractionMatrix(Gram2) ||
+        Gram1inv != Inverse(Gram1)) {
+      std::cerr << "IVF: the projected form over the ring differs\n";
+      throw TerminalException{1};
+    }
+  }
 #endif
-  // The recursion is on a rational Gram matrix.  Since V_cv only depends on
-  // argmin sets it is invariant under scaling of the Gram matrix, but the
-  // rational entries are kept as they are, no rescaling is needed for
-  // correctness.
   /*
     The recursion may return one vector per pair. That loses nothing: the
     closest vectors to -v are the negatives of those to v, so the two
     contribute the same set once the signs are normalized.
    */
   std::optional<MyMatrix<Tint>> opt_V2 = CharacteristicVectorSetCV<T, Tint>(
-      Gram2, spanning, antipodal_half, budget, os);
+      Gram2_rec, spanning, antipodal_half, budget, os);
   if (!opt_V2) {
     return {};
   }
