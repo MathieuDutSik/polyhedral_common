@@ -122,19 +122,8 @@ int main(int argc, char *argv[]) {
       std::cerr << "LATT_SerialComputeIminimumGiD [arith] [i] [max_det] "
                    "[FileGram] [OutFormat] [OutFile]\n";
       std::cerr << "\n";
-#ifdef ENABLE_FLINT_SUPPORT
-      std::cerr << "arith: gmp";
-#ifdef ENABLE_BOOST_TYPES
-      std::cerr << ", gmp_boost, multi_boost";
-#endif
-      std::cerr << ", flint\n";
-#else
-      std::cerr << "arith: gmp";
-#ifdef ENABLE_BOOST_TYPES
-      std::cerr << ", gmp_boost, multi_boost";
-#endif
-      std::cerr << " (build with ENABLE_FLINT_SUPPORT=1 for flint)\n";
-#endif
+      std::cerr << "arith values:\n";
+      print_rational_integer_arithmetics_by_library(std::cerr);
       std::cerr << "i: The dimension of the sublattices being considered\n";
       std::cerr << "max_det: The maximum determinant of the i-dimensional\n";
       std::cerr << "    sublattices being enumerated\n";

@@ -67,7 +67,9 @@ int main(int argc, char *argv[]) {
                    "[OutFormat] [FileOut]\n";
       std::cerr << "\n";
       std::cerr << "arith values:\n";
-      std::cerr << "  gmp         : mpq_class / mpz_class (default choice)\n";
+#ifndef DISABLE_GMP_ARITHMETIC
+      std::cerr << "  gmp         : mpq_class / mpz_class\n";
+#endif
 #ifdef ENABLE_BOOST_TYPES
       std::cerr << "  gmp_boost   : the boost bindings to the gmp types\n";
 #endif

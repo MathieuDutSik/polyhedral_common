@@ -1,4 +1,4 @@
-PROGRAM		= LORENTZ_FundDomain_AllcockEdgewalk LORENTZ_FundDomain_AllcockEdgewalk_Isomorphism LORENTZ_FundDomain_Vinberg LORENTZ_TwoDimAnisotropic_Allcock COXDYN_FindExtensions COXDYN_ComputeSymbol LORENTZ_ComputeStabilizer_Vertex COXDYN_GetFacetOneDomain COXDYN_FindExtensionsCoxMat LATT_GetIntegralMatricesPossibleOrders LORENTZ_PERF_Automorphism LORENTZ_PERF_Isomorphism LORENTZ_MPI_PerfectLorentzian LORENTZ_Serial_PerfectLorentzian LORENTZ_ReflectiveEdgewalk
+PROGRAM		= LORENTZ_ComputeRoots_Vertex LORENTZ_FundDomain_AllcockEdgewalk LORENTZ_FundDomain_AllcockEdgewalk_Isomorphism LORENTZ_FundDomain_Vinberg LORENTZ_TwoDimAnisotropic_Allcock COXDYN_FindExtensions COXDYN_ComputeSymbol LORENTZ_ComputeStabilizer_Vertex COXDYN_GetFacetOneDomain COXDYN_FindExtensionsCoxMat LATT_GetIntegralMatricesPossibleOrders LORENTZ_PERF_Automorphism LORENTZ_PERF_Isomorphism LORENTZ_MPI_PerfectLorentzian LORENTZ_Serial_PerfectLorentzian LORENTZ_ReflectiveEdgewalk
 
 SRCFILES	=
 OBJECTS		= $(SRCFILES:.cpp=.o) $(PROGRAM:%=%.o)
@@ -33,6 +33,13 @@ FLINT_INCDIR	?= $(GMP_INCDIR)
 FLINT_LINK	?= -lflint
 CTOTAL		+= -DENABLE_FLINT_SUPPORT -I$(FLINT_INCDIR)
 LIBS		+= $(FLINT_LINK)
+endif
+
+# The GMP arithmetics (gmp, mpq_class, mpz_class) are left out of the
+# programs with `make DISABLE_GMP_ARITHMETIC=1`, for a build with flint: each
+# arithmetic is a full copy of the computation. GMP stays linked.
+ifeq ($(DISABLE_GMP_ARITHMETIC),1)
+CTOTAL		+= -DDISABLE_GMP_ARITHMETIC
 endif
 
 # Optional boost multiprecision arithmetics (the gmp_boost / multi_boost

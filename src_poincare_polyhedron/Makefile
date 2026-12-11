@@ -35,6 +35,13 @@ CTOTAL		+= -DENABLE_FLINT_SUPPORT -I$(FLINT_INCDIR)
 LIBS		+= $(FLINT_LINK)
 endif
 
+# The GMP arithmetics (gmp, mpq_class, mpz_class) are left out of the
+# programs with `make DISABLE_GMP_ARITHMETIC=1`, for a build with flint: each
+# arithmetic is a full copy of the computation. GMP stays linked.
+ifeq ($(DISABLE_GMP_ARITHMETIC),1)
+CTOTAL		+= -DDISABLE_GMP_ARITHMETIC
+endif
+
 %.o: %.cpp
 	@echo
 	@echo compile $<

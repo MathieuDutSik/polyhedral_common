@@ -5,6 +5,7 @@
 #include "LatticeStabEquiCan.h"
 #include "PolytopeEquiStab.h"
 #include "vinberg.h"
+#include "Arithmetic_dispatch_types.h"
 // clang-format on
 
 int main(int argc, char *argv[]) {
@@ -19,11 +20,15 @@ int main(int argc, char *argv[]) {
       throw TerminalException{1};
     }
     std::string eFileName = argv[1];
-    using T = mpq_class;
-    using Tint = mpz_class;
     NAMELIST_ReadNamelistFile(eFileName, eFull);
+    std::string arith = eFull.get_block("PROC").get_string("arithmetic");
     //
-    MainFunctionVinberg<T, Tint>(eFull, std::cerr);
+    ArithmeticDispatch dispatch;
+    add_rational_integer_arithmetics_by_library<false>(
+        dispatch, [&]<typename T, typename Tint>() -> void {
+          MainFunctionVinberg<T, Tint>(eFull, std::cerr);
+        });
+    dispatch.run(arith);
     std::cerr << "Normal termination of LORENTZ_FundDomain_Vinberg\n";
   } catch (TerminalException const &e) {
     std::cerr << "Error in LORENTZ_FundDomain_Vinberg\n";

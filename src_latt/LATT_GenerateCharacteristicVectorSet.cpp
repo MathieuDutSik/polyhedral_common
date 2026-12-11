@@ -228,19 +228,8 @@ int main(int argc, char *argv[]) {
       std::cerr << "LATT_GenerateCharacteristicVectorSet [arith] choice "
                 << "[MatFile]\n";
       std::cerr << "allowed choices:\n";
-#ifdef ENABLE_FLINT_SUPPORT
-      std::cerr << "[arith]: gmp";
-#ifdef ENABLE_BOOST_TYPES
-      std::cerr << ", gmp_boost, multi_boost";
-#endif
-      std::cerr << ", flint\n";
-#else
-      std::cerr << "[arith]: gmp";
-#ifdef ENABLE_BOOST_TYPES
-      std::cerr << ", gmp_boost, multi_boost";
-#endif
-      std::cerr << " (build with ENABLE_FLINT_SUPPORT=1 for flint)\n";
-#endif
+      std::cerr << "[arith] values:\n";
+      print_rational_arithmetics_by_library(std::cerr);
       std::cerr << "choice: shortest, iterated_shortest, iterated_shortest_half, span_iterated_shortest, relevant_voronoi, "
                    "filtered_relevant_voronoi, fullrank, fullrank_half, "
                    "spanning, spanning_half, wr_cv, cv, cv_fullrank, canonic, "

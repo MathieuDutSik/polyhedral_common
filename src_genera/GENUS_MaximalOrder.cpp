@@ -2,6 +2,7 @@
 // clang-format off
 #include "NumberTheory.h"
 #include "MaximalOrders.h"
+#include "Arithmetic_dispatch_types.h"
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -72,12 +73,25 @@ void PrintMaximalOrder(std::vector<int64_t> const &f) {
 
 int main(int argc, char *argv[]) {
   try {
+    std::string arith = ExtractArithmeticOption(
+        argc, argv, default_rational_integer_arithmetic_by_library());
     if (argc != 2) {
       std::cerr << "This program is used as\n";
       std::cerr << "GENUS_MaximalOrder c0,c1,...,cn\n";
+      std::cerr << "  with optionally arithmetic=NAME anywhere on the command "
+                   "line, default "
+                << default_rational_integer_arithmetic_by_library()
+                << ", possible values:\n";
+      print_rational_integer_arithmetics_by_library<false>(std::cerr);
       return -1;
     }
-    PrintMaximalOrder<mpq_class, mpz_class>(ParseIntList(argv[1]));
+    std::vector<int64_t> f = ParseIntList(argv[1]);
+    ArithmeticDispatch dispatch;
+    add_rational_integer_arithmetics_by_library<false>(
+        dispatch, [&]<typename T, typename Tint>() -> void {
+          PrintMaximalOrder<T, Tint>(f);
+        });
+    dispatch.run(arith);
   } catch (TerminalException const &e) {
     std::cerr << "Error in GENUS_MaximalOrder\n";
     exit(e.eVal);

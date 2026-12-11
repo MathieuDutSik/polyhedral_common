@@ -4,6 +4,7 @@
 #include "lorentzian_perfect.h"
 #include "Permutation.h"
 #include "Group.h"
+#include "Arithmetic_dispatch_types.h"
 // clang-format on
 
 #ifdef DEBUG
@@ -35,10 +36,9 @@ void WriteEquivalence(std::optional<MyMatrix<Tint>> const &opt,
   throw TerminalException{1};
 }
 
-template <typename T>
+template <typename T, typename Tint>
 void process_C(std::string const &FileMatrix1, std::string const &FileMatrix2,
                std::string const &OutFormat, std::string const &FileOut) {
-  using Tint = typename underlying_z_ring<T>::ring_type;
   using Tidx = uint32_t;
   using Telt = permutalib::SingleSidedPerm<Tidx>;
   using Tint_grp = mpz_class;
@@ -74,6 +74,8 @@ int main(int argc, char *argv[]) {
   maybe_install_gmp_pool();
   HumanTime time1;
   try {
+    std::string arith = ExtractArithmeticOption(
+        argc, argv, default_rational_integer_arithmetic_by_library());
     if (argc != 3 && argc != 5) {
       std::cerr << "Number of argument is = " << argc << "\n";
       std::cerr << "This program is used as\n";
@@ -82,6 +84,12 @@ int main(int argc, char *argv[]) {
       std::cerr << "or\n";
       std::cerr << "LORENTZ_PERF_Isomorphism [fileMatrix1] [FileMatrix2]\n";
       std::cerr << "With file.nml a namelist file\n";
+      std::cerr << "  with optionally arithmetic=NAME anywhere on the command "
+                   "line\n";
+      std::cerr << "arithmetic (default "
+                << default_rational_integer_arithmetic_by_library()
+                << "), possible values:\n";
+      print_rational_integer_arithmetics_by_library<false>(std::cerr);
       return -1;
     }
     //
@@ -93,8 +101,12 @@ int main(int argc, char *argv[]) {
       OutFormat = argv[3];
       FileOut = argv[4];
     }
-    using T = mpq_class;
-    process_C<T>(FileMatrix1, FileMatrix2, OutFormat, FileOut);
+    ArithmeticDispatch dispatch;
+    add_rational_integer_arithmetics_by_library<false>(
+        dispatch, [&]<typename T, typename Tint>() -> void {
+          process_C<T, Tint>(FileMatrix1, FileMatrix2, OutFormat, FileOut);
+        });
+    dispatch.run(arith);
     std::cerr << "Normal termination of LORENTZ_PERF_Isomorphism\n";
   } catch (TerminalException const &e) {
     std::cerr << "Error in LORENTZ_PERF_Isomorphism\n";

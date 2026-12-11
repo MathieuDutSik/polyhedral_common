@@ -105,19 +105,8 @@ int main(int argc, char *argv[]) {
       std::cerr << "LATT_SerialComputeIminimum [arith] [i] [FileGram] "
                    "[OutFormat] [OutFile]\n";
       std::cerr << "\n";
-#ifdef ENABLE_FLINT_SUPPORT
-      std::cerr << "arith: gmp";
-#ifdef ENABLE_BOOST_TYPES
-      std::cerr << ", gmp_boost, multi_boost";
-#endif
-      std::cerr << ", flint\n";
-#else
-      std::cerr << "arith: gmp";
-#ifdef ENABLE_BOOST_TYPES
-      std::cerr << ", gmp_boost, multi_boost";
-#endif
-      std::cerr << " (build with ENABLE_FLINT_SUPPORT=1 for flint)\n";
-#endif
+      std::cerr << "arith values:\n";
+      print_rational_integer_arithmetics_by_library(std::cerr);
       std::cerr << "i: The dimension of the direction spaces\n";
       std::cerr << "FileGram: The Gram matrix on input\n";
       std::cerr << "OutFormat: GAP (default) or TXT\n";

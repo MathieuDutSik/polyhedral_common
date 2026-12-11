@@ -63,13 +63,6 @@ int main(int argc, char *argv[]) {
       std::cerr << "INDEF_ApproximateOrbitRepresentative [arith] [MatFile] [X] "
                    "[OutFormat] [OutFile]\n";
       std::cerr << "        --------\n";
-#ifdef ENABLE_FLINT_SUPPORT
-      std::cerr << "Allowed values for arith: gmp, flint\n";
-#else
-      std::cerr << "Allowed values for arith: gmp (build with "
-                << "ENABLE_FLINT_SUPPORT=1 for flint)\n";
-#endif
-      std::cerr << "\n";
       std::cerr << "     ------- arith -------\n";
       std::cerr << "\n";
       dispatch.print_descriptions(std::cerr);

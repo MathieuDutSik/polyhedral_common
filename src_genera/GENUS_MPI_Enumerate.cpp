@@ -4,17 +4,68 @@
 #include "Group.h"
 #include "Permutation.h"
 #include "GenusEnumerationMPI.h"
+#include "Arithmetic_dispatch_types.h"
 #include <string>
 #include <vector>
 // clang-format on
 
 /*
   GENUS_MPI_Enumerate: the enumeration of GENUS_Enumerate over MPI (see
-  GenusEnumerationMPI.h), with the same namelist. The arithmetic is that of
-  gmp. Every process reads the namelist and computes the same input; rank 0
-  writes the result. An odd genus is enumerated through the genus of its
-  even sublattices, each node then turning its even classes into odd ones.
+  GenusEnumerationMPI.h), with the same namelist, its arithmetic included
+  (gmp by default). Every process reads the namelist and computes the same
+  input; rank 0 writes the result. An odd genus is enumerated through the
+  genus of its even sublattices, each node then turning its even classes
+  into odd ones.
  */
+
+template <typename T, typename Tint>
+void process(boost::mpi::communicator &comm, FullNamelist const &eFull,
+             std::ostream &os) {
+  using Tidx = uint32_t;
+  using Telt = permutalib::SingleSidedPerm<Tidx>;
+  using Tgroup = permutalib::Group<Telt, mpz_class>;
+  using Tmass = typename GenusEnumerationResult<T, Tint, Tgroup>::Tmass;
+  int i_rank = comm.rank();
+  GenusEnumerationInput<T, Tint, Tgroup> input =
+      ReadGenusEnumerationInput<T, Tint, Tgroup>(eFull, os);
+  if (i_rank == 0) {
+    std::cerr << "GENUS_MPI_Enumerate: " << comm.size() << " processes\n";
+  }
+  std::vector<MyMatrix<T>> ListSeedEnum = input.ListSeed;
+  Tmass TotalMassEnum = input.TotalMass;
+  if (!input.even) {
+    // the genus of the even sublattices, of its own mass
+    ListSeedEnum = {EvenSublatticeGram<T, Tint>(input.ListSeed[0])};
+    // computed in mpq_class, the type of Tmass (GenusEnumerationInput.h)
+    TotalMassEnum = GenusMass<mpq_class, mpz_class>(
+        UniversalMatrixConversion<mpq_class, T>(ListSeedEnum[0]));
+  }
+  std::pair<GenusEnumerationResult<T, Tint, Tgroup>, bool> pair =
+      GenusEnumerationMPI<T, Tint, Tgroup>(
+          comm, ListSeedEnum, TotalMassEnum, input.prime, input.spec,
+          input.max_runtime_second, os);
+  GenusEnumerationResult<T, Tint, Tgroup> local = pair.first;
+  bool complete = pair.second;
+  if (!input.even) {
+    // the odd classes over the even classes of this node
+    local = GenusOddClassesOfEven<T, Tint, Tgroup>(
+        input.ListSeed[0], input.TotalMass, local, input.spec.methods, os);
+  }
+  GenusEnumerationResult<T, Tint, Tgroup> result =
+      GenusMPIGather<T, Tint, Tgroup>(comm, local, complete);
+  if (i_rank == 0) {
+    result.target_mass = input.TotalMass;
+    result.complete = complete && result.accumulated_mass == input.TotalMass;
+    Tint prime_out = (input.spec.strategy == NeighborStrategy::OutPrime)
+                         ? input.prime
+                         : Tint(0);
+    auto f = [&](std::ostream &os_out) -> void {
+      WriteGenusEnumerationResult(os_out, result, input.OutFormat,
+                                  prime_out);
+    };
+    FILE_PrintStderrStdoutFile(input.OutFile, f);
+  }
+}
 
 int main(int argc, char *argv[]) {
   boost::mpi::environment env(argc, argv);
@@ -26,12 +77,6 @@ int main(int argc, char *argv[]) {
   std::ostream null_stream(nullptr);
   std::ostream &os = (i_rank == 0) ? std::cerr : null_stream;
   try {
-    using T = mpq_class;
-    using Tint = mpz_class;
-    using Tidx = uint32_t;
-    using Telt = permutalib::SingleSidedPerm<Tidx>;
-    using Tgroup = permutalib::Group<Telt, mpz_class>;
-    using Tmass = typename GenusEnumerationResult<T, Tint, Tgroup>::Tmass;
     FullNamelist eFull = NAMELIST_GetStandard_GENUS_ENUMERATE();
     if (argc != 2) {
       if (i_rank == 0) {
@@ -50,42 +95,14 @@ int main(int argc, char *argv[]) {
       }
       throw TerminalException{1};
     }
-    GenusEnumerationInput<T, Tint, Tgroup> input =
-        ReadGenusEnumerationInput<T, Tint, Tgroup>(eFull, os);
+    std::string arith = GetNamelistStringEntry(eFull, "DATA", "arithmetic");
+    ArithmeticDispatch dispatch;
+    add_rational_integer_arithmetics_by_library<false>(
+        dispatch, [&]<typename T, typename Tint>() -> void {
+          process<T, Tint>(comm, eFull, os);
+        });
+    dispatch.run(arith);
     if (i_rank == 0) {
-      std::cerr << "GENUS_MPI_Enumerate: " << comm.size() << " processes\n";
-    }
-    std::vector<MyMatrix<T>> ListSeedEnum = input.ListSeed;
-    Tmass TotalMassEnum = input.TotalMass;
-    if (!input.even) {
-      // the genus of the even sublattices, of its own mass
-      ListSeedEnum = {EvenSublatticeGram<T, Tint>(input.ListSeed[0])};
-      TotalMassEnum = GenusMass<T, Tint>(ListSeedEnum[0]);
-    }
-    std::pair<GenusEnumerationResult<T, Tint, Tgroup>, bool> pair =
-        GenusEnumerationMPI<T, Tint, Tgroup>(
-            comm, ListSeedEnum, TotalMassEnum, input.prime, input.spec,
-            input.max_runtime_second, os);
-    GenusEnumerationResult<T, Tint, Tgroup> local = pair.first;
-    bool complete = pair.second;
-    if (!input.even) {
-      // the odd classes over the even classes of this node
-      local = GenusOddClassesOfEven<T, Tint, Tgroup>(
-          input.ListSeed[0], input.TotalMass, local, input.spec.methods, os);
-    }
-    GenusEnumerationResult<T, Tint, Tgroup> result =
-        GenusMPIGather<T, Tint, Tgroup>(comm, local, complete);
-    if (i_rank == 0) {
-      result.target_mass = input.TotalMass;
-      result.complete = complete && result.accumulated_mass == input.TotalMass;
-      Tint prime_out = (input.spec.strategy == NeighborStrategy::OutPrime)
-                           ? input.prime
-                           : Tint(0);
-      auto f = [&](std::ostream &os_out) -> void {
-        WriteGenusEnumerationResult(os_out, result, input.OutFormat,
-                                    prime_out);
-      };
-      FILE_PrintStderrStdoutFile(input.OutFile, f);
       std::cerr << "Normal termination of GENUS_MPI_Enumerate\n";
     }
   } catch (TerminalException const &e) {

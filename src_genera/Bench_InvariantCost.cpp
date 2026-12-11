@@ -7,6 +7,7 @@
 #include "Group.h"
 #include "Permutation.h"
 #include "LatticeInvariantFamily.h"
+#include "Arithmetic_dispatch_types.h"
 #include <chrono>
 // clang-format on
 
@@ -61,27 +62,27 @@ void run_bench(std::string const &FileI, size_t stride, size_t max_count) {
 }
 
 int main(int argc, char *argv[]) {
+  std::string FileListMatrix;
+  size_t stride = 0, max_count = 0;
+  ArithmeticDispatch dispatch;
+  add_rational_integer_arithmetics_by_library<false>(
+      dispatch, [&]<typename T, typename Tint>() -> void {
+        run_bench<Tint>(FileListMatrix, stride, max_count);
+      });
   if (argc != 5) {
-    std::cerr << "Bench_InvariantCost [gmp|flint] [FileListMatrix] [stride] "
+    std::cerr << "Bench_InvariantCost [arith] [FileListMatrix] [stride] "
                  "[max_count]\n";
+    std::cerr << "arith values:\n";
+    dispatch.print_descriptions(std::cerr);
     return -1;
   }
   std::string arith = argv[1];
-  size_t stride = std::stoul(argv[3]);
-  size_t max_count = std::stoul(argv[4]);
+  FileListMatrix = argv[2];
+  stride = std::stoul(argv[3]);
+  max_count = std::stoul(argv[4]);
   try {
-    if (arith == "gmp") {
-      run_bench<mpz_class>(argv[2], stride, max_count);
-      return 0;
-    }
-#ifdef ENABLE_FLINT_SUPPORT
-    if (arith == "flint") {
-      run_bench<fmpz_class>(argv[2], stride, max_count);
-      return 0;
-    }
-#endif
-    std::cerr << "Bench_InvariantCost: the arithmetic is gmp or flint\n";
-    return -1;
+    dispatch.run(arith);
+    return 0;
   } catch (TerminalException const &e) {
     std::cerr << "Error in Bench_InvariantCost\n";
     return e.eVal;

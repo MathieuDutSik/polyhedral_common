@@ -617,7 +617,8 @@ inline FullNamelist NAMELIST_GetStandard_IGUSA_FACET_INCIDENCE() {
     std::map<std::string, std::string> ListStringValues;
     std::map<std::string, int> ListIntValues;
     std::map<std::string, bool> ListBoolValues;
-    ListStringValues["arithmetic"] = "gmp";
+    ListStringValues["arithmetic"] =
+        default_rational_integer_arithmetic_by_library();
     ListStringValues["IlpMethod"] = "default";
     ListStringValues["OutFile"] = "stderr";
     // The matrix F of the facet tr(F X) >= rhs

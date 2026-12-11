@@ -7,6 +7,7 @@
 #include "Shvec_exact.h"
 #include "Indefinite_LLL.h"
 #include "Namelist.h"
+#include "Arithmetic_dispatch_types.h"
 #include "POLY_DirectDualDesc.h"
 #include "POLY_PolytopeInt.h"
 #include "POLY_RedundancyElimination.h"
@@ -1088,8 +1089,7 @@ GetDataReflectionGroup(const std::vector<MyVector<Tint>> &ListRoot,
   for (size_t i_root = 0; i_root < n_root; i_root++) {
     MyVector<Tint> eVG = G * ListRoot[i_root];
     for (size_t j_root = 0; j_root < n_root; j_root++) {
-      T eScal = eVG.dot(ListRoot[j_root]);
-      M(i_root, j_root) = eScal;
+      M(i_root, j_root) = eVG.dot(ListRoot[j_root]);
     }
   }
   //
@@ -1522,6 +1522,9 @@ FullNamelist NAMELIST_GetStandard_VINBERG() {
   {
     std::map<std::string, std::string> ListBoolValues_doc;
     std::map<std::string, std::string> ListStringValues_doc;
+    ListStringValues_doc["arithmetic"] =
+        "Default: " + default_rational_integer_arithmetic_by_library() +
+        "\nThe arithmetic of the computation";
     ListStringValues_doc["FileLorMat"] =
         "The file containing the Lorentzian matrix";
     ListStringValues_doc["FileV0"] = "Default: compute\n\

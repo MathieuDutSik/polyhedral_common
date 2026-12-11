@@ -110,16 +110,7 @@ int main(int argc, char *argv[]) {
       std::cerr << "\n";
       std::cerr << "        --- arith ---\n";
       std::cerr << "\n";
-      std::cerr << "gmp         : T=mpq_class, Tint=mpz_class\n";
-#ifdef ENABLE_BOOST_TYPES
-      std::cerr << "gmp_boost   : the boost bindings over gmp\n";
-#endif
-#ifdef ENABLE_BOOST_TYPES
-      std::cerr << "multi_boost : the boost multiprecision integers\n";
-#endif
-#ifdef ENABLE_FLINT_SUPPORT
-      std::cerr << "flint       : T=fmpq_class, Tint=fmpz_class\n";
-#endif
+      print_rational_arithmetics_by_library(std::cerr);
       std::cerr << "\n";
       std::cerr << "        --- choice ---\n";
       std::cerr << "\n";

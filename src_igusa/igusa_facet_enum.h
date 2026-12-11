@@ -1705,7 +1705,8 @@ inline FullNamelist NAMELIST_GetStandard_IGUSA_FACET_ENUMERATION() {
     std::map<std::string, std::string> ListStringValues;
     std::map<std::string, int> ListIntValues;
     std::map<std::string, bool> ListBoolValues;
-    ListStringValues["arithmetic"] = "gmp";
+    ListStringValues["arithmetic"] =
+        default_rational_integer_arithmetic_by_library();
     ListStringValues["IlpMethod"] = "default";
     ListStringValues["OutFile"] = "stderr";
     // The initial full rank facets: a list of matrices F (ListMatrix

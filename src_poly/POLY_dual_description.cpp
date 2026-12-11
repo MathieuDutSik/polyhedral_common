@@ -93,8 +93,10 @@ int main(int argc, char *argv[]) {
     auto f_arith = [&]<typename T>() -> void {
       process<T>(eFileI, command, input, choice, *os_ptr);
     };
+#ifndef DISABLE_GMP_ARITHMETIC
     dispatch.add("mpz_class", "integer arithmetic over GMP mpz_class",
                  [f_arith]() -> void { f_arith.template operator()<mpz_class>(); });
+#endif
     add_rational_arithmetics(dispatch, f_arith);
     add_algebraic_field_arithmetics(dispatch, f_arith);
     if (argc != 6 && argc != 7) {

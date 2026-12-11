@@ -9,28 +9,7 @@ Print("Beginning TestLocalDensity\n");
 # F_p, and reference values computed with Sage (sage/make_density_references.py)
 # from Sage's own special values.
 
-# The arithmetics the binary was built with, read off its usage text: flint
-# is there only in a build with ENABLE_FLINT_SUPPORT, gmp only in a build
-# without DISABLE_GMP_ARITHMETIC.
-available_arith:=function()
-    local TmpDir, FileE, eProg, text, ListArith;
-    TmpDir:=DirectoryTemporary();
-    FileE:=Filename(TmpDir, "usage.err");
-    eProg:=GetBinaryFilename("GENUS_LocalDensity");
-    run_binary(eProg, [], FileE);
-    text:=StringFile(FileE);
-    ListArith:=[];
-    if PositionSublist(text, "GMP mpq_class") <> fail then
-        Add(ListArith, "gmp");
-    fi;
-    if PositionSublist(text, "FLINT") <> fail then
-        Add(ListArith, "flint");
-    fi;
-    RemoveFile(FileE);
-    return ListArith;
-end;
-
-ListArith:=available_arith();
+ListArith:=AvailableArithmetics("GENUS_LocalDensity");
 Print("Testing the arithmetics ", ListArith, "\n");
 
 #

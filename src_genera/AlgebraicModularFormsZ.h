@@ -461,6 +461,9 @@ inline FullNamelist NAMELIST_GetStandard_AMF_Z() {
     std::map<std::string, std::string> ListStringValues_doc;
     std::map<std::string, std::string> ListIntValues_doc;
     std::map<std::string, std::string> ListListIntValues_doc;
+    ListStringValues_doc["arithmetic"] =
+        "Default: " + default_rational_integer_arithmetic_by_library() +
+        "\nThe arithmetic of the Gram matrices";
     ListStringValues_doc["Ring"] = "Default: Z\n\
 Z: lattices over Z. Hermitian: Hermitian lattices over a CM field E\n\
 (AlgebraicModularFormsHerm.h)";

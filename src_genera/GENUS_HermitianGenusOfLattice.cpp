@@ -2,6 +2,7 @@
 // clang-format off
 #include "NumberTheory.h"
 #include "HermitianGenusSymbol.h"
+#include "Arithmetic_dispatch_types.h"
 #include <string>
 // clang-format on
 
@@ -21,29 +22,45 @@
   m + 1 generators. The symbol is the input of GENUS_HermitianEnumerate.
  */
 
+template <typename T, typename Tint>
+void process(std::string const &FileDesc, std::string const &out) {
+  DescriptionTokenReader<Tint> tr{read_description_tokens(FileDesc)};
+  auto [ring, opt_ord] = read_cm_realified_ring<T, Tint>(tr, std::cerr);
+  if (!opt_ord) {
+    std::cerr << "GENUS_HermitianGenusOfLattice: the ring must be given as "
+                 "a NumberField\n";
+    throw TerminalException{1};
+  }
+  CMOrder<T, Tint> const &ord = *opt_ord;
+  MyMatrix<T> A = read_herm_lattice_basis<T, Tint>(tr, ord, ring);
+  HermLatticeData<T, Tint> L = HermLatticeOfBasis(ord, ring, A);
+  std::string sym = HermGlobalSymbolString(HermGenusSymbolOfLattice(L));
+  auto f = [&](std::ostream &os) -> void { os << sym << "\n"; };
+  FILE_PrintStderrStdoutFile(out, f);
+}
+
 int main(int argc, char *argv[]) {
   HumanTime time;
   try {
-    using T = mpq_class;
-    using Tint = mpz_class;
+    std::string arith = ExtractArithmeticOption(
+        argc, argv, default_rational_integer_arithmetic_by_library());
     if (argc != 2 && argc != 3) {
       std::cerr << "GENUS_HermitianGenusOfLattice [description] [output]\n";
+      std::cerr << "  with optionally arithmetic=NAME anywhere on the command "
+                   "line, default "
+                << default_rational_integer_arithmetic_by_library()
+                << ", possible values:\n";
+      print_rational_integer_arithmetics_by_library<false>(std::cerr);
       return -1;
     }
-    DescriptionTokenReader<Tint> tr{read_description_tokens(argv[1])};
-    auto [ring, opt_ord] = read_cm_realified_ring<T, Tint>(tr, std::cerr);
-    if (!opt_ord) {
-      std::cerr << "GENUS_HermitianGenusOfLattice: the ring must be given as "
-                   "a NumberField\n";
-      throw TerminalException{1};
-    }
-    CMOrder<T, Tint> const &ord = *opt_ord;
-    MyMatrix<T> A = read_herm_lattice_basis<T, Tint>(tr, ord, ring);
-    HermLatticeData<T, Tint> L = HermLatticeOfBasis(ord, ring, A);
-    std::string sym = HermGlobalSymbolString(HermGenusSymbolOfLattice(L));
+    std::string FileDesc = argv[1];
     std::string out = (argc == 3) ? argv[2] : "stdout";
-    auto f = [&](std::ostream &os) -> void { os << sym << "\n"; };
-    FILE_PrintStderrStdoutFile(out, f);
+    ArithmeticDispatch dispatch;
+    add_rational_integer_arithmetics_by_library<false>(
+        dispatch, [&]<typename T, typename Tint>() -> void {
+          process<T, Tint>(FileDesc, out);
+        });
+    dispatch.run(arith);
     std::cerr << "Normal termination of GENUS_HermitianGenusOfLattice\n";
   } catch (TerminalException const &e) {
     std::cerr << "Error in GENUS_HermitianGenusOfLattice\n";

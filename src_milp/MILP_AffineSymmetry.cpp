@@ -4,6 +4,7 @@
 #include "Group.h"
 #include "Permutation.h"
 #include "affine_symmetry.h"
+#include "Arithmetic_dispatch_types.h"
 // clang-format on
 
 template <typename T, typename Tgroup>
@@ -47,6 +48,8 @@ int main(int argc, char *argv[]) {
   maybe_install_gmp_pool();
   HumanTime time;
   try {
+    std::string arith = ExtractArithmeticOption(
+        argc, argv, default_rational_integer_arithmetic_by_library());
     if (argc != 3 && argc != 5) {
       std::cerr << "Number of argument is = " << argc << "\n";
       std::cerr << "This program is used as\n";
@@ -66,13 +69,18 @@ int main(int argc, char *argv[]) {
                    "ReadVectorFile\n";
       std::cerr << "OutFormat     : GAP or order\n";
       std::cerr << "FileOut       : the output file, or stdout or stderr\n";
+      std::cerr << "\n";
+      std::cerr << "with optionally arithmetic=NAME anywhere on the command "
+                   "line,\n";
+      std::cerr << "arithmetic (default "
+                << default_rational_integer_arithmetic_by_library()
+                << "), possible values:\n";
+      print_rational_integer_arithmetics_by_library<false>(std::cerr);
       return -1;
     }
-    using T = mpq_class;
     using Tidx = uint32_t;
     using Telt = permutalib::SingleSidedPerm<Tidx>;
-    using Tint = mpz_class;
-    using Tgroup = permutalib::Group<Telt, Tint>;
+    using Tgroup = permutalib::Group<Telt, mpz_class>;
     std::string FileMatrix = argv[1];
     std::string FileRHS = argv[2];
     std::string OutFormat = "GAP";
@@ -81,8 +89,13 @@ int main(int argc, char *argv[]) {
       OutFormat = argv[3];
       FileOut = argv[4];
     }
-    process_affine_symmetry<T, Tgroup>(FileMatrix, FileRHS, OutFormat,
-                                       FileOut);
+    ArithmeticDispatch dispatch;
+    add_rational_integer_arithmetics_by_library<false>(
+        dispatch, [&]<typename T, typename Tint>() -> void {
+          process_affine_symmetry<T, Tgroup>(FileMatrix, FileRHS, OutFormat,
+                                             FileOut);
+        });
+    dispatch.run(arith);
     std::cerr << "Normal termination of MILP_AffineSymmetry\n";
   } catch (TerminalException const &e) {
     std::cerr << "Error in MILP_AffineSymmetry\n";

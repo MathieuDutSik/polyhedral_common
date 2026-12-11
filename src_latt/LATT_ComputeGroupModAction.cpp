@@ -73,19 +73,10 @@ int main(int argc, char *argv[]) {
                 << "[mod_val]\n";
       std::cerr << "\n";
       std::cerr << "    where\n";
-#ifdef ENABLE_FLINT_SUPPORT
-      std::cerr << "arith: mpz_class";
-#ifdef ENABLE_BOOST_TYPES
-      std::cerr << ", mpz_int, cpp_int";
-#endif
-      std::cerr << ", fmpz_class\n";
-#else
-      std::cerr << "arith: mpz_class";
-#ifdef ENABLE_BOOST_TYPES
-      std::cerr << ", mpz_int, cpp_int";
-#endif
-      std::cerr << " (build with ENABLE_FLINT_SUPPORT=1 for fmpz_class)\n";
-#endif
+      std::cerr << "arith values:\n";
+      ArithmeticDispatch dispatch;
+      add_integer_arithmetics(dispatch, []<typename T>() -> void {});
+      dispatch.print_descriptions(std::cerr);
       std::cerr << "list_matrix_file: The input matrix file\n";
       std::cerr << "mod_val: The modulo considered\n";
       std::cerr << "OutFormat: GAP or simple (optional, default: simple)\n";

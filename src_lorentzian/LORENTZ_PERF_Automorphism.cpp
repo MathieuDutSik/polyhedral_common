@@ -4,6 +4,7 @@
 #include "lorentzian_perfect.h"
 #include "Permutation.h"
 #include "Group.h"
+#include "Arithmetic_dispatch_types.h"
 // clang-format on
 
 template <typename Tint>
@@ -22,10 +23,9 @@ void WriteGenerators(std::vector<MyMatrix<Tint>> const &l_gen,
   throw TerminalException{1};
 }
 
-template <typename T>
+template <typename T, typename Tint>
 void process_C(std::string const &FileMatrix, std::string const &OutFormat,
                std::string const &FileOut) {
-  using Tint = typename underlying_z_ring<T>::ring_type;
   using Tidx = uint32_t;
   using Telt = permutalib::SingleSidedPerm<Tidx>;
   using Tint_grp = mpz_class;
@@ -52,6 +52,8 @@ int main(int argc, char *argv[]) {
   maybe_install_gmp_pool();
   HumanTime time1;
   try {
+    std::string arith = ExtractArithmeticOption(
+        argc, argv, default_rational_integer_arithmetic_by_library());
     if (argc != 2 && argc != 4) {
       std::cerr << "Number of argument is = " << argc << "\n";
       std::cerr << "This program is used as\n";
@@ -60,6 +62,12 @@ int main(int argc, char *argv[]) {
       std::cerr << "or\n";
       std::cerr << "LORENTZ_PERF_Automorphism [fileMatrix]\n";
       std::cerr << "With file.nml a namelist file\n";
+      std::cerr << "  with optionally arithmetic=NAME anywhere on the command "
+                   "line\n";
+      std::cerr << "arithmetic (default "
+                << default_rational_integer_arithmetic_by_library()
+                << "), possible values:\n";
+      print_rational_integer_arithmetics_by_library<false>(std::cerr);
       return -1;
     }
     //
@@ -70,8 +78,12 @@ int main(int argc, char *argv[]) {
       OutFormat = argv[2];
       FileOut = argv[3];
     }
-    using T = mpq_class;
-    process_C<T>(FileMatrix, OutFormat, FileOut);
+    ArithmeticDispatch dispatch;
+    add_rational_integer_arithmetics_by_library<false>(
+        dispatch, [&]<typename T, typename Tint>() -> void {
+          process_C<T, Tint>(FileMatrix, OutFormat, FileOut);
+        });
+    dispatch.run(arith);
     std::cerr << "Normal termination of LORENTZ_PERF_Automorphism\n";
   } catch (TerminalException const &e) {
     std::cerr << "Error in LORENTZ_PERF_Automorphism\n";

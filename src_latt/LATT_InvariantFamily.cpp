@@ -7,6 +7,7 @@
 #include "Group.h"
 #include "Permutation.h"
 #include "LatticeInvariantFamily.h"
+#include "Arithmetic_dispatch_types.h"
 // clang-format on
 
 /*
@@ -63,30 +64,26 @@ void process(std::string const &mode, std::vector<std::string> const &files) {
 
 int main(int argc, char *argv[]) {
   HumanTime time;
+  std::string mode;
+  std::vector<std::string> files;
+  ArithmeticDispatch dispatch;
+  add_rational_integer_arithmetics_by_library<false>(
+      dispatch, [&]<typename T, typename Tint>() -> void {
+        process<Tint>(mode, files);
+      });
   if (argc != 4 && argc != 5) {
     std::cerr << "LATT_InvariantFamily [arith] index [FileFamily] [FileQuery]\n";
-    std::cerr << "with arith gmp or flint (with ENABLE_FLINT_SUPPORT)\n";
+    std::cerr << "arith values:\n";
+    dispatch.print_descriptions(std::cerr);
     return -1;
   }
   std::string arith = argv[1];
-  std::string mode = argv[2];
-  std::vector<std::string> files;
+  mode = argv[2];
   for (int i = 3; i < argc; i++) {
     files.push_back(argv[i]);
   }
   try {
-    if (arith == "gmp") {
-      process<mpz_class>(mode, files);
-    }
-#ifdef ENABLE_FLINT_SUPPORT
-    else if (arith == "flint") {
-      process<fmpz_class>(mode, files);
-    }
-#endif
-    else {
-      std::cerr << "LATT_InvariantFamily: unknown arithmetic " << arith << "\n";
-      return -1;
-    }
+    dispatch.run(arith);
     std::cerr << "Normal termination of LATT_InvariantFamily\n";
   } catch (TerminalException const &e) {
     std::cerr << "Error in LATT_InvariantFamily\n";

@@ -4,6 +4,7 @@
 #include "Group.h"
 #include "Permutation.h"
 #include "HermitianLattice.h"
+#include "Arithmetic_dispatch_types.h"
 #include <fstream>
 #include <set>
 #include <sstream>
@@ -44,12 +45,11 @@
         their ramification index (HermPrimesAbove)
  */
 
-using T = mpq_class;
-using Tint = mpz_class;
 using Tidx = uint32_t;
 using Telt = permutalib::SingleSidedPerm<Tidx>;
-using Tgroup = permutalib::Group<Telt, Tint>;
+using Tgroup = permutalib::Group<Telt, mpz_class>;
 
+template <typename T, typename Tint>
 void WritePieces(int64_t d, int b, Tint const &N, std::string const &out) {
   std::vector<std::pair<MyMatrix<T>, MyMatrix<T>>> pieces =
       HermitianPieces<T, Tint, Tgroup>(d, b, N, std::cerr);
@@ -84,6 +84,7 @@ void PrintGenera(int64_t d, int b, int64_t N) {
             << HermitianGlobalGenera(ps).size() << "\n";
 }
 
+template <typename T, typename Tint>
 void ComparePieces(std::string const &file, int64_t d, int b,
                    Tint const &N) {
   std::vector<MyMatrix<T>> lst = ReadListMatrixFile<T>(file);
@@ -105,6 +106,7 @@ void ComparePieces(std::string const &file, int64_t d, int b,
             << " missing=" << n_missing << "\n";
 }
 
+template <typename T, typename Tint>
 void PrintInvariants(std::string const &file, int64_t d) {
   std::vector<MyMatrix<T>> lst = ReadListMatrixFile<T>(file);
   std::set<std::string> seen;
@@ -121,51 +123,83 @@ void PrintInvariants(std::string const &file, int64_t d) {
             << " duplicates=" << n_dup << "\n";
 }
 
+void PrintUsage() {
+  std::cerr << "GENUS_HermitianPieces d b N OutFile\n";
+  std::cerr << "GENUS_HermitianPieces --jobs FileJobs\n";
+  std::cerr << "GENUS_HermitianPieces genera d b N\n";
+  std::cerr << "GENUS_HermitianPieces compare FilePieces d b N\n";
+  std::cerr << "GENUS_HermitianPieces invariants FilePieces d\n";
+  std::cerr << "GENUS_HermitianPieces primes dmax lmax\n";
+  std::cerr << "  with optionally arithmetic=NAME anywhere on the command "
+               "line, default "
+            << default_rational_integer_arithmetic_by_library()
+            << ", possible values:\n";
+  print_rational_integer_arithmetics_by_library<false>(std::cerr);
+}
+
+// The modes using the arithmetic. Returns 0 for the modes compare and
+// invariants, 1 for the modes writing pieces, -1 when no mode matches.
+template <typename T, typename Tint> int process(int argc, char *argv[]) {
+  std::string mode = (argc > 1) ? argv[1] : "";
+  if (mode == "compare" && argc == 6) {
+    ComparePieces<T, Tint>(argv[2], std::stoll(argv[3]), std::stoi(argv[4]),
+                           ParseScalar<Tint>(argv[5]));
+    return 0;
+  }
+  if (mode == "invariants" && argc == 4) {
+    PrintInvariants<T, Tint>(argv[2], std::stoll(argv[3]));
+    return 0;
+  }
+  if (argc == 3 && mode == "--jobs") {
+    std::ifstream is(argv[2]);
+    std::string line;
+    while (std::getline(is, line)) {
+      std::istringstream ls(line);
+      int64_t d;
+      int b;
+      std::string N_s, E_s, out;
+      if (line.empty() || line[0] == '#' ||
+          !(ls >> d >> b >> N_s >> E_s >> out)) {
+        continue;
+      }
+      WritePieces<T, Tint>(d, b, ParseScalar<Tint>(N_s), out);
+    }
+    return 1;
+  }
+  if (argc == 5) {
+    WritePieces<T, Tint>(std::stoll(argv[1]), std::stoi(argv[2]),
+                         ParseScalar<Tint>(argv[3]), argv[4]);
+    return 1;
+  }
+  return -1;
+}
+
 int main(int argc, char *argv[]) {
   HumanTime time;
   try {
+    std::string arith = ExtractArithmeticOption(
+        argc, argv, default_rational_integer_arithmetic_by_library());
     std::string mode = (argc > 1) ? argv[1] : "";
     if (mode == "genera" && argc == 5) {
       PrintGenera(std::stoll(argv[2]), std::stoi(argv[3]), std::stoll(argv[4]));
-      return 0;
-    }
-    if (mode == "compare" && argc == 6) {
-      ComparePieces(argv[2], std::stoll(argv[3]), std::stoi(argv[4]),
-                    Tint(argv[5]));
-      return 0;
-    }
-    if (mode == "invariants" && argc == 4) {
-      PrintInvariants(argv[2], std::stoll(argv[3]));
       return 0;
     }
     if (mode == "primes" && argc == 4) {
       PrintPrimes(std::stoll(argv[2]), std::stoll(argv[3]));
       return 0;
     }
-    if (argc == 3 && std::string(argv[1]) == "--jobs") {
-      std::ifstream is(argv[2]);
-      std::string line;
-      while (std::getline(is, line)) {
-        std::istringstream ls(line);
-        int64_t d;
-        int b;
-        std::string N_s, E_s, out;
-        if (line.empty() || line[0] == '#' ||
-            !(ls >> d >> b >> N_s >> E_s >> out)) {
-          continue;
-        }
-        WritePieces(d, b, Tint(N_s), out);
-      }
-    } else if (argc == 5) {
-      WritePieces(std::stoll(argv[1]), std::stoi(argv[2]), Tint(argv[3]),
-                  argv[4]);
-    } else {
-      std::cerr << "GENUS_HermitianPieces d b N OutFile\n";
-      std::cerr << "GENUS_HermitianPieces --jobs FileJobs\n";
-      std::cerr << "GENUS_HermitianPieces genera d b N\n";
-      std::cerr << "GENUS_HermitianPieces compare FilePieces d b N\n";
-      std::cerr << "GENUS_HermitianPieces invariants FilePieces d\n";
-      std::cerr << "GENUS_HermitianPieces primes dmax lmax\n";
+    int status = -1;
+    ArithmeticDispatch dispatch;
+    add_rational_integer_arithmetics_by_library<false>(
+        dispatch, [&]<typename T, typename Tint>() -> void {
+          status = process<T, Tint>(argc, argv);
+        });
+    dispatch.run(arith);
+    if (status == 0) {
+      return 0;
+    }
+    if (status == -1) {
+      PrintUsage();
       return -1;
     }
     std::cerr << "Normal termination of GENUS_HermitianPieces\n";

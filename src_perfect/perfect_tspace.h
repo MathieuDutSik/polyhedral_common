@@ -504,7 +504,8 @@ FullNamelist NAMELIST_GetStandard_ENUMERATE_PERFECT_COMPLEX_TSPACE() {
   {
     std::map<std::string, std::string> ListStringValues;
     std::map<std::string, bool> ListBoolValues;
-    ListStringValues["arithmetic"] = "gmp";
+    ListStringValues["arithmetic"] =
+        default_rational_integer_arithmetic_by_library();
     ListStringValues["FileDualDescription"] = "unset";
     ListStringValues["CacheFile"] = "none";
     ListBoolValues["ComputeComplex"] = true;

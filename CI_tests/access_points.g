@@ -45,6 +45,51 @@ run_binary_checked:=function(binary, list_arg, FileE)
     fi;
 end;
 
+# The arithmetics by library ("gmp", "flint") that the program ProgName was
+# built with, read off its usage text: flint is there only in a build with
+# ENABLE_FLINT_SUPPORT, gmp only in a build without DISABLE_GMP_ARITHMETIC.
+AvailableArithmetics:=function(ProgName)
+    local TmpDir, FileE, text, ListArith;
+    TmpDir:=DirectoryTemporary();
+    FileE:=Filename(TmpDir, "usage.err");
+    run_binary(GetBinaryFilename(ProgName), [], FileE);
+    text:=StringFile(FileE);
+    ListArith:=[];
+    if PositionSublist(text, "GMP mpq_class") <> fail then
+        Add(ListArith, "gmp");
+    fi;
+    if PositionSublist(text, "FLINT") <> fail then
+        Add(ListArith, "flint");
+    fi;
+    RemoveFile(FileE);
+    return ListArith;
+end;
+
+# The default arithmetic of a test run of binary: default_gmp ("gmp",
+# "mpq_class" or "mpz_class") when the binary was built with the GMP
+# arithmetics, its flint counterpart otherwise (a build with
+# DISABLE_GMP_ARITHMETIC), read once off its usage text.
+DefaultArithmetic_Cache:=rec();
+DefaultArithmetic:=function(binary, default_gmp)
+    local key, TmpDir, FileE, words, flint_name, ret;
+    key:=Concatenation(binary, ":", default_gmp);
+    if IsBound(DefaultArithmetic_Cache.(key)) then
+        return DefaultArithmetic_Cache.(key);
+    fi;
+    flint_name:=rec(gmp:="flint", mpq_class:="fmpq_class", mpz_class:="fmpz_class").(default_gmp);
+    TmpDir:=DirectoryTemporary();
+    FileE:=Filename(TmpDir, "usage.err");
+    run_binary(binary, [], FileE);
+    words:=SplitString(StringFile(FileE), "", " \n\t:,;()[]=/'\"");
+    RemoveFile(FileE);
+    ret:=default_gmp;
+    if not default_gmp in words and flint_name in words then
+        ret:=flint_name;
+    fi;
+    DefaultArithmetic_Cache.(key):=ret;
+    return ret;
+end;
+
 extract_runtime_from_log:=function(FileE)
     local lines, line, prefix, rest, idx;
     if IsExistingFile(FileE)=false then
@@ -68,7 +113,7 @@ end;
 get_grp_automorphy:=function(arg)
     local EXT, options, arith, method, print_info, TmpDir, FileI, FileO, FileE, eProg, TheGRP_rat, runtime_str, list_arg, status;
     EXT:=arg[1];
-    arith:="mpq_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("GRP_LinPolytope_Automorphism"), "mpq_class");
     method:=fail;
     print_info:=false;
     if Length(arg) >= 2 then
@@ -129,7 +174,7 @@ get_hash_weight_matrix_limited:=function(input, EXT, GRP, ListFace, max_offdiag)
     fi;
     WriteMatrixFile(FileF, ListFace);
     eProg:=GetBinaryFilename("POLY_HashWeightMatrixLimited");
-    list_arg:=["mpq_class", input, FileI, FileF, String(max_offdiag), "GAP", FileO];
+    list_arg:=[DefaultArithmetic(eProg, "mpq_class"), input, FileI, FileF, String(max_offdiag), "GAP", FileO];
     status:=run_binary(eProg, list_arg, FileE);
     if status <> 0 then
         return binary_failure(eProg, list_arg, status, FileE);
@@ -148,7 +193,7 @@ end;
 get_grp_integral_automorphy:=function(arg)
     local EXT, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, TheGRP_int, runtime_str, list_arg, status;
     EXT:=arg[1];
-    arith:="mpz_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("GRP_LinPolytopeIntegral_Automorphism"), "mpz_class");
     print_info:=false;
     if Length(arg) >= 2 then
         options:=arg[2];
@@ -188,7 +233,7 @@ get_double_cosets_matrix_group:=function(arg)
     local EXT, GRPperm, options, arith, print_info, TmpDir, FileI, FileO, FileE, FileGRP_V, eProg, RecResult, runtime_str, list_arg, status;
     EXT:=arg[1];
     GRPperm:=arg[2];
-    arith:="mpz_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("GRP_LinPolytopeIntegral_Automorphism_DoubleCoset"), "mpz_class");
     print_info:=false;
     if Length(arg) >= 3 then
         options:=arg[3];
@@ -274,7 +319,7 @@ end;
 get_linpolytopeintegral_aut_rightcoset:=function(arg)
     local EXT, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, result, runtime_str, list_arg, status;
     EXT:=arg[1];
-    arith:="mpz_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("GRP_LinPolytopeIntegral_Automorphism_RightCoset"), "mpz_class");
     print_info:=false;
     if Length(arg) >= 2 then
         options:=arg[2];
@@ -318,7 +363,7 @@ test_polytope_integral_equivalence:=function(arg)
     local EXT1, EXT2, options, arith, print_info, TmpDir, File1, File2, FileO, FileE, eProg, result, runtime_str, list_arg, status;
     EXT1:=arg[1];
     EXT2:=arg[2];
-    arith:="mpz_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("GRP_LinPolytopeIntegral_Isomorphism"), "mpz_class");
     print_info:=false;
     if Length(arg) >= 3 then
         options:=arg[3];
@@ -360,7 +405,7 @@ end;
 get_canonic_form:=function(arg)
     local EXT, options, arith, method, print_info, TmpDir, FileI, FileO, FileE, eProg, EXT_can, runtime_str, list_arg, status;
     EXT:=arg[1];
-    arith:="mpq_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("GRP_LinPolytope_Canonic"), "mpq_class");
     method:=fail;
     print_info:=false;
     if Length(arg) >= 2 then
@@ -407,7 +452,7 @@ get_isomorphism_result:=function(arg)
     local EXT1, EXT2, options, arith, method, print_info, TmpDir, File1, File2, FileO, FileE, eProg, result, runtime_str, list_arg, status;
     EXT1:=arg[1];
     EXT2:=arg[2];
-    arith:="mpq_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("GRP_LinPolytope_Isomorphism"), "mpq_class");
     method:=fail;
     print_info:=false;
     if Length(arg) >= 3 then
@@ -457,7 +502,7 @@ end;
 get_saturated_space:=function(arg)
     local ListMat, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, ListMatRet, runtime_str;
     ListMat:=arg[1];
-    arith:="mpq_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("TSPACE_IntegralSaturation"), "mpq_class");
     print_info:=false;
     if Length(arg) >= 2 then
         options:=arg[2];
@@ -491,7 +536,7 @@ end;
 get_latt_canonical_form:=function(arg)
     local eMat, options, arith, method, print_info, TmpDir, FileI, FileO, FileE, eProg, U, runtime_str, list_arg, status;
     eMat:=arg[1];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("LATT_Canonicalize"), "gmp");
     method:="graph";
     print_info:=false;
     if Length(arg) >= 2 then
@@ -535,7 +580,7 @@ end;
 get_latt_automorphism_group:=function(arg)
     local eMat, options, arith, method, print_info, TmpDir, FileI, FileO, FileE, eProg, U, runtime_str, list_arg, status;
     eMat:=arg[1];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("LATT_Automorphism"), "gmp");
     method:="graph";
     print_info:=false;
     if Length(arg) >= 2 then
@@ -586,7 +631,7 @@ get_lattice_reduction:=function(arg)
     local eMat, method, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, U, runtime_str, list_arg, status;
     eMat:=arg[1];
     method:=arg[2];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("LATT_Reduction"), "gmp");
     print_info:=false;
     if Length(arg) >= 3 then
         options:=arg[3];
@@ -627,7 +672,7 @@ get_fullrank_invariant_family:=function(arg)
     local eG, method, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, U, runtime_str, list_arg, status;
     eG:=arg[1];
     method:=arg[2];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("LATT_GenerateCharacteristicVectorSet"), "gmp");
     print_info:=false;
     if Length(arg) >= 3 then
         options:=arg[3];
@@ -668,7 +713,7 @@ end;
 get_ext_volume:=function(arg)
     local EXT, options, arith, method, print_info, TmpDir, FileI, FileO, FileE, eProg, the_volume, runtime_str, list_arg, status;
     EXT:=arg[1];
-    arith:="mpq_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("POLY_volume"), "mpq_class");
     method:="lrs";
     print_info:=false;
     if Length(arg) >= 2 then
@@ -713,7 +758,7 @@ end;
 get_triangulation_of_polytope:=function(arg)
     local EXT, options, arith, method, print_info, TmpDir, FileI, FileO, FileE, eProg, one_triangulation, runtime_str, list_arg, status;
     EXT:=arg[1];
-    arith:="mpq_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("POLY_triangulation"), "mpq_class");
     method:="lrs";
     print_info:=false;
     if Length(arg) >= 2 then
@@ -758,7 +803,7 @@ get_polygen_difference:=function(arg)
     local gp1, gp2, options, arith, print_info, TmpDir, File1, File2, FileO, FileE, eProg, result, runtime_str, list_arg, status;
     gp1:=arg[1];
     gp2:=arg[2];
-    arith:="mpq_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("PolyGen_Difference"), "mpq_class");
     print_info:=false;
     if Length(arg) >= 3 then
         options:=arg[3];
@@ -800,7 +845,7 @@ end;
 get_polygen_vertices:=function(arg)
     local gp, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, result, runtime_str, list_arg, status;
     gp:=arg[1];
-    arith:="mpq_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("PolyGen_vertices"), "mpq_class");
     print_info:=false;
     if Length(arg) >= 2 then
         options:=arg[2];
@@ -839,7 +884,7 @@ end;
 get_polygen_info:=function(arg)
     local gp, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, result, runtime_str, list_arg, status;
     gp:=arg[1];
-    arith:="mpq_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("PolyGen_Info"), "mpq_class");
     print_info:=false;
     if Length(arg) >= 2 then
         options:=arg[2];
@@ -878,7 +923,7 @@ end;
 get_interior_point:=function(arg)
     local FAC, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, TheV, runtime_str, list_arg, status;
     FAC:=arg[1];
-    arith:="mpq_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("POLY_GeometricallyUniqueInteriorPoint"), "mpq_class");
     print_info:=false;
     if Length(arg) >= 2 then
         options:=arg[2];
@@ -921,7 +966,7 @@ get_latt_isomorphism_test:=function(arg)
     local eMat1, eMat2, options, arith, method, print_info, TmpDir, FileIn1, FileIn2, FileOut, FileErr, eProg, U, runtime_str, list_arg, status;
     eMat1:=arg[1];
     eMat2:=arg[2];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("LATT_Isomorphism"), "gmp");
     method:="graph";
     print_info:=false;
     if Length(arg) >= 3 then
@@ -972,7 +1017,7 @@ get_group_skeleton:=function(arg)
     EXT:=arg[1];
     GRP:=arg[2];
     LevSearch:=arg[3];
-    arith:="mpq_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("POLY_FaceLatticeGen"), "mpq_class");
     print_info:=false;
     if Length(arg) >= 4 then
         options:=arg[4];
@@ -1045,7 +1090,7 @@ sample_facet_polytope:=function(arg)
     local EXT, method, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, result, runtime_str, list_arg, status;
     EXT:=arg[1];
     method:=arg[2];
-    arith:="mpq_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("POLY_sampling_facets"), "mpq_class");
     print_info:=false;
     if Length(arg) >= 3 then
         options:=arg[3];
@@ -1086,7 +1131,7 @@ end;
 test_matrix_group_finiteness:=function(arg)
     local GRPmatr, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, U, runtime_str, list_arg, status;
     GRPmatr:=arg[1];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("GRP_TestFiniteness"), "gmp");
     print_info:=false;
     if Length(arg) >= 2 then
         options:=arg[2];
@@ -1130,7 +1175,7 @@ get_integral_interior_point:=function(arg)
     local FAC, method, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, EXTint, runtime_str, list_arg, status;
     FAC:=arg[1];
     method:=arg[2];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("POLY_IntegralPoints"), "gmp");
     print_info:=false;
     if Length(arg) >= 3 then
         options:=arg[3];
@@ -1171,7 +1216,7 @@ get_dual_desc_kernel:=function(arg)
     choice:=arg[1];
     EXT:=arg[2];
     method:=arg[3];
-    arith:="mpq_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("POLY_dual_description"), "mpq_class");
     # "general": any rows; "vertices": the rows are distinct extreme rays.
     input:="general";
     print_info:=false;
@@ -1229,7 +1274,7 @@ end;
 get_cdd_skeletons:=function(arg)
     local EXT, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, eRec, runtime_str, list_arg, status;
     EXT:=arg[1];
-    arith:="mpq_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("POLY_cdd_skeletons"), "mpq_class");
     print_info:=false;
     if Length(arg) >= 2 then
         options:=arg[2];
@@ -1276,7 +1321,7 @@ end;
 get_linear_determine_by_inequalities:=function(arg)
     local FAC, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, Mat, runtime_str, list_arg, status;
     FAC:=arg[1];
-    arith:="mpq_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("POLY_LinearDetermineByInequalities"), "mpq_class");
     print_info:=false;
     if Length(arg) >= 2 then
         options:=arg[2];
@@ -1323,7 +1368,7 @@ check_empty_intersection:=function(arg)
     local EXT1, EXT2, options, arith, print_info, TmpDir, File1, File2, FileO, FileE, eProg, result, runtime_str, list_arg, status;
     EXT1:=arg[1];
     EXT2:=arg[2];
-    arith:="mpq_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("POLY_check_empty_intersection"), "mpq_class");
     print_info:=false;
     if Length(arg) >= 3 then
         options:=arg[3];
@@ -1376,7 +1421,7 @@ get_linear_programming:=function(arg)
     local FAC, ineq, options, arith, print_info, TmpDir, FileFAC, FileIneq, FileO, FileE, output, eProg, TheLP, runtime_str, list_arg, status;
     FAC:=arg[1];
     ineq:=arg[2];
-    arith:="mpq_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("POLY_cdd_LinearProgramming"), "mpq_class");
     print_info:=false;
     if Length(arg) >= 3 then
         options:=arg[3];
@@ -1427,7 +1472,7 @@ end;
 test_shortest_realizability:=function(arg)
     local SHV, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, eRec, runtime_str, list_arg, status;
     SHV:=arg[1];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("SHORT_TestRealizability"), "gmp");
     print_info:=false;
     if Length(arg) >= 2 then
         options:=arg[2];
@@ -1470,7 +1515,7 @@ quadratic_form_isotropic_test_generic:=function(arg)
     local eProg, mat, options, arith, print_info, TmpDir, FileI, FileO, FileE, U, runtime_str, list_arg, status;
     eProg:=arg[1];
     mat:=arg[2];
-    arith:="mpq_class";
+    arith:=DefaultArithmetic(eProg, "mpq_class");
     print_info:=false;
     if Length(arg) >= 3 then
         options:=arg[3];
@@ -1540,7 +1585,7 @@ end;
 get_lattice_covering:=function(arg)
     local eMat, options, arith, print_info, TmpDir, FileI, FileN, FileO, FileE, output, strOut, eProg, U, UseMpi, runtime_str, list_arg, status;
     eMat:=arg[1];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("LATT_MPI_ComputeDelaunay"), "gmp");
     print_info:=false;
     if Length(arg) >= 2 then
         options:=arg[2];
@@ -1629,7 +1674,7 @@ end;
 get_robust_lattice_covering_density:=function(arg)
     local eMat, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, the_result, runtime_str;
     eMat:=arg[1];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("Robust_ExactRobustCoveringDensity"), "gmp");
     print_info:=false;
     if Length(arg) >= 2 then
         options:=arg[2];
@@ -1667,7 +1712,7 @@ find_positive_vectors:=function(arg)
     M:=arg[1];
     CritNorm:=arg[2];
     StrictIneq:=arg[3];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("LATT_FindPositiveVector"), "gmp");
     print_info:=false;
     if Length(arg) >= 4 then
         options:=arg[4];
@@ -1709,7 +1754,7 @@ end;
 get_orbit_shortest:=function(arg)
     local eG, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, U, runtime_str, list_arg, status;
     eG:=arg[1];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("LATT_ComputeShortestOrbits"), "gmp");
     print_info:=false;
     if Length(arg) >= 2 then
         options:=arg[2];
@@ -1752,7 +1797,7 @@ end;
 get_shvec_sieve:=function(arg)
     local eMat, options, arith, TmpDir, FileI, FileO, FileE, eProg, U, list_arg, status;
     eMat:=arg[1];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("LATT_ShvecSieve"), "gmp");
     if Length(arg) >= 2 then
         options:=arg[2];
         if IsBound(options.arith) then
@@ -1789,7 +1834,7 @@ end;
 INDEF_FORM_Stabilizer:=function(arg)
     local eGram, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, U, runtime_str, list_arg, status;
     eGram:=arg[1];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("INDEF_FORM_AutomorphismGroup"), "gmp");
     print_info:=false;
     if Length(arg) >= 2 then
         options:=arg[2];
@@ -1829,7 +1874,7 @@ INDEF_FORM_TestEquivalence:=function(arg)
     local eGram1, eGram2, options, arith, print_info, TmpDir, eProg, FileM1, FileM2, FileO, FileE, U, runtime_str, list_arg, status;
     eGram1:=arg[1];
     eGram2:=arg[2];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("INDEF_FORM_TestEquivalence"), "gmp");
     print_info:=false;
     if Length(arg) >= 3 then
         options:=arg[3];
@@ -1873,7 +1918,7 @@ INDEF_FORM_GetOrbitRepresentative:=function(arg)
     local eGram, Xnorm, options, arith, print_info, TmpDir, eProg, FileM, FileO, FileE, U, runtime_str, list_arg, status;
     eGram:=arg[1];
     Xnorm:=arg[2];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("INDEF_FORM_GetOrbitRepresentative"), "gmp");
     print_info:=false;
     if Length(arg) >= 3 then
         options:=arg[3];
@@ -1914,7 +1959,7 @@ INDEF_FORM_GetOrbitIsotropic:=function(arg)
     eGram:=arg[1];
     kDim:=arg[2];
     choice:=arg[3];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("INDEF_FORM_GetOrbit_IsotropicKplane"), "gmp");
     print_info:=false;
     if Length(arg) >= 4 then
         options:=arg[4];
@@ -1958,7 +2003,7 @@ GetReflectivityInformation:=function(arg)
     local LorMat, options, print_info, arith, n, TmpDir, FileI, FileN, FileO, FileE, strOut, eProg, U, runtime_str, list_arg, status;
     LorMat:=arg[1];
     print_info:=false;
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("LORENTZ_FundDomain_AllcockEdgewalk"), "gmp");
     if Length(arg) >= 2 then
         options:=arg[2];
         if IsBound(options.print_info) and options.print_info then
@@ -2028,7 +2073,7 @@ get_zero_one_solutions:=function(arg)
     local A, b, options, arith, max_node, lp_max_depth, print_info, TmpDir, FileA, FileB, FileO, FileE, eProg, U, lines, line, rest, LStr, is_normal, runtime_str, list_arg, status;
     A:=arg[1];
     b:=arg[2];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("LATT_ZeroOneSolutions"), "gmp");
     max_node:=0;
     lp_max_depth:=fail;
     print_info:=false;
@@ -2317,7 +2362,7 @@ end;
 test_strongly_semi_eutactic:=function(arg)
     local GramMat, options, arith, max_node, print_info, TmpDir, FileI, FileE, eProg, lines, line, rest, LStr, U, is_normal, runtime_str, list_arg, status;
     GramMat:=arg[1];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("IsStronglySemiEutactic"), "gmp");
     max_node:=0;
     print_info:=false;
     if Length(arg) >= 2 then
@@ -2404,7 +2449,7 @@ end;
 test_copositivity:=function(arg)
     local eMat, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, U, runtime_str, list_arg, status;
     eMat:=arg[1];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("CP_TestCopositivity"), "gmp");
     print_info:=false;
     if Length(arg) >= 2 then
         options:=arg[2];
@@ -2444,7 +2489,7 @@ end;
 test_complete_positivity:=function(arg)
     local eMat, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, U, runtime_str, list_arg, status;
     eMat:=arg[1];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("CP_TestCompletePositivity"), "gmp");
     print_info:=false;
     if Length(arg) >= 2 then
         options:=arg[2];
@@ -2487,7 +2532,7 @@ get_matrix_group_mod_information:=function(arg)
     local ListGen, p_val, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, U, runtime_str, list_arg, status;
     ListGen:=arg[1];
     p_val:=arg[2];
-    arith:="mpz_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("LATT_ResolveModAction"), "mpz_class");
     print_info:=false;
     if Length(arg) >= 3 then
         options:=arg[3];
@@ -2611,7 +2656,7 @@ get_grp_size_matrix_group_mod_action:=function(arg)
     local ListGen, p_val, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, U, runtime_str, list_arg, status;
     ListGen:=arg[1];
     p_val:=arg[2];
-    arith:="mpz_class";
+    arith:=DefaultArithmetic(GetBinaryFilename("LATT_ComputeGroupModAction"), "mpz_class");
     print_info:=false;
     if Length(arg) >= 3 then
         options:=arg[3];
@@ -2807,7 +2852,7 @@ end;
 get_rec_tspace:=function(arg)
     local desc, options, arith, TmpDir, FileN, FileO, FileE, binary, output, tspace;
     desc:=arg[1];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("TSPACE_FileFormatConversion"), "gmp");
     if Length(arg) >= 2 then
         options:=arg[2];
         if IsBound(options.arith) then
@@ -3299,7 +3344,7 @@ end;
 # when an isotropic vector was met.
 indefinite_lll:=function(M)
     return run_matrix_program_gap("LATT_IndefiniteLLL", M,
-        function(FileI, FileO) return ["gmp", FileI, "GAP", FileO]; end);
+        function(FileI, FileO) return [DefaultArithmetic(GetBinaryFilename("LATT_IndefiniteLLL"), "gmp"), FileI, "GAP", FileO]; end);
 end;
 
 indefinite_reduction:=function(M)
@@ -3319,7 +3364,7 @@ end;
 
 determinant_minimization:=function(M)
     return run_matrix_program_gap("LATT_DetMinimization", M,
-        function(FileI, FileO) return ["mpq_class", FileI, "GAP", FileO]; end);
+        function(FileI, FileO) return [DefaultArithmetic(GetBinaryFilename("LATT_DetMinimization"), "mpq_class"), FileI, "GAP", FileO]; end);
 end;
 
 # LATT_AutomorphyReduction writes two records, for M and for the
@@ -3334,7 +3379,7 @@ automorphy_reduction:=function(M)
     RemoveFileIfExist(FileO);
     WriteMatrixFile(FileI, M);
     eProg:=GetBinaryFilename("LATT_AutomorphyReduction");
-    list_arg:=["mpq_class", FileI, "GAP", FileO];
+    list_arg:=[DefaultArithmetic(eProg, "mpq_class"), FileI, "GAP", FileO];
     status:=run_binary(eProg, list_arg, FileE);
     if status <> 0 then
         return binary_failure(eProg, list_arg, status, FileE);
@@ -3430,7 +3475,7 @@ lorentzian_isomorphism:=function(arg)
     local LorMat1, LorMat2, arith, TmpDir, File1, File2, FileN, FileO, FileE, strOut, eProg, list_arg, status, U;
     LorMat1:=arg[1];
     LorMat2:=arg[2];
-    arith:="gmp";
+    arith:=DefaultArithmetic(GetBinaryFilename("LORENTZ_FundDomain_AllcockEdgewalk_Isomorphism"), "gmp");
     if Length(arg) >= 3 and IsBound(arg[3].arith) then
         arith:=arg[3].arith;
     fi;
@@ -3482,7 +3527,7 @@ end;
 # the rows, for a configuration M of vectors given by its rows.
 short_automorphism_group:=function(SHV)
     return run_matrix_program_gap("SHORT_AutomorphismGroup", SHV,
-        function(FileI, FileO) return ["gmp", FileI, "GAP", FileO]; end);
+        function(FileI, FileO) return [DefaultArithmetic(GetBinaryFilename("SHORT_AutomorphismGroup"), "gmp"), FileI, "GAP", FileO]; end);
 end;
 
 # A list of configurations reduced to one canonical representative per

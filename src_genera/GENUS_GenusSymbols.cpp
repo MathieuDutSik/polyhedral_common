@@ -2,6 +2,7 @@
 // clang-format off
 #include "NumberTheory.h"
 #include "GenusSymbol.h"
+#include "Arithmetic_dispatch_types.h"
 #include <chrono>
 #include <fstream>
 #include <sstream>
@@ -31,15 +32,19 @@
         time", then the counts
  */
 
-using T = mpq_class;
-using Tint = mpz_class;
-
 void PrintUsage() {
   std::cerr << "GENUS_GenusSymbols count|countodd n dmin dmax\n";
   std::cerr << "GENUS_GenusSymbols list|listodd n d [build [gram]]\n";
   std::cerr << "GENUS_GenusSymbols labels File\n";
+  std::cerr << "  with optionally arithmetic=NAME anywhere on the command "
+               "line\n";
+  std::cerr << "  arithmetic (default "
+            << default_rational_integer_arithmetic_by_library()
+            << "), possible values:\n";
+  print_rational_integer_arithmetics_by_library<false>(std::cerr);
 }
 
+template <typename T, typename Tint>
 void ProcessLabels(std::string const &file) {
   std::ifstream is(file);
   std::string line;
@@ -90,59 +95,78 @@ void ProcessLabels(std::string const &file) {
   std::cout << "n_ok=" << n_ok << " n_fail=" << n_fail << "\n";
 }
 
+// Returns false when the arguments match no mode.
+template <typename T, typename Tint> bool process(int argc, char *argv[]) {
+  std::string mode = argv[1];
+  if (mode == "labels") {
+    ProcessLabels<T, Tint>(argv[2]);
+    return true;
+  }
+  bool even = true;
+  if (mode == "countodd" || mode == "listodd") {
+    even = false;
+    mode = mode.substr(0, mode.size() - 3);
+  }
+  if (mode == "count" && argc == 5) {
+    int n = std::stoi(argv[2]);
+    Tint dmin = ParseScalar<Tint>(argv[3]);
+    Tint dmax = ParseScalar<Tint>(argv[4]);
+    for (Tint d = dmin; d <= dmax; d += 1) {
+      std::vector<GenusSymbol<Tint>> l =
+          EnumerateGenusSymbols<Tint>(n, d, even);
+      std::cout << n << " " << d << " " << l.size() << "\n";
+    }
+    return true;
+  }
+  if (mode == "list" && argc >= 4) {
+    int n = std::stoi(argv[2]);
+    Tint d = ParseScalar<Tint>(argv[3]);
+    bool build = (argc > 4 && std::string(argv[4]) == "build");
+    bool gram = (argc > 5 && std::string(argv[5]) == "gram");
+    std::vector<GenusSymbol<Tint>> l = EnumerateGenusSymbols<Tint>(n, d, even);
+    for (auto const &g : l) {
+      std::cout << GenusSymbolString(g);
+      if (build) {
+        MyMatrix<T> G = GenusSymbolRepresentative<T, Tint>(g, std::cerr);
+        GenusSymbol<Tint> g2 = GenusSymbolOfGram<T, Tint>(G);
+        std::cout << (g2 == g ? " built" : " MISMATCH");
+        if (gram) {
+          std::cout << "\n" << G.rows() << " " << G.cols() << "\n";
+          for (int i = 0; i < G.rows(); i++) {
+            for (int j = 0; j < G.cols(); j++) {
+              std::cout << (j > 0 ? " " : "") << G(i, j);
+            }
+            std::cout << "\n";
+          }
+        }
+      }
+      std::cout << "\n";
+    }
+    return true;
+  }
+  return false;
+}
+
 int main(int argc, char *argv[]) {
   try {
+    std::string arith = ExtractArithmeticOption(
+        argc, argv, default_rational_integer_arithmetic_by_library());
     if (argc < 3) {
       PrintUsage();
       return -1;
     }
-    std::string mode = argv[1];
-    if (mode == "labels") {
-      ProcessLabels(argv[2]);
-      return 0;
+    bool matched = false;
+    ArithmeticDispatch dispatch;
+    add_rational_integer_arithmetics_by_library<false>(
+        dispatch, [&]<typename T, typename Tint>() -> void {
+          matched = process<T, Tint>(argc, argv);
+        });
+    dispatch.run(arith);
+    if (!matched) {
+      PrintUsage();
+      return -1;
     }
-    bool even = true;
-    if (mode == "countodd" || mode == "listodd") {
-      even = false;
-      mode = mode.substr(0, mode.size() - 3);
-    }
-    if (mode == "count" && argc == 5) {
-      int n = std::stoi(argv[2]);
-      Tint dmin(argv[3]), dmax(argv[4]);
-      for (Tint d = dmin; d <= dmax; d += 1) {
-        std::vector<GenusSymbol<Tint>> l = EnumerateGenusSymbols<Tint>(n, d, even);
-        std::cout << n << " " << d << " " << l.size() << "\n";
-      }
-      return 0;
-    }
-    if (mode == "list" && argc >= 4) {
-      int n = std::stoi(argv[2]);
-      Tint d(argv[3]);
-      bool build = (argc > 4 && std::string(argv[4]) == "build");
-      bool gram = (argc > 5 && std::string(argv[5]) == "gram");
-      std::vector<GenusSymbol<Tint>> l = EnumerateGenusSymbols<Tint>(n, d, even);
-      for (auto const &g : l) {
-        std::cout << GenusSymbolString(g);
-        if (build) {
-          MyMatrix<T> G = GenusSymbolRepresentative<T, Tint>(g, std::cerr);
-          GenusSymbol<Tint> g2 = GenusSymbolOfGram<T, Tint>(G);
-          std::cout << (g2 == g ? " built" : " MISMATCH");
-          if (gram) {
-            std::cout << "\n" << G.rows() << " " << G.cols() << "\n";
-            for (int i = 0; i < G.rows(); i++) {
-              for (int j = 0; j < G.cols(); j++) {
-                std::cout << (j > 0 ? " " : "") << G(i, j);
-              }
-              std::cout << "\n";
-            }
-          }
-        }
-        std::cout << "\n";
-      }
-      return 0;
-    }
-    PrintUsage();
-    return -1;
+    return 0;
   } catch (TerminalException const &e) {
     std::cerr << "Error in GENUS_GenusSymbols\n";
     exit(e.eVal);

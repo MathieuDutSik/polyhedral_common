@@ -8,6 +8,7 @@
 #endif
 #include "AlgebraicModularFormsHerm.h"
 #include "MPI_functionality.h"
+#include "Arithmetic_dispatch_types.h"
 #include <boost/mpi.hpp>
 #include <fstream>
 #include <sstream>
@@ -21,9 +22,9 @@
   lattices over Z (AlgebraicModularFormsZ.h), or of positive definite
   Hermitian lattices over a CM field (Ring = Hermitian,
   AlgebraicModularFormsHerm.h), with or without a level structure at a
-  prime, from the list of its classes. The input is a namelist, the
-  arithmetic that of gmp. With a single process it is the serial
-  computation.
+  prime, from the list of its classes. The input is a namelist, with the
+  arithmetic in its DATA block (gmp by default). With a single process it
+  is the serial computation.
 
   The work is independent per class and per row, so it is split by class:
   the node i mod n_proc computes the automorphism group and the level
@@ -36,13 +37,12 @@
 
 namespace {
 
-using T = mpq_class;
-using Tint = mpz_class;
 using Tidx = uint32_t;
 using Telt = permutalib::SingleSidedPerm<Tidx>;
 using TintGroup = mpz_class;
 using Tgroup = permutalib::Group<Telt, TintGroup>;
-using Tmass = typename AmfZResult<Tint, TintGroup>::Tmass;
+// the Tmass of AmfZResult, which depends only on TintGroup
+using Tmass = typename overlying_field<TintGroup>::field_type;
 
 // The classes of a genus as written by GENUS_HermitianEnumerate (CPP).
 template <typename T> struct HermClasses {
@@ -90,7 +90,7 @@ HermClasses<T> ReadHermClassesFile(std::string const &file) {
 }
 
 // The data of phase 1, the same on every node after the exchange.
-struct AmfPhase1 {
+template <typename Tint> struct AmfPhase1 {
   std::vector<size_t> my_index;
   std::vector<TintGroup> ListAutOrder;
   std::vector<AmfZLevelData> ListLevel;
@@ -98,9 +98,11 @@ struct AmfPhase1 {
 };
 
 // The orders and level orbits of the classes of this node, shared.
+template <typename Tint>
 void AmfShare(boost::mpi::communicator &comm, size_t h,
               std::vector<TintGroup> const &my_order,
-              std::vector<AmfZLevelData> const &my_level, AmfPhase1 &ph) {
+              std::vector<AmfZLevelData> const &my_level,
+              AmfPhase1<Tint> &ph) {
   std::vector<std::vector<size_t>> all_index;
   std::vector<std::vector<TintGroup>> all_order;
   std::vector<std::vector<AmfZLevelData>> all_level;
@@ -122,6 +124,7 @@ void AmfShare(boost::mpi::communicator &comm, size_t h,
   checked and written. res has the level, the orders, the masses and the
   operators (ListPrime, and ListPrimeName, ListAdjoint over a CM field).
  */
+template <typename Tint>
 void AmfAssembleAndWrite(boost::mpi::communicator &comm,
                          AmfZResult<Tint, TintGroup> &res,
                          std::vector<AmfZLevelData> const &ListLevel,
@@ -213,6 +216,7 @@ Tmass AmfMassOfOrders(std::vector<TintGroup> const &ListAutOrder) {
 }
 
 // The primes of the namelist, as Tint.
+template <typename Tint>
 std::vector<Tint> ReadListPrime(SingleBlock const &BlockDATA) {
   std::vector<Tint> ListPrime;
   for (int p : BlockDATA.get_list_int("ListPrime")) {
@@ -221,6 +225,7 @@ std::vector<Tint> ReadListPrime(SingleBlock const &BlockDATA) {
   return ListPrime;
 }
 
+template <typename T, typename Tint>
 void RunAmfZ(boost::mpi::communicator &comm, FullNamelist const &eFull,
              std::ostream &os) {
   int i_rank = comm.rank();
@@ -229,7 +234,7 @@ void RunAmfZ(boost::mpi::communicator &comm, FullNamelist const &eFull,
   SingleBlock const &BlockMETHOD = eFull.get_block("METHOD");
   SingleBlock const &BlockSYSTEM = eFull.get_block("SYSTEM");
   std::string ClassesFile = BlockDATA.get_string("ClassesFile");
-  std::vector<Tint> ListPrime = ReadListPrime(BlockDATA);
+  std::vector<Tint> ListPrime = ReadListPrime<Tint>(BlockDATA);
   Tint level(BlockDATA.get_int("level"));
   size_t max_level_lines =
       static_cast<size_t>(BlockDATA.get_int("max_level_lines"));
@@ -282,7 +287,7 @@ void RunAmfZ(boost::mpi::communicator &comm, FullNamelist const &eFull,
   }
   // Phase 1: the automorphism groups and the level orbits of the classes
   // of this node, then shared.
-  AmfPhase1 ph;
+  AmfPhase1<Tint> ph;
   std::vector<TintGroup> my_order;
   std::vector<AmfZLevelData> my_level;
   for (size_t i = static_cast<size_t>(i_rank); i < h;
@@ -300,7 +305,9 @@ void RunAmfZ(boost::mpi::communicator &comm, FullNamelist const &eFull,
   // The mass: the tree recognizes the classes of the list only, so the
   // list must be the whole genus.
   Tmass mass = AmfMassOfOrders(ph.ListAutOrder);
-  Tmass mass_formula = GenusMass<T, Tint>(G0_T);
+  // computed in mpq_class, the type of Tmass
+  Tmass mass_formula = GenusMass<mpq_class, mpz_class>(
+      UniversalMatrixConversion<mpq_class, T>(G0_T));
   if (mass != mass_formula) {
     std::cerr << "AMFZ: the classes have mass " << mass << " and the genus "
               << mass_formula << ": the list is not the whole genus\n";
@@ -334,6 +341,7 @@ void RunAmfZ(boost::mpi::communicator &comm, FullNamelist const &eFull,
                       OutFormat, OutFile);
 }
 
+template <typename T, typename Tint>
 void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
                 std::ostream &os) {
   int i_rank = comm.rank();
@@ -341,7 +349,7 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
   SingleBlock const &BlockDATA = eFull.get_block("DATA");
   SingleBlock const &BlockSYSTEM = eFull.get_block("SYSTEM");
   std::string ClassesFile = BlockDATA.get_string("ClassesFile");
-  std::vector<Tint> ListPrime = ReadListPrime(BlockDATA);
+  std::vector<Tint> ListPrime = ReadListPrime<Tint>(BlockDATA);
   std::string LevelIdeal = BlockDATA.get_string("LevelIdeal");
   size_t max_level_lines =
       static_cast<size_t>(BlockDATA.get_int("max_level_lines"));
@@ -382,8 +390,9 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
       Tint const &ell = fac.ell;
       int64_t k = static_cast<int64_t>(fac.k);
       int64_t e = fac.v;
-      std::string tok = "(" + ell.get_str() + "," + std::to_string(k) +
-                        ")^" + std::to_string(e);
+      std::ostringstream os_tok;
+      os_tok << "(" << ell << "," << k << ")^" << e;
+      std::string tok = os_tok.str();
       if (e < 1) {
         std::cerr << "AMFH: the exponent of " << tok << " must be positive\n";
         throw TerminalException{1};
@@ -453,7 +462,7 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
   }
   // Phase 1: the unitary groups and the level orbits of the classes of
   // this node, then shared.
-  AmfPhase1 ph;
+  AmfPhase1<Tint> ph;
   std::vector<TintGroup> my_order;
   std::vector<AmfZLevelData> my_level;
   for (size_t i = static_cast<size_t>(i_rank); i < h;
@@ -479,8 +488,8 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
   AmfShare(comm, h, my_order, my_level, ph);
   // The mass of the list against that of the genus (HermitianGenusMass.h).
   Tmass mass = AmfMassOfOrders(ph.ListAutOrder);
-  Tmass mass_formula = HermMassAnyField<T, Tint, Tgroup>(
-      ord, ring, cls.l_basis[0], os);
+  Tmass mass_formula = UniversalScalarConversion<Tmass, T>(
+      HermMassAnyField<T, Tint, Tgroup>(ord, ring, cls.l_basis[0], os));
   if (mass != mass_formula) {
     std::cerr << "AMFH: the classes have mass " << mass << " and the genus "
               << mass_formula << ": the list is not the whole genus\n";
@@ -549,15 +558,22 @@ int main(int argc, char *argv[]) {
     }
     NAMELIST_ReadNamelistFile(argv[1], eFull);
     std::string Ring = eFull.get_block("DATA").get_string("Ring");
-    if (Ring == "Z") {
-      RunAmfZ(comm, eFull, os);
-    } else if (Ring == "Hermitian") {
-      RunAmfHerm(comm, eFull, os);
-    } else {
+    if (Ring != "Z" && Ring != "Hermitian") {
       std::cerr << "GENUS_MPI_AlgebraicModularForms: Ring is Z or "
                    "Hermitian, not " << Ring << "\n";
       throw TerminalException{1};
     }
+    std::string arith = GetNamelistStringEntry(eFull, "DATA", "arithmetic");
+    ArithmeticDispatch dispatch;
+    add_rational_integer_arithmetics_by_library<false>(
+        dispatch, [&]<typename T, typename Tint>() -> void {
+          if (Ring == "Z") {
+            RunAmfZ<T, Tint>(comm, eFull, os);
+          } else {
+            RunAmfHerm<T, Tint>(comm, eFull, os);
+          }
+        });
+    dispatch.run(arith);
     if (i_rank == 0) {
       std::cerr << "Normal termination of GENUS_MPI_AlgebraicModularForms\n";
     }

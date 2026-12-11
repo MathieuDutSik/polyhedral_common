@@ -112,11 +112,8 @@ int main(int argc, char *argv[]) {
       std::cerr << "U g U^{-1} = h. The matrices act on the row vectors,\n";
       std::cerr << "g A g^T = A. Gram, g, h are matrix files.\n";
       std::cerr << "\n";
-      std::cerr << "arith values: gmp (mpq_class / mpz_class)";
-#ifdef ENABLE_FLINT_SUPPORT
-      std::cerr << ", flint";
-#endif
-      std::cerr << "\n";
+      std::cerr << "arith values:\n";
+      print_rational_arithmetics_by_library(std::cerr);
       std::cerr << "OutFormat values:\n";
       std::cerr << "  GAP   : U or false, GAP readable (default)\n";
       std::cerr << "  Oscar : U in the Oscar format, 0 0 for none\n";

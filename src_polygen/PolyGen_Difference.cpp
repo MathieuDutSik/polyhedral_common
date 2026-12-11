@@ -8,7 +8,7 @@
 #include "NumberTheoryFlint.h"
 #endif
 #include "generalized_polytopes.h"
-#include "Arithmetic_dispatch.h"
+#include "Arithmetic_dispatch_types.h"
 // clang-format on
 
 template <typename T>
@@ -68,22 +68,9 @@ int main(int argc, char *argv[]) {
     std::string OutFormat = "GAP";
     std::string OutFile = "stderr";
     ArithmeticDispatch dispatch;
-    dispatch.add("mpq_class", [&]() -> void {
-      process<mpq_class>(PolyFile1, PolyFile2, OutFormat, OutFile);
+    add_rational_arithmetics(dispatch, [&]<typename T>() -> void {
+      process<T>(PolyFile1, PolyFile2, OutFormat, OutFile);
     });
-#ifdef ENABLE_BOOST_TYPES
-    dispatch.add("mpq_rational", [&]() -> void {
-      process<boost::multiprecision::mpq_rational>(PolyFile1, PolyFile2, OutFormat, OutFile);
-    });
-    dispatch.add("cpp_rational", [&]() -> void {
-      process<boost::multiprecision::cpp_rational>(PolyFile1, PolyFile2, OutFormat, OutFile);
-    });
-#endif
-#ifdef ENABLE_FLINT_SUPPORT
-    dispatch.add("fmpq_class", [&]() -> void {
-      process<fmpq_class>(PolyFile1, PolyFile2, OutFormat, OutFile);
-    });
-#endif
     if (argc != 6 && argc != 4) {
       std::cerr << "Number of argument is = " << argc << "\n";
       std::cerr << "This program is used as\n";

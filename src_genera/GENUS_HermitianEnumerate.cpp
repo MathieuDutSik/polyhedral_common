@@ -8,6 +8,7 @@
 #endif
 #include "HermitianEnumeration.h"
 #include "HermitianGenusMass.h"
+#include "Arithmetic_dispatch_types.h"
 #include "Namelist.h"
 #include <string>
 #include <vector>
@@ -39,6 +40,11 @@ The complex conjugate of theta on 1, theta, ..., theta^{d-1}, rationals";
 The genus, m=<rank>; <prime>: (s,r,+)(s,r,-)...; ... (see\n\
 HermitianGenusSymbol.h), the blocks with their norm valuation (s,r,+,n) at\n\
 the dyadic primes ramified in E / K_0";
+    ListStringValues_doc["arithmetic"] =
+        "Default: " + default_rational_integer_arithmetic_by_library() +
+        "\nThe arithmetic of the computation: gmp (GMP mpq_class and "
+        "mpz_class) or flint (FLINT fmpq_class and fmpz_class), when compiled "
+        "in";
     ListStringValues_doc["TotalMass"] = "Default: unset\n\
 The mass of the genus, a rational. Over an abelian field (AbelianConductor)\n\
 it is computed exactly, and checked against this value when one is given;\n\
@@ -141,14 +147,85 @@ void WriteHermEnumResult(std::ostream &os, NumberField<T> const &K,
 
 } // namespace
 
+template <typename T, typename Tint>
+void process(FullNamelist const &eFull) {
+  using Tidx = uint32_t;
+  using Telt = permutalib::SingleSidedPerm<Tidx>;
+  using Tgroup = permutalib::Group<Telt, mpz_class>;
+  SingleBlock const &BlockDATA = eFull.get_block("DATA");
+  SingleBlock const &BlockMETHOD = eFull.get_block("METHOD");
+  SingleBlock const &BlockSYSTEM = eFull.get_block("SYSTEM");
+  std::string error;
+  std::optional<HermFieldInput<T>> opt_field =
+      HermFieldFromBlock<T>(BlockDATA, error);
+  if (!opt_field) {
+    std::cerr << "GENUS_HermitianEnumerate: " << error << "\n";
+    throw TerminalException{1};
+  }
+  NumberField<T> K = opt_field->K;
+  std::optional<AbelianField> opt_F = opt_field->opt_F;
+  std::string symbol = BlockDATA.get_string("GenusSymbol");
+  std::string str_mass = BlockDATA.get_string("TotalMass");
+  std::optional<T> mass_input;
+  if (str_mass != "unset") {
+    mass_input = ParseScalar<T>(str_mass);
+  }
+  Tint max_prime(BlockMETHOD.get_int("max_prime"));
+  CMOrder<T, Tint> ord = CMOrderOfField<T, Tint>(K, true, std::cerr);
+  HermSeed<T, Tint> seed = HermSeedFromSymbol<T, Tint>(ord, symbol, std::cerr);
+  std::cerr << "GENUS_HermitianEnumerate: seed of " << symbol << " built\n";
+  std::optional<T> mass = mass_input;
+  if (opt_F) {
+    HermLatticeData<T, Tint> L0 = HermLatticeOfBasis(ord, seed.ring, seed.basis);
+    std::vector<MyMatrix<T>> Omega;
+    for (auto const &O : L0.Omega) {
+      Omega.push_back(UniversalMatrixConversion<T, Tint>(O));
+    }
+    std::optional<T> mass_exact = HermitianMassAbelianLattice<T>(
+        UniversalMatrixConversion<T, Tint>(L0.G), Omega, *opt_F);
+    if (mass_exact) {
+      std::cerr << "GENUS_HermitianEnumerate: mass " << *mass_exact
+                << " (exact, abelian field)\n";
+      if (mass_input && *mass_input != *mass_exact) {
+        std::cerr << "GENUS_HermitianEnumerate: the given mass "
+                  << *mass_input << " differs from the exact one\n";
+        throw TerminalException{1};
+      }
+      mass = mass_exact;
+    }
+  }
+  if (!mass) {
+    // any CM field: the exact zeta values of K_0, the numerical L-values
+    // of chi_{E/K_0} made exact (HermitianGenusMass.h)
+    mass = HermMassAnyField<T, Tint, Tgroup>(ord, seed.ring, seed.basis,
+                                             std::cerr);
+    std::cerr << "GENUS_HermitianEnumerate: mass " << *mass
+              << " (standard mass from numerical L-values)\n";
+  }
+  HermEnumResult<T, Tint> res = HermitianEnumeration<T, Tint, Tgroup>(
+      ord, seed, *mass, max_prime, std::cerr);
+  std::cerr << "GENUS_HermitianEnumerate: " << res.l_class.size()
+            << " classes, mass " << res.mass << " of " << *mass
+            << (res.complete ? ", complete" : ", NOT complete") << "\n";
+  std::vector<MyMatrix<T>> const &h = seed.h;
+  std::string OutFormat = BlockSYSTEM.get_string("OutFormat");
+  if (OutFormat != "GAP" && OutFormat != "CPP") {
+    std::cerr << "GENUS_HermitianEnumerate: OutFormat is GAP or CPP\n";
+    throw TerminalException{1};
+  }
+  auto f = [&](std::ostream &os_out) -> void {
+    if (OutFormat == "CPP") {
+      WriteHermEnumResultCPP(os_out, K, h, res);
+    } else {
+      WriteHermEnumResult(os_out, K, seed, h, res);
+    }
+  };
+  FILE_PrintStderrStdoutFile(BlockSYSTEM.get_string("OutFile"), f);
+}
+
 int main(int argc, char *argv[]) {
   HumanTime time;
   try {
-    using T = mpq_class;
-    using Tint = mpz_class;
-    using Tidx = uint32_t;
-    using Telt = permutalib::SingleSidedPerm<Tidx>;
-    using Tgroup = permutalib::Group<Telt, mpz_class>;
     FullNamelist eFull = NAMELIST_GetStandard_HERMITIAN_ENUMERATE();
     if (argc != 2) {
       std::cerr << "GENUS_HermitianEnumerate [file.nml]\n";
@@ -156,75 +233,13 @@ int main(int argc, char *argv[]) {
       return -1;
     }
     NAMELIST_ReadNamelistFile(argv[1], eFull);
-    SingleBlock const &BlockDATA = eFull.get_block("DATA");
-    SingleBlock const &BlockMETHOD = eFull.get_block("METHOD");
-    SingleBlock const &BlockSYSTEM = eFull.get_block("SYSTEM");
-    std::string error;
-    std::optional<HermFieldInput<T>> opt_field =
-        HermFieldFromBlock<T>(BlockDATA, error);
-    if (!opt_field) {
-      std::cerr << "GENUS_HermitianEnumerate: " << error << "\n";
-      throw TerminalException{1};
-    }
-    NumberField<T> K = opt_field->K;
-    std::optional<AbelianField> opt_F = opt_field->opt_F;
-    std::string symbol = BlockDATA.get_string("GenusSymbol");
-    std::string str_mass = BlockDATA.get_string("TotalMass");
-    std::optional<T> mass_input;
-    if (str_mass != "unset") {
-      mass_input = ParseScalar<T>(str_mass);
-    }
-    Tint max_prime(BlockMETHOD.get_int("max_prime"));
-    CMOrder<T, Tint> ord = CMOrderOfField<T, Tint>(K, true, std::cerr);
-    HermSeed<T, Tint> seed = HermSeedFromSymbol<T, Tint>(ord, symbol, std::cerr);
-    std::cerr << "GENUS_HermitianEnumerate: seed of " << symbol << " built\n";
-    std::optional<T> mass = mass_input;
-    if (opt_F) {
-      HermLatticeData<T, Tint> L0 = HermLatticeOfBasis(ord, seed.ring, seed.basis);
-      std::vector<MyMatrix<T>> Omega;
-      for (auto const &O : L0.Omega) {
-        Omega.push_back(UniversalMatrixConversion<T, Tint>(O));
-      }
-      std::optional<T> mass_exact = HermitianMassAbelianLattice<T>(
-          UniversalMatrixConversion<T, Tint>(L0.G), Omega, *opt_F);
-      if (mass_exact) {
-        std::cerr << "GENUS_HermitianEnumerate: mass " << *mass_exact
-                  << " (exact, abelian field)\n";
-        if (mass_input && *mass_input != *mass_exact) {
-          std::cerr << "GENUS_HermitianEnumerate: the given mass "
-                    << *mass_input << " differs from the exact one\n";
-          throw TerminalException{1};
-        }
-        mass = mass_exact;
-      }
-    }
-    if (!mass) {
-      // any CM field: the exact zeta values of K_0, the numerical L-values
-      // of chi_{E/K_0} made exact (HermitianGenusMass.h)
-      mass = HermMassAnyField<T, Tint, Tgroup>(ord, seed.ring, seed.basis,
-                                               std::cerr);
-      std::cerr << "GENUS_HermitianEnumerate: mass " << *mass
-                << " (standard mass from numerical L-values)\n";
-    }
-    HermEnumResult<T, Tint> res = HermitianEnumeration<T, Tint, Tgroup>(
-        ord, seed, *mass, max_prime, std::cerr);
-    std::cerr << "GENUS_HermitianEnumerate: " << res.l_class.size()
-              << " classes, mass " << res.mass << " of " << *mass
-              << (res.complete ? ", complete" : ", NOT complete") << "\n";
-    std::vector<MyMatrix<T>> const &h = seed.h;
-    std::string OutFormat = BlockSYSTEM.get_string("OutFormat");
-    if (OutFormat != "GAP" && OutFormat != "CPP") {
-      std::cerr << "GENUS_HermitianEnumerate: OutFormat is GAP or CPP\n";
-      throw TerminalException{1};
-    }
-    auto f = [&](std::ostream &os_out) -> void {
-      if (OutFormat == "CPP") {
-        WriteHermEnumResultCPP(os_out, K, h, res);
-      } else {
-        WriteHermEnumResult(os_out, K, seed, h, res);
-      }
-    };
-    FILE_PrintStderrStdoutFile(BlockSYSTEM.get_string("OutFile"), f);
+    std::string arith = eFull.get_block("DATA").get_string("arithmetic");
+    ArithmeticDispatch dispatch;
+    add_rational_integer_arithmetics_by_library<false>(
+        dispatch, [&]<typename T, typename Tint>() -> void {
+          process<T, Tint>(eFull);
+        });
+    dispatch.run(arith);
     std::cerr << "Normal termination of GENUS_HermitianEnumerate\n";
   } catch (TerminalException const &e) {
     std::cerr << "Error in GENUS_HermitianEnumerate\n";

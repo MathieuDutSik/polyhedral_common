@@ -184,6 +184,23 @@ else()
   message(STATUS "flint disabled by ENABLE_FLINT_SUPPORT=${ENABLE_FLINT_SUPPORT}")
 endif()
 
+# The counterpart of the `make DISABLE_GMP_ARITHMETIC=1` of the Makefiles: the
+# GMP arithmetics (gmp, mpq_class, mpz_class) are left out of the programs'
+# arith argument, for a build with flint, since each arithmetic is a full copy
+# of the computation. GMP stays linked. It is carried by polyhedral_flint,
+# which every program links.
+option(DISABLE_GMP_ARITHMETIC
+  "Leave the GMP arithmetics out of the programs (requires flint)" OFF)
+if(DISABLE_GMP_ARITHMETIC)
+  if(NOT FLINT_USABLE)
+    message(FATAL_ERROR
+      "DISABLE_GMP_ARITHMETIC requires flint, which is not usable here: "
+      "the programs would have no rational arithmetic left.")
+  endif()
+  target_compile_definitions(polyhedral_flint INTERFACE DISABLE_GMP_ARITHMETIC)
+  message(STATUS "building without the GMP arithmetics (DISABLE_GMP_ARITHMETIC)")
+endif()
+
 # Optional SCIP integer programming: the "scip" method of
 # src_milp/integer_linear_programming.h, used by src_igusa. This is the
 # counterpart of the `make ENABLE_SCIP_SUPPORT=1` of the Makefiles. Without

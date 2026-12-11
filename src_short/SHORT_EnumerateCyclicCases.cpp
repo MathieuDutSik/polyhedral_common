@@ -6,17 +6,71 @@
 #include "Permutation.h"
 #include "SHORT_Realizability.h"
 #include "SHORT_Enumeration.h"
+#include "Arithmetic_dispatch_types.h"
 // clang-format on
+
+template <typename Tfield>
+void process(int n, int d, int iProc, int NProc, std::string const &outfile) {
+  using Tint = int;
+  using Tidx = uint16_t;
+  using Telt = permutalib::SingleSidedPerm<Tidx>;
+  using Tgroup = permutalib::Group<Telt, mpz_class>;
+  std::ofstream os(outfile);
+  os << "return [";
+  bool IsFirst = true;
+  //
+  std::cerr << "n=" << n << " d=" << d << "\n";
+  std::vector<std::vector<int>> ListCases =
+      SHORT_GetCandidateCyclic_Optimized(n, d);
+  int nbCase = ListCases.size();
+  std::cerr << "nbCase=" << nbCase << "\n";
+  std::vector<MyMatrix<int>> ListSHV;
+  int nbFound = 0;
+  for (int iCase = 0; iCase < nbCase; iCase++) {
+    int res = iCase % NProc;
+    std::cerr << "iCase=" << iCase << " / " << nbCase << " NProc=" << NProc
+              << " iProc=" << iProc << " res=" << res << "\n";
+    if (res == iProc) {
+      std::vector<int> eCase = ListCases[iCase];
+      MyMatrix<Tfield> eFrame(n + 1, n);
+      for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++) {
+          int eVal;
+          if (i == j)
+            eVal = 1;
+          else
+            eVal = 0;
+          eFrame(i, j) = eVal;
+        }
+      for (int i = 0; i < n; i++)
+        eFrame(n, i) = Tfield(eCase[i]) / Tfield(d);
+      MyMatrix<Tfield> eBasis = GetZbasis(eFrame);
+      MyMatrix<Tfield> eBasisInv = Inverse(eBasis);
+      MyMatrix<int> SHV = UniversalMatrixConversion<int, Tfield>(eBasisInv);
+      std::cerr << "SHV : \n";
+      WriteMatrix(std::cerr, SHV);
+      ReplyRealizability<Tfield, Tint> eRes =
+          SHORT_TestRealizabilityShortestFamily<Tfield, Tint, Tgroup>(
+              SHV, std::cerr);
+      if (eRes.reply) {
+        if (!IsFirst)
+          os << ",\n";
+        IsFirst = false;
+        WriteMatrixGAP(os, SHV);
+        nbFound++;
+      }
+    }
+  }
+  os << "];\n";
+  std::cerr << "nbFound=" << nbFound << "\n";
+}
 
 int main(int argc, char *argv[]) {
   maybe_install_gmp_pool();
   HumanTime time1;
   try {
-    using Tfield = mpq_class;
-    using Tint = int;
-    using Tidx = uint16_t;
-    using Telt = permutalib::SingleSidedPerm<Tidx>;
-    using Tgroup = permutalib::Group<Telt, mpz_class>;
+    std::string arith = ExtractArithmeticOption(
+        argc, argv, default_rational_integer_arithmetic_by_library());
     if (argc != 6) {
       std::cerr << "Number of argument is = " << argc << "\n";
       std::cerr << "This program is used as\n";
@@ -31,6 +85,12 @@ int main(int argc, char *argv[]) {
                    "output\n";
       std::cerr
           << "It returns if those parameters are feasible for a LCD code\n";
+      std::cerr << "with optionally arithmetic=NAME anywhere on the command "
+                   "line,\n";
+      std::cerr << "arithmetic (default "
+                << default_rational_integer_arithmetic_by_library()
+                << "), possible values:\n";
+      print_rational_integer_arithmetics_by_library<false>(std::cerr);
       return -1;
     }
     //
@@ -59,54 +119,12 @@ int main(int argc, char *argv[]) {
       throw TerminalException{1};
     }
     std::string outfile = argv[5];
-    std::ofstream os(outfile);
-    os << "return [";
-    bool IsFirst = true;
-    //
-    std::cerr << "n=" << n << " d=" << d << "\n";
-    std::vector<std::vector<int>> ListCases =
-        SHORT_GetCandidateCyclic_Optimized(n, d);
-    int nbCase = ListCases.size();
-    std::cerr << "nbCase=" << nbCase << "\n";
-    std::vector<MyMatrix<int>> ListSHV;
-    int nbFound = 0;
-    for (int iCase = 0; iCase < nbCase; iCase++) {
-      int res = iCase % NProc;
-      std::cerr << "iCase=" << iCase << " / " << nbCase << " NProc=" << NProc
-                << " iProc=" << iProc << " res=" << res << "\n";
-      if (res == iProc) {
-        std::vector<int> eCase = ListCases[iCase];
-        MyMatrix<Tfield> eFrame(n + 1, n);
-        for (int i = 0; i < n; i++)
-          for (int j = 0; j < n; j++) {
-            int eVal;
-            if (i == j)
-              eVal = 1;
-            else
-              eVal = 0;
-            eFrame(i, j) = eVal;
-          }
-        for (int i = 0; i < n; i++)
-          eFrame(n, i) = Tfield(eCase[i]) / Tfield(d);
-        MyMatrix<Tfield> eBasis = GetZbasis(eFrame);
-        MyMatrix<Tfield> eBasisInv = Inverse(eBasis);
-        MyMatrix<int> SHV = UniversalMatrixConversion<int, Tfield>(eBasisInv);
-        std::cerr << "SHV : \n";
-        WriteMatrix(std::cerr, SHV);
-        ReplyRealizability<Tfield, Tint> eRes =
-            SHORT_TestRealizabilityShortestFamily<Tfield, Tint, Tgroup>(
-                SHV, std::cerr);
-        if (eRes.reply) {
-          if (!IsFirst)
-            os << ",\n";
-          IsFirst = false;
-          WriteMatrixGAP(os, SHV);
-          nbFound++;
-        }
-      }
-    }
-    os << "];\n";
-    std::cerr << "nbFound=" << nbFound << "\n";
+    ArithmeticDispatch dispatch;
+    add_rational_integer_arithmetics_by_library<false>(
+        dispatch, [&]<typename T, typename Tint>() -> void {
+          process<T>(n, d, iProc, NProc, outfile);
+        });
+    dispatch.run(arith);
     std::cerr << "Normal termination of SHORT_EnumerateCyclicCases\n";
   } catch (TerminalException const &e) {
     std::cerr << "Error in SHORT_EnumerateCyclicCases\n";
