@@ -25,7 +25,7 @@ LIBS		= -lm $(GMP_CXX_LINK) -pthread $(LIBBLISS_LINK) $(NAUTY_LINK) $(BOOST_LINK
 
 all:	$(PROGRAM)
 
-$(PROGRAM): 	$(OBJECTS)
+$(PROGRAM): %: %.o
 		@echo
 		@echo link $@
 		$(CC) $@.o $(LIBS) -o $@

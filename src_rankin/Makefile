@@ -60,7 +60,7 @@ endif
 
 all:	$(PROGRAM)
 
-$(PROGRAM): 	$(OBJECTS)
+$(PROGRAM): %: %.o $(LINKOBJECTS)
 		@echo
 		@echo link $@
 		$(CC) $(LINKOBJECTS) $(DEBUGFLAG) $@.o $(LIBS) -o $@

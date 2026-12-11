@@ -30,7 +30,7 @@ LIBS		= -lm -pthread $(GMP_CXX_LINK)
 
 all:	$(PROGRAM)
 
-$(PROGRAM): 	$(OBJECTS)
+$(PROGRAM): %: %.o
 		@echo
 		@echo link $@
 		$(CC) $(DEBUGFLAG) $@.o $(LIBS) -o $@

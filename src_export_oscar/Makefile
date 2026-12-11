@@ -56,7 +56,7 @@ endif
 
 all:	$(PROGRAM)
 
-$(PROGRAM): 	$(OBJECTS)
+$(PROGRAM): %: %.o
 		@echo
 		@echo link $@
 		$(CXX) $(DEBUGFLAG) $@.o $(LIBS) -o $@
