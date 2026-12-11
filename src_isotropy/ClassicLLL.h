@@ -290,11 +290,11 @@ LLLreduction<Tmat, Tint> LLLreducedBasisDual(MyMatrix<Tmat> const &GramMat,
   // below are computed over the integer ring of Tmat: the values are the
   // same, without the normalization of a fraction at every operation.
   bool integral = false;
-  if constexpr (is_implementation_of_Q<Tmat>::value) {
+  if constexpr (use_integer_ring_detour<Tmat>::value) {
     integral = IsIntegralMatrix(GramMat);
   }
   auto adjugate = [&]() -> std::pair<MyMatrix<Tmat>, Tmat> {
-    if constexpr (is_implementation_of_Q<Tmat>::value) {
+    if constexpr (use_integer_ring_detour<Tmat>::value) {
       if (integral) {
         using Tring = typename underlying_ring<Tmat>::ring_type;
         std::pair<MyMatrix<Tring>, Tring> pair_ring =
@@ -322,7 +322,7 @@ LLLreduction<Tmat, Tint> LLLreducedBasisDual(MyMatrix<Tmat> const &GramMat,
   // matrix anywhere.
   MyMatrix<Tint> Pinv = Inverse(P);
   auto reduced_form = [&]() -> MyMatrix<Tmat> {
-    if constexpr (is_implementation_of_Q<Tmat>::value) {
+    if constexpr (use_integer_ring_detour<Tmat>::value) {
       if (integral) {
         using Tring = typename underlying_ring<Tmat>::ring_type;
         MyMatrix<Tring> Pinv_ring = UniversalMatrixConversion<Tring, Tint>(Pinv);
