@@ -389,6 +389,13 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
       }
     }
   }
+  // and those of the modulus of K: K is a subfield of Q(zeta_N), N a
+  // multiple of its conductor, so a prime of N need not ramify in K, and
+  // the residue degree by the classes modulo N (residue_degree) needs p
+  // prime to N
+  for (Tint const &p : FactorsInt(UniversalScalarConversion<Tint, int64_t>(FK.n))) {
+    bad.insert(UniversalScalarConversion<int64_t, Tint>(p));
+  }
   res.bad = bad;
   // D_K from the characters
   DirichletGroup G = ComputeDirichletGroup(FK.n);
