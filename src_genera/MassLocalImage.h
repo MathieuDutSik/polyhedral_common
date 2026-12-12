@@ -679,6 +679,28 @@ inline int MultiplicityNewtonPrecision(int64_t p) {
 }
 
 /*
+  Whether the precision W carries the Newton steps of
+  LocalOrthogonalImageGeneratorsCore to an isometry modulo p^c from any
+  solution it is started from: modulo p^k, k >= e + 2t + 1 (lift_path, the
+  worst case being j = 1). With the error E = g^T A g - A of valuation v, a
+  step leaves an error of valuation at least 2v - e - 2t, so w = v - e - 2t
+  doubles from w >= 1, and each step costs e + t digits of the precision.
+  The schedule of the steps of newton, at that worst rate.
+ */
+inline bool MultiplicityNewtonPrecisionSuffices(int W, int c, int e, int t) {
+  int v = e + 2 * t + 1;
+  int prec = W;
+  while (v < c + e + t) {
+    if (prec - e - t <= c + e + t) {
+      return false;
+    }
+    prec -= e + t;
+    v = 2 * v - e - 2 * t;
+  }
+  return true;
+}
+
+/*
   A Jordan basis of the symmetric A modulo p^W, by congruence: the columns
   of P, with P^T A P block diagonal, blocks p^l U with U unimodular, of
   size 1 (and 2 at p = 2 when an off-diagonal entry has the least
@@ -1071,7 +1093,8 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
   size_t n_node = 0;
   bool over = false;
   int W = MultiplicityNewtonPrecision(p);
-  if (W < c + 4 * e + 2 * t + 4) {
+  if (W < c + 4 * e + 2 * t + 4 ||
+      !MultiplicityNewtonPrecisionSuffices(W, c, e, t)) {
     return {};
   }
   // the inverse of a modulo M, gcd(a, M) = 1
