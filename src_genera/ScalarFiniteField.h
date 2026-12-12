@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <iostream>
+#include <optional>
 #include <vector>
 // clang-format on
 
@@ -246,6 +247,66 @@ inline FqElt FqDecode(FiniteField const &F, uint64_t c) {
     c /= F.p;
   }
   return FqFromPoly(F, PolyQ(F.p, std::move(a)));
+}
+
+/*
+  A square root of a in F_q, none when a is not a square: a^(q/2) for p = 2,
+  Tonelli-Shanks otherwise, with the first non-square by code as generator
+  of the 2-part (half of the elements are non-squares, so it comes at once).
+ */
+inline std::optional<FqElt> FqSqrt(FiniteField const &F, FqElt const &a) {
+  if (a.is_zero()) {
+    return a;
+  }
+  FqCheckCodes(F);
+  uint64_t q = F.q;
+  if (F.p == 2) {
+    return FqPow(F, a, q / 2);
+  }
+  if (FqQuadraticCharacter(F, a) != 1) {
+    return {};
+  }
+  uint64_t Q = q - 1;
+  int S = 0;
+  while (Q % 2 == 0) {
+    Q /= 2;
+    S++;
+  }
+  FqElt z;
+  for (uint64_t code = 2; code < q; code++) {
+    z = FqDecode(F, code);
+    if (FqQuadraticCharacter(F, z) == -1) {
+      break;
+    }
+  }
+  FqElt one = FqOne(F);
+  FqElt c = FqPow(F, z, Q);
+  FqElt t = FqPow(F, a, Q);
+  FqElt r = FqPow(F, a, (Q + 1) / 2);
+  int M = S;
+  while (!(t == one)) {
+    int i = 0;
+    FqElt t2 = t;
+    while (!(t2 == one)) {
+      t2 = FqMul(F, t2, t2);
+      i++;
+    }
+    FqElt b = c;
+    for (int j = 0; j < M - i - 1; j++) {
+      b = FqMul(F, b, b);
+    }
+    M = i;
+    c = FqMul(F, b, b);
+    t = FqMul(F, t, c);
+    r = FqMul(F, r, b);
+  }
+#ifdef SANITY_CHECK_FINITE_FIELD
+  if (!(FqMul(F, r, r) == a)) {
+    std::cerr << "FQ: the square root is wrong\n";
+    throw TerminalException{1};
+  }
+#endif
+  return r;
 }
 
 // The operations on the codes, without allocation for f <= 2 (mu = x^2 +

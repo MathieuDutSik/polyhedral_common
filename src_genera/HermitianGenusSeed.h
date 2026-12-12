@@ -358,6 +358,54 @@ MyMatrix<T> HermHyperplaneSublattice(HermLatticeData<T, Tint> const &L,
 }
 
 /*
+  The residue res_P(pi^{-s} h(x, y)) (code), for x, y in the coordinates of
+  L with h(x, y) in P^s: pi a uniformizer of P prime to the other primes
+  above ell.
+ */
+template <typename T, typename Tint> struct HermScaledResidue {
+  HermLatticeData<T, Tint> const *L;
+  std::vector<HermIdealPrime<Tint>> const *l_prime;
+  size_t i_P;
+  // y -> y pi^{-1} (s > 0) or y pi (s <= 0), n_mul = |s| times
+  MyMatrix<T> Mul;
+  int n_mul;
+  uint64_t operator()(MyVector<Tint> const &x, MyVector<Tint> const &y) const {
+    MyVector<T> u = L->herm(x, y);
+    for (int t = 0; t < n_mul; t++) {
+      u = Mul * u;
+    }
+    return FqEncode((*l_prime)[i_P].F,
+                    HermResidueAtP(*L->ord, *l_prime, i_P, u));
+  }
+};
+
+template <typename T, typename Tint>
+HermScaledResidue<T, Tint>
+MakeHermScaledResidue(HermLatticeData<T, Tint> const &L,
+                      std::vector<HermIdealPrime<Tint>> const &l_prime,
+                      size_t i_P, int scale) {
+  CMOrder<T, Tint> const &ord = *L.ord;
+  HermIdealPrime<Tint> const &P = l_prime[i_P];
+  std::vector<HermIdealPrime<Tint>> l_other;
+  for (size_t j = 0; j < l_prime.size(); j++) {
+    if (j != i_P) {
+      l_other.push_back(l_prime[j]);
+    }
+  }
+  MyVector<Tint> pi = HermFindUniformizer<T, Tint>(P.ideal, P, l_other);
+  MyMatrix<T> M_pi = UniversalMatrixConversion<T, Tint>(ord.mult_matrix(pi));
+  // y -> y pi (product(pi, y) = mult_matrix(pi)^T y), and its inverse
+  MyMatrix<T> M_pi_t = M_pi.transpose();
+  HermScaledResidue<T, Tint> res;
+  res.L = &L;
+  res.l_prime = &l_prime;
+  res.i_P = i_P;
+  res.Mul = (scale <= 0) ? M_pi_t : MyMatrix<T>(Inverse(M_pi_t));
+  res.n_mul = (scale <= 0) ? -scale : scale;
+  return res;
+}
+
+/*
   The residue matrix of the form at P on the F_q-basis w of ls (the lines of
   L / P L): R[j][k] = res_P(pi^{-s} h(w_j, w_k)) (codes), pi a uniformizer
   of P prime to the other primes above ell, s = scale such that pi^{-s} h
@@ -371,23 +419,9 @@ HermResidueFormMatrix(HermLatticeData<T, Tint> const &L,
                       std::vector<HermIdealPrime<Tint>> const &l_prime,
                       size_t i_P, HermLineSpace const &ls, int scale,
                       bool right_all = false) {
-  CMOrder<T, Tint> const &ord = *L.ord;
-  HermIdealPrime<Tint> const &P = l_prime[i_P];
-  FiniteField const &F = ls.F;
   int n = L.n();
   int m = ls.m;
-  std::vector<HermIdealPrime<Tint>> l_other;
-  for (size_t j = 0; j < l_prime.size(); j++) {
-    if (j != i_P) {
-      l_other.push_back(l_prime[j]);
-    }
-  }
-  MyVector<Tint> pi = HermFindUniformizer<T, Tint>(P.ideal, P, l_other);
-  MyMatrix<T> M_pi = UniversalMatrixConversion<T, Tint>(ord.mult_matrix(pi));
-  // y -> y pi (product(pi, y) = mult_matrix(pi)^T y), and its inverse
-  MyMatrix<T> M_pi_t = M_pi.transpose();
-  MyMatrix<T> Mul = (scale <= 0) ? M_pi_t : MyMatrix<T>(Inverse(M_pi_t));
-  int n_mul = (scale <= 0) ? -scale : scale;
+  HermScaledResidue<T, Tint> res = MakeHermScaledResidue(L, l_prime, i_P, scale);
   std::vector<MyVector<Tint>> l_w;
   for (int j = 0; j < m; j++) {
     ModVector e(m, 0);
@@ -412,11 +446,7 @@ HermResidueFormMatrix(HermLatticeData<T, Tint> const &L,
   std::vector<std::vector<uint64_t>> R(m, std::vector<uint64_t>(n_right));
   for (int j = 0; j < m; j++) {
     for (int k = 0; k < n_right; k++) {
-      MyVector<T> u = L.herm(l_w[j], l_right[k]);
-      for (int t = 0; t < n_mul; t++) {
-        u = Mul * u;
-      }
-      R[j][k] = FqEncode(F, HermResidueAtP(ord, l_prime, i_P, u));
+      R[j][k] = res(l_w[j], l_right[k]);
     }
   }
   return R;
@@ -480,8 +510,8 @@ HermFqSpanLines(FiniteField const &F,
   }
   int m = static_cast<int>(basis[0].size());
   FqCheckCodes(F);
-  size_t n_line = NumberProjectiveLines(r, F.q);
-  for (size_t idx = 0; idx < std::min(n_line, max_lines); idx++) {
+  size_t n_line = NumberProjectiveLinesCapped(r, F.q, max_lines);
+  for (size_t idx = 0; idx < n_line; idx++) {
     ModVector a = ProjectiveLineOfIndex(r, F.q, idx);
     ModVector c(m, 0);
     for (int j = 0; j < m; j++) {
@@ -580,6 +610,252 @@ HermFormHyperplanes(HermLatticeData<T, Tint> const &L,
     l_col.push_back(col);
   }
   return HermFqSpanLines(ls.F, HermFqSpanBasis(ls.F, l_col), max_forms);
+}
+
+/*
+  The hyperplanes of L / P L of each kind, built rather than searched for,
+  at a prime P = conj(P) that is not dyadic. With W_t = { v in L : h(v, L)
+  in P^t } and the residue form B_t(x, y) = res_P(pi^{-t} h(x, y)) on W_t
+  (its radical is W_{t+1} + (P L cap W_t), its non-degenerate quotient the
+  Jordan block of scale t), each v of W_t outside the radical gives the
+  linear form x -> B_t(x, v) on L / P L, which vanishes on W_{t+1}: its
+  kernel changes the block of scale t (Hecke.jl builds the same vectors in
+  _locally_isometric_sublattice_inert). Per block: a v with B_t(v, v) = 0
+  and, at a ramified P, a v with B_t(v, v) of each square class, otherwise
+  one with B_t(v, v) != 0. The isotropic v at a large P are a fraction 1 / q
+  of the lines, so no sample of lines finds them; here they come from a
+  square root in F_q (the norm map of the residue extension is onto at an
+  inert P). Each form is given by its values on the F_q-basis of ls
+  (codes), normalized.
+ */
+template <typename T, typename Tint, typename Flattice>
+std::vector<ModVector>
+HermBlockHyperplanes(HermLatticeData<T, Tint> const &L, MyMatrix<T> const &A,
+                     Flattice const &lattice_of,
+                     std::vector<HermIdealPrime<Tint>> const &l_prime,
+                     size_t i_P, HermLineSpace const &ls,
+                     HermLocalSymbol const &sym) {
+  HermIdealPrime<Tint> const &P = l_prime[i_P];
+  FiniteField const &F = ls.F;
+  int n = L.n();
+  int f = F.f;
+  Tint const &ell = P.ell;
+  uint64_t ell_u = static_cast<uint64_t>(F.p);
+  bool ramified = P.type == HermIdealType::Ramified;
+  std::vector<int> l_scale;
+  for (auto const &bl : sym.blocks) {
+    l_scale.push_back(bl[0]);
+  }
+  std::sort(l_scale.begin(), l_scale.end());
+  std::vector<ModVector> res;
+  std::set<ModVector> seen;
+  auto basis_vector = [&](int k) -> MyVector<Tint> {
+    MyVector<Tint> ek = ZeroVector<Tint>(n);
+    ek(k) = 1;
+    return ek;
+  };
+  // W_s in the coordinates of L
+  MyMatrix<T> W = IdentityMat<T>(n);
+  int s = l_scale.empty() ? 0 : l_scale[0];
+  for (int t : l_scale) {
+    // W_{s+1}: the kernel of v -> (B_s(e_k, v))_k on W_s / ell W_s
+    while (s < t) {
+      HermScaledResidue<T, Tint> res_s = MakeHermScaledResidue(L, l_prime, i_P, s);
+      std::vector<std::vector<int64_t>> rows;
+      for (int i = 0; i < n; i++) {
+        MyVector<Tint> b =
+            UniversalVectorConversion<Tint, T>(MyVector<T>(GetMatrixRow(W, i)));
+        std::vector<int64_t> row(n * f);
+        for (int k = 0; k < n; k++) {
+          uint64_t c = res_s(basis_vector(k), b);
+          for (int u = 0; u < f; u++) {
+            row[k * f + u] = static_cast<int64_t>(c % ell_u);
+            c /= ell_u;
+          }
+        }
+        rows.push_back(row);
+      }
+      MyMatrix<Tint> Ker = NullspaceMatMod(HermRowsToMatrix<Tint>(rows, n * f), ell);
+      MyMatrix<T> Gens(Ker.rows() + n, n);
+      MyMatrix<T> KerW = UniversalMatrixConversion<T, Tint>(Ker) * W;
+      T ell_T = UniversalScalarConversion<T, Tint>(ell);
+      for (int i = 0; i < Ker.rows(); i++) {
+        Gens.row(i) = KerW.row(i);
+      }
+      for (int i = 0; i < n; i++) {
+        Gens.row(Ker.rows() + i) = ell_T * W.row(i);
+      }
+      W = GetZbasis(Gens);
+      s++;
+    }
+    // the residue form B_t on W_t, on the F_q-basis of W_t / P W_t
+    HermLatticeData<T, Tint> LW = lattice_of(MyMatrix<T>(W * A));
+    HermLineSpace lsW = HermGetLineSpace(LW, P);
+    HermScaledResidue<T, Tint> resW = MakeHermScaledResidue(LW, l_prime, i_P, t);
+    int mW = lsW.m;
+    auto vec_of = [&](ModVector const &c) -> MyVector<Tint> {
+      std::vector<int64_t> z = lsW.vector_of_codes(c);
+      MyVector<Tint> v(n);
+      for (int k = 0; k < n; k++) {
+        v(k) = UniversalScalarConversion<Tint, int64_t>(z[k]);
+      }
+      return v;
+    };
+    auto B = [&](ModVector const &x, ModVector const &y) -> FqElt {
+      return FqDecode(F, resW(vec_of(x), vec_of(y)));
+    };
+    auto unit = [&](int j) -> ModVector {
+      ModVector e(mW, 0);
+      e[j] = 1;
+      return e;
+    };
+    // x + lambda y
+    auto axpy = [&](ModVector const &x, FqElt const &lambda,
+                    ModVector const &y) -> ModVector {
+      uint64_t l = FqEncode(F, lambda);
+      ModVector z = x;
+      for (int j = 0; j < mW; j++) {
+        z[j] = FqCodeAdd(F, z[j], FqCodeMul(F, l, y[j]));
+      }
+      return z;
+    };
+    auto is_radical = [&](ModVector const &x) -> bool {
+      for (int j = 0; j < mW; j++) {
+        if (!B(unit(j), x).is_zero()) {
+          return false;
+        }
+      }
+      return true;
+    };
+    // an orthogonal family of anisotropic vectors spanning the quotient,
+    // and an isotropic vector met on the way
+    std::vector<ModVector> O;
+    std::vector<FqElt> dO;
+    std::vector<ModVector> l_v;
+    std::optional<ModVector> iso;
+    for (int j = 0; j < mW; j++) {
+      ModVector u = unit(j);
+      for (size_t i = 0; i < O.size(); i++) {
+        FqElt coef = FqMul(F, B(u, O[i]), FqInv(F, dO[i]));
+        u = axpy(u, FqNeg(F, coef), O[i]);
+      }
+      FqElt du = B(u, u);
+      if (!du.is_zero()) {
+        O.push_back(u);
+        dO.push_back(du);
+      } else if (!iso && !is_radical(u)) {
+        iso = u;
+      }
+    }
+    // the anisotropic vectors: one, or one per square class at a ramified P
+    if (!O.empty()) {
+      l_v.push_back(O[0]);
+    }
+    if (ramified && !O.empty()) {
+      int cls0 = FqQuadraticCharacter(F, dO[0]);
+      bool other = false;
+      for (size_t i = 1; i < O.size() && !other; i++) {
+        if (FqQuadraticCharacter(F, dO[i]) != cls0) {
+          l_v.push_back(O[i]);
+          other = true;
+        }
+      }
+      // O[0] + lambda O[1] takes the values d_0 + lambda^2 d_1
+      for (uint64_t code = 1; O.size() >= 2 && !other && code < F.q; code++) {
+        ModVector x = axpy(O[0], FqDecode(F, code), O[1]);
+        FqElt dx = B(x, x);
+        if (!dx.is_zero() && FqQuadraticCharacter(F, dx) != cls0) {
+          l_v.push_back(x);
+          other = true;
+        }
+      }
+    }
+    // an isotropic vector in the plane of O[0], O[1] (or the space of O[0],
+    // O[1], O[2] at a ramified P)
+    if (!iso && O.size() >= 2) {
+      FqElt c = FqNeg(F, FqMul(F, dO[0], FqInv(F, dO[1])));
+      if (ramified) {
+        // d_0 + lambda^2 d_1 = 0
+        std::optional<FqElt> r = FqSqrt(F, c);
+        if (r) {
+          ModVector x = axpy(O[0], *r, O[1]);
+          if (B(x, x).is_zero()) {
+            iso = x;
+          }
+        }
+        // d_0 + lambda^2 d_1 + mu^2 d_2 = 0
+        for (uint64_t code = 0; !iso && O.size() >= 3 && code < F.q; code++) {
+          ModVector x = axpy(O[0], FqDecode(F, code), O[1]);
+          FqElt e = FqNeg(F, FqMul(F, B(x, x), FqInv(F, dO[2])));
+          std::optional<FqElt> mu = FqSqrt(F, e);
+          if (mu) {
+            ModVector y = axpy(x, *mu, O[2]);
+            if (B(y, y).is_zero()) {
+              iso = y;
+            }
+          }
+        }
+      } else {
+        // N(lambda) = c, with lambda = mu r: N(mu) N(r) = N(mu) r^2 for r in
+        // the residue field of K_0, the square roots of c / N(mu) when they
+        // are there (for half of the mu)
+        for (uint64_t code = 1; !iso && code < F.q; code++) {
+          FqElt mu = FqDecode(F, code);
+          ModVector mo = axpy(ModVector(mW, 0), mu, O[1]);
+          FqElt n_mu = FqMul(F, B(mo, mo), FqInv(F, dO[1]));
+          std::optional<FqElt> r = FqSqrt(F, FqMul(F, c, FqInv(F, n_mu)));
+          if (r) {
+            ModVector x = axpy(O[0], FqMul(F, mu, *r), O[1]);
+            if (B(x, x).is_zero()) {
+              iso = x;
+            }
+          }
+        }
+      }
+    }
+    if (iso) {
+      l_v.insert(l_v.begin(), *iso);
+    }
+    // the forms x -> B_t(x, v) on L / P L
+    HermScaledResidue<T, Tint> resL = MakeHermScaledResidue(L, l_prime, i_P, t);
+    for (auto const &x : l_v) {
+      MyVector<Tint> vW = vec_of(x);
+      MyVector<Tint> vL = ZeroVector<Tint>(n);
+      for (int i = 0; i < n; i++) {
+        if (vW(i) != 0) {
+          for (int k = 0; k < n; k++) {
+            vL(k) += vW(i) * UniversalScalarConversion<Tint, T>(W(i, k));
+          }
+        }
+      }
+      ModVector c(ls.m);
+      for (int j = 0; j < ls.m; j++) {
+        ModVector e(ls.m, 0);
+        e[j] = 1;
+        std::vector<int64_t> z = ls.vector_of_codes(e);
+        MyVector<Tint> w(n);
+        for (int k = 0; k < n; k++) {
+          w(k) = UniversalScalarConversion<Tint, int64_t>(z[k]);
+        }
+        c[j] = resL(w, vL);
+      }
+      size_t i0 = 0;
+      while (i0 < c.size() && c[i0] == 0) {
+        i0++;
+      }
+      if (i0 == c.size()) {
+        continue;
+      }
+      uint64_t inv = FqCodeInv(F, c[i0]);
+      for (auto &y : c) {
+        y = FqCodeMul(F, y, inv);
+      }
+      if (seen.insert(c).second) {
+        res.push_back(c);
+      }
+    }
+  }
+  return res;
 }
 
 /*
@@ -813,10 +1089,13 @@ HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
                                         max_lines);
           }
         }
-        size_t n_cand = l_radical ? l_radical->size() : ls.n_line();
+        size_t n_cand =
+            l_radical ? l_radical->size()
+                      : NumberProjectiveLinesCapped(
+                            ls.m, ls.F.q, std::numeric_limits<size_t>::max());
 #ifdef DEBUG_HERMITIAN_GENUS_SEED
         os << "HERMSEED: the maximal lattice at " << P.name << ", " << n_cand
-           << " candidate lines of " << ls.n_line() << "\n";
+           << " candidate lines\n";
 #endif
         for (size_t u = 0; u < n_cand && !progress; u++) {
           size_t idx = u;
@@ -888,61 +1167,81 @@ HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
       if (HermLocalSymbolEquivalent(sym0, tgt, ramified, dyadic, diff_val)) {
         continue;
       }
-      std::deque<MyMatrix<T>> queue{seed.basis};
-      std::set<std::string> seen{HermLocalSymbolString(sym0)};
+      // Two passes of the search: first with the hyperplanes built per
+      // Jordan block only (HermBlockHyperplanes, at a prime conj(P) = P
+      // that is not dyadic), which are few; then, if the symbol is not
+      // reached, with those of the span of the form and with lines (all of
+      // them, or a random sample).
+      bool built = l_prime[j].type != HermIdealType::Split && !dyadic;
       std::optional<MyMatrix<T>> found;
-      while (!queue.empty() && !found) {
-        MyMatrix<T> A = queue.front();
-        queue.pop_front();
-        HermLatticeData<T, Tint> L = lattice_of(A);
-        for (size_t side : l_side) {
-          if (found) {
-            break;
-          }
-          HermLineSpace ls = HermGetLineSpace(L, l_prime[side]);
-          size_t n_line = ls.n_line();
-          size_t n_try = std::min<size_t>(n_line, 3000);
-          // the hyperplanes given by the form first, then the lines (all of
-          // them, or a random sample)
-          HermLocalSymbol sym_L = HermLocalSymbolOfLattice(L, l_prime, j);
-          // at a split prime there are no isotropic hyperplanes to look for:
-          // over a large field a part of those of the span is enough
-          bool split = l_prime[side].type == HermIdealType::Split;
-          size_t max_forms = (split && ls.F.q > 1000) ? 1000 : 100000;
-          std::vector<ModVector> l_form = HermFormHyperplanes(
-              L, l_prime, side, ls, sym_L.blocks[0][0], max_forms);
-          size_t n_form = l_form.size();
-          for (size_t t = 0; t < n_form + n_try && !found; t++) {
-            ModVector c;
-            if (t < n_form) {
-              c = l_form[t];
-            } else {
-              size_t u = t - n_form;
-              size_t idx = (n_try == n_line)
-                               ? u
-                               : static_cast<size_t>(random_u64() % n_line);
-              c = ProjectiveLineOfIndex(ls.m, ls.F.q, idx);
-            }
-            MyMatrix<T> A_sub = HermHyperplaneSublattice(L, ls, c) * A;
-            HermLocalSymbol sym =
-                HermLocalSymbolOfLattice(lattice_of(A_sub), l_prime, j);
-            if (HermLocalSymbolVolume(sym) > vol_tgt) {
-              continue;
-            }
-            if (HermLocalSymbolEquivalent(sym, tgt, ramified, dyadic,
-                                          diff_val)) {
-              found = A_sub;
+      for (int pass = built ? 0 : 1; pass < 2 && !found; pass++) {
+        std::deque<MyMatrix<T>> queue{seed.basis};
+        std::set<std::string> seen{HermLocalSymbolString(sym0)};
+        while (!queue.empty() && !found) {
+          MyMatrix<T> A = queue.front();
+          queue.pop_front();
+          HermLatticeData<T, Tint> L = lattice_of(A);
+          for (size_t side : l_side) {
+            if (found) {
               break;
             }
-            std::string key = HermLocalSymbolString(sym);
-            if (seen.insert(key).second) {
-#ifdef DEBUG_HERMITIAN_GENUS_SEED
-              os << "HERMSEED: at " << ell << " reached " << key << " (volume "
-                 << HermLocalSymbolVolume(sym) << ") at the candidate " << t + 1
-                 << " (" << n_form << " from the form, then " << n_try
-                 << " of the " << n_line << " lines)\n";
-#endif
-              queue.push_back(A_sub);
+            HermLineSpace ls = HermGetLineSpace(L, l_prime[side]);
+            size_t const max_try = 3000;
+            size_t n_line = NumberProjectiveLinesCapped(ls.m, ls.F.q, max_try + 1);
+            size_t n_try = (pass == 0) ? 0 : std::min(n_line, max_try);
+            HermLocalSymbol sym_L = HermLocalSymbolOfLattice(L, l_prime, j);
+            std::vector<ModVector> l_form;
+            if (built) {
+              l_form = HermBlockHyperplanes(L, A, lattice_of, l_prime, side, ls,
+                                            sym_L);
+            }
+            if (pass == 1) {
+              // at a split prime there are no isotropic hyperplanes to look
+              // for: over a large field a part of those of the span is enough
+              bool split = l_prime[side].type == HermIdealType::Split;
+              size_t max_forms = (split && ls.F.q > 1000) ? 1000 : 100000;
+              std::vector<ModVector> l_form_span = HermFormHyperplanes(
+                  L, l_prime, side, ls, sym_L.blocks[0][0], max_forms);
+              l_form.insert(l_form.end(), l_form_span.begin(), l_form_span.end());
+            }
+            size_t n_form = l_form.size();
+            for (size_t t = 0; t < n_form + n_try && !found; t++) {
+              ModVector c;
+              if (t < n_form) {
+                c = l_form[t];
+              } else if (n_line <= max_try) {
+                c = ProjectiveLineOfIndex(ls.m, ls.F.q, t - n_form);
+              } else {
+                // a random non-zero vector: the lines are too many to count
+                c.assign(ls.m, 0);
+                while (std::all_of(c.begin(), c.end(),
+                                   [](uint64_t x) { return x == 0; })) {
+                  for (auto &x : c) {
+                    x = random_u64() % ls.F.q;
+                  }
+                }
+              }
+              MyMatrix<T> A_sub = HermHyperplaneSublattice(L, ls, c) * A;
+              HermLocalSymbol sym =
+                  HermLocalSymbolOfLattice(lattice_of(A_sub), l_prime, j);
+              if (HermLocalSymbolVolume(sym) > vol_tgt) {
+                continue;
+              }
+              if (HermLocalSymbolEquivalent(sym, tgt, ramified, dyadic,
+                                            diff_val)) {
+                found = A_sub;
+                break;
+              }
+              std::string key = HermLocalSymbolString(sym);
+              if (seen.insert(key).second) {
+  #ifdef DEBUG_HERMITIAN_GENUS_SEED
+                os << "HERMSEED: at " << ell << " pass " << pass << " reached "
+                   << key << " (volume " << HermLocalSymbolVolume(sym)
+                   << ") at the candidate " << t + 1 << " (" << n_form
+                   << " from the form, then " << n_try << " lines)\n";
+  #endif
+                queue.push_back(A_sub);
+              }
             }
           }
         }

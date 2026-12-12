@@ -63,6 +63,26 @@ inline size_t NumberProjectiveLines(int n, T_small_prime p) {
   return total;
 }
 
+// min((p^n - 1) / (p - 1), cap), for a search that stops at cap lines.
+inline size_t NumberProjectiveLinesCapped(int n, T_small_prime p, size_t cap) {
+  size_t p_s = static_cast<size_t>(p);
+  size_t total = 0;
+  size_t power = 1;
+  for (int k = 0; k < n; k++) {
+    if (total >= cap || power >= cap - total) {
+      return cap;
+    }
+    total += power;
+    if (k + 1 < n) {
+      if (power > cap / p_s) {
+        return cap;
+      }
+      power *= p_s;
+    }
+  }
+  return total;
+}
+
 inline ModVector ProjectiveLineOfIndex(int n, T_small_prime p, size_t index) {
   size_t p_s = static_cast<size_t>(p);
   // block size p^{n-1} of the block ipos = 0
