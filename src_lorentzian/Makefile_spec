@@ -75,7 +75,7 @@ LIBS		= -lm $(GMP_CXX_LINK) -pthread $(BOOST_LINK) $(NAUTY_LINK) $(shell pkg-con
 
 all:	$(PROGRAM)
 
-$(PROGRAM): 	$(OBJECTS)
+$(PROGRAM): %: %.o $(LINKOBJECTS)
 		@echo
 		@echo link $@
 		$(CC) $(LINKOBJECTS) $(DEBUGFLAG) $@.o $(LIBS) -o $@

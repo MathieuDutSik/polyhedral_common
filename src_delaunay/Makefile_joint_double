@@ -24,7 +24,7 @@ LIBS		= -lm $(QHULL_LINK)
 
 all:	$(PROGRAM)
 
-$(PROGRAM): 	$(OBJECTS)
+$(PROGRAM): %: %.o
 		@echo
 		@echo link $@
 		$(CC) $@.o $(LIBS) -o $@
