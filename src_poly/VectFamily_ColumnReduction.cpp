@@ -8,13 +8,36 @@
 #endif
 #include "NumberTheorySafeInt.h"
 #include "POLY_Fundamental.h"
+#include "Arithmetic_dispatch_types.h"
 // clang-format on
+
+template <typename T>
+void process(std::string const &FileInput, std::string const &OutFormat,
+             std::string const &FileO) {
+  MyMatrix<T> M = ReadMatrixFile<T>(FileInput);
+  MyMatrix<T> Mred = ColumnReduction(M);
+  auto print_mat = [&](std::ostream &os) -> void {
+    if (OutFormat == "GAP") {
+      os << "return ";
+      WriteMatrixGAP(os, Mred);
+      os << ";\n";
+      return;
+    }
+    if (OutFormat == "CPP") {
+      return WriteMatrix(os, Mred);
+    }
+    std::cerr << "No matching format in print_mat\n";
+    throw TerminalException{1};
+  };
+  FILE_PrintStderrStdoutFile(FileO, print_mat);
+}
 
 int main(int argc, char *argv[]) {
   maybe_install_gmp_pool();
   HumanTime time1;
   try {
-    using T = mpq_class;
+    std::string arith = ExtractArithmeticOption(
+        argc, argv, default_rational_integer_arithmetic_by_library());
     if (argc != 2 && argc != 4) {
       std::cerr << "VectFamily_ColumnReduction [FileI] [OutFormat] [FileO]\n";
       std::cerr << "or\n";
@@ -30,32 +53,26 @@ int main(int argc, char *argv[]) {
       std::cerr << "stderr : for writing to std::cerr\n";
       std::cerr << "stdout : for writing in std::cout\n";
       std::cerr << "otherwise written to the named file in output\n";
+      std::cerr << "\n";
+      std::cerr << "with optionally arithmetic=NAME anywhere on the command "
+                   "line (default "
+                << default_rational_integer_arithmetic_by_library()
+                << "), possible values:\n";
+      print_rational_arithmetics_by_library(std::cerr);
       throw TerminalException{1};
     }
     std::string FileInput = argv[1];
-    MyMatrix<T> M = ReadMatrixFile<T>(FileInput);
     std::string OutFormat = "CPP";
     std::string FileO = "stderr";
     if (argc == 4) {
       OutFormat = argv[2];
       FileO = argv[3];
     }
-    MyMatrix<T> Mred = ColumnReduction(M);
-
-    auto print_mat = [&](std::ostream &os) -> void {
-      if (OutFormat == "GAP") {
-        os << "return ";
-        WriteMatrixGAP(os, Mred);
-        os << ";\n";
-        return;
-      }
-      if (OutFormat == "CPP") {
-        return WriteMatrix(os, Mred);
-      }
-      std::cerr << "No matching format in print_mat\n";
-      throw TerminalException{1};
-    };
-    FILE_PrintStderrStdoutFile(FileO, print_mat);
+    ArithmeticDispatch dispatch;
+    add_rational_arithmetics_by_library(dispatch, [&]<typename T>() -> void {
+      process<T>(FileInput, OutFormat, FileO);
+    });
+    dispatch.run(arith);
     std::cerr << "Normal termination of VectFamily_ColumnReduction\n";
   } catch (TerminalException const &e) {
     std::cerr << "Error in VectFamily_ColumnReduction\n";

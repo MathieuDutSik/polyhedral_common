@@ -8,6 +8,7 @@
 #endif
 #include "VectFamilyReduction.h"
 #include "norms.h"
+#include "Arithmetic_dispatch_types.h"
 // clang-format on
 
 static void PrintUsage() {
@@ -71,7 +72,12 @@ choice here, and in measurement the winner varies by instance.
   stderr       write to std::cerr
   stdout       write to std::cout
   anything     else is taken as a file name to write to
+
+with optionally arithmetic=NAME anywhere on the command line (default )"
+            << default_rational_integer_arithmetic_by_library()
+            << R"(), possible values:
 )";
+  print_rational_arithmetics_by_library(std::cerr);
 }
 
 /*
@@ -96,11 +102,39 @@ static void PrintMeasures(std::string const &label, MyMatrix<T> const &M) {
   std::cerr << "  Linf norm                : " << Linfinity_norm_mat(M) << "\n";
 }
 
+template <typename T>
+void process(std::string const &FileInput, std::string const &method,
+             std::string const &OutFormat, std::string const &FileO) {
+  MyMatrix<T> M = ReadMatrixFile<T>(FileInput);
+  std::cerr << "input: " << M.rows() << " vectors in dimension " << M.cols()
+            << ", method=" << method << "\n";
+  PrintMeasures("before:", M);
+  VectFamilyReductionResult<T> res =
+      ReduceVectorFamilyGeneral(M, method, std::cerr);
+  PrintMeasures("after:", res.Mred);
+  std::cerr << "method used: " << res.method << "\n";
+  auto print_mat = [&](std::ostream &os_out) -> void {
+    if (OutFormat == "GAP") {
+      os_out << "return ";
+      WriteMatrixGAP(os_out, res.Mred);
+      os_out << ";\n";
+      return;
+    }
+    if (OutFormat == "CPP") {
+      return WriteMatrix(os_out, res.Mred);
+    }
+    std::cerr << "No matching format in print_mat. Allowed: GAP, CPP\n";
+    throw TerminalException{1};
+  };
+  FILE_PrintStderrStdoutFile(FileO, print_mat);
+}
+
 int main(int argc, char *argv[]) {
   maybe_install_gmp_pool();
   HumanTime time1;
   try {
-    using T = mpq_class;
+    std::string arith = ExtractArithmeticOption(
+        argc, argv, default_rational_integer_arithmetic_by_library());
     if (argc != 3 && argc != 5) {
       PrintUsage();
       throw TerminalException{1};
@@ -113,28 +147,11 @@ int main(int argc, char *argv[]) {
       OutFormat = argv[3];
       FileO = argv[4];
     }
-    MyMatrix<T> M = ReadMatrixFile<T>(FileInput);
-    std::cerr << "input: " << M.rows() << " vectors in dimension " << M.cols()
-              << ", method=" << method << "\n";
-    PrintMeasures("before:", M);
-    VectFamilyReductionResult<T> res =
-        ReduceVectorFamilyGeneral(M, method, std::cerr);
-    PrintMeasures("after:", res.Mred);
-    std::cerr << "method used: " << res.method << "\n";
-    auto print_mat = [&](std::ostream &os_out) -> void {
-      if (OutFormat == "GAP") {
-        os_out << "return ";
-        WriteMatrixGAP(os_out, res.Mred);
-        os_out << ";\n";
-        return;
-      }
-      if (OutFormat == "CPP") {
-        return WriteMatrix(os_out, res.Mred);
-      }
-      std::cerr << "No matching format in print_mat. Allowed: GAP, CPP\n";
-      throw TerminalException{1};
-    };
-    FILE_PrintStderrStdoutFile(FileO, print_mat);
+    ArithmeticDispatch dispatch;
+    add_rational_arithmetics_by_library(dispatch, [&]<typename T>() -> void {
+      process<T>(FileInput, method, OutFormat, FileO);
+    });
+    dispatch.run(arith);
     std::cerr << "Normal termination of VectFamily_Reduction\n";
   } catch (TerminalException const &e) {
     std::cerr << "Error in VectFamily_Reduction\n";

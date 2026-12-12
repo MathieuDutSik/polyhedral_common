@@ -5,7 +5,17 @@
 #include "NumberTheoryFlint.h"
 #endif
 #include "erdahl_polyhedron.h"
+#include "Arithmetic_dispatch_types.h"
 // clang-format on
+
+// FLINT by default when available, being the faster here.
+inline std::string default_erdahl_arithmetic() {
+#ifdef ENABLE_FLINT_SUPPORT
+  return "flint";
+#else
+  return default_rational_integer_arithmetic_by_library();
+#endif
+}
 
 /*
   The zero set of the degree 2 function f(x) = F[(1, x)] on Z^n, with F the
@@ -65,6 +75,8 @@ void process(std::string const &FileF, std::ostream &os_out) {
 int main(int argc, char *argv[]) {
   HumanTime time;
   try {
+    std::string arith =
+        ExtractArithmeticOption(argc, argv, default_erdahl_arithmetic());
     if (argc != 2 && argc != 3) {
       std::cerr << "ERDAHL_zero_set [FileF] [OutFile]\n";
       std::cerr << "or\n";
@@ -76,6 +88,10 @@ int main(int argc, char *argv[]) {
                    "(default stderr)\n";
       std::cerr << "\n";
       std::cerr << "The output is the zero set of f on Z^n in GAP format\n";
+      std::cerr << "\nwith optionally arithmetic=NAME anywhere on the "
+                   "command line (default "
+                << default_erdahl_arithmetic() << "), possible values:\n";
+      print_rational_integer_arithmetics_by_library<false>(std::cerr);
       return -1;
     }
     std::string FileF = argv[1];
@@ -83,16 +99,13 @@ int main(int argc, char *argv[]) {
     if (argc == 3) {
       OutFile = argv[2];
     }
-    // The FLINT rationals and integers when available, being the faster.
-#ifdef ENABLE_FLINT_SUPPORT
-    using T = fmpq_class;
-    using Tint = fmpz_class;
-#else
-    using T = mpq_class;
-    using Tint = mpz_class;
-#endif
     auto f_print = [&](std::ostream &os_out) -> void {
-      process<T, Tint>(FileF, os_out);
+      ArithmeticDispatch dispatch;
+      add_rational_integer_arithmetics_by_library<false>(
+          dispatch, [&]<typename T, typename Tint>() -> void {
+            process<T, Tint>(FileF, os_out);
+          });
+      dispatch.run(arith);
     };
     FILE_PrintStderrStdoutFile(OutFile, f_print);
     std::cerr << "Normal termination of ERDAHL_zero_set\n";

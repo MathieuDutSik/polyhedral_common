@@ -4,6 +4,7 @@
 #include "FiniteGroupNormalizer.h"
 #include "Permutation.h"
 #include "Group.h"
+#include "Arithmetic_dispatch_types.h"
 #include <string>
 // clang-format on
 
@@ -35,8 +36,8 @@ int main(int argc, char *argv[]) {
   maybe_install_gmp_pool();
   HumanTime time;
   try {
-    using T = mpq_class;
-    using Tint = mpz_class;
+    std::string arith = ExtractArithmeticOption(
+        argc, argv, default_rational_integer_arithmetic_by_library());
     using Tidx = uint32_t;
     using Telt = permutalib::SingleSidedPerm<Tidx>;
     using TintGroup = mpz_class;
@@ -49,13 +50,23 @@ int main(int argc, char *argv[]) {
       std::cerr << "OutFile  : stderr (default), stdout or a file; a GAP\n";
       std::cerr << "           record: conjugate, and the conjugator X with\n";
       std::cerr << "           X g X^{-1} = h when there is one\n";
+      std::cerr << "\nwith optionally arithmetic=NAME anywhere on the "
+                   "command line (default "
+                << default_rational_integer_arithmetic_by_library()
+                << "), possible values:\n";
+      print_rational_integer_arithmetics_by_library<false>(std::cerr);
       return -1;
     }
     std::string FileG = argv[1];
     std::string FileH = argv[2];
     std::string OutFile = (argc == 4) ? argv[3] : "stderr";
     auto f = [&](std::ostream &os) -> void {
-      process<T, Tint, Tgroup>(FileG, FileH, os);
+      ArithmeticDispatch dispatch;
+      add_rational_integer_arithmetics_by_library<false>(
+          dispatch, [&]<typename T, typename Tint>() -> void {
+            process<T, Tint, Tgroup>(FileG, FileH, os);
+          });
+      dispatch.run(arith);
     };
     FILE_PrintStderrStdoutFile(OutFile, f);
     std::cerr << "Normal termination of PERF_FiniteElementConjugacy\n";

@@ -23,8 +23,8 @@
   Hermitian lattices over a CM field (Ring = Hermitian,
   AlgebraicModularFormsHerm.h), with or without a level structure at a
   prime, from the list of its classes. The input is a namelist, with the
-  arithmetic in its DATA block (gmp by default). With a single process it
-  is the serial computation.
+  arithmetic in its DATA block (gmp by default, flint without GMP). With a
+  single process it is the serial computation.
 
   The work is independent per class and per row, so it is split by class:
   the node i mod n_proc computes the automorphism group and the level

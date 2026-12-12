@@ -12,6 +12,7 @@
 #include "PolytopeEquiStabInt.h"
 #include "triples.h"
 #include "Namelist.h"
+#include "Arithmetic_dispatch_types.h"
 #include <string>
 #include <set>
 #include <map>
@@ -602,6 +603,9 @@ The output file. stderr means writing to std::cerr, stdout means for std::cout a
 Whether to test for pairwise intersection of cones. That test can be expensive and so it can be disabled";
     ListBoolValues_doc["BreakConnectedComponents"] = "Default: false\n\
 It can be that the cones are union of disjoint cones. In that first process this";
+    ListStringValues_doc["arithmetic"] =
+        "Default: " + default_rational_integer_arithmetic_by_library() +
+        "\nThe arithmetic of the computation";
     ListBlock["PROC"].setListBoolValues_doc(ListBoolValues_doc);
     ListBlock["PROC"].setListStringValues_doc(ListStringValues_doc);
   }

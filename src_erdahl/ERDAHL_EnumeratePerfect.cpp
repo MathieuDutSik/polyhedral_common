@@ -8,7 +8,17 @@
 #include "Namelist.h"
 #include "Permutation.h"
 #include "Group.h"
+#include "Arithmetic_dispatch_types.h"
 // clang-format on
+
+// FLINT by default when available, being the faster here.
+inline std::string default_erdahl_arithmetic() {
+#ifdef ENABLE_FLINT_SUPPORT
+  return "flint";
+#else
+  return default_rational_integer_arithmetic_by_library();
+#endif
+}
 
 /*
   The perfect Delaunay polyhedra of Z^n relative to a space W of degree 2
@@ -40,6 +50,9 @@ file in the format of ReadMatrixFile with the function of a Delaunay\n\
 polytope of the space, made perfect by moves if it is not already";
     ListIntValues_doc["MaxDimL"] = doc_ErdahlMaxDimL();
     ListStringValues_doc["FileDualDesc"] = doc_FileDualDescription();
+    ListStringValues_doc["arithmetic"] = "Default: " +
+                                         default_erdahl_arithmetic() +
+                                         "\nThe arithmetic of the computation";
     ListStringValues_doc["OutFile"] =
         doc_StderrStdoutFile("stderr") + "\nThe output is in GAP format";
     ListBlock["DATA"].setListIntValues_doc(ListIntValues_doc);
@@ -164,19 +177,17 @@ int main(int argc, char *argv[]) {
     }
     std::string eFileName = argv[1];
     NAMELIST_ReadNamelistFile(eFileName, eFull);
-    // The FLINT rationals and integers when available, being the faster.
-#ifdef ENABLE_FLINT_SUPPORT
-    using T = fmpq_class;
-    using Tint = fmpz_class;
-#else
-    using T = mpq_class;
-    using Tint = mpz_class;
-#endif
+    std::string arith = GetNamelistStringEntry(eFull, "DATA", "arithmetic");
     using Tidx = uint32_t;
     using Telt = permutalib::SingleSidedPerm<Tidx>;
     using Tint_grp = mpz_class;
     using Tgroup = permutalib::Group<Telt, Tint_grp>;
-    process<T, Tint, Tgroup>(eFull);
+    ArithmeticDispatch dispatch;
+    add_rational_integer_arithmetics_by_library<false>(
+        dispatch, [&]<typename T, typename Tint>() -> void {
+          process<T, Tint, Tgroup>(eFull);
+        });
+    dispatch.run(arith);
     std::cerr << "Normal termination of ERDAHL_EnumeratePerfect\n";
   } catch (TerminalException const &e) {
     std::cerr << "Error in ERDAHL_EnumeratePerfect\n";

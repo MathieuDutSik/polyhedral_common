@@ -29,6 +29,23 @@ CTOTAL          = $(CLOCAL) $(CFLAGS) $(CHASHMAP) $(CDEFS)
 
 LIBS		= -lm $(GMP_CXX_LINK) -pthread $(LIBBLISS_LINK) $(BOOST_LINK) $(NAUTY_LINK)
 
+# Optional flint arithmetic: build with `make ENABLE_FLINT_SUPPORT=1`.
+# FLINT_INCDIR / FLINT_LINK can be set in the environment; the defaults
+# assume flint is installed next to gmp.
+ifeq ($(ENABLE_FLINT_SUPPORT),1)
+FLINT_INCDIR	?= $(GMP_INCDIR)
+FLINT_LINK	?= -lflint
+CTOTAL		+= -DENABLE_FLINT_SUPPORT -I$(FLINT_INCDIR)
+LIBS		+= $(FLINT_LINK)
+endif
+
+# The GMP arithmetics (gmp, mpq_class, mpz_class) are left out of the
+# programs with `make DISABLE_GMP_ARITHMETIC=1`, for a build with flint: each
+# arithmetic is a full copy of the computation. GMP stays linked.
+ifeq ($(DISABLE_GMP_ARITHMETIC),1)
+CTOTAL		+= -DDISABLE_GMP_ARITHMETIC
+endif
+
 
 %.o: %.cpp
 	@echo

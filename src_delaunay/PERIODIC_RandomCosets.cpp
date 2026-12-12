@@ -6,6 +6,7 @@
 #include "PeriodicDelaunay.h"
 #include "Permutation.h"
 #include "Group.h"
+#include "Arithmetic_dispatch_types.h"
 // clang-format on
 
 /*
@@ -109,6 +110,8 @@ int main(int argc, char *argv[]) {
   maybe_install_gmp_pool();
   HumanTime time;
   try {
+    std::string arith = ExtractArithmeticOption(
+        argc, argv, default_rational_integer_arithmetic_by_library());
     if (argc != 6 && argc != 7) {
       std::cerr << "Number of argument is = " << argc << "\n";
       std::cerr << "This program is used as\n";
@@ -128,6 +131,11 @@ int main(int argc, char *argv[]) {
       std::cerr << "seed      : optional, the random seed. Without it the "
                    "seed is drawn from the clock and the pid. A given seed "
                    "gives the same configuration on every platform.\n";
+      std::cerr << "\nwith optionally arithmetic=NAME anywhere on the "
+                   "command line (default "
+                << default_rational_integer_arithmetic_by_library()
+                << "), possible values:\n";
+      print_rational_arithmetics_by_library(std::cerr);
       return -1;
     }
     unsigned seed = argc == 7 ? static_cast<unsigned>(ParseScalar<int>(argv[6]))
@@ -146,8 +154,11 @@ int main(int argc, char *argv[]) {
                    "and n_attempt >= 1\n";
       throw TerminalException{1};
     }
-    using T = mpq_class;
-    process<T>(n, N, n_coset, n_attempt, FileOut);
+    ArithmeticDispatch dispatch;
+    add_rational_arithmetics_by_library(dispatch, [&]<typename T>() -> void {
+      process<T>(n, N, n_coset, n_attempt, FileOut);
+    });
+    dispatch.run(arith);
     //
     std::cerr << "Normal termination of PERIODIC_RandomCosets\n";
   } catch (TerminalException const &e) {

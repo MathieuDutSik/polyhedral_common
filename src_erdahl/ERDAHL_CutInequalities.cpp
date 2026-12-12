@@ -5,6 +5,7 @@
 #include "Namelist.h"
 #include "Permutation.h"
 #include "Group.h"
+#include "Arithmetic_dispatch_types.h"
 // clang-format on
 
 /*
@@ -30,6 +31,9 @@ The perfect functions of the full space of dimension n separated from\n\
 CUT_E(n) are those of the method polytopes with dim L <= TestMaxDimL.\n\
 If -1 then none";
     ListStringValues_doc["FileDualDesc"] = doc_FileDualDescription();
+    ListStringValues_doc["arithmetic"] =
+        "Default: " + default_rational_integer_arithmetic_by_library() +
+        "\nThe arithmetic of the computation";
     ListStringValues_doc["OutFile"] =
         doc_StderrStdoutFile("stderr") + "\nThe output is in GAP format";
     ListBlock["DATA"].setListIntValues_doc(ListIntValues_doc);
@@ -179,13 +183,17 @@ int main(int argc, char *argv[]) {
     }
     std::string eFileName = argv[1];
     NAMELIST_ReadNamelistFile(eFileName, eFull);
-    using T = mpq_class;
-    using Tint = mpz_class;
+    std::string arith = GetNamelistStringEntry(eFull, "DATA", "arithmetic");
     using Tidx = uint32_t;
     using Telt = permutalib::SingleSidedPerm<Tidx>;
     using Tint_grp = mpz_class;
     using Tgroup = permutalib::Group<Telt, Tint_grp>;
-    process<T, Tint, Tgroup>(eFull);
+    ArithmeticDispatch dispatch;
+    add_rational_integer_arithmetics_by_library<false>(
+        dispatch, [&]<typename T, typename Tint>() -> void {
+          process<T, Tint, Tgroup>(eFull);
+        });
+    dispatch.run(arith);
     std::cerr << "Normal termination of ERDAHL_CutInequalities\n";
   } catch (TerminalException const &e) {
     std::cerr << "Error in ERDAHL_CutInequalities\n";

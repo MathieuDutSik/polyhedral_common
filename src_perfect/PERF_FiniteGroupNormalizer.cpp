@@ -4,6 +4,7 @@
 #include "FiniteGroupNormalizer.h"
 #include "Permutation.h"
 #include "Group.h"
+#include "Arithmetic_dispatch_types.h"
 #include <string>
 #include <vector>
 // clang-format on
@@ -35,8 +36,8 @@ int main(int argc, char *argv[]) {
   maybe_install_gmp_pool();
   HumanTime time;
   try {
-    using T = mpq_class;
-    using Tint = mpz_class;
+    std::string arith = ExtractArithmeticOption(
+        argc, argv, default_rational_integer_arithmetic_by_library());
     using Tidx = uint32_t;
     using Telt = permutalib::SingleSidedPerm<Tidx>;
     using TintGroup = mpz_class;
@@ -49,12 +50,22 @@ int main(int argc, char *argv[]) {
       std::cerr << "OutFile  : stderr (default), stdout or a file; a GAP\n";
       std::cerr << "           record with the generators of the normalizer\n";
       std::cerr << "           of G in GL_n(Z)\n";
+      std::cerr << "\nwith optionally arithmetic=NAME anywhere on the "
+                   "command line (default "
+                << default_rational_integer_arithmetic_by_library()
+                << "), possible values:\n";
+      print_rational_integer_arithmetics_by_library<false>(std::cerr);
       return -1;
     }
     std::string FileGens = argv[1];
     std::string OutFile = (argc == 3) ? argv[2] : "stderr";
     auto f = [&](std::ostream &os) -> void {
-      process<T, Tint, Tgroup>(FileGens, os);
+      ArithmeticDispatch dispatch;
+      add_rational_integer_arithmetics_by_library<false>(
+          dispatch, [&]<typename T, typename Tint>() -> void {
+            process<T, Tint, Tgroup>(FileGens, os);
+          });
+      dispatch.run(arith);
     };
     FILE_PrintStderrStdoutFile(OutFile, f);
     std::cerr << "Normal termination of PERF_FiniteGroupNormalizer\n";
