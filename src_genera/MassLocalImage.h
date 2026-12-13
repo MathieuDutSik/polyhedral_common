@@ -2403,115 +2403,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
               << " lifted " << lifted.size() << " failed " << failed.size()
               << "\n";
 #endif
-    // p odd and e = 1: one level decides the lift, by a system whose
-    // matrix is constant on the layer; its solvability is f(Delta) = L rhs
-    // = 0, L a basis of the left kernel, f = l + q with l linear and q
-    // quadratic. The liftable Delta form a subspace V (an image of a
-    // group); f(x Delta) = x l + x^2 q for all x in F_p gives V in W0 = ker
-    // l, and V = W0 when f vanishes on a basis of W0 and on the sums of its
-    // pairs (q then vanishes on W0).
-    bool done = false;
-    if (!all && p != 2 && e == 1) {
-      size_t dim = sp->ker.size();
-      int64_t pj1 = pj * p;
-      auto layer_elt = [&](std::vector<int64_t> const &coefv) -> ModRowsI64 {
-        return LiftAffineElement(Id, *sp, coefv, p, pj);
-      };
-      LiftSystem sys0 = MakeLiftSystem(layer_elt(std::vector<int64_t>(dim, 0)),
-                                       A, p, pj1);
-      ModRowsI64 coef0 = restrict_coef(sys0.coef);
-      size_t n_eq = coef0.size();
-      size_t n_var = coef0.empty() ? 0 : coef0[0].size();
-      // the left kernel: the y with y^T coef = 0
-      ModRowsI64 coefT(n_var, std::vector<int64_t>(n_eq));
-      for (size_t a = 0; a < n_eq; a++) {
-        for (size_t b = 0; b < n_var; b++) {
-          coefT[b][a] = coef0[a][b];
-        }
-      }
-      auto nullspace = [&](ModRowsI64 const &M, size_t ncol) -> ModRowsI64 {
-        RowSpaceModPI64 rs = ComputeRowSpaceModPI64(M, p);
-        std::vector<bool> is_piv(ncol, false);
-        for (size_t pv : rs.pivots) {
-          is_piv[pv] = true;
-        }
-        ModRowsI64 ker;
-        for (size_t f = 0; f < ncol; f++) {
-          if (is_piv[f]) {
-            continue;
-          }
-          std::vector<int64_t> v(ncol, 0);
-          v[f] = 1;
-          for (size_t i = 0; i < rs.pivots.size(); i++) {
-            v[rs.pivots[i]] = ResModI64(-rs.basis[i][f], p);
-          }
-          ker.push_back(v);
-        }
-        return ker;
-      };
-      ModRowsI64 L = nullspace(coefT, n_eq);
-      auto fval = [&](std::vector<int64_t> const &coefv) -> std::vector<int64_t> {
-        LiftSystem sys = MakeLiftSystem(layer_elt(coefv), A, p, pj1);
-        std::vector<int64_t> r(L.size(), 0);
-        for (size_t k = 0; k < L.size(); k++) {
-          for (size_t a = 0; a < n_eq; a++) {
-            r[k] = (r[k] + L[k][a] * sys.rhs[a]) % p;
-          }
-        }
-        return r;
-      };
-      int64_t inv2 = (p + 1) / 2;
-      // l on the basis of the layer: l(b) = f(b) - q(b), q(b) = (f(2b) -
-      // 2 f(b)) / 2
-      ModRowsI64 lmat(L.size(), std::vector<int64_t>(dim, 0));
-      for (size_t i = 0; i < dim; i++) {
-        std::vector<int64_t> c1(dim, 0), c2(dim, 0);
-        c1[i] = 1;
-        c2[i] = 2 % p;
-        std::vector<int64_t> f1 = fval(c1), f2 = fval(c2);
-        for (size_t k = 0; k < L.size(); k++) {
-          int64_t q = ResModI64(f2[k] - 2 * f1[k], p) * inv2 % p;
-          lmat[k][i] = ResModI64(f1[k] - q, p);
-        }
-      }
-      ModRowsI64 W0 = nullspace(lmat, dim);
-      bool q_zero = true;
-      for (size_t a = 0; a < W0.size() && q_zero; a++) {
-        for (size_t b = a; b < W0.size() && q_zero; b++) {
-          std::vector<int64_t> cv = W0[a];
-          if (b != a) {
-            for (size_t i = 0; i < dim; i++) {
-              cv[i] = (cv[i] + W0[b][i]) % p;
-            }
-          }
-          for (int64_t x : fval(cv)) {
-            if (x != 0) {
-              q_zero = false;
-            }
-          }
-        }
-      }
-      if (q_zero) {
-        for (auto const &w : W0) {
-          std::optional<ModRowsI64> lf = lift_path(layer_elt(w), j + 1, pj1);
-          if (over) {
-            return {};
-          }
-#ifdef SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR
-          if (!lf) {
-            std::cerr << "MULT_FACTOR: an element of the layer does not lift\n";
-            throw TerminalException{1};
-          }
-#endif
-          gens.push_back(*lf);
-        }
-        ord.layer_exp += W0.size();
-        done = true;
-      }
-    }
-    if (done) {
-      // found above
-    } else if (all) {
+    if (all) {
       gens.insert(gens.end(), lifts.begin(), lifts.end());
       ord.layer_exp += sp->ker.size();
     } else {
@@ -2628,17 +2520,24 @@ inline void LocalImageCheck(ModRowsI64 const &A,
                             int c, int e, LocalImageOrder const &ord) {
   size_t m = A.size();
   size_t const max_listed = 20000;
+  // the listing is for the small cases only: rank at most 4, order at most
+  // max_listed (every factor is at least 1, so the product stops as soon as
+  // it exceeds max_listed, before it can overflow)
+  if (m > 4) {
+    return;
+  }
   unsigned __int128 n_gen = 1;
   for (size_t x : ord.orbits) {
     n_gen *= x;
+    if (n_gen > max_listed) {
+      return;
+    }
   }
   for (size_t i = 0; i < ord.layer_exp; i++) {
     n_gen *= static_cast<uint64_t>(p);
-  }
-  // the listing is for the small cases only: rank at most 4, order at most
-  // max_listed
-  if (m > 4 || n_gen > max_listed) {
-    return;
+    if (n_gen > max_listed) {
+      return;
+    }
   }
   std::cerr << "MULT: SANITY_CHECK_LOCAL_IMAGE_EXTENSIVE, p=" << p
             << " c=" << c << " e=" << e << " m=" << m << "\n";
@@ -2682,10 +2581,10 @@ inline void LocalImageCheck(ModRowsI64 const &A,
 
 /*
   Lie: a Z-basis of the integral Lie lattice u (IntegralLieLatticeColumns)
-  as residues modulo p^W, on the columns. When given, the layers G_j /
-  G_{j+1} are those of its Cayley transforms (CayleyLayerGenerators), for j
-  >= 1 at p odd and j >= 2 at p = 2, and the search only builds G mod p
-  (and the first layer at p = 2); when not, all the layers are searched.
+  as residues modulo p^W, on the columns. The layers G_j / G_{j+1} are
+  those of its Cayley transforms (CayleyLayerGenerators), for j >= 1 at p
+  odd and j >= 2 at p = 2, and the search only builds G mod p (and the
+  first layer at p = 2).
  */
 inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsSearch(
     ModRowsI64 const &A, ModRowsI64 const &Be, std::vector<ModRowsI64> const &Om,
@@ -2698,24 +2597,19 @@ LocalOrthogonalImageGenerators(ModRowsI64 const &A, ModRowsI64 const &Be,
                                std::vector<ModRowsI64> const &Om,
                                std::vector<ModRowsI64> const &Lam,
                                std::vector<ModRowsI64> const &Bil,
-                               std::optional<std::vector<ModRowsI64>> const &Lie,
+                               std::vector<ModRowsI64> const &Lie,
                                int64_t p, int c, int e,
                                MultiplicityFactorBounds const &bounds,
                                LocalImageOrder *order) {
-  int layer_max = c;
-  if (Lie) {
-    layer_max = (p == 2) ? 2 : 1;
-  }
+  int layer_max = (p == 2) ? 2 : 1;
   LocalImageOrder ord;
   std::optional<std::vector<ModRowsI64>> gens = LocalOrthogonalImageGeneratorsSearch(
       A, Be, Om, Lam, Bil, p, c, e, layer_max, bounds, &ord);
   if (!gens) {
     return {};
   }
-  if (Lie) {
-    std::vector<ModRowsI64> layer = CayleyLayerGenerators(*Lie, p, c, ord.layer_exp);
-    gens->insert(gens->end(), layer.begin(), layer.end());
-  }
+  std::vector<ModRowsI64> layer = CayleyLayerGenerators(Lie, p, c, ord.layer_exp);
+  gens->insert(gens->end(), layer.begin(), layer.end());
 #ifdef SANITY_CHECK_LOCAL_IMAGE_EXTENSIVE
   LocalImageCheck(A, Lam, p, c, e, ord);
 #endif

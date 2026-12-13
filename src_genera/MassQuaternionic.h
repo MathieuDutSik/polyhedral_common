@@ -906,7 +906,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
           d, std::vector<std::vector<int64_t>>(d, std::vector<int64_t>(d)));
       std::vector<std::vector<std::vector<int64_t>>> C2(
           d, std::vector<std::vector<int64_t>>(d, std::vector<int64_t>(d)));
-      int64_t p2 = p_s * p_s;
+      int64_t p2 = ResToSigned(ResiduePrimePower(p_u, 2));
       for (int i = 0; i < d; i++) {
         for (int j = 0; j < d; j++) {
           Tij[i][j] = ResidueOfInteger(
@@ -1175,7 +1175,7 @@ QuatLocalImageOrdersGenerators(MyMatrix<T> const &B,
 #endif
   std::vector<MyMatrix<Tint>> LamInt =
       UniversalStdVectorMatrixConversion<Tint, T>(Lam);
-  std::optional<std::vector<ModRowsI64>> Lie = ResidueMatrices(
+  std::vector<ModRowsI64> Lie = ResidueMatrices(
       IntegralLieLatticeColumns<T, Tint>(B, LamInt), ResidueModulusOf(pW));
   for (int cc = c; cc <= c_top; cc++) {
     LocalImageOrder ord;

@@ -1036,7 +1036,7 @@ LocalImageOnModule(IsometryComponent<T> const &comp, PrimaryQuadModule const &M,
     for (auto const &Y : ListComm) {
       CommCols.push_back(on_rows ? MyMatrix<Tint>(Y.transpose()) : Y);
     }
-    std::optional<std::vector<ModRowsI64>> Lie = ResidueMatrices(
+    std::vector<ModRowsI64> Lie = ResidueMatrices(
         IntegralLieLatticeColumns<T, Tint>(comp.gram, CommCols),
         ResidueModulusOf(qW));
     LocalImageOrder ord;

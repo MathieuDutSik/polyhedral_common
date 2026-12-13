@@ -381,7 +381,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
         }
       }
       LocalImageOrder order;
-      std::optional<std::vector<ModRowsI64>> Lie = ResidueMatrices(
+      std::vector<ModRowsI64> Lie = ResidueMatrices(
           IntegralLieLatticeColumns<T, Tint>(GramX, {}), ResidueModulusOf(pW));
       opt = LocalOrthogonalImageGenerators(A_mod, Be, {}, {}, {}, Lie, p, c, e,
                                            bounds, &order);
@@ -439,7 +439,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
         Lam.push_back(to_cols(UniversalMatrixConversion<T, Tint>(Y)));
         CommColsX.push_back(MyMatrix<Tint>(Y.transpose()));
       }
-      std::optional<std::vector<ModRowsI64>> LieX = ResidueMatrices(
+      std::vector<ModRowsI64> LieX = ResidueMatrices(
           IntegralLieLatticeColumns<T, Tint>(GramX, CommColsX),
           ResidueModulusOf(pW));
       // for a quaternion order, the forms B(w x, y) = x W GramX y^T, w in
@@ -568,7 +568,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
         Lam.push_back(to_cols(UniversalMatrixConversion<T, Tint>(Y)));
         CommCols3.push_back(MyMatrix<Tint>(Y.transpose()));
       }
-      std::optional<std::vector<ModRowsI64>> Lie3 = ResidueMatrices(
+      std::vector<ModRowsI64> Lie3 = ResidueMatrices(
           IntegralLieLatticeColumns<T, Tint>(GramX, CommCols3),
           ResidueModulusOf(pW));
       LocalImageOrder order_k;
