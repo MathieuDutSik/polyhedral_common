@@ -1141,38 +1141,44 @@ std::optional<T> BruteForceDensity(MyMatrix<T> const &S, MyMatrix<T> const &Tgra
   int64_t p_s = UniversalScalarConversion<int64_t, Tint>(p);
   auto count_at = [&](int kk) -> T {
     int64_t q = CheckedPow<int64_t>(p_s, kk);
-    int64_t q2 = 2 * q;
     int64_t total = CheckedPow<int64_t>(q, n * m);
-    std::vector<int64_t> Ti(n * n), Si(m * m);
+    // the values of X^T T X are taken modulo 2q, as residues, so that no
+    // product overflows; Ti and Si are reduced modulo 2q once
+    Tint q2_T = Tint(2) * UniversalScalarConversion<Tint, int64_t>(q);
+    T_residue q2 = ResidueModulusOf(q2_T);
+    std::vector<T_residue> Ti(n * n), Si(m * m);
     for (int i = 0; i < n; i++) {
       for (int j = 0; j < n; j++) {
-        Ti[i * n + j] = UniversalScalarConversion<int64_t, T>(Tgram(i, j));
+        Ti[i * n + j] = ResModOf(UniversalScalarConversion<Tint, T>(Tgram(i, j)), q2);
       }
     }
     for (int i = 0; i < m; i++) {
       for (int j = 0; j < m; j++) {
-        Si[i * m + j] = UniversalScalarConversion<int64_t, T>(S(i, j));
+        Si[i * m + j] = ResModOf(UniversalScalarConversion<Tint, T>(S(i, j)), q2);
       }
     }
-    std::vector<int64_t> X(n * m);
+    std::vector<T_residue> X(n * m);
     int64_t cnt = 0;
     for (int64_t idx = 0; idx < total; idx++) {
       int64_t w = idx;
       for (int i = 0; i < n * m; i++) {
-        X[i] = w % q;
+        X[i] = static_cast<T_residue>(w % q);
         w /= q;
       }
       bool ok = true;
       for (int a = 0; a < m && ok; a++) {
         for (int b = a; b < m && ok; b++) {
-          int64_t val = 0;
+          T_residue val = 0;
           for (int i = 0; i < n; i++) {
             for (int j = 0; j < n; j++) {
-              val += X[i * m + a] * Ti[i * n + j] * X[j * m + b];
+              val = ResAdd(val,
+                           ResMul(ResMul(X[i * m + a], Ti[i * n + j], q2),
+                                  X[j * m + b], q2),
+                           q2);
             }
           }
-          int64_t mod = (a == b) ? q2 : q;
-          if (ResModSigned(val - Si[a * m + b], mod) != 0) {
+          T_residue mod = (a == b) ? q2 : static_cast<T_residue>(q);
+          if (ResSub(val, Si[a * m + b], q2) % mod != 0) {
             ok = false;
           }
         }

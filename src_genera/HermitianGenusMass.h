@@ -655,7 +655,7 @@ T HermMassAnyField(CMOrder<T, Tint> const &ord, RealifiedRing<T, Tint> const &ri
   std::set<int64_t> bad{2};
   for (Tint D : {disc_of(PhiE), disc_of(*PhiK0)}) {
     for (Tint const &p : PrimeDivisors(D)) {
-      bad.insert(UniversalScalarConversion<int64_t, Tint>(p));
+      bad.insert(ResToSigned(ResidueModulusOf(p)));
     }
   }
   auto primes_fn = [&](int64_t p) -> std::vector<QuadHeckePrime> {

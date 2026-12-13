@@ -52,7 +52,8 @@ template <typename T> struct QuadHeckeCharacter {
   int delta;
   Tint D_K;
   Tint norm_conductor;
-  // 2 and the primes of disc(f) and of N(d)
+  // 2 and the primes of disc(f) and of N(d); they go into residue
+  // arithmetic, so they are at most 2^62 (ResidueModulusOf)
   std::set<int64_t> bad;
   std::map<int64_t, std::vector<QuadHeckePrime>> primes;
 };
@@ -384,7 +385,7 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
       Tint num = T_abs(GetNumerator_z(x));
       if (num > 1) {
         for (Tint const &p : FactorsInt(num)) {
-          bad.insert(UniversalScalarConversion<int64_t, Tint>(p));
+          bad.insert(ResToSigned(ResidueModulusOf(p)));
         }
       }
     }
@@ -394,7 +395,7 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
   // the residue degree by the classes modulo N (residue_degree) needs p
   // prime to N
   for (Tint const &p : FactorsInt(UniversalScalarConversion<Tint, int64_t>(FK.n))) {
-    bad.insert(UniversalScalarConversion<int64_t, Tint>(p));
+    bad.insert(ResToSigned(ResidueModulusOf(p)));
   }
   res.bad = bad;
   // D_K from the characters

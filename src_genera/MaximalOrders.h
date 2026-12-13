@@ -82,12 +82,18 @@ MaximalOrderOfSpanAt(std::vector<MyMatrix<T>> const &mats, Tint const &p,
   MyMatrix<T> Lam0 = GetZbasis(FlattenMatrices(mats));
   int dim = Lam0.rows();
   T p_T = UniversalScalarConversion<T, Tint>(p);
+  // p^dim against max_elt in Tint, so that a large p gives nullopt
+  if (dim > 0 &&
+      p > UniversalScalarConversion<Tint, int64_t>(static_cast<int64_t>(max_elt))) {
+    return {};
+  }
+  size_t p_s = UniversalScalarConversion<size_t, Tint>(p);
   size_t n_elt = 1;
   for (int i = 0; i < dim; i++) {
-    n_elt *= UniversalScalarConversion<size_t, Tint>(p);
-    if (n_elt > max_elt) {
+    if (n_elt > max_elt / p_s) {
       return {};
     }
+    n_elt *= p_s;
   }
   int p_i = UniversalScalarConversion<int, Tint>(p);
   // the coordinates of rows of B (rational span of Lam0) in the basis Lam0,
@@ -300,20 +306,21 @@ std::vector<MyMatrix<T>> CommutativeMaximalOrder(std::vector<MyMatrix<T>> const 
     return T_abs(DeterminantMat(G));
   };
   T D = disc();
-  std::vector<int64_t> primes;
+  std::vector<Tint> primes;
   {
     Tint num = GetNumerator_z(D);
     if (num > 1) {
       for (auto const &[q, mult_q] : FactorsIntMap(num)) {
         if (mult_q >= 2) {
-          primes.push_back(UniversalScalarConversion<int64_t, Tint>(q));
+          primes.push_back(q);
         }
       }
     }
   }
-  for (int64_t p : primes) {
-    T_small_prime pu = static_cast<T_small_prime>(p);
-    T pT = UniversalScalarConversion<T, int64_t>(p);
+  for (Tint const &p : primes) {
+    // residues modulo p: p is at most 2^62 (ResidueModulusOf)
+    T_small_prime pu = ResidueModulusOf(p);
+    T pT = UniversalScalarConversion<T, Tint>(p);
     while (true) {
       MyMatrix<T> Boinv = Inverse(Bo);
       auto row = [&](int i) -> MyVector<T> {
@@ -328,9 +335,9 @@ std::vector<MyMatrix<T>> CommutativeMaximalOrder(std::vector<MyMatrix<T>> const 
       };
       // the Frobenius on O / p O, x^q by squarings, reduced modulo p O to
       // keep the entries small
-      uint64_t q = static_cast<uint64_t>(p);
+      uint64_t q = pu;
       while (q < static_cast<uint64_t>(n)) {
-        q *= static_cast<uint64_t>(p);
+        q *= pu;
       }
       auto reduce = [&](MyVector<T> const &y) -> MyVector<T> {
         MyVector<T> cy = in_basis(y, Boinv);
@@ -468,9 +475,9 @@ std::vector<MyMatrix<T>> CommutativeMaximalOrder(std::vector<MyMatrix<T>> const 
     };
     std::vector<MyMatrix<T>> Os = O0;
     bool searched = true;
-    for (int64_t p : primes) {
+    for (Tint const &p : primes) {
       std::optional<MaximalOrderData<T, Tint>> opt =
-          MaximalOrderOfSpanAt<T, Tint>(Os, Tint(static_cast<long>(p)),
+          MaximalOrderOfSpanAt<T, Tint>(Os, p,
                                         1000000);
       if (!opt) {
         searched = false;

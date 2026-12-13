@@ -1222,7 +1222,8 @@ LocalImagePiAdic(MyMatrix<T> const &B,
               for (int k2 = 0; k2 < r; k2++) {
                 if (x[a2][k2] != 0) {
                   for (int b2 = 0; b2 < r; b2++) {
-                    y[a2][b2] = (y[a2][b2] + x[a2][k2] * g[k2][b2]) % pcl;
+                    y[a2][b2] = ResAddI64(
+                        y[a2][b2], ResMulI64(x[a2][k2], g[k2][b2], pcl), pcl);
                   }
                 }
               }

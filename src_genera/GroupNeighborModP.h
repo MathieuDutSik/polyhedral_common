@@ -548,7 +548,7 @@ LiftIsotropicSubmodule(ModMatrix const &S_rows, ModMatrix const &A,
                        std::vector<ModMatrix> const &ListElt2,
                        std::vector<ModMatrix> const &ListEltInv2,
                        T_small_prime p) {
-  T_residue p2 = p * p;
+  T_residue p2 = ResiduePrimePower(p, 2);
   int n = A.rows();
   int k = S_rows.rows();
   auto reduce = [&](ModMatrix X, T_residue mod) -> ModMatrix {
@@ -790,7 +790,7 @@ inline ModMatrix GroupNeighborGenerators(ModMatrix const &St,
       LeftNullspaceModP(ModMatrixProduct(A_p, ModMatrix(St_p.transpose()), p), p);
   ModMatrix gens = ZeroMatrix<T_residue>(n + ker.rows() + k, n);
   for (int i = 0; i < n; i++) {
-    gens(i, i) = p * p;
+    gens(i, i) = ResiduePrimePower(p, 2);
   }
   for (int r = 0; r < ker.rows(); r++) {
     for (int i = 0; i < n; i++) {

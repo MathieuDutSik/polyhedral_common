@@ -1660,12 +1660,9 @@ QuadraticLocalFactors(MyMatrix<T> const &B,
         continue;
       }
     }
-    // from here on, the residue fields of the primes over q
-    if (q_T > Tint(1L << 31)) {
-      std::cerr << "ABQUAD: the prime " << q_T << " is too large\n";
-      throw TerminalException{1};
-    }
-    int64_t q = UniversalScalarConversion<int64_t, Tint>(q_T);
+    // from here on, the residue fields of the primes over q, in residue
+    // arithmetic: q at most 2^62 (ResidueModulusOf)
+    int64_t q = ResToSigned(ResidueModulusOf(q_T));
     res[q_T] = QuadLocalFactorAtPrime(B, Omega, q,
                                       PrimeDecompositionCharacters(G, XK, q));
   }

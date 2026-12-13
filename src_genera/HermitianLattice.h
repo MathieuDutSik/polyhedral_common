@@ -128,7 +128,7 @@ Tint HermKernelOrder(MyMatrix<T> const &G, std::vector<MyMatrix<T>> const &Ms) {
 // The valuation of the positive integer x at l.
 template <typename Tint> int HermValuation(Tint x, int64_t l) {
   int v = 0;
-  Tint l_i(static_cast<long>(l));
+  Tint l_i = UniversalScalarConversion<Tint, int64_t>(l);
   while (ResInt(x, l_i) == 0) {
     x /= l_i;
     v++;
@@ -181,7 +181,7 @@ HermPrimeCuts<T> HermGetPrimeCuts(MyMatrix<T> const &Z, int64_t dn, int64_t l,
   int64_t m = dn / la;
   HermPrimeCuts<T> res;
   if (la == 1) {
-    res.U = T(static_cast<long>(l)) * IdentityMat<T>(n);
+    res.U = UniversalScalarConversion<T, int64_t>(l) * IdentityMat<T>(n);
   } else {
     res.U = IdentityMat<T>(n) - MatrixPower(Z, m);
   }
@@ -213,7 +213,7 @@ HermitianLocalStructure(MyMatrix<T> const &G, MyMatrix<T> const &P,
     return res;
   }
   for (auto const &[l_i, mult] : FactorsIntMap(detG)) {
-    int64_t l = UniversalScalarConversion<int64_t, Tint>(l_i);
+    int64_t l = ResToSigned(ResidueModulusOf(l_i));
     // the P-adic lengths are at most e v_l(det): a cut of that power kills
     // the parts at the other primes
     int64_t e = EulerPhi(HermPrimePowerPart(dn, l));
@@ -578,7 +578,7 @@ HermitianPiecesSearch(
   std::vector<int64_t> primes;
   if (N > 1) {
     for (auto const &[l_i, mult] : FactorsIntMap(N)) {
-      primes.push_back(UniversalScalarConversion<int64_t, Tint>(l_i));
+      primes.push_back(ResToSigned(ResidueModulusOf(l_i)));
     }
   }
   // the greedy descent: one overlattice neighbor at a time at a prime l of
@@ -592,7 +592,7 @@ HermitianPiecesSearch(
       }
       bool moved = false;
       for (auto const &[l_i, mult] : FactorsIntMap(det)) {
-        int64_t l = UniversalScalarConversion<int64_t, Tint>(l_i);
+        int64_t l = ResToSigned(ResidueModulusOf(l_i));
         int vN = HermValuation(N, l);
         if (static_cast<int>(mult) <= vN) {
           continue;
@@ -874,7 +874,7 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
       bool moved = false;
       if (det > 1) {
         for (auto const &[l_i, mult] : FactorsIntMap(det)) {
-          int64_t l = UniversalScalarConversion<int64_t, Tint>(l_i);
+          int64_t l = ResToSigned(ResidueModulusOf(l_i));
           std::vector<Tpair> nbs = HermNeighbors<T, Tint>(
               pr.first, pr.second, d, l, true, false, true);
           if (!nbs.empty()) {
