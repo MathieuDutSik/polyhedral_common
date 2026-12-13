@@ -134,24 +134,6 @@ std::optional<int> ConductorExponent(GroupLattice<T> const &M, Tint const &p) {
   return a;
 }
 
-// v_p of a nonzero rational.
-template <typename T, typename Tint> int RationalValuation(T const &x, Tint const &p) {
-  T den = GetDenominator(x);
-  T num = x * den;
-  Tint num_i = UniversalScalarConversion<Tint, T>(T_abs(num));
-  Tint den_i = UniversalScalarConversion<Tint, T>(den);
-  int v = 0;
-  while (ResInt(num_i, p) == 0) {
-    num_i /= p;
-    v++;
-  }
-  while (ResInt(den_i, p) == 0) {
-    den_i /= p;
-    v--;
-  }
-  return v;
-}
-
 template <typename T, typename Tint, typename Tgroup>
 std::optional<std::vector<GroupLattice<T>>>
 IsotypicPiecesCertified(GroupLattice<T> const &M, int c,

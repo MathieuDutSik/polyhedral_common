@@ -75,15 +75,6 @@ struct HermPrimeData {
   int64_t e0;
 };
 
-// The l-part l^a of d.
-inline int64_t HermPrimePowerPart(int64_t d, int64_t l) {
-  int64_t la = 1;
-  for (int64_t x = d; x % l == 0; x /= l) {
-    la *= l;
-  }
-  return la;
-}
-
 // The primes of K_0 over l and their type in E, from the decomposition of
 // l in Q(zeta_d) and its real subfield (ScalarAbelianField.h); checked against
 // the explicit formulas under SANITY_CHECK_HERMITIAN_GENUS: d = l^a m,
@@ -100,7 +91,7 @@ inline HermPrimeData HermPrimesAbove(int64_t d_in, int64_t l) {
   res.e0 = dec.K.e;
 #ifdef SANITY_CHECK_HERMITIAN_GENUS
   {
-    int64_t la = HermPrimePowerPart(d, l);
+    int64_t la = PrimePowerPart(d, l);
     int64_t m = d / la;
     int64_t e_E = EulerPhi(la);
     int64_t f = MultiplicativeOrder(l, m);
@@ -111,7 +102,7 @@ inline HermPrimeData HermPrimesAbove(int64_t d_in, int64_t l) {
       kind = 2;
       n_prime = g_E;
       e0 = e_E / 2;
-    } else if (IsPowerModulo(-1, l, m)) {
+    } else if (IsPowerModulo<int64_t>(-1, l, m)) {
       kind = 1;
       n_prime = g_E;
     }

@@ -177,7 +177,7 @@ template <typename T>
 HermPrimeCuts<T> HermGetPrimeCuts(MyMatrix<T> const &Z, int64_t dn, int64_t l,
                                   int cut_power) {
   int n = Z.rows();
-  int64_t la = HermPrimePowerPart(dn, l);
+  int64_t la = PrimePowerPart(dn, l);
   int64_t m = dn / la;
   HermPrimeCuts<T> res;
   if (la == 1) {
@@ -216,7 +216,7 @@ HermitianLocalStructure(MyMatrix<T> const &G, MyMatrix<T> const &P,
     int64_t l = ResToSigned(ResidueModulusOf(l_i));
     // the P-adic lengths are at most e v_l(det): a cut of that power kills
     // the parts at the other primes
-    int64_t e = EulerPhi(HermPrimePowerPart(dn, l));
+    int64_t e = EulerPhi(PrimePowerPart(dn, l));
     int imax = static_cast<int>(e * static_cast<int64_t>(mult)) + 1;
     HermPrimeCuts<T> pc = HermGetPrimeCuts(Z, dn, l, imax);
     std::vector<std::optional<MyMatrix<T>>> cuts;
@@ -707,7 +707,7 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
   }
   std::vector<T> trace_table(dn);
   for (int64_t j = 0; j < dn; j++) {
-    trace_table[j] = T(static_cast<long>(RamanujanSum(dn, j)));
+    trace_table[j] = UniversalScalarConversion<T, int64_t>(RamanujanSum(dn, j));
   }
   auto trace_zeta = [&](int64_t j) -> T {
     return trace_table[((j % dn) + dn) % dn];
