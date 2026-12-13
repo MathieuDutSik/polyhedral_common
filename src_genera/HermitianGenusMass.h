@@ -521,8 +521,8 @@ T DedekindZetaTotallyRealExact(CMOrder<T, Tint> const &ord, int k,
 // The minimal polynomial (integer, by increasing degree) of the element x
 // of O_E (coordinates on e), from its powers on the basis e.
 template <typename T, typename Tint>
-std::vector<int64_t> HermMinimalPolynomial(CMOrder<T, Tint> const &ord,
-                                           MyVector<Tint> const &x) {
+PolyZ<Tint> HermMinimalPolynomial(CMOrder<T, Tint> const &ord,
+                                  MyVector<Tint> const &x) {
   int d = ord.deg;
   std::vector<MyVector<Tint>> pows;
   MyVector<Tint> pw = ZeroVector<Tint>(d);
@@ -537,7 +537,7 @@ std::vector<int64_t> HermMinimalPolynomial(CMOrder<T, Tint> const &ord,
     }
     MyMatrix<T> NSP = NullspaceMat(M);
     if (NSP.rows() > 0) {
-      std::vector<int64_t> res;
+      PolyZ<Tint> res;
       T lead = NSP(0, k);
       for (int i = 0; i <= k; i++) {
         T c = NSP(0, i) / lead;
@@ -545,7 +545,7 @@ std::vector<int64_t> HermMinimalPolynomial(CMOrder<T, Tint> const &ord,
           std::cerr << "HERMMASS: the minimal polynomial is not integral\n";
           throw TerminalException{1};
         }
-        res.push_back(UniversalScalarConversion<int64_t, T>(c));
+        res.push_back(UniversalScalarConversion<Tint, T>(c));
       }
       return res;
     }
@@ -556,7 +556,8 @@ std::vector<int64_t> HermMinimalPolynomial(CMOrder<T, Tint> const &ord,
 }
 
 // The number of the roots modulo the prime q of the integer polynomial f.
-inline int HermRootCountModQ(std::vector<int64_t> const &f, int64_t q) {
+template <typename Tint>
+int HermRootCountModQ(PolyZ<Tint> const &f, int64_t q) {
   T_small_prime qu = static_cast<T_small_prime>(q);
   PolyQ fq = PolyReduceSigned(f, qu);
   if (fq.degree() <= 0) {
@@ -624,8 +625,8 @@ T HermMassAnyField(CMOrder<T, Tint> const &ord, RealifiedRing<T, Tint> const &ri
   T factor = exact * local * UniversalScalarConversion<T, Tint>(M);
   // the character
   MyVector<Tint> theta = ord.theta;
-  std::vector<int64_t> PhiE = ord.field.Phi;
-  std::optional<std::vector<int64_t>> PhiK0;
+  PolyZ<Tint> PhiE = ord.field.Phi;
+  std::optional<PolyZ<Tint>> PhiK0;
   for (int t = 0; t < 4 && !PhiK0; t++) {
     MyVector<Tint> x;
     if (t == 0) {
@@ -639,7 +640,7 @@ T HermMassAnyField(CMOrder<T, Tint> const &ord, RealifiedRing<T, Tint> const &ri
       }
       x = y + ord.conjugate(y) + ord.product(theta, ord.conjugate(theta));
     }
-    std::vector<int64_t> f = HermMinimalPolynomial(ord, x);
+    PolyZ<Tint> f = HermMinimalPolynomial(ord, x);
     if (static_cast<int>(f.size()) - 1 == n) {
       PhiK0 = f;
     }
@@ -648,7 +649,7 @@ T HermMassAnyField(CMOrder<T, Tint> const &ord, RealifiedRing<T, Tint> const &ri
     std::cerr << "HERMMASS: no generator of K_0 found\n";
     throw TerminalException{1};
   }
-  auto disc_of = [](std::vector<int64_t> const &f) -> Tint {
+  auto disc_of = [](PolyZ<Tint> const &f) -> Tint {
     MyMatrix<T> PT = PowerTraceMatrix<T>(f);
     return UniversalScalarConversion<Tint, T>(DeterminantMat(PT));
   };
@@ -676,7 +677,7 @@ T HermMassAnyField(CMOrder<T, Tint> const &ord, RealifiedRing<T, Tint> const &ri
     }
     return res;
   };
-  std::vector<int64_t> PhiK0v = *PhiK0;
+  PolyZ<Tint> PhiK0v = *PhiK0;
   auto c1_fn = [PhiE, PhiK0v](int64_t q) -> int {
     return HermRootCountModQ(PhiE, q) - HermRootCountModQ(PhiK0v, q);
   };

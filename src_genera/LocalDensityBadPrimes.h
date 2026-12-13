@@ -286,14 +286,14 @@ T QuadraticFormValueCount(int r, Tint const &d, Tint const &c_in,
   }
   T base = MyPowSigned(p_T, r - 1);
   if (r % 2 == 0) {
-    int eta = jacobi_symbol(SignedPowerTint(r / 2, d), p);
+    int eta = jacobi_symbol(SignedPower(r / 2, d), p);
     T nu = (c == 0) ? p_T - T(1) : T(-1);
     return base + nu * MyPowSigned(p_T, r / 2 - 1) * T(eta);
   }
   if (c == 0) {
     return base;
   }
-  int eta = jacobi_symbol(SignedPowerTint((r - 1) / 2, Tint(c * d)), p);
+  int eta = jacobi_symbol(SignedPower((r - 1) / 2, Tint(c * d)), p);
   return base + MyPowSigned(p_T, (r - 1) / 2) * T(eta);
 }
 
@@ -687,7 +687,7 @@ T DensityOddNonUnits(std::vector<PadicClass<Tint>> const &Sigma,
     int r2 = r - 2 * wp;
     if (r2 > 0) {
       // det C_0'' = (-1)^{wp} det C_0
-      Tint target = ResInt(SignedPowerTint(wp, det0), p);
+      Tint target = ResInt(SignedPower(wp, det0), p);
       for (int i = 0; i < r2 - 1; i++) {
         G.push_back({1, 1});
       }

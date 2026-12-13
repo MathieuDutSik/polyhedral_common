@@ -963,18 +963,9 @@ LocalImageOnModule(IsometryComponent<T> const &comp, PrimaryQuadModule const &M,
   // the residues modulo q^W, for the certified generators
   int Wq = MultiplicityNewtonPrecision(M.q);
   Tint qW = MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(M.q), Wq);
+  T_residue qW_r = ResidueModulusOf(qW);
   auto residues = [&](MyMatrix<Tint> const &X) -> ModRowsI64 {
-    ModRowsI64 R(k, std::vector<int64_t>(k));
-    for (int i = 0; i < k; i++) {
-      for (int j = 0; j < k; j++) {
-        Tint v = ResInt(X(i, j), qW);
-        if (v < 0) {
-          v += qW;
-        }
-        R[i][j] = UniversalScalarConversion<int64_t, Tint>(v);
-      }
-    }
-    return R;
+    return ResidueMatrices<Tint>({X}, qW_r)[0];
   };
   std::vector<ModRowsI64> basis;
   for (int r = 0; r < ker.rows(); r++) {
@@ -1000,19 +991,8 @@ LocalImageOnModule(IsometryComponent<T> const &comp, PrimaryQuadModule const &M,
     Tint pW = MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(q), Wn);
     MyMatrix<T> Binv = Inverse(comp.gram);
     T pe = MyPow<T>(UniversalScalarConversion<T, int64_t>(q), e);
-    ModRowsI64 Be(k, std::vector<int64_t>(k));
-    for (int i = 0; i < k; i++) {
-      for (int j = 0; j < k; j++) {
-        T x = Binv(i, j) * pe;
-        Tint den = GetDenominator_z(x);
-        Tint inv = mod_inv(ResInt(den, pW), pW);
-        Tint v = ResInt(Tint(GetNumerator_z(x) * inv), pW);
-        if (v < 0) {
-          v += pW;
-        }
-        Be[i][j] = UniversalScalarConversion<int64_t, Tint>(v);
-      }
-    }
+    ModRowsI64 Be = ResidueRowsOfRational<T, Tint>(
+        MyMatrix<T>(Binv * pe), ResidueModulusOf(pW), false);
     // the group on the columns: the transposes when the matrices act on
     // the rows (sigma A sigma^T = A)
     std::vector<MyMatrix<T>> ListX{comp.sigma};
@@ -1037,8 +1017,7 @@ LocalImageOnModule(IsometryComponent<T> const &comp, PrimaryQuadModule const &M,
       CommCols.push_back(on_rows ? MyMatrix<Tint>(Y.transpose()) : Y);
     }
     std::vector<ModRowsI64> Lie = ResidueMatrices(
-        IntegralLieLatticeColumns<T, Tint>(comp.gram, CommCols),
-        ResidueModulusOf(qW));
+        IntegralLieLatticeColumns<T, Tint>(comp.gram, CommCols), qW_r);
     LocalImageOrder ord;
     std::optional<std::vector<ModRowsI64>> ggens = LocalOrthogonalImageGenerators(
         residues(UniversalMatrixConversion<Tint, T>(comp.gram)), Be, Om, Lam,

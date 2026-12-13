@@ -239,8 +239,8 @@ CyclotomicKernelSubmodule(std::vector<MyMatrix<T>> const &elts,
     int o = IsometryOrder(elts[i]);
     for (int dd = 1; dd <= o; dd++) {
       if (o % dd == 0) {
-        cand.push_back({i, EvaluatePolynomialMatrix<T>(CyclotomicPolynomial(dd),
-                                                       elts[i])});
+        cand.push_back({i, EvaluatePolynomialMatrix(CyclotomicPolynomial<Tint>(dd),
+                                               elts[i])});
       }
     }
   }
@@ -261,21 +261,12 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
   int n = A.rows();
   /*
     The group computations (classes, inverses, orders, powers) on the
-    elements as integer matrices, flattened, with products in 64 bits
-    (checked) and a hash index: exact rational products were most of the
+    elements as integer matrices, flattened, in Tint (no bound on the
+    entries), with a hash index: exact rational products were most of the
     time of the components for groups of a few hundred elements.
    */
   size_t n_elt = elts.size();
-  using IMat = std::vector<int64_t>;
-  struct IMatHash {
-    size_t operator()(IMat const &v) const {
-      size_t h = 1469598103934665603ULL;
-      for (int64_t x : v) {
-        h ^= static_cast<size_t>(x) + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
-      }
-      return h;
-    }
-  };
+  using IMat = std::vector<Tint>;
   std::vector<IMat> ielts(n_elt, IMat(n * n));
   for (size_t i = 0; i < n_elt; i++) {
     for (int u = 0; u < n; u++) {
@@ -287,31 +278,25 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
           throw TerminalException{1};
         }
 #endif
-        ielts[i][u * n + v] = UniversalScalarConversion<int64_t, T>(x);
+        ielts[i][u * n + v] = UniversalScalarConversion<Tint, T>(x);
       }
     }
   }
   auto imul = [&](IMat const &X, IMat const &Y) -> IMat {
-    IMat Z(n * n, 0);
+    IMat Z(n * n, Tint(0));
     for (int u = 0; u < n; u++) {
       for (int w = 0; w < n; w++) {
-        int64_t xv = X[u * n + w];
+        Tint const &xv = X[u * n + w];
         if (xv != 0) {
           for (int v = 0; v < n; v++) {
-            __int128 z = static_cast<__int128>(Z[u * n + v]) +
-                         static_cast<__int128>(xv) * Y[w * n + v];
-            if (z > INT64_MAX || z < INT64_MIN) {
-              std::cerr << "ISOM_MASS: a product of group elements overflows\n";
-              throw TerminalException{1};
-            }
-            Z[u * n + v] = static_cast<int64_t>(z);
+            Z[u * n + v] += xv * Y[w * n + v];
           }
         }
       }
     }
     return Z;
   };
-  std::unordered_map<IMat, size_t, IMatHash> iindex;
+  std::unordered_map<IMat, size_t> iindex;
   for (size_t i = 0; i < n_elt; i++) {
     iindex[ielts[i]] = i;
   }
@@ -415,22 +400,13 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
     std::vector<Block> next;
     for (auto const &blk : blocks) {
       int k = blk.E.rows();
-      // the action of R_K on the block, numerically: that only orders the
-      // candidates for the eigenvalues, the eigenspaces are exact
+      // the action of R_K on the block: its eigenvalues are integers of
+      // absolute value at most the size of the class, the integer roots of
+      // its minimal polynomial (exact, Horner on the coefficients)
       MyMatrix<T> act =
           blk.E * Rk * blk.E.transpose() *
           Inverse(MyMatrix<T>(blk.E * blk.E.transpose()));
-      Eigen::MatrixXd act_d(k, k);
-      for (int i = 0; i < k; i++) {
-        for (int j = 0; j < k; j++) {
-          act_d(i, j) = UniversalScalarConversion<double, T>(act(i, j));
-        }
-      }
-      Eigen::EigenSolver<Eigen::MatrixXd> es(act_d, false);
-      std::set<int64_t> ListLambda;
-      for (int i = 0; i < k; i++) {
-        ListLambda.insert(static_cast<int64_t>(std::llround(es.eigenvalues()(i).real())));
-      }
+      std::vector<T> mp = MinimalPolynomialCoeffs(act);
       int tot = 0;
       auto add_eigenspace = [&](int64_t lambda) -> void {
         MyMatrix<T> M = Rk - UniversalScalarConversion<T, int64_t>(lambda) * IdentityMat<T>(n);
@@ -446,14 +422,14 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
         next.push_back({K, cond});
         tot += K.rows();
       };
-      for (int64_t lambda : ListLambda) {
-        add_eigenspace(lambda);
-      }
-      // an eigenvalue missed by the rounding: all of them are integers of
-      // absolute value at most the size of the class
       for (int64_t lambda = -cls_size[i_cls];
            tot < k && lambda <= cls_size[i_cls]; lambda++) {
-        if (ListLambda.count(lambda) == 0) {
+        T lambda_T = UniversalScalarConversion<T, int64_t>(lambda);
+        T val(0);
+        for (size_t c = mp.size(); c-- > 0;) {
+          val = val * lambda_T + mp[c];
+        }
+        if (val == 0) {
           add_eigenspace(lambda);
         }
       }
@@ -647,7 +623,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
 #endif
     int c = static_cast<int>(CenterBasis.size());
     int e = static_cast<int>(End.size());
-    int m = static_cast<int>(std::llround(std::sqrt(static_cast<double>(e))));
+    int m = IntegerSquareRoot<int>(e);
     bool central_q = (c == 1);
     {
       // End_G = M_r(D), D a quaternion algebra (Albert type III), in the
@@ -779,8 +755,8 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
           }
           dimA = RankMat(Fl);
         }
-        int sq = static_cast<int>(std::llround(
-            std::sqrt(static_cast<double>(dimA) / static_cast<double>(4 * c))));
+        // checked just below: 4 c sq^2 = dimA
+        int sq = IntegerSquareRoot<int>(dimA / (4 * c));
         if (4 * c * sq * sq != dimA || k != 4 * c * sq * rq) {
 #ifdef SANITY_CHECK_ISOMETRY_MASS
           if (!(type2 && rq >= 2)) {
@@ -817,8 +793,8 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
             int o = iorder[i];
             for (int dd = 1; dd <= o; dd++) {
               if (o % dd == 0) {
-                cand.push_back(EvaluatePolynomialMatrix<T>(
-                    CyclotomicPolynomial(dd), elts[i]));
+                cand.push_back(EvaluatePolynomialMatrix(
+                    CyclotomicPolynomial<Tint>(dd), elts[i]));
               }
             }
           }
@@ -932,7 +908,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
     }
     // with a center of degree c, End_G = M_m(K) has dimension m^2 c
     if (c > 1 && e % c == 0) {
-      m = static_cast<int>(std::llround(std::sqrt(static_cast<double>(e / c))));
+      m = IntegerSquareRoot<int>(e / c);
     }
     if (c > 1 && m * m * c == e) {
       /*

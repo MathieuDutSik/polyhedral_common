@@ -54,25 +54,6 @@ int QuadraticCharacter(Tint const &D, Tint const &a) {
   return kronecker_symbol<Tint>(D, a);
 }
 
-// The discriminant of Q(sqrt(x)) for a nonzero integer x, 1 when x is a
-// square. x is a determinant: an unbounded integer.
-template <typename Tint> Tint FundamentalDiscriminantTint(Tint const &x) {
-  Tint d = SquareFreePart(x);
-  if (d == 1) {
-    return d;
-  }
-  Tint r = ResInt(d, Tint(4));
-  if (r < 0) {
-    r += 4;
-  }
-  return (r == 1) ? d : Tint(Tint(4) * d);
-}
-
-// (-1)^r x
-template <typename Tint> Tint SignedPowerTint(int r, Tint const &x) {
-  return (r % 2 == 0) ? x : Tint(-x);
-}
-
 //
 // Bernoulli numbers
 //
@@ -102,7 +83,8 @@ template <typename T> std::vector<T> BernoulliNumbers(int kmax) {
   For D = 1 this is B_k with the convention B_1 = +1/2 of the trivial
   character. The cost is O(f k), so the conductor is what bounds its use.
  */
-template <typename T> T GeneralizedBernoulli(int k, int64_t D) {
+template <typename T, typename Tint>
+T GeneralizedBernoulli(int k, Tint const &D) {
   std::vector<T> B = BernoulliNumbers<T>(k);
   if (D == 1) {
     if (k == 1) {
@@ -110,14 +92,15 @@ template <typename T> T GeneralizedBernoulli(int k, int64_t D) {
     }
     return B[k];
   }
-  int64_t f = (D < 0) ? -D : D;
+  // the conductor and the sum over 1 <= a <= f in Tint: D is unbounded
+  Tint f = T_abs(D);
   std::vector<T> S(k + 1, T(0));
-  for (int64_t a = 1; a <= f; a++) {
-    int c = kronecker_symbol<int64_t>(D, a);
+  for (Tint a(1); a <= f; a += 1) {
+    int c = kronecker_symbol<Tint>(D, a);
     if (c == 0) {
       continue;
     }
-    T a_T = UniversalScalarConversion<T, int64_t>(a);
+    T a_T = UniversalScalarConversion<T, Tint>(a);
     T pw(1);
     for (int t = 0; t <= k; t++) {
       if (c == 1) {
@@ -128,7 +111,7 @@ template <typename T> T GeneralizedBernoulli(int k, int64_t D) {
       pw *= a_T;
     }
   }
-  T f_T = UniversalScalarConversion<T, int64_t>(f);
+  T f_T = UniversalScalarConversion<T, Tint>(f);
   T res(0);
   // f^{j-1} for j = 0 is 1/f
   T fpow = T(1) / f_T;
@@ -268,7 +251,8 @@ template <typename T> PiRadical<T> ZetaEvenValue(int k) {
       L(k, chi) = (-1)^{1 + (k - delta)/2} * sqrt(f)/2 * (2 pi / f)^k
                   * B_{k,chi} / k!,      delta = 0 if D > 0, 1 if D < 0.
  */
-template <typename T> PiRadical<T> LQuadraticValue(int k, int64_t D) {
+template <typename T, typename Tint>
+PiRadical<T> LQuadraticValue(int k, Tint const &D) {
   if (D == 1) {
     return ZetaEvenValue<T>(k);
   }
@@ -280,9 +264,8 @@ template <typename T> PiRadical<T> LQuadraticValue(int k, int64_t D) {
     throw TerminalException{1};
   }
 #endif
-  int64_t f = (D < 0) ? -D : D;
-  T f_T = UniversalScalarConversion<T, int64_t>(f);
-  T q = GeneralizedBernoulli<T>(k, D) / T(2);
+  T f_T = UniversalScalarConversion<T, Tint>(T_abs(D));
+  T q = GeneralizedBernoulli<T, Tint>(k, D) / T(2);
   T fact(1);
   for (int i = 2; i <= k; i++) {
     fact *= T(i);

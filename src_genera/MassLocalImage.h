@@ -514,7 +514,8 @@ inline void HowellFormCheck(ModRowsI64 const &rows, ModRowsI64 const &H,
     std::cerr << "HOWELL: the form does not span the subgroup\n";
     throw TerminalException{1};
   }
-  double ord = 1;
+  // the subgroup is listed, so its order, and every factor, fits
+  size_t ord = 1;
   for (auto const &row : H) {
     for (size_t a = 0; a < r; a++) {
       if (row[a] != 0) {
@@ -522,12 +523,14 @@ inline void HowellFormCheck(ModRowsI64 const &rows, ModRowsI64 const &H,
         for (int64_t x = row[a]; x % p == 0; x /= p) {
           v++;
         }
-        ord *= std::pow(static_cast<double>(p), C - v);
+        for (int t = v; t < C; t++) {
+          ord *= static_cast<size_t>(p);
+        }
         break;
       }
     }
   }
-  if (static_cast<size_t>(std::llround(ord)) != S.size()) {
+  if (ord != S.size()) {
     std::cerr << "HOWELL: the order " << ord << " of the pivots is not "
               << S.size() << "\n";
     throw TerminalException{1};
@@ -658,12 +661,17 @@ struct LocalImageOrder {
   size_t layer_exp = 0;
 };
 
-inline double LocalImageOrderValue(LocalImageOrder const &o, int64_t p) {
-  double v = 1;
+template <typename Tint>
+Tint LocalImageOrderValue(LocalImageOrder const &o, int64_t p) {
+  Tint v(1);
   for (size_t x : o.orbits) {
-    v *= static_cast<double>(x);
+    v *= UniversalScalarConversion<Tint, uint64_t>(static_cast<uint64_t>(x));
   }
-  return v * std::pow(static_cast<double>(p), static_cast<double>(o.layer_exp));
+  Tint p_T = UniversalScalarConversion<Tint, int64_t>(p);
+  for (size_t i = 0; i < o.layer_exp; i++) {
+    v *= p_T;
+  }
+  return v;
 }
 
 // the precision W of the Newton steps: p^W < 2^61, so that the products
@@ -944,6 +952,26 @@ IntegralLieLatticeColumns(MyMatrix<T> const &A,
     res.push_back(Y);
   }
   return res;
+}
+
+/*
+  A matrix of M-integral rationals as residues modulo M (ResModOfRational,
+  in [0, M) by construction), as rows, or on the columns (the transpose)
+  for the actions given to LocalOrthogonalImageGenerators.
+ */
+template <typename T, typename Tint>
+ModRowsI64 ResidueRowsOfRational(MyMatrix<T> const &Y, T_residue M,
+                                 bool on_columns) {
+  int nr = on_columns ? Y.cols() : Y.rows();
+  int nc = on_columns ? Y.rows() : Y.cols();
+  ModRowsI64 R(nr, std::vector<int64_t>(nc));
+  for (int a = 0; a < nr; a++) {
+    for (int b = 0; b < nc; b++) {
+      T const &x = on_columns ? Y(b, a) : Y(a, b);
+      R[a][b] = ResToSigned(ResModOfRational<T, Tint>(x, M));
+    }
+  }
+  return R;
 }
 
 // Integer matrices as residues modulo M, for the Lie lattice given to

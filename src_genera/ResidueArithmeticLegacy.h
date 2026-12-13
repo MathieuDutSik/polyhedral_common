@@ -31,12 +31,7 @@ inline int64_t ResModI64(int64_t a, int64_t m) {
 
 // x mod m in [0, m), for an unbounded integer x.
 template <typename Tint> int64_t ResModOfI64(Tint const &x, int64_t m) {
-  Tint m_T = UniversalScalarConversion<Tint, int64_t>(m);
-  Tint r = ResInt(x, m_T);
-  if (r < Tint(0)) {
-    r += m_T;
-  }
-  return UniversalScalarConversion<int64_t, Tint>(r);
+  return ResToSigned(ResModOf(x, static_cast<T_residue>(m)));
 }
 
 // The operations on residues a, b in [0, m).

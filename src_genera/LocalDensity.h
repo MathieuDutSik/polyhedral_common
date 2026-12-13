@@ -68,11 +68,11 @@ std::vector<EulerTerm<Tint>> GoodPrimeEulerTerms(int n, int m, Tint const &detS,
   std::vector<EulerTerm<Tint>> terms;
   if (n % 2 == 0) {
     int r = n / 2;
-    terms.push_back({r, FundamentalDiscriminantTint(SignedPowerTint(r, detT)), 1});
+    terms.push_back({r, FundamentalDiscriminant(SignedPower(r, detT)), 1});
     if (m % 2 == 0) {
       int rp = (n - m) / 2;
       Tint DW =
-          FundamentalDiscriminantTint(SignedPowerTint(rp, Tint(detS * detT)));
+          FundamentalDiscriminant(SignedPower(rp, Tint(detS * detT)));
       for (int i = rp; i < r; i++) {
         terms.push_back({2 * i, Tint(1), 1});
       }
@@ -89,7 +89,7 @@ std::vector<EulerTerm<Tint>> GoodPrimeEulerTerms(int n, int m, Tint const &detS,
   if (m % 2 == 1) {
     int rp = (n - m) / 2;
     Tint DW =
-        FundamentalDiscriminantTint(SignedPowerTint(rp, Tint(detS * detT)));
+        FundamentalDiscriminant(SignedPower(rp, Tint(detS * detT)));
     for (int i = rp; i <= r; i++) {
       terms.push_back({2 * i, Tint(1), 1});
     }
@@ -175,8 +175,7 @@ T GenericDensityPart(int n, int m, Tint const &detS, Tint const &detT) {
   std::vector<EulerTerm<Tint>> terms = GoodPrimeEulerTerms(n, m, detS, detT);
   PiRadical<T> val = ArchimedeanFactor<T, Tint>(n, m, detS, detT);
   for (auto const &term : terms) {
-    PiRadical<T> L = LQuadraticValue<T>(
-        term.s, UniversalScalarConversion<int64_t, Tint>(term.D));
+    PiRadical<T> L = LQuadraticValue<T, Tint>(term.s, term.D);
     val = val * PiRadicalPower(L, -term.e);
   }
   T rat = PiRadicalToRational(val);

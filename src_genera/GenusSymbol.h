@@ -301,7 +301,7 @@ bool GenusSymbolOddityFormula(GenusSymbol<Tint> const &s) {
     }
   }
   for (auto const &[p, comps] : s.sym_odd) {
-    int p8 = UniversalScalarConversion<int, Tint>(ResInt(p, Tint(8)));
+    int p8 = static_cast<int>(ResModOf(p, T_residue(8)));
     for (auto const &c : comps) {
       // p^k modulo 8
       int pk = (c[0] % 2 == 0) ? 1 : p8;

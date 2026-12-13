@@ -241,21 +241,25 @@ HermLevelSpace HermGetLevelSpace(HermLatticeData<T, Tint> const &L,
   int m = n / d;
   Tint target = MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(M), m - 1);
   std::vector<int64_t> diag(n);
-  Tint total_T(1);
   for (int i = 0; i < n; i++) {
     diag[i] = H[i * n + i];
-    total_T *= UniversalScalarConversion<Tint, int64_t>(diag[i]);
   }
-  // the vectors of the transversal, which are all visited
-  int64_t total = UniversalScalarConversion<int64_t, Tint>(total_T);
+  // the vectors of the transversal, which are all visited, by an odometer
+  // on 0 <= z[i] < diag[i] (their number is not needed)
   std::vector<int64_t> z(n, 0);
-  for (int64_t idx = 0; idx < total; idx++) {
-    int64_t w = idx;
+  for (bool more = true; more;) {
+    std::vector<int64_t> z_cur = z;
+    more = false;
     for (int i = 0; i < n; i++) {
-      z[i] = w % diag[i];
-      w /= diag[i];
+      z[i]++;
+      if (z[i] < diag[i]) {
+        more = true;
+        break;
+      }
+      z[i] = 0;
     }
-    std::vector<int64_t> key = res.line_key(z);
+    std::vector<int64_t> const &zc = z_cur;
+    std::vector<int64_t> key = res.line_key(zc);
     Tint index(1);
     for (int i = 0; i < n; i++) {
       index *= UniversalScalarConversion<Tint, int64_t>(key[i * n + i]);
@@ -263,11 +267,11 @@ HermLevelSpace HermGetLevelSpace(HermLatticeData<T, Tint> const &L,
     if (index != target || res.map_line.count(key) == 1) {
       continue;
     }
-    if (!HermLevelIsotropic(L, lev, z)) {
+    if (!HermLevelIsotropic(L, lev, zc)) {
       continue;
     }
     res.map_line[key] = res.l_line.size();
-    res.l_line.push_back(z);
+    res.l_line.push_back(zc);
   }
   return res;
 }
@@ -341,7 +345,7 @@ AmfZLevelData HermAmfLevelOrbits(HermLatticeData<T, Tint> const &L,
   spaces of L_j / N L_j and level the level orbits of every class.
  */
 template <typename T, typename Tint, typename Tgroup>
-AmfZRow HermAmfComputeRow(CMOrder<T, Tint> const &ord,
+AmfZRow<Tint> HermAmfComputeRow(CMOrder<T, Tint> const &ord,
                           RealifiedRing<T, Tint> const &ring,
                           std::vector<MyMatrix<T>> const &l_basis, size_t i,
                           HermNeighborPrime<T, Tint> const &np,
@@ -366,7 +370,7 @@ AmfZRow HermAmfComputeRow(CMOrder<T, Tint> const &ord,
   // the sums of |X| times the number of lines of O sent to O2, divided by
   // |O| at the end
   std::map<std::tuple<size_t, size_t, size_t>, Tint> sums;
-  AmfZRow row;
+  AmfZRow<Tint> row;
   for (auto const &[idx, size] : l_orbit) {
     Tint size_X = UniversalScalarConversion<Tint, size_t>(size);
     for (auto const &Bn : HermNeighbors(L, np, ls.line_vector(idx))) {
@@ -452,8 +456,7 @@ AmfZRow HermAmfComputeRow(CMOrder<T, Tint> const &ord,
       throw TerminalException{1};
     }
 #endif
-    row.entries[key] =
-        UniversalScalarConversion<int64_t, Tint>(QuoInt(s, size_O));
+    row.entries[key] = QuoInt(s, size_O);
   }
 #ifdef TIMINGS_ALGEBRAIC_MODULAR_FORMS_HERM
   os << "|AMFH: class " << i << " " << np.P.name << ", " << l_orbit.size()

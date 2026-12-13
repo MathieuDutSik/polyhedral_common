@@ -288,10 +288,8 @@ template <typename Tint> struct QuadHeckeGoodPrimes {
       }
       return;
     }
-    Tint pz = UniversalScalarConversion<Tint, int64_t>(p);
     auto residue = [&](Tint const &c) -> uint64_t {
-      Tint r = ResInt(c, pz);
-      return static_cast<uint64_t>(UniversalScalarConversion<int64_t, Tint>(r));
+      return ResModOf(c, static_cast<T_residue>(p));
     };
     for (int i = 0; i < n; i++) {
       R.f[i] = R.to_mont(residue(phi[i]));
@@ -331,7 +329,7 @@ MakeQuadHeckeGoodPrimes(AbelianField const &FK,
     G.inH[h] = 1;
   }
   for (int i = 0; i < n; i++) {
-    G.phi.push_back(UniversalScalarConversion<Tint, int64_t>(K.Phi[i]));
+    G.phi.push_back(K.Phi[i]);
   }
   G.dint = dint;
   std::vector<T> trT = PowerTraces<T>(K.Phi, n);
@@ -441,12 +439,7 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
     } else if (bad.count(p) == 0) {
       T_small_prime p_u = static_cast<T_small_prime>(p);
       PolyQ fq = PolyReduceSigned(K.Phi, p_u);
-      std::vector<int64_t> dc;
-      for (auto const &c : dint) {
-        Tint r = ResInt(c, UniversalScalarConversion<Tint, int64_t>(p));
-        dc.push_back(UniversalScalarConversion<int64_t, Tint>(r));
-      }
-      PolyQ dq = PolyReduceSigned(dc, p_u);
+      PolyQ dq = PolyReduceSigned(dint, p_u);
       for (auto const &[g, e] : FactorModQWithMultiplicity(fq)) {
         FiniteField F = MakeFiniteField(p_u, g);
         int chi = FqQuadraticCharacter(F, FqFromPoly(F, dq));

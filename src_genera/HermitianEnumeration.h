@@ -71,7 +71,7 @@ NumberField<T> NumberFieldOfAbelianCM(AbelianField const &F) {
   int64_t n = F.n;
   NumberField<T> Z;
   Z.d = n;
-  Z.Phi = CyclotomicPolynomial(static_cast<int>(n));
+  Z.Phi = CyclotomicPolynomial<typename NumberField<T>::Tint>(static_cast<int>(n));
   Z.deg = static_cast<int>(Z.Phi.size()) - 1;
   Z.conj = ElemE<T>(Z.deg, T(0));
   std::set<int64_t> Hs(F.H.begin(), F.H.end());
@@ -145,7 +145,7 @@ NumberField<T> NumberFieldOfAbelianCM(AbelianField const &F) {
         std::cerr << "HERMENUM: the minimal polynomial is not integral\n";
         throw TerminalException{1};
       }
-      K.Phi.push_back(UniversalScalarConversion<int64_t, T>(c[0]));
+      K.Phi.push_back(UniversalScalarConversion<typename NumberField<T>::Tint, T>(c[0]));
     }
     // sigma_{-1}(theta) on the powers of theta
     ElemE<T> theta = l_conj[0];

@@ -63,9 +63,9 @@ HermClasses<T> ReadHermClassesFile(std::string const &file) {
   res.K.d = 0;
   is >> res.K.deg;
   for (int k = 0; k <= res.K.deg; k++) {
-    int64_t c;
-    is >> c;
-    res.K.Phi.push_back(c);
+    std::string tok;
+    is >> tok;
+    res.K.Phi.push_back(ParseScalar<typename NumberField<T>::Tint>(tok));
   }
   res.K.conj = ElemE<T>(res.K.deg, T(0));
   for (int k = 0; k < res.K.deg; k++) {
@@ -129,11 +129,14 @@ void AmfAssembleAndWrite(boost::mpi::communicator &comm,
                          AmfZResult<Tint, TintGroup> &res,
                          std::vector<AmfZLevelData> const &ListLevel,
                          std::vector<int64_t> const &my_entries,
+                         std::vector<Tint> const &my_values,
                          std::vector<int64_t> const &my_neighbor,
                          std::string const &OutFormat,
                          std::string const &OutFile) {
   std::vector<std::vector<int64_t>> all_entries, all_neighbor;
+  std::vector<std::vector<Tint>> all_values;
   boost::mpi::gather(comm, my_entries, all_entries, 0);
+  boost::mpi::gather(comm, my_values, all_values, 0);
   boost::mpi::gather(comm, my_neighbor, all_neighbor, 0);
   if (comm.rank() != 0) {
     return;
@@ -159,22 +162,25 @@ void AmfAssembleAndWrite(boost::mpi::communicator &comm,
       ref = vect[k + 2];
     }
   }
-  for (auto const &vect : all_entries) {
-    for (size_t k = 0; k < vect.size(); k += 6) {
+  for (size_t i_proc = 0; i_proc < all_entries.size(); i_proc++) {
+    std::vector<int64_t> const &vect = all_entries[i_proc];
+    std::vector<Tint> const &vals = all_values[i_proc];
+    for (size_t k = 0; k < vect.size(); k += 5) {
       size_t row = res.offset[vect[k + 1]] + vect[k + 2];
       size_t col = res.offset[vect[k + 3]] + vect[k + 4];
-      res.ListHecke[vect[k]][{row, col}] += vect[k + 5];
+      res.ListHecke[vect[k]][{row, col}] += vals[k / 5];
     }
   }
   // every state has all the neighbors of its class in its row
   for (size_t ip = 0; ip < n_op; ip++) {
     res.ListNeighbor.push_back(static_cast<size_t>(n_nb[ip]));
-    std::vector<int64_t> row_sum(res.n_state, 0);
+    std::vector<Tint> row_sum(res.n_state, Tint(0));
     for (auto const &[key, val] : res.ListHecke[ip]) {
       row_sum[key.first] += val;
     }
+    Tint n_nb_T = UniversalScalarConversion<Tint, int64_t>(n_nb[ip]);
     for (size_t s = 0; s < res.n_state; s++) {
-      if (row_sum[s] != n_nb[ip]) {
+      if (row_sum[s] != n_nb_T) {
         std::cerr << "AMF: the row of the state " << s << " for the operator "
                   << ip << " sums to " << row_sum[s] << " and not to the "
                   << n_nb[ip] << " neighbors\n";
@@ -192,15 +198,18 @@ void AmfAssembleAndWrite(boost::mpi::communicator &comm,
 }
 
 // One row in the flat arrays of AmfAssembleAndWrite.
-void AmfAppendRow(size_t ip, size_t i, AmfZRow const &row,
+template <typename Tint>
+void AmfAppendRow(size_t ip, size_t i, AmfZRow<Tint> const &row,
                   std::vector<int64_t> &my_entries,
+                  std::vector<Tint> &my_values,
                   std::vector<int64_t> &my_neighbor) {
   for (auto const &[key, val] : row.entries) {
     my_entries.insert(my_entries.end(),
                       {static_cast<int64_t>(ip), static_cast<int64_t>(i),
                        static_cast<int64_t>(std::get<0>(key)),
                        static_cast<int64_t>(std::get<1>(key)),
-                       static_cast<int64_t>(std::get<2>(key)), val});
+                       static_cast<int64_t>(std::get<2>(key))});
+    my_values.push_back(val);
   }
   my_neighbor.insert(my_neighbor.end(),
                      {static_cast<int64_t>(ip), static_cast<int64_t>(i),
@@ -320,15 +329,17 @@ void RunAmfZ(boost::mpi::communicator &comm, FullNamelist const &eFull,
   // Phase 2: the rows of the classes of this node, at every prime.
   InvariantFamily<Tint> family =
       get_invariant_family<Tint, Tgroup>(ListGram, os);
-  // (i_prime, i, o, j, o2, value) and (i_prime, i, n_neighbor), flat
+  // (i_prime, i, o, j, o2) with the values apart, and (i_prime, i,
+  // n_neighbor), flat
   std::vector<int64_t> my_entries;
+  std::vector<Tint> my_values;
   std::vector<int64_t> my_neighbor;
   for (size_t i : ph.my_index) {
     for (size_t ip = 0; ip < ListPrime.size(); ip++) {
-      AmfZRow row = AmfZComputeRow<T, Tint, Tgroup>(
+      AmfZRow<Tint> row = AmfZComputeRow<T, Tint, Tgroup>(
           i, ListPrime[ip], family, ph.my_gen[i], ph.ListLevel, level,
           methods, os);
-      AmfAppendRow(ip, i, row, my_entries, my_neighbor);
+      AmfAppendRow(ip, i, row, my_entries, my_values, my_neighbor);
     }
   }
   AmfZResult<Tint, TintGroup> res;
@@ -337,7 +348,8 @@ void RunAmfZ(boost::mpi::communicator &comm, FullNamelist const &eFull,
   res.mass = mass;
   res.mass_formula = mass_formula;
   res.ListPrime = ListPrime;
-  AmfAssembleAndWrite(comm, res, ph.ListLevel, my_entries, my_neighbor,
+  AmfAssembleAndWrite(comm, res, ph.ListLevel, my_entries, my_values,
+                      my_neighbor,
                       OutFormat, OutFile);
 }
 
@@ -510,13 +522,14 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
   InvariantFamily<Tint> family =
       get_invariant_family<Tint, Tgroup>(ListGram, os, 20000, ListSecond);
   std::vector<int64_t> my_entries;
+  std::vector<Tint> my_values;
   std::vector<int64_t> my_neighbor;
   for (size_t i : ph.my_index) {
     for (size_t ip = 0; ip < l_np.size(); ip++) {
-      AmfZRow row = HermAmfComputeRow<T, Tint, Tgroup>(
+      AmfZRow<Tint> row = HermAmfComputeRow<T, Tint, Tgroup>(
           ord, ring, cls.l_basis, i, l_np[ip], family, ph.my_gen[i], N,
           level_ls, ph.ListLevel, os);
-      AmfAppendRow(ip, i, row, my_entries, my_neighbor);
+      AmfAppendRow(ip, i, row, my_entries, my_values, my_neighbor);
     }
   }
   AmfZResult<Tint, TintGroup> res;
@@ -529,7 +542,8 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
   res.ListPrime = ListPrimeOp;
   res.ListPrimeName = ListPrimeName;
   res.ListAdjoint = ListAdjoint;
-  AmfAssembleAndWrite(comm, res, ph.ListLevel, my_entries, my_neighbor,
+  AmfAssembleAndWrite(comm, res, ph.ListLevel, my_entries, my_values,
+                      my_neighbor,
                       OutFormat, OutFile);
 }
 

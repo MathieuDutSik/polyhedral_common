@@ -266,8 +266,8 @@ HermitianJordanAtPrime(MyMatrix<T> const &B, MyMatrix<T> const &S,
   int64_t e_ram = (qa == 1) ? 1 : qa / q * (q - 1);
   int64_t delta = (qa == 1) ? 0 : a * e_ram - qa / q;
   int f = MultiplicativeOrder(q, dp);
-  std::vector<int64_t> PhiD = CyclotomicPolynomial(static_cast<int>(d));
-  std::vector<int64_t> PhiDp = CyclotomicPolynomial(static_cast<int>(dp));
+  PolyZ<Tint> PhiD = CyclotomicPolynomial<Tint>(static_cast<int>(d));
+  PolyZ<Tint> PhiDp = CyclotomicPolynomial<Tint>(static_cast<int>(dp));
   PolyQ phid_q = PolyReduceSigned(PhiD, q);
   std::vector<PolyQ> gs =
       EqualDegreeFactorization(PolyReduceSigned(PhiDp, q), f);
@@ -452,7 +452,7 @@ ComputeHermitianLocalGram(MyMatrix<T> const &B,
   int r = B.rows();
   NumberField<T> K;
   K.d = d;
-  K.Phi = CyclotomicPolynomial(static_cast<int>(d));
+  K.Phi = CyclotomicPolynomial<typename NumberField<T>::Tint>(static_cast<int>(d));
   K.deg = static_cast<int>(K.Phi.size()) - 1;
   int m = r / K.deg;
   // the dual basis of (zeta^t) for the trace: T_{st} = Tr(zeta^{s+t})

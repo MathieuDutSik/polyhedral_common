@@ -117,7 +117,7 @@ inline ElemE<T> ConjugateOfGenerator(MyMatrix<T> const &B,
  */
 template <typename T> struct LocalGenerator {
   MyMatrix<T> S;
-  std::vector<int64_t> f;
+  PolyZ<typename underlying_z_ring<T>::ring_type> f;
   ElemE<T> conj;
 };
 
@@ -177,13 +177,13 @@ FindLocalGenerator(MyMatrix<T> const &B,
     if (static_cast<int>(kd.minpoly.size()) != deg + 1) {
       continue;
     }
-    std::vector<int64_t> f;
+    PolyZ<Tint> f;
     bool integral = true;
     for (auto const &x : kd.minpoly) {
       if (GetDenominator_z(x) != 1) {
         integral = false;
       }
-      f.push_back(UniversalScalarConversion<int64_t, Tint>(GetNumerator_z(x)));
+      f.push_back(GetNumerator_z(x));
     }
     if (!integral) {
       continue;
@@ -198,26 +198,10 @@ FindLocalGenerator(MyMatrix<T> const &B,
   return {};
 }
 
-// The matrix of g(S) for a polynomial g with integer coefficients, or
-// residues read as integers.
-template <typename T, typename Tcoef>
-inline MyMatrix<T> PolyOfMatrixQ(std::vector<Tcoef> const &g,
-                                 MyMatrix<T> const &S) {
-  int r = S.rows();
-  MyMatrix<T> res = ZeroMatrix<T>(r, r);
-  for (size_t i = g.size(); i-- > 0;) {
-    res *= S;
-    T g_i = UniversalScalarConversion<T, Tcoef>(g[i]);
-    for (int j = 0; j < r; j++) {
-      res(j, j) += g_i;
-    }
-  }
-  return res;
-}
-
+// The matrix of g(S) for g modulo q, its residues read as integers.
 template <typename T>
 inline MyMatrix<T> PolyOfMatrixQ(PolyQ const &g, MyMatrix<T> const &S) {
-  return PolyOfMatrixQ(g.coeffs(), S);
+  return EvaluatePolynomialMatrix(g.coeffs(), S);
 }
 
 /*
@@ -293,7 +277,7 @@ AbelianPrimesOverQ(LocalGenerator<T> const &lg, int64_t q, int64_t eK) {
   <- 3 e^2 - 2 e^3 modulo (f, q^N), evaluated at theta.
  */
 template <typename Tint>
-inline PolyZ<Tint> AbelianPrimeIdempotentPoly(std::vector<int64_t> const &f,
+inline PolyZ<Tint> AbelianPrimeIdempotentPoly(PolyZ<Tint> const &f,
                                         PolyQ const &g, int e, int64_t q,
                                         int N) {
   Tint Q = MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(q), N);
@@ -521,7 +505,7 @@ inline int PrimeVal(ElemE<T> const &a, NumberField<T> const &K,
   divide F modulo q.
  */
 template <typename Tint>
-inline bool DedekindRegularAt(std::vector<int64_t> const &f,
+inline bool DedekindRegularAt(PolyZ<Tint> const &f,
                               std::vector<std::pair<PolyQ, int>> const &fac,
                               PolyQ const &g, int e, int64_t q) {
   if (e == 1) {
@@ -537,18 +521,13 @@ inline bool DedekindRegularAt(std::vector<int64_t> const &f,
   Tint qz = UniversalScalarConversion<Tint, int64_t>(q);
   std::vector<T_residue> Fc;
   for (size_t k = 0; k < f.size(); k++) {
-    Tint c = UniversalScalarConversion<Tint, int64_t>(f[k]);
+    Tint c = f[k];
     if (k < prod.size()) {
       c -= prod[k];
     }
     // exact: f = prod modulo q
     Tint d = QuoInt(c, qz);
-    Tint r = ResInt(d, qz);
-    if (r < 0) {
-      r += qz;
-    }
-    Fc.push_back(
-        static_cast<T_residue>(UniversalScalarConversion<int64_t, Tint>(r)));
+    Fc.push_back(ResModOf(d, g.q));
   }
   PolyQ Fq(g.q, std::move(Fc));
   if (Fq.is_zero()) {
@@ -631,13 +610,13 @@ PrimeLocalGenerators(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega
     if (static_cast<int>(kd.minpoly.size()) != deg + 1) {
       continue;
     }
-    std::vector<int64_t> f;
+    PolyZ<Tint> f;
     bool integral = true;
     for (auto const &x : kd.minpoly) {
       if (GetDenominator_z(x) != 1) {
         integral = false;
       }
-      f.push_back(UniversalScalarConversion<int64_t, Tint>(GetNumerator_z(x)));
+      f.push_back(GetNumerator_z(x));
     }
     if (!integral) {
       continue;

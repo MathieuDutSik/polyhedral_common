@@ -153,10 +153,9 @@ QuadraticMassAbelianLattice(MyMatrix<T> const &B,
           if (!SqrtInK(d * UniversalScalarConversion<T, Tint>(Dq_T), K)) {
             continue;
           }
-          // a conductor: the character group modulo Dq is listed
-          int64_t Dq = UniversalScalarConversion<int64_t, Tint>(Dq_T);
+          // a conductor: the character group modulo N = lcm(n, |Dq|) is listed
 #ifdef DEBUG_ABQUAD
-          std::cerr << "ABQUAD: E = K(sqrt " << Dq << ")\n";
+          std::cerr << "ABQUAD: E = K(sqrt " << Dq_T << ")\n";
 #endif
           int64_t N = ConductorAsInt64(
               Tint(LCMpair(UniversalScalarConversion<Tint, int64_t>(FK.n),
@@ -164,7 +163,7 @@ QuadraticMassAbelianLattice(MyMatrix<T> const &B,
           AbelianField FK2 = LiftAbelianField(FK, N);
           std::vector<int64_t> HE;
           for (int64_t a : FK2.H) {
-            if (kronecker_symbol<int64_t>(Dq, a) == 1) {
+            if (kronecker_symbol<Tint>(Dq_T, UniversalScalarConversion<Tint, int64_t>(a)) == 1) {
               HE.push_back(a);
             }
           }
@@ -264,18 +263,15 @@ LocalImagePiAdic(MyMatrix<T> const &B,
   }
   MyMatrix<T> Winv = Inverse(W);
   Tint pc = MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(p), c);
+  T_residue pc_r = ResidueModulusOf(pc);
   auto mod_pc = [&](T const &x) -> int64_t {
-    Tint den = GetDenominator_z(x);
-    Tint inv = mod_inv(ResInt(den, pc), pc);
 #ifdef SANITY_CHECK_ABELIAN_QUADRATIC_MASS
-    if (inv == 0) {
+    if (ResModOf(GetDenominator_z(x), static_cast<T_residue>(p)) == 0) {
       std::cerr << "ABQUAD: a denominator divisible by p\n";
       throw TerminalException{1};
     }
 #endif
-    Tint prod = GetNumerator_z(x) * inv;
-    Tint v = ResInt(prod, pc);
-    return UniversalScalarConversion<int64_t, Tint>(v);
+    return ResToSigned(ResModOfRational<T, Tint>(x, pc_r));
   };
 
   std::vector<IMat> result;
@@ -1210,7 +1206,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
         for (int a2 = 0; a2 < r; a2++) {
           Idm[a2][a2] = 1;
         }
-        int64_t pcl = UniversalScalarConversion<int64_t, Tint>(pc);
+        int64_t pcl = ResToSigned(pc_r);
         std::vector<IMat> queue{Idm};
         closure.insert(Idm);
         while (!queue.empty() && closure.size() <= listed_set.size()) {

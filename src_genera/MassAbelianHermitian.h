@@ -64,11 +64,12 @@ inline HermitianLocalJordan
 AbelianJordanAtPrime(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
                      std::vector<AbelianPrime> const &primes, size_t i_prime,
                      int64_t q) {
+  using Tint = typename underlying_z_ring<T>::ring_type;
   int r = B.rows();
   AbelianPrime const &ap = primes[i_prime];
   int f_res = static_cast<int>(ap.g.size()) - 1;
   int vdet = RationalValuation(DeterminantMat(B), q);
-  std::vector<int64_t> f = lg.f;
+  PolyZ<Tint> const &f = lg.f;
   // the precision covers the discriminant group and the different
   int vdiscf = RationalValuation(DeterminantMat(PowerTraceMatrix<T>(f)), q);
   int N = vdet + vdiscf + 6;
@@ -81,11 +82,11 @@ AbelianJordanAtPrime(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
   // delta = v_P(f'(theta)): v_q(det(f'(S) E + 1 - E)) on X is m f v_P
   int deg = static_cast<int>(f.size()) - 1;
   int m_total = r / deg;
-  std::vector<int64_t> fprime;
+  PolyZ<Tint> fprime;
   for (size_t k = 1; k < f.size(); k++) {
-    fprime.push_back(static_cast<int64_t>(k) * f[k]);
+    fprime.push_back(UniversalScalarConversion<Tint, int64_t>(static_cast<int64_t>(k)) * f[k]);
   }
-  MyMatrix<T> FP = PolyOfMatrixQ(fprime, lg.S);
+  MyMatrix<T> FP = EvaluatePolynomialMatrix(fprime, lg.S);
   // the O_P-rank m
   T_small_prime q_u = static_cast<T_small_prime>(q);
   ModMatrix Emod = ModMatrixOfMatrix(E, q_u);
@@ -749,13 +750,13 @@ PrimeIdempotentsByRefinement(MyMatrix<T> const &B,
          i1++) {
       MyMatrix<T> S = Omega[i0] + Omega[i1] * T(i1 + 1);
       KrylovData<T> kd = KrylovMinimalPolynomial(S);
-      std::vector<int64_t> f;
+      PolyZ<Tint> f;
       for (auto const &x : kd.minpoly) {
         if (GetDenominator_z(x) != 1) {
           f.clear();
           break;
         }
-        f.push_back(UniversalScalarConversion<int64_t, Tint>(GetNumerator_z(x)));
+        f.push_back(GetNumerator_z(x));
       }
       if (f.empty()) {
         continue;

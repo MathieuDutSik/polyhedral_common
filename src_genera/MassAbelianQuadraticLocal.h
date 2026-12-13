@@ -1693,7 +1693,7 @@ inline std::optional<ElemE<T>> SqrtInK(ElemE<T> const &d, NumberField<T> const &
   }
   size_t bits_f = 1;
   for (auto const &x : K.Phi) {
-    bits_f = std::max(bits_f, BitLength(UniversalScalarConversion<Tint, int64_t>(x)));
+    bits_f = std::max(bits_f, BitLength(x));
   }
   size_t need = BitLength(D) + bits_c + 2 * n * (bits_f + 1) + 4 * BitLength(Tint(n + 1)) + 64;
   size_t prec = std::max<size_t>(256, 2 * need);
@@ -1701,7 +1701,7 @@ inline std::optional<ElemE<T>> SqrtInK(ElemE<T> const &d, NumberField<T> const &
   for (size_t i = 0; i < prec; i++) {
     eps /= 2;
   }
-  std::vector<T> poly = UniversalStdVectorScalarConversion<T, int64_t>(K.Phi);
+  std::vector<T> poly = UniversalStdVectorScalarConversion<T, Tint>(K.Phi);
   std::vector<T> th = real_roots_approximation(poly, eps);
 #ifdef SANITY_CHECK_ABELIAN_QUADRATIC_MASS
   if (static_cast<int>(th.size()) != n) {
@@ -1823,11 +1823,11 @@ std::vector<ElemE<T>> AutomorphismsTotallyReal(NumberField<T> const &K) {
     ElemE<T> v(n, T(0));
     for (int i = static_cast<int>(K.Phi.size()) - 1; i >= 0; i--) {
       v = EMul(v, g, K);
-      v[0] += UniversalScalarConversion<T, int64_t>(K.Phi[i]);
+      v[0] += UniversalScalarConversion<T, Tint>(K.Phi[i]);
     }
     return v.is_zero();
   };
-  std::vector<T> poly = UniversalStdVectorScalarConversion<T, int64_t>(K.Phi);
+  std::vector<T> poly = UniversalStdVectorScalarConversion<T, Tint>(K.Phi);
   for (size_t prec : {256, 512, 1024, 2048, 4096}) {
     T eps(1);
     for (size_t i = 0; i < prec; i++) {

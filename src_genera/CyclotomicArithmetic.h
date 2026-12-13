@@ -5,6 +5,7 @@
 // clang-format off
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
+#include "ScalarPolynomialModQ.h"
 #include "SiegelSpecialValues.h"
 #include "MAT_Matrix.h"
 #include <cstdint>
@@ -23,14 +24,14 @@
  */
 
 // The polynomials have integer coefficients, by increasing degree.
-inline std::vector<int64_t>
-ExactMonicPolynomialDivision(std::vector<int64_t> num,
-                             std::vector<int64_t> const &den) {
+template <typename Tint>
+inline PolyZ<Tint> ExactMonicPolynomialDivision(PolyZ<Tint> num,
+                                                PolyZ<Tint> const &den) {
   int dn = static_cast<int>(num.size()) - 1;
   int dd = static_cast<int>(den.size()) - 1;
-  std::vector<int64_t> quo(dn - dd + 1, 0);
+  PolyZ<Tint> quo(dn - dd + 1, Tint(0));
   for (int k = dn - dd; k >= 0; k--) {
-    int64_t c = num[k + dd];
+    Tint c = num[k + dd];
     quo[k] = c;
     for (int j = 0; j <= dd; j++) {
       num[k + j] -= c * den[j];
@@ -47,13 +48,16 @@ ExactMonicPolynomialDivision(std::vector<int64_t> num,
   return quo;
 }
 
-inline std::vector<int64_t> CyclotomicPolynomial(int d) {
-  std::vector<int64_t> num(d + 1, 0);
+// Phi_d, by dividing x^d - 1 by the Phi_e for the proper divisors e of d;
+// the coefficients are in Tint since they grow (beyond any machine integer
+// for large d)
+template <typename Tint> inline PolyZ<Tint> CyclotomicPolynomial(int d) {
+  PolyZ<Tint> num(d + 1, Tint(0));
   num[0] = -1;
   num[d] = 1;
   for (int e = 1; e < d; e++) {
     if (d % e == 0) {
-      num = ExactMonicPolynomialDivision(num, CyclotomicPolynomial(e));
+      num = ExactMonicPolynomialDivision(num, CyclotomicPolynomial<Tint>(e));
     }
   }
   return num;
@@ -262,14 +266,15 @@ PrimitiveCharacter(DirichletGroup const &G, std::vector<int64_t> const &t) {
  */
 template <typename T>
 std::vector<T> ReduceCyclotomic(std::vector<T> const &x, int64_t e) {
-  std::vector<int64_t> Phi = CyclotomicPolynomial(static_cast<int>(e));
+  using Tint = typename underlying_z_ring<T>::ring_type;
+  PolyZ<Tint> Phi = CyclotomicPolynomial<Tint>(static_cast<int>(e));
   int deg = static_cast<int>(Phi.size()) - 1;
   std::vector<T> r = x;
   for (int k = static_cast<int>(r.size()) - 1; k >= deg; k--) {
     T c = r[k];
     if (c != 0) {
       for (int j = 0; j <= deg; j++) {
-        r[k - deg + j] -= c * UniversalScalarConversion<T, int64_t>(Phi[j]);
+        r[k - deg + j] -= c * UniversalScalarConversion<T, Tint>(Phi[j]);
       }
     }
   }

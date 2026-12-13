@@ -60,8 +60,8 @@ HermitianGramStandard(RealifiedRing<T, Tint> const &ring) {
   int m = ring.m;
   int n = ring.n();
   MyMatrix<Tint> BW = ring.B * ring.W.transpose();
-  T s = UniversalScalarConversion<T, int64_t>(ring.s);
-  T nw = UniversalScalarConversion<T, int64_t>(ring.p);
+  T s = UniversalScalarConversion<T, Tint>(ring.s);
+  T nw = UniversalScalarConversion<T, Tint>(ring.p);
   T absD = 4 * nw - s * s;
   std::vector<std::vector<std::pair<T, T>>> h(m, std::vector<std::pair<T, T>>(m));
   for (int j = 0; j < m; j++) {
@@ -110,10 +110,10 @@ std::pair<T, T> DeterminantOverK(ImagQuadRing<T> const &ring,
 
 // Whether the nonzero rational x is a norm from Q_p(sqrt D).
 template <typename T, typename Tint>
-bool IsLocalNormQuadratic(T const &x, int64_t D, Tint const &p) {
+bool IsLocalNormQuadratic(T const &x, Tint const &D, Tint const &p) {
   PadicClass<Tint> cx = PadicFromRational<T, Tint>(x, p);
   PadicClass<Tint> cD =
-      PadicFromRational<T, Tint>(UniversalScalarConversion<T, int64_t>(D), p);
+      PadicFromRational<T, Tint>(UniversalScalarConversion<T, Tint>(D), p);
   return HilbertSymbolClass(cx, cD, p) == 1;
 }
 
@@ -165,17 +165,17 @@ std::optional<T> HermitianGenusMass(RealifiedRing<T, Tint> const &ring, [[maybe_
     return {};
   }
   int m = ring.m;
-  int64_t D = ring.s * ring.s - 4 * ring.p;
+  Tint D = ring.s * ring.s - Tint(4) * ring.p;
   if (!IsFundamentalDiscriminant(D)) {
 #ifdef DEBUG_HERMITIAN_MASS
     os << "HMASS: " << D << " is not a fundamental discriminant\n";
 #endif
     return {};
   }
-  int64_t absD = -D;
+  Tint absD = -D;
   // unimodular at every prime iff det B = |D|^m
   T detB = DeterminantMat(UniversalMatrixConversion<T, Tint>(ring.B));
-  T target = MyPow<T>(UniversalScalarConversion<T, int64_t>(absD), m);
+  T target = MyPow<T>(UniversalScalarConversion<T, Tint>(absD), m);
   if (T_abs(detB) != target) {
 #ifdef DEBUG_HERMITIAN_MASS
     os << "HMASS: the lattice is not unimodular, det B = " << detB << "\n";
@@ -185,8 +185,9 @@ std::optional<T> HermitianGenusMass(RealifiedRing<T, Tint> const &ring, [[maybe_
   // the standard mass
   T mass = MyPowSigned<T>(UniversalScalarConversion<T, int64_t>(2), 1 - m);
   for (int i = 1; i <= m; i++) {
-    int64_t chi = (i % 2 == 1) ? D : 1;
-    T Lval = -GeneralizedBernoulli<T>(i, chi) / UniversalScalarConversion<T, int64_t>(i);
+    Tint chi = (i % 2 == 1) ? D : Tint(1);
+    T Lval = -GeneralizedBernoulli<T, Tint>(i, chi) /
+             UniversalScalarConversion<T, int64_t>(i);
     mass *= T_abs(Lval);
   }
   // the discriminant class
@@ -211,7 +212,7 @@ std::optional<T> HermitianGenusMass(RealifiedRing<T, Tint> const &ring, [[maybe_
       norm_gen = GcdPair(norm_gen, val);
     }
   }
-  for (Tint const &p : PrimeDivisors(UniversalScalarConversion<Tint, int64_t>(absD))) {
+  for (Tint const &p : PrimeDivisors(absD)) {
     bool d_is_norm = IsLocalNormQuadratic(d, D, p);
     T lambda;
     if (p != 2) {
@@ -221,12 +222,7 @@ std::optional<T> HermitianGenusMass(RealifiedRing<T, Tint> const &ring, [[maybe_
         lambda = (MyPowSigned<T>(UniversalScalarConversion<T, Tint>(p), m / 2) + UniversalScalarConversion<T, int64_t>(d_is_norm ? 1 : -1)) / T(2);
       }
     } else {
-      int e = 0;
-      int64_t work = absD;
-      while (work % 2 == 0) {
-        work /= 2;
-        e++;
-      }
+      int e = IntegerValuation(absD, 2);
       int v2 = 0;
       Tint ng = T_abs(norm_gen);
       Tint two(2);

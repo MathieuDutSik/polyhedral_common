@@ -64,10 +64,9 @@
 // Phi_d with coefficients in T (CyclotomicPolynomial of
 // CyclotomicArithmetic.h).
 template <typename T> std::vector<T> CyclotomicPolynomialCoeffs(int d) {
-  std::vector<T> res;
-  for (int64_t c : CyclotomicPolynomial(d)) {
-    res.push_back(UniversalScalarConversion<T, int64_t>(c));
-  }
+  using Tint = typename underlying_z_ring<T>::ring_type;
+  std::vector<T> res =
+      UniversalStdVectorScalarConversion<T, Tint>(CyclotomicPolynomial<Tint>(d));
 #ifdef SANITY_CHECK_ISOMETRY_GLUE_FACTORS
   // of degree phi(d), and prod_{e | d} Phi_e = x^d - 1
   if (static_cast<int64_t>(res.size()) - 1 != EulerPhi(d)) {
@@ -77,10 +76,8 @@ template <typename T> std::vector<T> CyclotomicPolynomialCoeffs(int d) {
   std::vector<T> prod{T(1)};
   for (int e = 1; e <= d; e++) {
     if (d % e == 0) {
-      std::vector<T> phi_e;
-      for (int64_t c : CyclotomicPolynomial(e)) {
-        phi_e.push_back(UniversalScalarConversion<T, int64_t>(c));
-      }
+      std::vector<T> phi_e = UniversalStdVectorScalarConversion<T, Tint>(
+          CyclotomicPolynomial<Tint>(e));
       prod = PolyProductCoeffs(prod, phi_e);
     }
   }

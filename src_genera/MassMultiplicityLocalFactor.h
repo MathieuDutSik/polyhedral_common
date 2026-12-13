@@ -367,29 +367,19 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       pW *= MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(p), Wn);
       MyMatrix<T> Binv = Inverse(GramX);
       T pe = MyPow<T>(UniversalScalarConversion<T, int64_t>(p), e);
-      ModRowsI64 Be(m, std::vector<int64_t>(m));
-      for (int i = 0; i < m; i++) {
-        for (int j = 0; j < m; j++) {
-          T x = Binv(i, j) * pe;
-          Tint den = GetDenominator_z(x);
-          Tint inv = mod_inv(ResInt(den, pW), pW);
-          Tint v = ResInt(Tint(GetNumerator_z(x) * inv), pW);
-          if (v < 0) {
-            v += pW;
-          }
-          Be[i][j] = UniversalScalarConversion<int64_t, Tint>(v);
-        }
-      }
+      T_residue pW_r = ResidueModulusOf(pW);
+      ModRowsI64 Be = ResidueRowsOfRational<T, Tint>(MyMatrix<T>(Binv * pe),
+                                                     pW_r, false);
       LocalImageOrder order;
       std::vector<ModRowsI64> Lie = ResidueMatrices(
-          IntegralLieLatticeColumns<T, Tint>(GramX, {}), ResidueModulusOf(pW));
+          IntegralLieLatticeColumns<T, Tint>(GramX, {}), pW_r);
       opt = LocalOrthogonalImageGenerators(A_mod, Be, {}, {}, {}, Lie, p, c, e,
                                            bounds, &order);
       gens_over_Q = opt.has_value();
 #ifdef DEBUG_MULTIPLICITY_LOCAL_FACTOR
       os << "MULT_FACTOR: p=" << p << " generators of the image "
          << (opt ? static_cast<long>(opt->size()) : -1L) << ", |image|="
-         << LocalImageOrderValue(order, p) << "\n";
+         << LocalImageOrderValue<Tint>(order, p) << "\n";
 #endif
     }
     // a center K beyond the pi-adic search: the same generators within the
@@ -400,32 +390,12 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       pW *= MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(p), Wn);
       MyMatrix<T> Binv = Inverse(GramX);
       T pe = MyPow<T>(UniversalScalarConversion<T, int64_t>(p), e);
-      ModRowsI64 Be(m, std::vector<int64_t>(m));
-      for (int i = 0; i < m; i++) {
-        for (int j = 0; j < m; j++) {
-          T x = Binv(i, j) * pe;
-          Tint den = GetDenominator_z(x);
-          Tint inv = mod_inv(ResInt(den, pW), pW);
-          Tint v = ResInt(Tint(GetNumerator_z(x) * inv), pW);
-          if (v < 0) {
-            v += pW;
-          }
-          Be[i][j] = UniversalScalarConversion<int64_t, Tint>(v);
-        }
-      }
+      T_residue pW_r = ResidueModulusOf(pW);
+      ModRowsI64 Be = ResidueRowsOfRational<T, Tint>(MyMatrix<T>(Binv * pe),
+                                                     pW_r, false);
       auto to_cols = [&](MyMatrix<T> const &Y) -> ModRowsI64 {
-        ModRowsI64 Ym(m, std::vector<int64_t>(m));
-        for (int i = 0; i < m; i++) {
-          for (int j = 0; j < m; j++) {
-            // residues modulo p^W, which is all the generators read
-            Tint v = ResInt(UniversalScalarConversion<Tint, T>(Y(j, i)), pW);
-            if (v < 0) {
-              v += pW;
-            }
-            Ym[i][j] = UniversalScalarConversion<int64_t, Tint>(v);
-          }
-        }
-        return Ym;
+        // residues modulo p^W, which is all the generators read
+        return ResidueRowsOfRational<T, Tint>(Y, pW_r, true);
       };
       std::vector<ModRowsI64> Om, Lam;
       for (auto const &W2 : OmegaX) {
@@ -441,7 +411,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       }
       std::vector<ModRowsI64> LieX = ResidueMatrices(
           IntegralLieLatticeColumns<T, Tint>(GramX, CommColsX),
-          ResidueModulusOf(pW));
+          pW_r);
       // for a quaternion order, the forms B(w x, y) = x W GramX y^T, w in
       // the trace dual (the integral points of their span), as residues
       // modulo p^W
@@ -452,17 +422,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
           Ls.push_back(MyMatrix<T>(W2 * GramX));
         }
         for (auto const &N : QuatIntegralPoints<T, Tint>(Ls, m)) {
-          ModRowsI64 Nm(m, std::vector<int64_t>(m));
-          for (int i = 0; i < m; i++) {
-            for (int j = 0; j < m; j++) {
-              Tint v = ResInt(UniversalScalarConversion<Tint, T>(N(i, j)), pW);
-              if (v < 0) {
-                v += pW;
-              }
-              Nm[i][j] = UniversalScalarConversion<int64_t, Tint>(v);
-            }
-          }
-          Forms.push_back(Nm);
+          Forms.push_back(ResidueRowsOfRational<T, Tint>(N, pW_r, false));
         }
       }
       LocalImageOrder order;
@@ -476,7 +436,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       os << "MULT_FACTOR: p=" << p << " c=" << c << " e=" << e
          << " K-linear generators of the image "
          << (opt ? static_cast<long>(opt->size()) : -1L) << ", |image|="
-         << LocalImageOrderValue(order, p) << "\n";
+         << LocalImageOrderValue<Tint>(order, p) << "\n";
 #endif
     }
     if (!opt) {
@@ -529,32 +489,12 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       pW *= MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(p), Wn);
       MyMatrix<T> Binv = Inverse(GramX);
       T pe = MyPow<T>(UniversalScalarConversion<T, int64_t>(p), e);
-      ModRowsI64 Be(m, std::vector<int64_t>(m));
-      for (int i = 0; i < m; i++) {
-        for (int j = 0; j < m; j++) {
-          T x = Binv(i, j) * pe;
-          Tint den = GetDenominator_z(x);
-          Tint inv = mod_inv(ResInt(den, pW), pW);
-          Tint v = ResInt(Tint(GetNumerator_z(x) * inv), pW);
-          if (v < 0) {
-            v += pW;
-          }
-          Be[i][j] = UniversalScalarConversion<int64_t, Tint>(v);
-        }
-      }
+      T_residue pW_r = ResidueModulusOf(pW);
+      ModRowsI64 Be = ResidueRowsOfRational<T, Tint>(MyMatrix<T>(Binv * pe),
+                                                     pW_r, false);
       auto to_cols = [&](MyMatrix<T> const &Y) -> ModRowsI64 {
-        ModRowsI64 Ym(m, std::vector<int64_t>(m));
-        for (int i = 0; i < m; i++) {
-          for (int j = 0; j < m; j++) {
-            // residues modulo p^W, which is all the generators read
-            Tint v = ResInt(UniversalScalarConversion<Tint, T>(Y(j, i)), pW);
-            if (v < 0) {
-              v += pW;
-            }
-            Ym[i][j] = UniversalScalarConversion<int64_t, Tint>(v);
-          }
-        }
-        return Ym;
+        // residues modulo p^W, which is all the generators read
+        return ResidueRowsOfRational<T, Tint>(Y, pW_r, true);
       };
       std::vector<ModRowsI64> Om, Lam;
       for (auto const &W2 : OmegaX) {
@@ -570,7 +510,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       }
       std::vector<ModRowsI64> Lie3 = ResidueMatrices(
           IntegralLieLatticeColumns<T, Tint>(GramX, CommCols3),
-          ResidueModulusOf(pW));
+          pW_r);
       LocalImageOrder order_k;
       std::optional<std::vector<ModRowsI64>> kg = LocalOrthogonalImageGenerators(
           A_mod, Be, Om, Lam, {}, Lie3, p, c, e, bounds, &order_k);
@@ -639,7 +579,9 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
           }
         }
         if (all_in &&
-            static_cast<size_t>(std::llround(LocalImageOrderValue(order_k, p))) == listed_set.size()) {
+            LocalImageOrderValue<Tint>(order_k, p) ==
+                UniversalScalarConversion<Tint, uint64_t>(
+                    static_cast<uint64_t>(listed_set.size()))) {
           std::cerr << "MULT_FACTOR: SANITY: the K-linear generators lie in the "
                     << "pi-adic image, of the same order " << listed_set.size()
                     << " (p=" << p << ")\n";

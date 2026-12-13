@@ -179,7 +179,7 @@ CMOrder<T, Tint> CMOrderOfField(NumberField<T> const &K, bool maximal,
   if (d > 1) {
     theta_t(1) = 1;
   } else {
-    theta_t(0) = -UniversalScalarConversion<T, int64_t>(K.Phi[0]);
+    theta_t(0) = -UniversalScalarConversion<T, typename NumberField<T>::Tint>(K.Phi[0]);
   }
   MyVector<T> theta_e = Binv.transpose() * theta_t;
   if (!IsIntegralVector(theta_e)) {
@@ -276,10 +276,8 @@ RealifiedRing<T, Tint> CMOrderRealifiedRing(CMOrder<T, Tint> const &ord, int m,
   if (d == 2) {
     MyVector<Tint> e1 = ZeroVector<Tint>(2);
     e1(1) = 1;
-    ring.s = static_cast<long>(
-        UniversalScalarConversion<int64_t, Tint>(ord.trace_of(e1)));
-    ring.p = static_cast<long>(UniversalScalarConversion<int64_t, Tint>(
-        ord.trace_of(ord.product(e1, ord.conjugate(e1))) / Tint(2)));
+    ring.s = ord.trace_of(e1);
+    ring.p = ord.trace_of(ord.product(e1, ord.conjugate(e1))) / Tint(2);
   }
   ring.W = CMOrderRealified<T, Tint>(ord.mult_matrix(ord.theta), m);
   for (int a = 0; a < d; a++) {
@@ -352,7 +350,7 @@ read_cm_realified_ring(DescriptionTokenReader<Tint> &tr, std::ostream &os) {
   K.d = 0;
   K.deg = tr.next_int();
   for (int k = 0; k <= K.deg; k++) {
-    K.Phi.push_back(ParseScalar<int64_t>(tr.next()));
+    K.Phi.push_back(ParseScalar<typename NumberField<T>::Tint>(tr.next()));
   }
   if (K.Phi[K.deg] != 1) {
     std::cerr << "CMORDER: the polynomial of theta must be monic\n";

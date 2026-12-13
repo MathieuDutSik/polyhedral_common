@@ -119,7 +119,7 @@ std::vector<int> KernelRanks(MyMatrix<T> const &P, int m) {
     if (m % d != 0) {
       continue;
     }
-    MyMatrix<T> Phi = EvaluatePolynomialMatrix(CyclotomicPolynomial(d), P);
+    MyMatrix<T> Phi = EvaluatePolynomialMatrix(CyclotomicPolynomial<Tint>(d), P);
     res.push_back(P.rows() - RankMat(Phi));
   }
   return res;

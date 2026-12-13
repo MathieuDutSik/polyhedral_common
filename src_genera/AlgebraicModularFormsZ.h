@@ -174,13 +174,13 @@ AmfZLevelData AmfZLevelOrbits(MyMatrix<Tint> const &G,
   classes are those of the family; level_j their level data, ListGen_i the
   generators of Aut(L_i).
  */
-struct AmfZRow {
-  std::map<std::tuple<size_t, size_t, size_t>, int64_t> entries;
+template <typename Tint> struct AmfZRow {
+  std::map<std::tuple<size_t, size_t, size_t>, Tint> entries;
   size_t n_neighbor = 0;
 };
 
 template <typename T, typename Tint, typename Tgroup>
-AmfZRow AmfZComputeRow(size_t i, Tint const &p_T, InvariantFamily<Tint> const &family,
+AmfZRow<Tint> AmfZComputeRow(size_t i, Tint const &p_T, InvariantFamily<Tint> const &family,
                        std::vector<MyMatrix<Tint>> const &ListGen_i,
                        std::vector<AmfZLevelData> const &level,
                        Tint const &N_T,
@@ -201,7 +201,7 @@ AmfZRow AmfZComputeRow(size_t i, Tint const &p_T, InvariantFamily<Tint> const &f
   // the sums of |X| times the number of lines of O sent to O2, divided by
   // |O| at the end
   std::map<std::tuple<size_t, size_t, size_t>, Tint> sums;
-  AmfZRow row;
+  AmfZRow<Tint> row;
   for (size_t i_orbit = 0; i_orbit < ListRepr.size(); i_orbit++) {
     ModVector eLine = ProjectiveLineOfIndex(n, p, ListRepr.at(i_orbit));
     std::optional<GenusNeighborBasis<T, Tint>> opt =
@@ -295,8 +295,7 @@ AmfZRow AmfZComputeRow(size_t i, Tint const &p_T, InvariantFamily<Tint> const &f
       throw TerminalException{1};
     }
 #endif
-    row.entries[key] =
-        UniversalScalarConversion<int64_t, Tint>(QuoInt(s, size_O));
+    row.entries[key] = QuoInt(s, size_O);
   }
 #ifdef TIMINGS_ALGEBRAIC_MODULAR_FORMS_Z
   os << "|AMFZ: class " << i << " p=" << p << ", " << ListRepr.size()
@@ -335,7 +334,7 @@ template <typename Tint, typename TintGroup> struct AmfZResult {
   std::vector<size_t> ListAdjoint;
   std::vector<size_t> ListNeighbor;
   // per prime, (row state, column state) -> entry
-  std::vector<std::map<std::pair<size_t, size_t>, int64_t>> ListHecke;
+  std::vector<std::map<std::pair<size_t, size_t>, Tint>> ListHecke;
 };
 
 template <typename Tint, typename TintGroup>
@@ -405,7 +404,9 @@ void AmfZCheckResult([[maybe_unused]] AmfZResult<Tint, TintGroup> const &res) {
     Tmass inv_aut =
         Tmass(1) / UniversalScalarConversion<Tmass, TintGroup>(res.ListAutOrder[j]);
     for (size_t size : res.ListOrbitSize[j]) {
-      weight.push_back(Tmass(static_cast<long>(size)) * inv_aut);
+      weight.push_back(UniversalScalarConversion<Tmass, uint64_t>(
+                           static_cast<uint64_t>(size)) *
+                       inv_aut);
     }
   }
   for (size_t ip = 0; ip < res.ListHecke.size(); ip++) {
@@ -414,9 +415,9 @@ void AmfZCheckResult([[maybe_unused]] AmfZResult<Tint, TintGroup> const &res) {
         res.ListHecke[res.ListAdjoint.empty() ? ip : res.ListAdjoint[ip]];
     for (auto const &[key, val] : H) {
       auto iter = H_adj.find({key.second, key.first});
-      int64_t val_t = (iter == H_adj.end()) ? 0 : iter->second;
-      if (Tmass(static_cast<long>(val)) * weight[key.first] !=
-          Tmass(static_cast<long>(val_t)) * weight[key.second]) {
+      Tint val_t = (iter == H_adj.end()) ? Tint(0) : iter->second;
+      if (UniversalScalarConversion<Tmass, Tint>(val) * weight[key.first] !=
+          UniversalScalarConversion<Tmass, Tint>(val_t) * weight[key.second]) {
         std::cerr << "AMFZ: the Hecke operator at p=" << res.ListPrime[ip]
                   << (res.ListPrimeName.empty() ? "" : " ")
                   << (res.ListPrimeName.empty() ? "" : res.ListPrimeName[ip])
@@ -434,7 +435,7 @@ void AmfZCheckResult([[maybe_unused]] AmfZResult<Tint, TintGroup> const &res) {
   auto dense = [&](size_t ip) -> MyMatrix<mpz_class> {
     MyMatrix<mpz_class> M = ZeroMatrix<mpz_class>(S, S);
     for (auto const &[key, val] : res.ListHecke[ip]) {
-      M(key.first, key.second) = mpz_class(static_cast<long>(val));
+      M(key.first, key.second) = UniversalScalarConversion<mpz_class, Tint>(val);
     }
     return M;
   };

@@ -165,10 +165,11 @@ TwoAdicSymbolFromSplitting(std::vector<SiegelJordanBlock<Tint>> const &blocks) {
     }
     auto &c = iter->second;
     if (b.kind == SiegelBlockKind::Unit) {
+      int u8 = static_cast<int>(ResModOf(b.unit, T_residue(8)));
       c[1] += 1;
-      c[2] = (c[2] * UniversalScalarConversion<int, Tint>(b.unit)) % 8;
+      c[2] = (c[2] * u8) % 8;
       c[3] = 1;
-      c[4] = (c[4] + UniversalScalarConversion<int, Tint>(b.unit)) % 8;
+      c[4] = (c[4] + u8) % 8;
     } else if (b.kind == SiegelBlockKind::H) {
       c[1] += 2;
       c[2] = (c[2] * 7) % 8;
@@ -1030,8 +1031,8 @@ std::optional<T> OverlatticeDensity(MyMatrix<T> const &S, MyMatrix<T> const &Tgr
     return {};
   }
   // det N = (-1)^{mP} det U up to squares
-  Tint detN = SignedPowerTint(mP, us.detU_unit);
-  int xi_N = kronecker_symbol<Tint>(SignedPowerTint(n_N / 2, detN), p);
+  Tint detN = SignedPower(mP, us.detU_unit);
+  int xi_N = kronecker_symbol<Tint>(SignedPower(n_N / 2, detN), p);
   if (mP == 0) {
     return AlphaUnimodularTarget<T, Tint>(S, p, n / 2, xi_N, cache);
   }
@@ -1094,8 +1095,8 @@ ComputeOverlatticeGenusData(MyMatrix<T> const &Tgram, Tint const &p,
   if (data.n_N % 2 != 0) {
     return {};
   }
-  Tint detN = SignedPowerTint(mP, us.detU_unit);
-  data.xi_N = kronecker_symbol<Tint>(SignedPowerTint(data.n_N / 2, detN), p);
+  Tint detN = SignedPower(mP, us.detU_unit);
+  data.xi_N = kronecker_symbol<Tint>(SignedPower(data.n_N / 2, detN), p);
   data.unimodular = (mP == 0);
   if (!data.unimodular) {
     data.classes = ElementaryOverlatticeClasses<T, Tint>(-us.P, p);
@@ -1552,7 +1553,7 @@ T LocalDensityAtPrime(MyMatrix<T> const &S, GenusDensityDataFull<T, Tint> const 
   Tint const &detT = data.odd.detT;
   if (ResInt(detT, p) != 0) {
     int k = data.odd.n / 2;
-    int xi_T = kronecker_symbol<Tint>(SignedPowerTint(k, detT), p);
+    int xi_T = kronecker_symbol<Tint>(SignedPower(k, detT), p);
     return AlphaUnimodularTarget<T, Tint>(S, p, k, xi_T, cache.siegel);
   }
   if (p == 2) {

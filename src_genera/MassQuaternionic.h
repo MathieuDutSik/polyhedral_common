@@ -462,14 +462,15 @@ std::tuple<int, int, int> AbelianPrimeDecomposition(int64_t n,
   Tint n_T = UniversalScalarConversion<Tint, int64_t>(n);
   int64_t pa = 1, np = n;
   if (p_T <= n_T) {
-    int64_t p = UniversalScalarConversion<int64_t, Tint>(p_T);
+    // p <= n: p is its own residue modulo n + 1
+    int64_t p = ResToSigned(ResModOf(p_T, static_cast<T_residue>(n) + 1));
     while (np % p == 0) {
       np /= p;
       pa *= p;
     }
   }
   // p modulo n, hence modulo n'
-  int64_t p = UniversalScalarConversion<int64_t, Tint>(ResInt(p_T, n_T));
+  int64_t p = ResToSigned(ResModOf(p_T, static_cast<T_residue>(n)));
   auto closure = [&](std::vector<int64_t> const &gens) -> size_t {
     std::set<int64_t> S{1};
     std::vector<int64_t> queue{1};
@@ -1115,38 +1116,14 @@ QuatLocalImageOrdersGenerators(MyMatrix<T> const &B,
   Tint pW = MyPow<Tint>(p_T, Wn);
   T pe(1);
   pe *= MyPow<T>(UniversalScalarConversion<T, int64_t>(p), e);
-  ModRowsI64 A_mod(m, std::vector<int64_t>(m)), Be(m, std::vector<int64_t>(m));
-  for (int i = 0; i < m; i++) {
-    for (int j = 0; j < m; j++) {
-      Tint av = ResInt(UniversalScalarConversion<Tint, T>(B(i, j)), pW);
-      if (av < 0) {
-        av += pW;
-      }
-      A_mod[i][j] = UniversalScalarConversion<int64_t, Tint>(av);
-      T x = Binv(i, j) * pe;
-      Tint den = GetDenominator_z(x);
-      Tint inv = mod_inv(ResInt(den, pW), pW);
-      Tint v = ResInt(Tint(GetNumerator_z(x) * inv), pW);
-      if (v < 0) {
-        v += pW;
-      }
-      Be[i][j] = UniversalScalarConversion<int64_t, Tint>(v);
-    }
-  }
   // the residues modulo p^W in [0, p^W): the searches only use the
   // matrices modulo p^W, and their entries may not fit in 64 bits
+  T_residue pW_r = ResidueModulusOf(pW);
+  ModRowsI64 A_mod = ResidueRowsOfRational<T, Tint>(B, pW_r, false);
+  ModRowsI64 Be =
+      ResidueRowsOfRational<T, Tint>(MyMatrix<T>(Binv * pe), pW_r, false);
   auto to_mod = [&](MyMatrix<T> const &Y) -> ModRowsI64 {
-    ModRowsI64 Ym(m, std::vector<int64_t>(m));
-    for (int i = 0; i < m; i++) {
-      for (int j = 0; j < m; j++) {
-        Tint v = ResInt(UniversalScalarConversion<Tint, T>(Y(i, j)), pW);
-        if (v < 0) {
-          v += pW;
-        }
-        Ym[i][j] = UniversalScalarConversion<int64_t, Tint>(v);
-      }
-    }
-    return Ym;
+    return ResidueRowsOfRational<T, Tint>(Y, pW_r, false);
   };
   std::vector<ModRowsI64> Om, LamM, FormsM;
   for (auto const &N : Forms) {
@@ -1176,7 +1153,7 @@ QuatLocalImageOrdersGenerators(MyMatrix<T> const &B,
   std::vector<MyMatrix<Tint>> LamInt =
       UniversalStdVectorMatrixConversion<Tint, T>(Lam);
   std::vector<ModRowsI64> Lie = ResidueMatrices(
-      IntegralLieLatticeColumns<T, Tint>(B, LamInt), ResidueModulusOf(pW));
+      IntegralLieLatticeColumns<T, Tint>(B, LamInt), pW_r);
   for (int cc = c; cc <= c_top; cc++) {
     LocalImageOrder ord;
     std::optional<std::vector<ModRowsI64>> opt = LocalOrthogonalImageGenerators(
@@ -1234,7 +1211,7 @@ int QuaternionicRank(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &End,
   if (c == 0 || e % (4 * c) != 0) {
     return 0;
   }
-  int r = static_cast<int>(std::llround(std::sqrt(static_cast<double>(e / (4 * c)))));
+  int r = IntegerSquareRoot<int>(e / (4 * c));
   if (4 * c * r * r != e) {
     return 0;
   }

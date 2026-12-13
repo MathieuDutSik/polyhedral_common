@@ -25,12 +25,7 @@
 
 // The residue in [0, ell - 1] of an integer.
 template <typename Tint> int64_t order_residue(Tint const &x, int64_t const &ell) {
-  Tint ell_T = UniversalScalarConversion<Tint, int64_t>(ell);
-  Tint r = x % ell_T;
-  if (r < 0) {
-    r += ell_T;
-  }
-  return UniversalScalarConversion<int64_t, Tint>(r);
+  return ResToSigned(ResModOf(x, static_cast<T_residue>(ell)));
 }
 
 // The residue modulo ell (a prime or not) of a rational whose denominator

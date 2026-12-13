@@ -130,13 +130,14 @@ struct GlueSubgroup {
 
 /*
   The sigma-stable isotropic subgroups of M = M1 (+) M2 meeting neither
-  summand, of order dividing max_order (0: any order), the trivial one
-  included, inside the elements killed by exponent (a power of q, 0: no
-  bound; the glue is killed by the resultant of the minimal polynomials
-  of the two sides, see GlueIsometryPairs). That submodule is closed under
-  the sums, sigma and the automorphisms, so it is listed alone: on a
-  generator of order q^k its coordinate is c q^(k - min(k, v)), c taken
-  modulo q^min(k, v), for exponent = q^v. They are grown one generator at a time from the candidates,
+  summand, of order dividing q^max_val (max_val < 0: any order), the
+  trivial one included, inside the elements killed by q^exp_val (exp_val <
+  0: no bound; the glue is killed by the resultant of the minimal
+  polynomials of the two sides, see GlueIsometryPairs). The bounds are
+  given by their valuations, the powers themselves being unbounded. That
+  submodule is closed under the sums, sigma and the automorphisms, so it
+  is listed alone: on a generator of order q^k its coordinate is c q^(k -
+  min(k, v)), c taken modulo q^min(k, v), for v = exp_val. They are grown one generator at a time from the candidates,
   the isotropic elements with both projections nonzero: a subgroup is the
   span of the sigma-orbits of its generators, and is kept when all its
   elements are isotropic (then the bilinear form vanishes on it too) and
@@ -154,6 +155,19 @@ struct GlueSubgroup {
   marked as known, and only the representatives are extended, which is
   enough since phi(span(Gamma, x)) = span(phi(Gamma), phi(x)).
  */
+// q^v, or cap + 1 when it exceeds cap (v >= 0, q >= 2).
+inline size_t QPowerCapped(int64_t q, int v, size_t cap) {
+  size_t uq = static_cast<size_t>(q);
+  size_t x = 1;
+  for (int i = 0; i < v; i++) {
+    if (x > cap / uq) {
+      return cap + 1;
+    }
+    x *= uq;
+  }
+  return x;
+}
+
 struct GlueSubgroupList {
   std::vector<GlueSubgroup> subgroups;
   // with action generators: perms[k][i] is the index of the image of
@@ -162,8 +176,8 @@ struct GlueSubgroupList {
 };
 
 inline std::optional<GlueSubgroupList>
-GlueSubgroups(PrimaryQuadModule const &M, size_t r1, int64_t max_order,
-              int64_t exponent, std::vector<ModuleAut> const &group_gens,
+GlueSubgroups(PrimaryQuadModule const &M, size_t r1, int max_val,
+              int exp_val, std::vector<ModuleAut> const &group_gens,
               std::vector<ModuleAut> const &action_gens,
               IsometryGlueBounds const &bounds) {
   size_t r = M.rank();
@@ -173,8 +187,12 @@ GlueSubgroups(PrimaryQuadModule const &M, size_t r1, int64_t max_order,
   size_t n_elt = 1;
   for (size_t i = 0; i < r; i++) {
     sub_ord[i] = M.ord[i];
-    if (exponent != 0 && exponent < M.ord[i]) {
-      sub_ord[i] = exponent;
+    if (exp_val >= 0) {
+      size_t o_i = static_cast<size_t>(M.ord[i]);
+      size_t pe = QPowerCapped(M.q, exp_val, o_i);
+      if (pe < o_i) {
+        sub_ord[i] = static_cast<int64_t>(pe);
+      }
     }
     mult[i] = M.ord[i] / sub_ord[i];
     size_t o = static_cast<size_t>(sub_ord[i]);
@@ -183,6 +201,9 @@ GlueSubgroups(PrimaryQuadModule const &M, size_t r1, int64_t max_order,
     }
     n_elt *= o;
   }
+  // the bound on the orders, q^max_val capped above n_elt (0: none); the
+  // orders are powers of q, so dividing it is being at most it
+  size_t max_order = (max_val < 0) ? 0 : QPowerCapped(M.q, max_val, n_elt);
   auto elt_of_index = [&](size_t idx) -> ModuleElt {
     ModuleElt x(r);
     for (size_t i = 0; i < r; i++) {
@@ -280,8 +301,7 @@ GlueSubgroups(PrimaryQuadModule const &M, size_t r1, int64_t max_order,
           if (!admissible[v]) {
             return {};
           }
-          if (max_order != 0 &&
-              static_cast<int64_t>(seen.size()) > max_order) {
+          if (max_order != 0 && seen.size() > max_order) {
             return {};
           }
           queue.push_back(v);
@@ -332,8 +352,7 @@ GlueSubgroups(PrimaryQuadModule const &M, size_t r1, int64_t max_order,
       if (!opt) {
         continue;
       }
-      int64_t order = static_cast<int64_t>(opt->size());
-      if (max_order != 0 && max_order % order != 0) {
+      if (max_order != 0 && opt->size() > max_order) {
         continue;
       }
       if (insert_orbit(*opt)) {
@@ -516,18 +535,12 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
     std::sort(primes.begin(), primes.end());
     primes.erase(std::unique(primes.begin(), primes.end()), primes.end());
   }
-  // the q-part of the resultant, 0 for no bound
-  auto exponent_at = [&](Tint const &q_i) -> int64_t {
+  // the valuation at q of the resultant, -1 for no bound
+  auto exponent_at = [&](Tint const &q_i) -> int {
     if (res_mu == 0) {
-      return 0;
+      return -1;
     }
-    Tint rest = UniversalScalarConversion<Tint, T>(res_mu);
-    Tint qe(1);
-    while (ResInt(rest, q_i) == 0) {
-      rest /= q_i;
-      qe *= q_i;
-    }
-    return UniversalScalarConversion<int64_t, Tint>(qe);
+    return IntegerValuation(UniversalScalarConversion<Tint, T>(res_mu), q_i);
   };
   if (target) {
     // the glue order is supported on these primes
@@ -596,18 +609,13 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
             M2.rank(), false));
       }
     }
-    int64_t max_order = 0;
-    if (target) {
-      Tint qe(1);
-      Tint rest = *target;
-      while (ResInt(rest, q_i) == 0) {
-        rest /= q_i;
-        qe *= q_i;
-      }
-      max_order = UniversalScalarConversion<int64_t, Tint>(qe);
-    }
+    // the q-part of the target order, by its valuation, and as a power
+    // capped above |M| (0: no target), which every subgroup order is below
+    int max_val = target ? IntegerValuation(*target, q_i) : -1;
+    size_t max_order =
+        target ? QPowerCapped(q, max_val, M.size()) : 0;
     std::optional<GlueSubgroupList> opt = GlueSubgroups(
-        M, M1.rank(), max_order, exponent_at(q_i),
+        M, M1.rank(), max_val, exponent_at(q_i),
         exact_orbits ? std::vector<ModuleAut>{} : group_gens,
         exact_orbits ? group_gens : std::vector<ModuleAut>{}, bounds);
 #ifdef SANITY_CHECK_ISOMETRY_GLUE
@@ -623,7 +631,7 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
     std::vector<size_t> new_index(opt->subgroups.size(), 0);
     for (size_t isg = 0; isg < opt->subgroups.size(); isg++) {
       GlueSubgroup const &sg = opt->subgroups[isg];
-      int64_t order = static_cast<int64_t>(sg.elements.size());
+      size_t order = sg.elements.size();
       if (max_order != 0 && order != max_order) {
         continue;
       }
@@ -644,7 +652,7 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
         vects.push_back(v);
       }
       lifts.push_back(vects);
-      orders.push_back(order);
+      orders.push_back(static_cast<int64_t>(order));
     }
 #ifdef DEBUG_ISOMETRY_GLUE
     os << "ISOM_GLUE: q=" << q << " |D1|=" << M1.size() << " |D2|="
@@ -654,7 +662,7 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
     for (auto const &perm : opt->perms) {
       std::vector<size_t> p(lifts.size());
       for (size_t isg = 0; isg < opt->subgroups.size(); isg++) {
-        int64_t order = static_cast<int64_t>(opt->subgroups[isg].elements.size());
+        size_t order = opt->subgroups[isg].elements.size();
         if (max_order == 0 || order == max_order) {
           p[new_index[isg]] = new_index[perm[isg]];
         }

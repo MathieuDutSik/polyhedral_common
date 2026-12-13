@@ -154,7 +154,7 @@ T StandardPMass(int n, Tint const &det, Tint const &p) {
     std_inv *= T(1) - T(1) / pk;
   }
   if (n % 2 == 0) {
-    Tint D = SignedPowerTint(s, det);
+    Tint D = SignedPower(s, det);
     // the Kronecker symbol (4 D / p): 0 at p = 2 and at p | D
     int eps = (p == 2) ? 0 : kronecker_symbol<Tint>(
                                  D, p);
@@ -182,9 +182,8 @@ template <typename T, typename Tint> T GenusMass(MyMatrix<T> const &Gram) {
   }
   if (n % 2 == 0) {
     // the conductor of the L-function, whose value is a sum of |d| terms
-    Tint d = FundamentalDiscriminantTint(SignedPowerTint(s, det));
-    std_mass = std_mass * LQuadraticValue<T>(
-                              s, UniversalScalarConversion<int64_t, Tint>(d));
+    Tint d = FundamentalDiscriminant(SignedPower(s, det));
+    std_mass = std_mass * LQuadraticValue<T, Tint>(s, d);
     // the Euler factors at the primes of the local symbols
     for (Tint const &p : primes) {
       T ps = MyPow<T>(UniversalScalarConversion<T, Tint>(p), s);

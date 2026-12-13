@@ -5,7 +5,8 @@
 // clang-format off
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
-#include "ResidueArithmetic.h"
+#include "MAT_Matrix.h"
+#include "MAT_MatrixPolynomial.h"
 #include <algorithm>
 #include <cstdint>
 #include <iostream>
@@ -81,11 +82,19 @@ inline void PolyCheckSameQ([[maybe_unused]] PolyQ const &a,
 #endif
 }
 
-// a polynomial with integer coefficients modulo q
-inline PolyQ PolyReduceSigned(std::vector<int64_t> const &a, T_small_prime q) {
+/*
+  Polynomials over Z: the coefficients by increasing degree, in the integer
+  type Tint (mpz_class, or a machine integer only where it cannot wrap).
+ */
+template <typename Tint> using PolyZ = std::vector<Tint>;
+
+// a polynomial with integer coefficients modulo q (ResModOf gives the
+// residues in [0, q) for any sign of the coefficients and cannot fail)
+template <typename Tint>
+inline PolyQ PolyReduceSigned(PolyZ<Tint> const &a, T_small_prime q) {
   std::vector<T_residue> r(a.size());
   for (size_t i = 0; i < a.size(); i++) {
-    r[i] = ResModSigned(a[i], q);
+    r[i] = ResModOf(a[i], q);
   }
   return PolyQ(q, std::move(r));
 }
@@ -289,12 +298,6 @@ inline PolyQ ReciprocalPolyQ(PolyQ const &g) {
   return PolyMonicQ(PolyQ(g.q, std::move(r)));
 }
 
-/*
-  Polynomials over Z (mpz), reduced modulo Phi_d (monic) and with the
-  coefficients modulo Q = q^N.
- */
-template <typename Tint> using PolyZ = std::vector<Tint>;
-
 // a polynomial modulo q lifted to its residues in [0, q)
 template <typename Tint> PolyZ<Tint> PolyZOfPolyQ(PolyQ const &a) {
   PolyZ<Tint> r(a.size());
@@ -304,15 +307,17 @@ template <typename Tint> PolyZ<Tint> PolyZOfPolyQ(PolyQ const &a) {
   return r;
 }
 
+// a polynomial over Z reduced modulo the monic Phi (Phi_d, or the minimal
+// polynomial of a generator), with the coefficients modulo Q = q^N in [0, Q)
 template <typename Tint>
-inline PolyZ<Tint> PolyZReduce(PolyZ<Tint> a, std::vector<int64_t> const &Phi,
+inline PolyZ<Tint> PolyZReduce(PolyZ<Tint> a, PolyZ<Tint> const &Phi,
                                Tint const &Q) {
   int deg = static_cast<int>(Phi.size()) - 1;
   for (int k = static_cast<int>(a.size()) - 1; k >= deg; k--) {
     Tint c = a[k];
     if (c != 0) {
       for (int j = 0; j <= deg; j++) {
-        a[k - deg + j] -= c * UniversalScalarConversion<Tint, int64_t>(Phi[j]);
+        a[k - deg + j] -= c * Phi[j];
       }
     }
   }

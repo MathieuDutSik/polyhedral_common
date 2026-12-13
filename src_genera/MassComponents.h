@@ -161,7 +161,7 @@ IsometryComponent<T> BuildIsometryComponent(MyMatrix<T> const &A,
 template <typename T, typename Tint>
 MyMatrix<T> CyclotomicKernel(MyMatrix<T> const &E, MyMatrix<T> const &P,
                              int d) {
-  MyMatrix<T> Phi = EvaluatePolynomialMatrix(CyclotomicPolynomial(d), P);
+  MyMatrix<T> Phi = EvaluatePolynomialMatrix(CyclotomicPolynomial<Tint>(d), P);
   MyMatrix<T> EPhi = E * Phi;
   MyMatrix<Tint> EPhi_i = UniversalMatrixConversion<Tint, T>(EPhi);
   // NullspaceIntTrMat gives the x with M x^T = 0

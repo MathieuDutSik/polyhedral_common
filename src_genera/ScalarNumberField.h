@@ -107,20 +107,22 @@ template <typename T> struct NumberField {
   // d > 0: Q(zeta_d) on the powers of zeta; d = 0: a field Q(theta) on the
   // powers of theta, with Phi the minimal polynomial of theta and conj the
   // complex conjugate of theta on the same basis
+  using Tint = typename underlying_z_ring<T>::ring_type;
   int64_t d;
   int deg;
-  std::vector<int64_t> Phi;
+  PolyZ<Tint> Phi;
   ElemE<T> conj;
 };
 
 template <typename T>
 inline ElemE<T> EReduce(std::vector<T> a, NumberField<T> const &K) {
+  using Tint = typename NumberField<T>::Tint;
   int deg = K.deg;
   for (int k = static_cast<int>(a.size()) - 1; k >= deg; k--) {
     T c = a[k];
     if (c != 0) {
       for (int j = 0; j <= deg; j++) {
-        a[k - deg + j] -= c * UniversalScalarConversion<T, int64_t>(K.Phi[j]);
+        a[k - deg + j] -= c * UniversalScalarConversion<T, Tint>(K.Phi[j]);
       }
     }
   }
@@ -266,8 +268,8 @@ inline ElemE<T> EPolyOfTheta(PolyQ const &g, NumberField<T> const &K) {
 
 // Tr(theta^k), k = 0, ..., kmax, theta a root of the monic f (by
 // increasing degree), from the coefficients of f by Newton's identities.
-template <typename T>
-inline std::vector<T> PowerTraces(std::vector<int64_t> const &f, int kmax) {
+template <typename T, typename Tint>
+inline std::vector<T> PowerTraces(PolyZ<Tint> const &f, int kmax) {
   int deg = static_cast<int>(f.size()) - 1;
   // f = x^deg + c_{deg-1} x^{deg-1} + ... + c_0
   std::vector<T> p(kmax + 1, T(0));
@@ -276,11 +278,11 @@ inline std::vector<T> PowerTraces(std::vector<int64_t> const &f, int kmax) {
     T s(0);
     // Newton: p_k + c_{deg-1} p_{k-1} + ... = -k c_{deg-k} for k <= deg
     for (int i = 1; i <= std::min(k - 1, deg); i++) {
-      s += UniversalScalarConversion<T, int64_t>(f[deg - i]) * p[k - i];
+      s += UniversalScalarConversion<T, Tint>(f[deg - i]) * p[k - i];
     }
     if (k <= deg) {
       s += UniversalScalarConversion<T, int64_t>(k) *
-           UniversalScalarConversion<T, int64_t>(f[deg - k]);
+           UniversalScalarConversion<T, Tint>(f[deg - k]);
     }
     p[k] = -s;
   }
@@ -289,8 +291,8 @@ inline std::vector<T> PowerTraces(std::vector<int64_t> const &f, int kmax) {
 
 // The trace form on the powers of theta: the matrix (Tr(theta^{a + b}))
 // for 0 <= a, b < deg f, of determinant disc(f).
-template <typename T>
-inline MyMatrix<T> PowerTraceMatrix(std::vector<int64_t> const &f) {
+template <typename T, typename Tint>
+inline MyMatrix<T> PowerTraceMatrix(PolyZ<Tint> const &f) {
   int deg = static_cast<int>(f.size()) - 1;
   std::vector<T> pt = PowerTraces<T>(f, 2 * deg);
   MyMatrix<T> M(deg, deg);

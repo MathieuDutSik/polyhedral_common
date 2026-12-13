@@ -39,8 +39,9 @@
 template <typename T, typename Tint> struct RealifiedRing {
   int d = 1;
   int m = 0;
-  long s = 0;
-  long p = 0;
+  // omega^2 = s omega - p: the trace and the norm of omega, unbounded
+  Tint s{0};
+  Tint p{0};
   MyMatrix<Tint> W;
   // the complex conjugation on the realified E^m (CMOrder.h); empty for the
   // rings of the description files
@@ -49,7 +50,10 @@ template <typename T, typename Tint> struct RealifiedRing {
   std::vector<MyMatrix<Tint>> l_ring_basis;
   MyMatrix<Tint> B;
   int n() const { return d * m; }
-  ImagQuadRing<T> quad() const { return ImagQuadRing<T>{T(s), T(p)}; }
+  ImagQuadRing<T> quad() const {
+    return ImagQuadRing<T>{UniversalScalarConversion<T, Tint>(s),
+                           UniversalScalarConversion<T, Tint>(p)};
+  }
   // Whether g is in G: integral, R-linear and preserving B.
   template <typename Tf> bool in_group(MyMatrix<Tf> const &g) const {
     if (!IsIntegralMatrix(g)) {
@@ -107,7 +111,7 @@ template <typename T, typename Tint> struct RealifiedRing {
   (a, b) -> omega (a + b omega) = -p b + (a + s b) omega.
  */
 template <typename Tint>
-MyMatrix<Tint> get_omega_matrix(int const &m, long const &s, long const &p) {
+MyMatrix<Tint> get_omega_matrix(int const &m, Tint const &s, Tint const &p) {
   MyMatrix<Tint> W = ZeroMatrix<Tint>(2 * m, 2 * m);
   for (int j = 0; j < m; j++) {
     W(j, m + j) = 1;
@@ -123,10 +127,11 @@ MyMatrix<Tint> get_omega_matrix(int const &m, long const &s, long const &p) {
   omega h_b.
  */
 template <typename T, typename Tint>
-MyMatrix<Tint> get_real_form(int const &m, long const &s, long const &p,
+MyMatrix<Tint> get_real_form(int const &m, Tint const &s, Tint const &p,
                              MyMatrix<Tint> const &h_a,
                              MyMatrix<Tint> const &h_b) {
-  ImagQuadRing<T> ring{T(s), T(p)};
+  ImagQuadRing<T> ring{UniversalScalarConversion<T, Tint>(s),
+                       UniversalScalarConversion<T, Tint>(p)};
   std::vector<std::pair<T, T>> l_basis{{T(1), T(0)}, {T(0), T(1)}};
   MyMatrix<Tint> B(2 * m, 2 * m);
   for (int i = 0; i < m; i++) {
@@ -220,8 +225,8 @@ RealifiedRing<T, Tint> read_realified_ring(DescriptionTokenReader<Tint> &tr) {
     ring.d = 1;
   } else if (ring_name == "QuadraticImag") {
     ring.d = 2;
-    ring.s = tr.next_int();
-    ring.p = tr.next_int();
+    ring.s = ParseScalar<Tint>(tr.next());
+    ring.p = ParseScalar<Tint>(tr.next());
   } else {
     std::cerr << "RING: the ring should be Z or QuadraticImag, not "
               << ring_name << "\n";

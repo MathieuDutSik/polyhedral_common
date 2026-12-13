@@ -139,9 +139,9 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
       push(BernoulliNumbers<T>(k)[k]);
     } else if (task == "generalized_bernoulli") {
       int k;
-      int64_t D;
-      is >> k >> D;
-      push(GeneralizedBernoulli<T>(k, D));
+      std::string D_s;
+      is >> k >> D_s;
+      push(GeneralizedBernoulli<T, Tint>(k, ParseScalar<Tint>(D_s)));
     } else if (task == "euler_value") {
       int n, m;
       Tint detS, detT;

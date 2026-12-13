@@ -149,7 +149,7 @@ MaximalOrderOfSpanAt(std::vector<MyMatrix<T>> const &mats, Tint const &p,
           std::vector<int64_t> v(dim);
           for (int u = 0; u < dim; u++) {
             Tint cu = UniversalScalarConversion<Tint, T>(co(0, u));
-            v[u] = UniversalScalarConversion<int64_t, Tint>(ResInt(cu, p));
+            v[u] = ResToSigned(ResModOf(cu, static_cast<T_residue>(p_s)));
           }
           tri[(j * dim + i) * dim + k] = v;
         }

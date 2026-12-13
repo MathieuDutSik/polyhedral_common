@@ -78,20 +78,6 @@ struct AlbertTypeTwoMassBounds {
   QuadLValueMethod lvalue = QuadLValueMethod::Mpfr;
 };
 
-// The squarefree part of a positive integer.
-template <typename Tint> Tint SquarefreePart(Tint const &x) {
-  Tint res(1);
-  if (x > Tint(1)) {
-    std::map<Tint, size_t> fac = FactorsIntMap(x);
-    for (auto const &[q, mult] : fac) {
-      if (mult % 2 == 1) {
-        res *= q;
-      }
-    }
-  }
-  return res;
-}
-
 /*
   The imaginary quadratic field Q(sqrt(-d)), d > 0 squarefree, as the
   abelian CM field of conductor |disc| fixed by the kernel of the
@@ -146,8 +132,7 @@ int AlbertTypeTwoRankCandidate(MyMatrix<T> const &B,
   if (c == 0 || e % (4 * c) != 0) {
     return 0;
   }
-  int r = static_cast<int>(
-      std::llround(std::sqrt(static_cast<double>(e / (4 * c)))));
+  int r = IntegerSquareRoot<int>(e / (4 * c));
   if (r < 1 || 4 * c * r * r != e) {
     return 0;
   }
@@ -245,15 +230,14 @@ std::optional<T> RankOneHermitianMassOverK(MyMatrix<T> const &BM,
         if (!SqrtInK(d * UniversalScalarConversion<T, Tint>(Dq_T), K)) {
           continue;
         }
-        // a conductor: the character group modulo Dq is listed
-        int64_t Dq = UniversalScalarConversion<int64_t, Tint>(Dq_T);
+        // a conductor: the character group modulo N = lcm(n, |Dq|) is listed
         int64_t N = ConductorAsInt64(
             Tint(LCMpair(UniversalScalarConversion<Tint, int64_t>(FK.n),
                          Tint(T_abs(Dq_T)))));
         AbelianField FK2 = LiftAbelianField(FK, N);
         std::vector<int64_t> HE;
         for (int64_t a : FK2.H) {
-          if (kronecker_symbol<int64_t>(Dq, a) == 1) {
+          if (kronecker_symbol<Tint>(Dq_T, UniversalScalarConversion<Tint, int64_t>(a)) == 1) {
             HE.push_back(a);
           }
         }
@@ -409,7 +393,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
     }
 #endif
     Tint delta_i = UniversalScalarConversion<Tint, T>(delta0);
-    Tint d_i = SquarefreePart(delta_i);
+    Tint d_i = SquareFreePart(delta_i);
     Tint s2 = delta_i / d_i;
     Tint s_i = IntegerSquareRoot(s2);
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
@@ -863,10 +847,10 @@ template <typename T> T ZetaEvenOverPi(int i) {
 }
 
 // (L(r, chi_Df) / pi^r)^2, chi_Df of parity r (Df = 1: zeta(r), r even)
-template <typename T> T LValueOverPiSquared(int r, int64_t Df) {
-  int64_t f = (Df < 0) ? -Df : Df;
-  T Brc = GeneralizedBernoulli<T>(r, Df);
-  T fT = UniversalScalarConversion<T, int64_t>(f);
+template <typename T, typename Tint>
+T LValueOverPiSquared(int r, Tint const &Df) {
+  T Brc = GeneralizedBernoulli<T, Tint>(r, Df);
+  T fT = UniversalScalarConversion<T, Tint>(T_abs(Df));
   T res = fT / T(4);
   for (int t = 0; t < r; t++) {
     res *= T(4) / (fT * fT);
@@ -876,21 +860,6 @@ template <typename T> T LValueOverPiSquared(int r, int64_t Df) {
     fact *= UniversalScalarConversion<T, int64_t>(t);
   }
   return res * Brc * Brc / (fact * fact);
-}
-
-// The fundamental discriminant of Q(sqrt(x)), x a nonzero integer.
-template <typename Tint> int64_t FundamentalDiscriminantOf(Tint const &x) {
-  Tint ax = (x < 0) ? Tint(-x) : x;
-  Tint d = SquarefreePart(ax);
-  // d modulo 4, then that of -d when x < 0
-  bool is_fundamental = ResInt(d, Tint(4)) == ((x < 0) ? 3 : 1);
-  if (!is_fundamental) {
-    d *= 4;
-  }
-  if (x < 0) {
-    d = -d;
-  }
-  return UniversalScalarConversion<int64_t, Tint>(d);
 }
 
 // The exact square root of a nonnegative rational, if it is a square.
@@ -1118,7 +1087,7 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
     Forms = QuatIntegralPoints<T, Tint>(L, k);
   }
   // the discriminant field, from an invertible skew-adjoint element
-  int64_t Df = 0;
+  Tint Df(0);
   for (int t = 0; t < static_cast<int>(u.size()) && Df == 0; t++) {
     for (int s = -1; s <= 1 && Df == 0; s += 2) {
       MyMatrix<T> Y = u[t];
@@ -1140,7 +1109,7 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
 #endif
       T discs = (r % 2 == 0) ? *nrd : T(-*nrd);
       Tint num = GetNumerator_z(discs) * GetDenominator_z(discs);
-      Df = FundamentalDiscriminantOf<Tint>(num);
+      Df = FundamentalDiscriminant(num);
     }
   }
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
@@ -1159,7 +1128,7 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
   // the bad primes
   std::set<Tint> primes{Tint(2)};
   for (T const &x : {DeterminantMat(B), disc_u, QuatOrderDisc(O0, r), discD,
-                     UniversalScalarConversion<T, int64_t>(Df)}) {
+                     UniversalScalarConversion<T, Tint>(Df)}) {
     for (Tint const &q : PrimesOfRational<T, Tint>(x)) {
       primes.insert(q);
     }
@@ -1175,8 +1144,7 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
     for (int i = 0; i < r; i++) {
       pr *= pinv;
     }
-    int ch = kronecker_symbol<Tint>(
-        UniversalScalarConversion<Tint, int64_t>(Df), p);
+    int ch = kronecker_symbol<Tint>(Df, p);
     return res * (T(1) - UniversalScalarConversion<T, int64_t>(ch) * pr);
   };
   std::vector<TamagawaLocalData<T, Tint>> loc;
@@ -1239,7 +1207,7 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
   for (int i = 1; i < r; i++) {
     Lprod *= ZetaEvenOverPi<T>(i);
   }
-  T L2 = LValueOverPiSquared<T>(r, Df);
+  T L2 = LValueOverPiSquared<T, Tint>(r, Df);
   T Vinf(1);
   for (int i = 0; i < dim_u; i++) {
     Vinf *= T(2);
