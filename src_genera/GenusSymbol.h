@@ -17,7 +17,6 @@
 #include <cstdint>
 #include <map>
 #include <optional>
-#include <random>
 #include <sstream>
 #include <string>
 #include <tuple>
@@ -1450,54 +1449,31 @@ inline ModMatrix SublatticeGramModular(ModMatrix const &Gm, ModVector const &f,
 }
 
 /*
-  The last resort of the descent: all the linear forms mod p, first
-  non-zero coordinate 1, when there are at most 2^18 of them; otherwise
-  2^18 random ones.
+  The last resort of the descent: f(form) on all the linear forms mod p,
+  first non-zero coordinate 1 (an odometer, no total is formed), until f
+  returns true; whether it did.
  */
-inline std::vector<ModVector> AllLinearForms(int n, T_small_prime p) {
-  std::vector<ModVector> res;
-  uint64_t total = 1;
-  bool small = true;
-  for (int i = 0; i < n; i++) {
-    if (total > (uint64_t(1) << 18) / p) {
-      small = false;
-      break;
-    }
-    total *= p;
-  }
-  if (small) {
-    for (uint64_t idx = 1; idx < total; idx++) {
-      ModVector f(n);
-      uint64_t w = idx;
-      for (int i = 0; i < n; i++) {
-        f[i] = w % p;
-        w /= p;
+template <typename F>
+inline bool ForEachLinearForm(int n, T_small_prime p, F f) {
+  for (int k = 0; k < n; k++) {
+    ModVector form(n);
+    form[k] = 1;
+    while (true) {
+      if (f(form)) {
+        return true;
       }
-      int k = 0;
-      while (f[k] == 0) {
-        k++;
+      int i = k + 1;
+      while (i < n && form[i] == p - 1) {
+        form[i] = 0;
+        i++;
       }
-      if (f[k] == 1) {
-        res.push_back(f);
+      if (i == n) {
+        break;
       }
-    }
-    return res;
-  }
-  std::mt19937_64 gen(1);
-  std::uniform_int_distribution<T_residue> dist(0, p - 1);
-  for (int iter = 0; iter < (1 << 18); iter++) {
-    ModVector f(n);
-    bool zero = true;
-    for (int i = 0; i < n; i++) {
-      f[i] = dist(gen);
-      zero = zero && f[i] == 0;
-    }
-    if (!zero) {
-      NormalizeModVector(f, p);
-      res.push_back(f);
+      form[i]++;
     }
   }
-  return res;
+  return false;
 }
 
 /*
@@ -1508,9 +1484,9 @@ inline std::vector<ModVector> AllLinearForms(int n, T_small_prime p) {
   backwards: from a lattice locally isometric to T_{i+1}, some index p
   sublattice is locally isometric to T_i, and it is looked for among the
   kernels of SublatticeForms, of weight 2, 3 (and 4 at p = 2), and then of
-  AllLinearForms. An unguided search over all the keys reachable at each
-  level grows too fast (hundreds of keys after six steps at p = 2 in rank
-  10).
+  all the linear forms (ForEachLinearForm, a complete search). An unguided
+  search over all the keys reachable at each level grows too fast
+  (hundreds of keys after six steps at p = 2 in rank 10).
  */
 template <typename T, typename Tint>
 SymbolLattice<T> DescendToLocalSymbol(SymbolLattice<T> const &L,
@@ -1561,39 +1537,50 @@ SymbolLattice<T> DescendToLocalSymbol(SymbolLattice<T> const &L,
     bool found = false;
     // weight 2, 3 (and 4 at p = 2) in an adapted basis, then all forms
     int max_weight = (p == 2) ? 4 : 3;
-    for (int weight = 2; weight <= max_weight + 1 && !found; weight++) {
-      std::vector<ModVector> forms =
-          (weight <= max_weight) ? SublatticeForms<T, Tint>(cur.G, p, weight)
-                                 : AllLinearForms(n, ResidueModulusOf(p));
+    // the keys of the candidates from the residues of the Gram matrix
+    std::optional<std::pair<int, T_residue>> mod =
+        SymbolKeyModulus(p, scales[i]);
+    ModMatrix Gm;
+    if (mod) {
+      MyMatrix<T> G2 = (p == 2) ? MyMatrix<T>(T(2) * cur.G) : cur.G;
+      Gm = ModMatrixOfMatrix(G2, mod->second);
+    }
+    auto try_form = [&](ModVector const &f) -> bool {
+      bool match;
+      if (mod) {
+        std::optional<std::vector<int>> key = LocalSymbolKeyModular(
+            SublatticeGramModular(Gm, f, ResidueModulusOf(p), mod->second), p, mod->first);
+        match = key && *key == chain[i];
+      } else {
+        SymbolLattice<T> N = cur;
+        ApplyBasisChange(N, IndexPSublatticeChange<T, Tint>(f, p));
+        match = SymbolKeyAt<T, Tint>(N.G, p, scales[i]) == chain[i];
+      }
+      if (match) {
+        ApplyBasisChange(cur, IndexPSublatticeChange<T, Tint>(f, p));
+      }
+      return match;
+    };
+    for (int weight = 2; weight <= max_weight && !found; weight++) {
+      std::vector<ModVector> forms = SublatticeForms<T, Tint>(cur.G, p, weight);
 #ifdef DEBUG_GENUS_SYMBOL
       os << "GSYM: p=" << p << " step " << i << " weight " << weight << ", "
          << forms.size() << " forms\n";
 #endif
-      // the keys of the candidates from the residues of the Gram matrix
-      std::optional<std::pair<int, T_residue>> mod =
-          SymbolKeyModulus(p, scales[i]);
-      ModMatrix Gm;
-      if (mod) {
-        MyMatrix<T> G2 = (p == 2) ? MyMatrix<T>(T(2) * cur.G) : cur.G;
-        Gm = ModMatrixOfMatrix(G2, mod->second);
-      }
       for (auto const &f : forms) {
-        bool match;
-        if (mod) {
-          std::optional<std::vector<int>> key = LocalSymbolKeyModular(
-              SublatticeGramModular(Gm, f, ResidueModulusOf(p), mod->second), p, mod->first);
-          match = key && *key == chain[i];
-        } else {
-          SymbolLattice<T> N = cur;
-          ApplyBasisChange(N, IndexPSublatticeChange<T, Tint>(f, p));
-          match = SymbolKeyAt<T, Tint>(N.G, p, scales[i]) == chain[i];
-        }
-        if (match) {
-          ApplyBasisChange(cur, IndexPSublatticeChange<T, Tint>(f, p));
+        if (try_form(f)) {
           found = true;
           break;
         }
       }
+    }
+    // then all the forms: a sublattice in the next local class exists, so
+    // this complete search finds one
+    if (!found) {
+#ifdef DEBUG_GENUS_SYMBOL
+      os << "GSYM: p=" << p << " step " << i << ", all the forms\n";
+#endif
+      found = ForEachLinearForm(n, ResidueModulusOf(p), try_form);
     }
 #ifdef SANITY_CHECK_GENUS_SYMBOL
     if (!found) {

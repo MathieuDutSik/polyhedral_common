@@ -618,13 +618,13 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
         M, M1.rank(), max_val, exponent_at(q_i),
         exact_orbits ? std::vector<ModuleAut>{} : group_gens,
         exact_orbits ? group_gens : std::vector<ModuleAut>{}, bounds);
-#ifdef SANITY_CHECK_ISOMETRY_GLUE
     if (!opt) {
+      // a case not done: the q-part of D1 + D2 has more than max_module
+      // elements, or there are more than max_subgroup orbits of subgroups
       std::cerr << "ISOM_GLUE: the glue at q=" << q
                 << " exceeds the bounds\n";
       throw TerminalException{1};
     }
-#endif
     std::vector<std::vector<MyVector<T>>> lifts;
     std::vector<int64_t> orders;
     // the kept subgroups (of the order asked for) are a union of orbits

@@ -968,14 +968,15 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
         cert = IsotypicPiecesMaximalOrder<T, Tint, Tgroup>(
             *f.irrep, f.multiplicity, dets, gp, os);
       }
-#ifdef SANITY_CHECK_ISOMETRY_GLUE_FACTORS
       if (!cert) {
+        // a case not done: none of the three complete searches applies
+        // (maximal lattices not unique at a prime of G, a maximal order
+        // beyond the bounds, a commutant that is not a field)
         std::cerr << "ISOM_FACTORS: " << f.desc
                   << ": no complete search of the pieces for this "
                      "representation\n";
         throw TerminalException{1};
       }
-#endif
       std::vector<GroupLattice<T>> const &list_P = *cert;
       for (auto const &P : list_P) {
         if (OddSymbolFitsIn<Tint>(GenusSymbolOfGram<T, Tint>(P.gram), S,

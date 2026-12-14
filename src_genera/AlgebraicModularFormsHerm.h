@@ -149,6 +149,54 @@ bool HermLevelIsotropic(HermLatticeData<T, Tint> const &L,
 }
 
 /*
+  Whether the test of HermLevelIsotropic is defined on L / n L. Moving x by
+  y in n L changes h(x, x) by Tr h(x, y) + h(y, y), and h(y, y) is in
+  N(n) n(L), which need not be in Tr(n): over Q(sqrt -2), with P the prime
+  over 2 and L = O_E^4 with h = I, Tr(P) = 4 Z, while x and x + sqrt(-2) e_1
+  have h(x, x) = 4 and 6 for x = e_1 + e_2 + e_3 + e_4. The test is defined
+  when, at each prime of n, Tr h(b, y), h(y, y) and Tr h(y, y') are in Tr(n)
+  for b in a Z-basis of L and y, y' in a Z-basis of n L (h(y, y) is then a
+  sum of such terms, with integral coefficients).
+ */
+template <typename T, typename Tint>
+bool HermLevelIsotropyDefined(HermLatticeData<T, Tint> const &L,
+                              HermLevel<Tint> const &lev) {
+  int n = L.n();
+  MyMatrix<Tint> nL = HermIdealTimesLattice(L, lev.ideal);
+  auto in_tr = [&](MyVector<T> const &x) -> bool {
+    for (size_t i = 0; i < lev.l_prime.size(); i++) {
+      if (HermIdealVal<T, Tint>(*L.ord, lev.l_prime[i], x) < lev.l_tau[i]) {
+        return false;
+      }
+    }
+    return true;
+  };
+  // Tr h(u, v) = h(u, v) + h(v, u), as elements of E
+  auto tr_h = [&](MyVector<Tint> const &u, MyVector<Tint> const &v) -> MyVector<T> {
+    return L.herm(u, v) + L.herm(v, u);
+  };
+  for (int a = 0; a < nL.rows(); a++) {
+    MyVector<Tint> ya = GetMatrixRow(nL, a);
+    if (!in_tr(L.herm(ya, ya))) {
+      return false;
+    }
+    for (int b = a + 1; b < nL.rows(); b++) {
+      if (!in_tr(tr_h(ya, GetMatrixRow(nL, b)))) {
+        return false;
+      }
+    }
+    for (int k = 0; k < n; k++) {
+      MyVector<Tint> bk = ZeroVector<Tint>(n);
+      bk(k) = 1;
+      if (!in_tr(tr_h(bk, ya))) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/*
   The lines of L / n L: at a prime level the projective space of L / P L
   (every line, the level ones found by HermLevelIsotropic), otherwise the
   level lines only, enumerated over the N(n)^m vectors of L / n L and keyed

@@ -90,12 +90,12 @@ template <typename T, typename Tint> struct RealifiedRing {
       }
     }
     std::optional<std::pair<T, T>> opt = ring.gcd(l_x);
-#ifdef SANITY_CHECK_REALIFIED_RING
     if (!opt) {
+      // a case not done: R not principal, and the ideal of the entries not
+      // principal, so that the line has no primitive vector
       std::cerr << "RING: primitive, the gcd of the entries is not principal\n";
       throw TerminalException{1};
     }
-#endif
     MyVector<Tint> w(n());
     for (int j = 0; j < m; j++) {
       std::pair<T, T> y = ring.div({v(j), v(m + j)}, *opt);

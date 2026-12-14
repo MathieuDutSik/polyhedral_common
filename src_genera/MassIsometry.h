@@ -391,13 +391,14 @@ IsometryGenusMassComponents(MyMatrix<T> const &A, int order,
         GlueOrbit<typename underlying_z_ring<T>::ring_type>(
         q, mods, glue_gens, image_groups, image_proper, bounds.max_module,
         bounds.max_group, bounds.max_orbit, bounds.max_vertices, os);
-#ifdef SANITY_CHECK_ISOMETRY_MASS
     if (!opt) {
+      // a case not done: the orbit of the glue is beyond the bounds of the
+      // listing (max_module, max_group, max_orbit) and of the graph
+      // (max_vertices)
       std::cerr << "ISOM_MASS: the glue at q=" << q
                 << " exceeds the bounds of both the listing and the graph\n";
       throw TerminalException{1};
     }
-#endif
     opt->list_image = list_image;
 #ifdef DEBUG_ISOMETRY_MASS
     os << "ISOM_MASS: q=" << q << " |H_q|=" << opt->glue_order

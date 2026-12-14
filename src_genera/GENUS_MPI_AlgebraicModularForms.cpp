@@ -428,6 +428,13 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
       level_ell.push_back(ell);
     }
     N = HermGetLevel<T, Tint>(ord, l_fact, l_exp);
+    // a local property, the same for every class of the genus
+    if (!HermLevelIsotropyDefined(L0, *N)) {
+      std::cerr << "AMFH: the level " << N->name << " is not supported: "
+                << "h(x, x) modulo Tr(n) does not depend only on x modulo "
+                << "n L (a ramified dyadic level prime)\n";
+      throw TerminalException{1};
+    }
   }
   // The Hecke operators: every prime of E above the primes of ListPrime.
   std::vector<HermNeighborPrime<T, Tint>> l_np;

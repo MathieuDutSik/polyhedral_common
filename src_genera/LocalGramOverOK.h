@@ -71,7 +71,7 @@ LocalOKGramBasis(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
   int r = B.rows();
   int deg = static_cast<int>(lg.f.size()) - 1;
   int m = r / deg;
-  T_small_prime q_u = static_cast<T_small_prime>(q);
+  T_small_prime q_u = ResidueModulusOf(q);
   auto red = [&](T const &x) -> T_residue {
     return ResModOfRational<T, Tint>(x, q_u);
   };
@@ -106,8 +106,19 @@ LocalOKGramBasis(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
     v(k) = 1;
     try_add(v);
   }
+  // O_K / q O_K is a Frobenius ring, so that the free submodule spanned so
+  // far is a direct summand and extends to a basis: the random search ends
   uint64_t seed = 1;
-  for (int it = 0; it < 1000 && static_cast<int>(chosen.size()) < m; it++) {
+#ifdef SANITY_CHECK_LOCAL_GRAM_OVER_OK
+  int n_iter = 0;
+#endif
+  while (static_cast<int>(chosen.size()) < m) {
+#ifdef SANITY_CHECK_LOCAL_GRAM_OVER_OK
+    if (++n_iter > 100000) {
+      std::cerr << "ABQUAD: no local O_K-basis found\n";
+      throw TerminalException{1};
+    }
+#endif
     MyVector<T> v = ZeroVector<T>(r);
     for (int j = 0; j < r; j++) {
       seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
@@ -115,12 +126,6 @@ LocalOKGramBasis(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
     }
     try_add(v);
   }
-#ifdef SANITY_CHECK_LOCAL_GRAM_OVER_OK
-  if (static_cast<int>(chosen.size()) != m) {
-    std::cerr << "ABQUAD: no local O_K-basis found\n";
-    throw TerminalException{1};
-  }
-#endif
   return {chosen, LocalOKGramFromVectors(B, lg, chosen)};
 }
 
