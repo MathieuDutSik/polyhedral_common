@@ -115,9 +115,12 @@ StandardQuadraticMassAbelian(AbelianField const &FK, int m, bool disc_square,
 
   At an odd prime the factor only depends on the Jordan components: their
   scales s_i = v_p, ranks m_i and the square classes of their determinants
-  divided by pi^{s_i m_i} (QuadJordanBlock). At a dyadic prime unramified
-  over 2 it is Cho's formula (LocalFactorCho), and at a dyadic prime
-  ramified over 2 see LocalFactorDyadicRamified. The common index divisors
+  divided by pi^{s_i m_i} (QuadJordanBlock). At a dyadic prime, of any
+  ramification, it is the closed formula of Cho, Lee and Lee
+  (LocalFactorDyadic); the former methods, Cho's formula (LocalFactorCho)
+  for the primes unramified over 2 and the chain of overlattices
+  (LocalFactorDyadicRamified) for the others, remain as the check of
+  SANITY_CHECK_ABELIAN_QUADRATIC_MASS_EXTENSIVE. The common index divisors
   are not computed.
  */
 struct QuadJordanBlock {
@@ -397,7 +400,8 @@ inline int DyadicUnramifiedSquareClass(ElemE<T> const &d, LocalPrimeK<T> &P,
 
 /*
   The local factor at a dyadic prime p unramified over 2, after Cho
-  (Hecke: _local_factor_cho), from the Jordan decomposition. For each scale
+  (Hecke: _local_factor_cho), from the Jordan decomposition. Only used to
+  check LocalFactorDyadic (SANITY_CHECK_ABELIAN_QUADRATIC_MASS_EXTENSIVE). For each scale
   s, the residues of the diagonal of the Gram matrix scaled by
   2^{2 (s - S_j)} below s and divided by 2^s define the space of the
   vectors where they vanish, with the quadratic form x A x^T / 2^{s+1} on
@@ -609,7 +613,9 @@ inline T LocalFactorCho(std::vector<std::vector<ElemE<T>>> const &H,
   of the number of sublattices of index p of L_{i+1} isometric to L_i
   divided by the number of superlattices of index p of L_i isometric to
   L_{i+1}. The lattices are kept by their Gram matrices over K on local
-  bases; the factors do not depend on the rescaling.
+  bases; the factors do not depend on the rescaling. Only used to check
+  LocalFactorDyadic (SANITY_CHECK_ABELIAN_QUADRATIC_MASS_EXTENSIVE), which
+  agrees with it on every lattice of the CI.
  */
 template <typename T> using KMat = std::vector<std::vector<ElemE<T>>>;
 constexpr int QD_INF = 1 << 28;
@@ -1211,6 +1217,13 @@ inline std::optional<KMat<T>> IntegralOverlattice(KMat<T> const &G, LocalPrimeK<
     M. Kirschmer, Definite quadratic and hermitian forms with small class
     number, Habilitation, RWTH Aachen, 2016.
 
+  (The row c >= 2 e, b < e of that theorem, corrected in
+  LocalFactorUnimodularDyadic below, is also shown to be wrong in Remark 8.4
+  of Cho, Lee and Lee, A uniform closed formula for local densities of
+  dyadic quadratic lattices, on a lattice of rank 4 over Q_2(2^(1/3)) of
+  factor 240, the value of LocalFactorUnimodularDyadic. Both corrections
+  agree with their Theorem 8.1, LocalFactorDyadic.)
+
   Let L be unimodular of rank 2 r >= 4 over the dyadic o = o_p, q = |o / p|,
   e = ord(2), pi a uniformizer, Q(x) = Phi(x, x), with
 
@@ -1475,6 +1488,325 @@ inline T LocalFactorDyadicRamified(KMat<T> const &H, LocalPrimeK<T> &P) {
 }
 
 /*
+  The local density at a dyadic prime p, of any ramification index e, by
+  the closed formula of
+
+    S. Cho, C.-H. Lee, J. Lee, A uniform closed formula for local densities
+    of dyadic quadratic lattices, Theorem 8.1,
+
+  computed from one Jordan splitting L = sum_j L_j as in their Remark 8.2.
+  For 0 <= i <= s_t + e (s_t the largest scale, the scales shifted so that
+  the smallest is 0), A_i = {x : h(x, L) in p^i} has on the Jordan basis
+  the Gram matrix of g_i = pi^-i h given by the blocks pi^|j - i| C_j, C_j
+  the unimodular Gram matrix of pi^-j h on L_j. A basis of A_i is reduced
+  as in their Lemma 6.1: at most two vectors have a norm of valuation below
+  e, and then of opposite parities nu and omega. Then
+  B_i = {x in A_i : g_i(x) in 2o} is spanned by pi^ceil((e - nu)/2) v_1,
+  pi^ceil((e - omega)/2) v_2 and the other vectors, lambda_i = length(A_i /
+  B_i) is the sum of the two exponents, and V^i is the quotient of
+  B_i / pi B_i by the radical of the form g_i / 2. With m_i the rank of the
+  components of scale above i,
+
+    N = n e + sum_j j n_j - (n - 1) lambda_0
+        + sum_{i < s_t} binom(m_i + lambda_i - lambda_{i+1}, 2)   (6.16)
+
+  and beta = #I_odd - sum_{i <= s_t + e - 2} l_i (7.11), l_i = 1 when g_{i+1}
+  represents a norm of valuation e - 1 on A_{i+1} (7.7). The density is
+
+    2^{beta + #I_ev - 1} q^N prod_{I_ev} (1 - eps_i q^-r_i) P_{r_i - 1}(q)
+                             prod_{I_odd} P_{r_i}(q),
+
+  I_ev and I_odd the i with V^i of even and odd dimension 2 r_i or
+  2 r_i + 1, eps_i the type of V^i and P_a(q) = prod_{j <= a} (1 - q^-2j).
+  The second component of the result is sum_j j n_j, the valuation of the
+  determinant of the shifted lattice.
+ */
+template <typename T>
+inline std::pair<T, int> LocalDensityDyadic(KMat<T> const &G, LocalPrimeK<T> &P,
+                                            FiniteField const &F) {
+  NumberField<T> const &K = P.K;
+  int n = static_cast<int>(G.size());
+  int e = P.e;
+  T q = UniversalScalarConversion<T, typename underlying_z_ring<T>::ring_type>(P.qf);
+  std::vector<LocalJordanComponent<T>> comps = LocalJordanSplit(
+      G, K, PrimeValuation<T>{P.q, 1, &P}, JordanForm::Quadratic, &P.pi);
+  int s0 = comps[0].s;
+  // the unimodular blocks C, the shifted scale of each, and the scale of
+  // each basis vector
+  std::vector<KMat<T>> blocks;
+  std::vector<int> block_scale;
+  std::vector<int> vec_scale;
+  int D = 0;
+  for (auto const &C : comps) {
+    ElemE<T> sc = PiPower(-C.s, P);
+    for (auto const &Gp : C.pieces) {
+      blocks.push_back(ScaleKMat(Gp, sc, K));
+      block_scale.push_back(C.s - s0);
+      for (size_t a = 0; a < Gp.size(); a++) {
+        vec_scale.push_back(C.s - s0);
+      }
+    }
+    D += (C.s - s0) * C.rank();
+  }
+  int st = comps.back().s - s0;
+  int imax = st + e;
+  ElemE<T> zero(K.deg, T(0));
+  auto val = [&](ElemE<T> const &x) -> int {
+    return x.is_zero() ? QD_INF : LocalVal(x, P);
+  };
+  // v_b <- v_b + c v_a on the Gram matrix M
+  auto add_multiple = [&](KMat<T> &M, int b, int a, ElemE<T> const &c) -> void {
+    for (int t = 0; t < n; t++) {
+      M[b][t] += EMul(c, M[a][t], K);
+    }
+    for (int t = 0; t < n; t++) {
+      M[t][b] += EMul(c, M[t][a], K);
+    }
+  };
+  std::vector<int> lambda(imax + 1), nu(imax + 1), om(imax + 1);
+  std::vector<std::pair<int, int>> V(imax + 1);
+  for (int i = 0; i <= imax; i++) {
+    KMat<T> M(n, std::vector<ElemE<T>>(n, zero));
+    int pos = 0;
+    for (size_t k = 0; k < blocks.size(); k++) {
+      ElemE<T> sc = PiPower(std::abs(block_scale[k] - i), P);
+      int sz = static_cast<int>(blocks[k].size());
+      for (int a = 0; a < sz; a++) {
+        for (int b = 0; b < sz; b++) {
+          M[pos + a][pos + b] = EMul(blocks[k][a][b], sc, K);
+        }
+      }
+      pos += sz;
+    }
+    // Lemma 6.1: the norms of valuation below e reduced to at most two
+    std::vector<int> piv;
+    while (true) {
+      bool changed = false;
+      for (int b = 0; b < n && !changed; b++) {
+        if (std::find(piv.begin(), piv.end(), b) != piv.end()) {
+          continue;
+        }
+        int vb = val(M[b][b]);
+        if (vb >= e) {
+          continue;
+        }
+        for (int a : piv) {
+          int va = val(M[a][a]);
+          if ((vb - va) % 2 == 0) {
+            // g(v_b + c v_a) = g(v_b) + c^2 g(v_a) mod 2, c = u pi^k with
+            // u^2 the residue of g(v_b) / (pi^2k g(v_a)) (characteristic 2)
+            int k = (vb - va) / 2;
+            ElemE<T> x =
+                LocalShift(EMul(M[b][b], EInv(M[a][a], K), K), 2 * k, P);
+            ElemE<T> u = LiftResidue(
+                FqFrobenius(F, LocalResidue(x, P), F.f - 1), K);
+            add_multiple(M, b, a, EMul(u, PiPower(k, P), K));
+            changed = true;
+            break;
+          }
+        }
+      }
+      if (changed) {
+        continue;
+      }
+      int best = -1, best_v = e;
+      for (int b = 0; b < n; b++) {
+        if (std::find(piv.begin(), piv.end(), b) != piv.end()) {
+          continue;
+        }
+        int vb = val(M[b][b]);
+        if (vb < best_v) {
+          best_v = vb;
+          best = b;
+        }
+      }
+      if (best < 0) {
+        break;
+      }
+      piv.push_back(best);
+    }
+#ifdef SANITY_CHECK_ABELIAN_QUADRATIC_MASS
+    if (piv.size() > 2 ||
+        (piv.size() == 2 && (val(M[piv[0]][piv[0]]) - val(M[piv[1]][piv[1]])) % 2 == 0)) {
+      std::cerr << "ABQUAD: the reduction of Lemma 6.1 failed\n";
+      throw TerminalException{1};
+    }
+#endif
+    nu[i] = QD_INF;
+    om[i] = QD_INF;
+    lambda[i] = 0;
+    for (int a : piv) {
+      int va = val(M[a][a]);
+      if (va < nu[i]) {
+        om[i] = nu[i];
+        nu[i] = va;
+      } else {
+        om[i] = va;
+      }
+      // B_i: v_a scaled by pi^ceil((e - va) / 2)
+      int k = (e - va + 1) / 2;
+      lambda[i] += k;
+      ElemE<T> sc = PiPower(k, P);
+      for (int t = 0; t < n; t++) {
+        M[a][t] = EMul(M[a][t], sc, K);
+      }
+      for (int t = 0; t < n; t++) {
+        M[t][a] = EMul(M[t][a], sc, K);
+      }
+    }
+    // the form g_i / 2 on B_i / pi B_i, upper triangular
+    FqMat Q(n, std::vector<FqElt>(n));
+    for (int a = 0; a < n; a++) {
+      Q[a][a] = LocalResidue(M[a][a] * (T(1) / T(2)), P);
+      for (int b = a + 1; b < n; b++) {
+        Q[a][b] = LocalResidue(M[a][b], P);
+      }
+    }
+    V[i] = QuadFormTypeChar2(Q, F);
+  }
+  // N, by (6.16)
+  int64_t N = static_cast<int64_t>(n) * e + D - static_cast<int64_t>(n - 1) * lambda[0];
+  for (int i = 0; i < st; i++) {
+    int64_t mi = 0;
+    for (int sv : vec_scale) {
+      if (sv > i) {
+        mi++;
+      }
+    }
+    int64_t x = mi + lambda[i] - lambda[i + 1];
+    N += x * (x - 1) / 2;
+  }
+  // beta, by (7.11), and the residual factors
+  auto qpow = [&](int64_t k) -> T { return QPowRat(q, k); };
+  auto Pa = [&](int a) -> T {
+    T r(1);
+    for (int j = 1; j <= a; j++) {
+      r *= T(1) - qpow(-2 * j);
+    }
+    return r;
+  };
+  int beta = 0;
+  int n_ev = 0;
+  T prod(1);
+  for (int i = 0; i <= imax; i++) {
+    int dv = V[i].first;
+    if (dv == 0) {
+      continue;
+    }
+    int r = dv / 2;
+    if (dv % 2 == 0) {
+      n_ev++;
+      prod *= (T(1) - T(V[i].second) * qpow(-r)) * Pa(r - 1);
+    } else {
+      beta++;
+      prod *= Pa(r);
+    }
+  }
+  for (int i = 0; i + 2 <= imax; i++) {
+    // g_{i+1} represents a norm of valuation e - 1
+    bool ell = false;
+    for (int v : {nu[i + 1], om[i + 1]}) {
+      if (v <= e - 1 && (e - 1 - v) % 2 == 0) {
+        ell = true;
+      }
+    }
+    if (ell) {
+      beta--;
+    }
+  }
+  T dens = QPowRat(T(2), beta + n_ev - 1) * qpow(N) * prod;
+  return {dens, D};
+}
+
+/*
+  The local factor at a dyadic prime p from the local density beta_L of
+  LocalDensityDyadic, with the normalization of Kirschmer (Habilitation,
+  Definition 4.2.6, as recalled in Remark 8.4 of Cho, Lee and Lee): for n =
+  2 r,
+
+    lambda(L) beta_L = q^{((n + 1) D_L - (n - 1) d_Delta) / 2 + 2 r e}
+                       (1 - chi q^-r) P_{r-1}(q),
+
+  D_L the valuation of the determinant, d_Delta the exponent of the
+  discriminant of K_p(sqrt Delta), Delta = (-1)^r det, and chi = 1, -1, 0 as
+  that algebra is split, unramified or ramified; for n = 2 r + 1,
+
+    lambda(L) beta_L = q^{(n + 1) D_L / 2 + 2 r e} P_r(q),
+
+  the exponent 2 r e in both cases (checked against the former methods:
+  Cho's formula and the chain of overlattices).
+
+  The factor does not change when the form is scaled, so D_L is taken on
+  the lattice shifted to the scale o.
+ */
+template <typename T>
+inline T LocalFactorDyadic(KMat<T> const &H, LocalPrimeK<T> &P) {
+  NumberField<T> const &K = P.K;
+  int n = static_cast<int>(H.size());
+  if (n == 1) {
+    return T(1);
+  }
+  FiniteField F = MakeFiniteField(static_cast<T_small_prime>(P.q), P.g);
+  T q = UniversalScalarConversion<T, typename underlying_z_ring<T>::ring_type>(P.qf);
+  int e = P.e;
+  auto [dens, D] = LocalDensityDyadic(H, P, F);
+  int r = n / 2;
+  T Pr(1);
+  for (int j = 1; j <= (n % 2 == 0 ? r - 1 : r); j++) {
+    Pr *= T(1) - QPowRat(q, -2 * j);
+  }
+  int64_t exp2 = static_cast<int64_t>(n + 1) * D + 4 * static_cast<int64_t>(r) * e;
+  T res = Pr;
+  if (n % 2 == 0) {
+    ElemE<T> Delta = DetK(H, K);
+    if (r % 2 == 1) {
+      Delta = -Delta;
+    }
+    int vd = LocalVal(Delta, P);
+    int dD, chi;
+    if (vd % 2 != 0) {
+      dD = 2 * e + 1;
+      chi = 0;
+    } else {
+      int c = QuadDefect(Delta, P, F);
+      if (c == QD_INF) {
+        dD = 0;
+        chi = 1;
+      } else if (c - vd == 2 * e) {
+        dD = 0;
+        chi = -1;
+      } else {
+        dD = 2 * e - (c - vd) + 1;
+        chi = 0;
+      }
+    }
+    exp2 -= static_cast<int64_t>(n - 1) * dD;
+    res *= T(1) - T(chi) * QPowRat(q, -r);
+  }
+#ifdef SANITY_CHECK_ABELIAN_QUADRATIC_MASS
+  if (exp2 % 2 != 0) {
+    std::cerr << "ABQUAD: the exponent of the dyadic local factor is not integral\n";
+    throw TerminalException{1};
+  }
+#endif
+  res *= QPowRat(q, exp2 / 2) / dens;
+#ifdef SANITY_CHECK_ABELIAN_QUADRATIC_MASS_EXTENSIVE
+  {
+    std::cerr << "ABQUAD: SANITY_CHECK_ABELIAN_QUADRATIC_MASS_EXTENSIVE, comparing "
+                 "the dyadic local factor with the former methods\n";
+    T old = (e == 1) ? LocalFactorCho(H, P) : LocalFactorDyadicRamified(H, P);
+    if (old != res) {
+      std::cerr << "ABQUAD: the dyadic local factor " << res << " differs from "
+                << old << " (e=" << e << " n=" << n << " D=" << D << ")\n";
+      throw TerminalException{1};
+    }
+    std::cerr << "ABQUAD: SANITY_CHECK_ABELIAN_QUADRATIC_MASS_EXTENSIVE, done\n";
+  }
+#endif
+  return res;
+}
+
+/*
   A common index divisor q (no generator of O_K with q prime to its index)
   unramified in K, with primes of residue degree 1: the idempotents of the
   primes over q are refined from several elements of O_K
@@ -1534,7 +1866,7 @@ QuadLocalFactorsByIdempotents(MyMatrix<T> const &B,
       }
     }
     LocalPrimeK<T> P = MakeLocalPrimeK(lgQ, PolyQ::X(static_cast<T_small_prime>(q)), 1, q);
-    res *= (q == 2) ? LocalFactorCho(H, P) : LocalFactorOddGram(H, P);
+    res *= (q == 2) ? LocalFactorDyadic(H, P) : LocalFactorOddGram(H, P);
   }
   return res;
 }
@@ -1563,10 +1895,8 @@ QuadLocalFactorsByPrimeGenerators(MyMatrix<T> const &B,
     LocalPrimeK<T> P = MakeLocalPrimeK(pg.lg, pg.g, pg.e, q);
     if (q != 2) {
       res *= LocalFactorOddGram(H, P);
-    } else if (pg.e == 1) {
-      res *= LocalFactorCho(H, P);
     } else {
-      res *= LocalFactorDyadicRamified(H, P);
+      res *= LocalFactorDyadic(H, P);
     }
   }
   return res;
@@ -1601,10 +1931,8 @@ QuadLocalFactorAtPrime(MyMatrix<T> const &B,
     LocalPrimeK<T> P = MakeLocalPrimeK(*lg, g, e, q);
     if (q != 2) {
       res *= LocalFactorOddGram(H, P);
-    } else if (e == 1) {
-      res *= LocalFactorCho(H, P);
     } else {
-      res *= LocalFactorDyadicRamified(H, P);
+      res *= LocalFactorDyadic(H, P);
     }
   }
   return res;

@@ -401,9 +401,17 @@ after Hecke.jl's MassQuad.jl). At each prime q
 the form is written over K on a local O_K-basis and each prime of K over
 q is treated with the exact arithmetic of K, the valuations and residues
 being read through its idempotent: the odd primes by the Jordan
-decomposition, the dyadic primes unramified over 2 by Cho's formula, the
-dyadic primes ramified over 2 by the maximal and unimodular formulas or
-the chain of integral overlattices with Kirschmer's local isometry test.
+decomposition, the dyadic primes, of any ramification, by the closed
+formula of Cho, Lee and Lee (A uniform closed formula for local densities
+of dyadic quadratic lattices, Theorem 8.1), computed from one Jordan
+splitting: the canonical quadratic spaces V^i over the residue field, the
+exponent N and the number beta of components (`LocalFactorDyadic`). The
+former methods, Cho's formula at the primes unramified over 2 and, at the
+ramified ones, the maximal and unimodular formulas (with the corrections of
+Kirschmer's Theorem 4.4.10) or the chain of integral overlattices with
+Kirschmer's local isometry test, are kept as the check of
+`SANITY_CHECK_ABELIAN_QUADRATIC_MASS_EXTENSIVE`, and agree with it on every
+lattice of the CI.
 A common index divisor unramified in K with primes of residue degree 1
 (2 in Q(sqrt 17, sqrt 41)) is treated on the idempotents refined from
 several elements, the local lattice being then a Z_q-lattice. With
