@@ -5,6 +5,7 @@
 // clang-format off
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
+#include "ResidueArithmeticLegacy.h"
 #include "MAT_Matrix.h"
 #include "MAT_MatrixInt.h"
 #include "MAT_MatrixModPrime.h"
@@ -166,10 +167,10 @@ MaximalOrderOfSpanAt(std::vector<MyMatrix<T>> const &mats, Tint const &p,
             if (c[k] == 0) {
               continue;
             }
-            int64_t f = c[j] * c[k];
+            int64_t f = ResMulI64(c[j], c[k], p_i);
             std::vector<int64_t> const &t = tri[(j * dim + i) * dim + k];
             for (int u = 0; u < dim; u++) {
-              acc[u] = (acc[u] + f * t[u]) % p_i;
+              acc[u] = ResAddI64(acc[u], ResMulI64(f, t[u], p_i), p_i);
             }
           }
         }

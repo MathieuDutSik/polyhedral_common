@@ -252,7 +252,7 @@ inline ModRowsI64 LiftAffineElement(ModRowsI64 const &g, LiftAffineSpace const &
   for (size_t i = 0; i < sp.ker.size(); i++) {
     if (coef[i] != 0) {
       for (size_t v = 0; v < x.size(); v++) {
-        x[v] = (x[v] + coef[i] * sp.ker[i][v]) % p;
+        x[v] = ResModI64(x[v] + ResMulI64(coef[i], sp.ker[i][v], p), p);
       }
     }
   }
@@ -307,7 +307,7 @@ SolutionsModP(ModRowsI64 const &A, int64_t p, size_t max_solution,
     int64_t s = 0;
     for (size_t a = 0; a < m; a++) {
       for (size_t b = 0; b < m; b++) {
-        s = (s + x[a] * ResModI64(A[a][b], p) % p * y[b]) % p;
+        s = ResModI64(s + ResMulI64(ResMulI64(x[a], ResModI64(A[a][b], p), p), y[b], p), p);
       }
     }
     return s;
@@ -1112,7 +1112,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
     for (size_t a = 0; a < m; a++) {
       if (x[a] != 0) {
         for (size_t b = 0; b < m; b++) {
-          s = (s + x[a] * Ap[a][b] % p * y[b]) % p;
+          s = ResModI64(s + ResMulI64(ResMulI64(x[a], Ap[a][b], p), y[b], p), p);
         }
       }
     }
@@ -1175,7 +1175,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
       std::swap(aug[piv], aug[col]);
       int64_t iv = inv_mod(aug[col][col], p);
       for (auto &x : aug[col]) {
-        x = x * iv % p;
+        x = ResMulI64(x, iv, p);
       }
       for (size_t a = 0; a < m; a++) {
         if (a != col && aug[a][col] != 0) {
@@ -1294,7 +1294,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
       for (size_t v = 0; v < m * m; v++) {
         if (coef[r2][v] != 0) {
           for (size_t l = 0; l < d_lam; l++) {
-            res[r2][l] = (res[r2][l] + coef[r2][v] * Mlam[v][l]) % p;
+            res[r2][l] = ResModI64(res[r2][l] + ResMulI64(coef[r2][v], Mlam[v][l], p), p);
           }
         }
       }
@@ -1306,7 +1306,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
     for (size_t l = 0; l < d_lam; l++) {
       if (dv[l] != 0) {
         for (size_t v = 0; v < m * m; v++) {
-          x[v] = (x[v] + dv[l] * Mlam[v][l]) % p;
+          x[v] = ResModI64(x[v] + ResMulI64(dv[l], Mlam[v][l], p), p);
         }
       }
     }
@@ -1529,7 +1529,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
         std::vector<int64_t> r(L.size(), 0);
         for (size_t k2 = 0; k2 < L.size(); k2++) {
           for (size_t a = 0; a < n_eq; a++) {
-            r[k2] = (r[k2] + L[k2][a] * rv[a]) % p;
+            r[k2] = ResModI64(r[k2] + ResMulI64(L[k2][a], rv[a], p), p);
           }
         }
         return r;
@@ -1625,7 +1625,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
       for (size_t i = 0; i < good->ker.size(); i++) {
         if (u[i] != 0) {
           for (size_t v = 0; v < dim; v++) {
-            c2[v] = (c2[v] + u[i] * good->ker[i][v]) % p;
+            c2[v] = ResModI64(c2[v] + ResMulI64(u[i], good->ker[i][v], p), p);
           }
         }
       }
@@ -1732,7 +1732,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
       for (size_t i = 0; i < dim; i++) {
         if (coef[i] != 0) {
           for (size_t v = 0; v < m; v++) {
-            x[v] = (x[v] + coef[i] * sp.second[i][v]) % p;
+            x[v] = ResModI64(x[v] + ResMulI64(coef[i], sp.second[i][v], p), p);
           }
         }
       }
@@ -1863,7 +1863,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
     std::vector<int64_t> y(m, 0);
     for (size_t a2 = 0; a2 < m; a2++) {
       for (size_t b2 = 0; b2 < m; b2++) {
-        y[a2] = (y[a2] + Omc[w][a2][b2] * x[b2]) % p;
+        y[a2] = ResModI64(y[a2] + ResMulI64(Omc[w][a2][b2], x[b2], p), p);
       }
     }
     return y;
@@ -1919,7 +1919,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
   auto om_entry = [&](size_t w, size_t k, size_t j) -> int64_t {
     int64_t sacc = 0;
     for (size_t a2 = 0; a2 < m; a2++) {
-      sacc = (sacc + Omc[w][a2][k] * Ap[a2][j]) % p;
+      sacc = ResModI64(sacc + ResMulI64(Omc[w][a2][k], Ap[a2][j], p), p);
     }
     return sacc;
   };
@@ -1936,7 +1936,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
       for (size_t a = 0; a < m; a++) {
         if (y[a] != 0) {
           for (size_t b = 0; b < m; b++) {
-            sacc = (sacc + y[a] * N[a][b] % p * y[b]) % p;
+            sacc = ResModI64(sacc + ResMulI64(ResMulI64(y[a], N[a][b], p), y[b], p), p);
           }
         }
       }
@@ -1995,8 +1995,8 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
         for (size_t b2 = 0; b2 < m; b2++) {
           int64_t x1 = 0, x2 = 0;
           for (size_t u = 0; u < m; u++) {
-            x1 = (x1 + g[a2][u] * Omc[w][u][b2]) % p;
-            x2 = (x2 + Omc[w][a2][u] * g[u][b2]) % p;
+            x1 = ResModI64(x1 + ResMulI64(g[a2][u], Omc[w][u][b2], p), p);
+            x2 = ResModI64(x2 + ResMulI64(Omc[w][a2][u], g[u][b2], p), p);
           }
           if (x1 != x2) {
             return false;
@@ -2018,7 +2018,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
       for (size_t a = 0; a < m; a++) {
         if (u[a] != 0) {
           for (size_t b = 0; b < m; b++) {
-            row[b] = (row[b] + u[a] * N[a][b]) % p;
+            row[b] = ResModI64(row[b] + ResMulI64(u[a], N[a][b], p), p);
           }
         }
       }
@@ -2101,7 +2101,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
         std::vector<int64_t> row(m, 0);
         for (size_t a = 0; a < m; a++) {
           for (size_t b = 0; b < m; b++) {
-            row[a] = (row[a] + N[a][b] * cols[k][b]) % p;
+            row[a] = ResModI64(row[a] + ResMulI64(N[a][b], cols[k][b], p), p);
           }
         }
         fixed.push_back(row);
@@ -2126,19 +2126,21 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
     }
     for (size_t a = 0; a < m; a++) {
       for (size_t b = a; b < m; b++) {
-        __int128 sacc = 0;
+        // modulo mod_dual, a multiple of the modulus md of the test
+        int64_t sacc = 0;
         for (size_t u = 0; u < m; u++) {
           if (g[a][u] != 0) {
             for (size_t v = 0; v < m; v++) {
               if (g[b][v] != 0) {
-                sacc += static_cast<__int128>(g[a][u]) * (Be[u][v] % mod_dual) * g[b][v];
+                int64_t t = ResMulI64(ResMulI64(g[a][u], Be[u][v], mod_dual),
+                                      g[b][v], mod_dual);
+                sacc = ResAddI64(sacc, t, mod_dual);
               }
             }
           }
         }
         int64_t md = (a == b) ? mod_dual : p;
-        __int128 d = (sacc - Be[a][b]) % md;
-        if (d != 0) {
+        if (ResModI64(sacc, md) != ResModI64(Be[a][b], md)) {
           return false;
         }
       }
@@ -2177,7 +2179,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
       for (auto const &[k, w, cf] : forced_combo[j]) {
         std::vector<int64_t> v = (w == n_om) ? cols[k] : om_apply(w, cols[k]);
         for (size_t a2 = 0; a2 < m; a2++) {
-          y[a2] = (y[a2] + cf * v[a2]) % p;
+          y[a2] = ResModI64(y[a2] + ResMulI64(cf, v[a2], p), p);
         }
       }
       if (!radical_ok(y, j)) {
@@ -2251,7 +2253,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
     std::vector<int64_t> y(m, 0);
     for (size_t a = 0; a < m; a++) {
       for (size_t b = 0; b < m; b++) {
-        y[a] = (y[a] + ResModI64(g[a][b], p) * x[b]) % p;
+        y[a] = ResModI64(y[a] + ResMulI64(ResModI64(g[a][b], p), x[b], p), p);
       }
     }
     return y;
@@ -2471,7 +2473,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
             int64_t a = static_cast<int64_t>(tt % static_cast<size_t>(p));
             tt /= static_cast<size_t>(p);
             for (size_t v = 0; v < dim; v++) {
-              coef[v] = (coef[v] + a * reps[i][v]) % p;
+              coef[v] = ResModI64(coef[v] + ResMulI64(a, reps[i][v], p), p);
             }
           }
           if (s2 == 0) {
@@ -2993,8 +2995,8 @@ LocalStabilizerImage(ModRowsI64 const &A_in, std::vector<ModRowsI64> const &basi
           // (Delta A g^T + g A Delta^T)(a, b), A symmetric
           int64_t v = 0;
           for (size_t u = 0; u < m; u++) {
-            v += mod_p(basis[i][a][u]) * gA[b][u] % p;
-            v += gA[a][u] * mod_p(basis[i][b][u]) % p;
+            v = ResAddI64(v, ResMulI64(mod_p(basis[i][a][u]), gA[b][u], p), p);
+            v = ResAddI64(v, ResMulI64(gA[a][u], mod_p(basis[i][b][u]), p), p);
           }
           row[i] = ResModI64(v, p);
         }
@@ -3047,7 +3049,7 @@ LocalStabilizerImage(ModRowsI64 const &A_in, std::vector<ModRowsI64> const &basi
         int64_t cc = static_cast<int64_t>(tt % static_cast<size_t>(p));
         tt /= static_cast<size_t>(p);
         for (size_t i = 0; i < dim; i++) {
-          y[i] = (y[i] + cc * kv[i]) % p;
+          y[i] = ResModI64(y[i] + ResMulI64(cc, kv[i], p), p);
         }
       }
       Coord x2 = x;

@@ -7,6 +7,7 @@
 #include "CheckedArithmetic.h"
 #include "MassAbelianQuadraticLocal.h"
 #include "MassQuadraticHeckeL.h"
+#include "ResidueArithmeticLegacy.h"
 // clang-format on
 
 #ifdef SANITY_CHECK
@@ -519,7 +520,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
             t2 /= static_cast<size_t>(p);
             if (cc != 0) {
               for (size_t a = 0; a < nvar; a++) {
-                v[a] = (v[a] + cc * kv[a]) % p;
+                v[a] = ResModI64(v[a] + ResMulI64(cc, kv[a], p), p);
               }
             }
           }
@@ -662,7 +663,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
         t2 /= static_cast<size_t>(p);
         if (cc != 0) {
           for (size_t a = 0; a < nvar; a++) {
-            v[a] = (v[a] + cc * kv[a]) % p;
+            v[a] = ResModI64(v[a] + ResMulI64(cc, kv[a], p), p);
           }
         }
       }
@@ -894,7 +895,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
           for (size_t u = 0; u < dim; u++) {
             if (cc[u] != 0) {
               for (size_t a2 = 0; a2 < nd; a2++) {
-                v[a2] = (v[a2] + cc[u] * sol->second[u][a2]) % p;
+                v[a2] = ResModI64(v[a2] + ResMulI64(cc[u], sol->second[u][a2], p), p);
               }
             }
           }
@@ -931,7 +932,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
         for (size_t u = 0; u < sp.second.size(); u++) {
           if (cvec[u] != 0) {
             for (size_t a2 = 0; a2 < nvar; a2++) {
-              v[a2] = (v[a2] + cvec[u] * sp.second[u][a2]) % p;
+              v[a2] = ResModI64(v[a2] + ResMulI64(cvec[u], sp.second[u][a2], p), p);
             }
           }
         }
