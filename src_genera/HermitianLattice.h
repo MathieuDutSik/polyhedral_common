@@ -9,6 +9,7 @@
 #include "MAT_MatrixInt.h"
 #include "MAT_MatrixPolynomial.h"
 #include "ClassicLLL.h"
+#include "Shvec_exact.h"
 #include <cmath>
 #include <deque>
 #include <functional>
@@ -700,18 +701,6 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
   auto trace_zeta = [&](int64_t j) -> T {
     return trace_table[((j % dn) + dn) % dn];
   };
-  // the real embeddings of K_0: zeta -> exp(2 i pi k / dn), k prime to dn
-  std::vector<std::vector<double>> cosines;
-  for (int64_t k = 1; 2 * k <= dn; k++) {
-    if (std::gcd(k, dn) == 1) {
-      std::vector<double> row(phi);
-      for (int j = 0; j < phi; j++) {
-        row[j] = std::cos(2 * M_PI * static_cast<double>(k * j) /
-                          static_cast<double>(dn));
-      }
-      cosines.push_back(row);
-    }
-  }
   // the multiplication by x = sum_k c_k zeta^k, on the row coordinates
   auto mult_matrix = [&](MyVector<T> const &c) -> MyMatrix<T> {
     MyMatrix<T> M = ZeroMatrix<T>(phi, phi);
@@ -767,7 +756,6 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
     MyMatrix<T> U = UniversalMatrixConversion<T, Tint>(NullspaceIntMat(Eq_i));
     Kb = U * I;
   }
-  int m = Kb.rows();
   // the bound
   int R = b * phi;
   double bound_tr = std::exp(
@@ -795,38 +783,7 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
     }
     return F;
   };
-  {
-    LLLreduction<T, Tint> red = LLLreducedBasis<T, Tint>(form_of(Kb), os);
-    Kb = UniversalMatrixConversion<T, Tint>(red.Pmat) * Kb;
-  }
   MyMatrix<T> Q = form_of(Kb);
-  // Fincke-Pohst for Tr(delta^2) <= Btr^2 (the conjugates of delta are
-  // positive): Q(v) = sum_i qd_i (v_i + sum_{j > i} mu_ij v_j)^2, in doubles
-  // with a margin for the pruning only, the conditions checked exactly on
-  // the leaves
-  std::vector<double> qd(m);
-  std::vector<std::vector<double>> mu(m, std::vector<double>(m, 0));
-  {
-    std::vector<std::vector<double>> a(m, std::vector<double>(m));
-    for (int u = 0; u < m; u++) {
-      for (int v = 0; v < m; v++) {
-        a[u][v] = UniversalScalarConversion<double, T>(Q(u, v));
-      }
-    }
-    for (int u = 0; u < m; u++) {
-      qd[u] = a[u][u];
-      for (int v = u + 1; v < m; v++) {
-        mu[u][v] = a[u][v] / qd[u];
-      }
-      for (int v = u + 1; v < m; v++) {
-        for (int w = u + 1; w < m; w++) {
-          a[v][w] -= mu[u][v] * qd[u] * mu[u][w];
-        }
-      }
-    }
-  }
-  double bound2_d = UniversalScalarConversion<double, T>(bound2);
-  double margin = 1e-6 * (1 + bound2_d);
   // the twist of delta: Tr(delta zeta^(k - l)), scaled by s^2 to be
   // integral and even
   auto twist_of = [&](MyVector<T> const &c) -> MyMatrix<T> {
@@ -885,63 +842,31 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
   std::map<std::vector<MyMatrix<T>>, Tpair> rank_one;
   std::set<std::vector<MyMatrix<T>>> seen_twists;
   size_t n_delta = 0;
-  std::vector<int64_t> v(m);
-  std::function<void(int, double)> rec = [&](int i, double rest) -> void {
-    if (i < 0) {
-      MyVector<T> c = ZeroVector<T>(phi);
-      for (int u = 0; u < m; u++) {
-        if (v[u] != 0) {
-          c += UniversalScalarConversion<T, int64_t>(v[u]) * GetMatrixRow(Kb, u);
-        }
-      }
-      T tr = trace_of(c);
-      if (tr <= 0 || tr > Btr) {
-        return;
-      }
-      // totally positive: screened in doubles, then exactly
-      std::vector<double> cd(phi);
-      for (int j = 0; j < phi; j++) {
-        cd[j] = UniversalScalarConversion<double, T>(c(j));
-      }
-      for (auto const &row : cosines) {
-        double x = 0;
-        for (int j = 0; j < phi; j++) {
-          x += cd[j] * row[j];
-        }
-        if (x < -1e-6) {
-          return;
-        }
-      }
-      MyMatrix<T> G = twist_of(c);
-      if (!IsPositiveDefinite(G, std::cerr)) {
-        return;
-      }
-      n_delta++;
-      // the twists of delta and delta u u-bar, u a unit, are isometric
-      if (seen_twists.insert(class_key(Tpair{G, Z})).second) {
-        Tpair top = ascend(Tpair{G, Z});
-        rank_one.emplace(class_key(top), top);
-      }
-      return;
+  // Tr(delta^2) <= Btr^2 (the conjugates of delta are positive): the
+  // vectors of Q-norm at most bound2, up to sign, the sign fixed by Tr > 0
+  for (MyVector<Tint> const &v :
+       computeLevel_GramMat<T, Tint>(Q, bound2, os)) {
+    MyVector<T> c = Kb.transpose() * UniversalVectorConversion<T, Tint>(v);
+    T tr = trace_of(c);
+    if (tr < 0) {
+      c = -c;
+      tr = -tr;
     }
-    double cc = 0;
-    for (int w = i + 1; w < m; w++) {
-      cc += mu[i][w] * static_cast<double>(v[w]);
+    if (tr == 0 || tr > Btr) {
+      continue;
     }
-    double r = std::sqrt(std::max(0.0, (rest + margin) / qd[i]));
-    int64_t lo = static_cast<int64_t>(std::ceil(-cc - r - 1e-9));
-    int64_t hi = static_cast<int64_t>(std::floor(-cc + r + 1e-9));
-    for (int64_t x = lo; x <= hi; x++) {
-      double y = static_cast<double>(x) + cc;
-      double used = qd[i] * y * y;
-      if (used > rest + margin) {
-        continue;
-      }
-      v[i] = x;
-      rec(i - 1, rest - used);
+    // totally positive if and only if the twist is positive definite
+    MyMatrix<T> G = twist_of(c);
+    if (!IsPositiveDefinite(G, std::cerr)) {
+      continue;
     }
-  };
-  rec(m - 1, bound2_d);
+    n_delta++;
+    // the twists of delta and delta u u-bar, u a unit, are isometric
+    if (seen_twists.insert(class_key(Tpair{G, Z})).second) {
+      Tpair top = ascend(Tpair{G, Z});
+      rank_one.emplace(class_key(top), top);
+    }
+  }
   // the starts: b - 1 copies of O_E, and the rank one lattice
   std::vector<Tpair> starts;
   int n = b * phi;
