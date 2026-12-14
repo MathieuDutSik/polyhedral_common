@@ -917,7 +917,9 @@ HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
   }
   CVPSolver<T, Tint> solver(Q0, os);
   for (int bound = 4 * d; !opt_a && bound < 1000000; bound *= 2) {
-    for (auto const &v : solver.at_most_norm_vectors(T(bound))) {
+    // stops at the first element found
+    auto f_try = [&](MyVector<Tint> const &v,
+                     [[maybe_unused]] T const &norm) -> bool {
       for (int sgn : {1, -1}) {
         if (opt_a) {
           break;
@@ -959,10 +961,9 @@ HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
           opt_a = a;
         }
       }
-      if (opt_a) {
-        break;
-      }
-    }
+      return !opt_a;
+    };
+    solver.at_most_norm_vectors_f(T(bound), f_try);
   }
   if (!opt_a) {
     std::cerr << "HERMSEED: no element a for the space found\n";

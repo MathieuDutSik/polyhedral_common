@@ -844,8 +844,8 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
   size_t n_delta = 0;
   // Tr(delta^2) <= Btr^2 (the conjugates of delta are positive): the
   // vectors of Q-norm at most bound2, up to sign, the sign fixed by Tr > 0
-  for (MyVector<Tint> const &v :
-       computeLevel_GramMat<T, Tint>(Q, bound2, os)) {
+  auto f_delta = [&](MyVector<Tint> const &v,
+                     [[maybe_unused]] T const &norm) -> void {
     MyVector<T> c = Kb.transpose() * UniversalVectorConversion<T, Tint>(v);
     T tr = trace_of(c);
     if (tr < 0) {
@@ -853,12 +853,12 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
       tr = -tr;
     }
     if (tr == 0 || tr > Btr) {
-      continue;
+      return;
     }
     // totally positive if and only if the twist is positive definite
     MyMatrix<T> G = twist_of(c);
     if (!IsPositiveDefinite(G, std::cerr)) {
-      continue;
+      return;
     }
     n_delta++;
     // the twists of delta and delta u u-bar, u a unit, are isometric
@@ -866,7 +866,8 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
       Tpair top = ascend(Tpair{G, Z});
       rank_one.emplace(class_key(top), top);
     }
-  }
+  };
+  computeLevel_GramMat_f<T, Tint>(Q, bound2, f_delta, os);
   // the starts: b - 1 copies of O_E, and the rank one lattice
   std::vector<Tpair> starts;
   int n = b * phi;

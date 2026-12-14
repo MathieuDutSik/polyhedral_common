@@ -1548,10 +1548,12 @@ public:
     }
     return counts;
   }
-  std::vector<MyVector<Tint>> at_most_norm_vectors(T const &MaxNorm) const {
-    std::vector<MyVector<Tint>> ListVect;
-    auto f_insert = [&](const MyVector<Tint> &V,
-                        [[maybe_unused]] const T &min) -> bool {
+  // f_ins is called on every nonzero vector of norm at most MaxNorm, one per
+  // antipodal pair, with its norm, without keeping the vectors. It returns
+  // nothing, or a bool: false stops the enumeration.
+  template <typename Fins>
+  void at_most_norm_vectors_f(T const &MaxNorm, Fins f_ins) const {
+    auto f_insert = [&](const MyVector<Tint> &V, const T &norm) -> bool {
       MyVector<Tint> x = eRec.Pmat.transpose() * V;
 #ifdef SANITY_CHECK_SHVEC
       if (MaxNorm < comp_norm_vect(x)) {
@@ -1559,10 +1561,22 @@ public:
         throw TerminalException{1};
       }
 #endif
-      ListVect.emplace_back(std::move(x));
-      return true;
+      if constexpr (std::is_same_v<decltype(f_ins(x, norm)), bool>) {
+        return f_ins(x, norm);
+      } else {
+        f_ins(x, norm);
+        return true;
+      }
     };
     central_enumeration(MaxNorm, f_insert);
+  }
+  std::vector<MyVector<Tint>> at_most_norm_vectors(T const &MaxNorm) const {
+    std::vector<MyVector<Tint>> ListVect;
+    auto f_ins = [&](MyVector<Tint> &x,
+                     [[maybe_unused]] T const &norm) -> void {
+      ListVect.emplace_back(std::move(x));
+    };
+    at_most_norm_vectors_f(MaxNorm, f_ins);
     return ListVect;
   }
 };
@@ -1626,6 +1640,15 @@ std::vector<MyVector<Tint>> computeLevel_GramMat(MyMatrix<T> const &GramMat,
                                                  std::ostream &os) {
   CVPSolver<T, Tint> solver(GramMat, os);
   return solver.at_most_norm_vectors(bound);
+}
+
+// The streaming form: f_ins(x, norm) on each of them, see
+// CVPSolver::at_most_norm_vectors_f.
+template <typename T, typename Tint, typename Fins>
+void computeLevel_GramMat_f(MyMatrix<T> const &GramMat, T const &bound,
+                            Fins f_ins, std::ostream &os) {
+  CVPSolver<T, Tint> solver(GramMat, os);
+  solver.at_most_norm_vectors_f(bound, f_ins);
 }
 
 template <typename T, typename Tint>
