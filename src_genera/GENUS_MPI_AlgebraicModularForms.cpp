@@ -387,6 +387,8 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
   // The level ideal N of E: the factors (ell,k) or (ell,k)^e, the k-th prime
   // above ell as HermIdealPrimesAbove lists them (their names).
   std::optional<HermLevel<Tint>> N;
+  // the level with the valuations of Tr(n), before HermLevelOfLattice
+  std::optional<HermLevel<Tint>> N_trace;
   std::vector<Tint> level_ell;
   if (LevelIdeal != "1") {
     std::vector<HermIdealPrime<Tint>> l_fact;
@@ -427,14 +429,10 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
       l_exp.push_back(static_cast<int>(e));
       level_ell.push_back(ell);
     }
-    N = HermGetLevel<T, Tint>(ord, l_fact, l_exp);
-    // a local property, the same for every class of the genus
-    if (!HermLevelIsotropyDefined(L0, *N)) {
-      std::cerr << "AMFH: the level " << N->name << " is not supported: "
-                << "h(x, x) modulo Tr(n) does not depend only on x modulo "
-                << "n L (a ramified dyadic level prime)\n";
-      throw TerminalException{1};
-    }
+    // the ideal I of the level test is a local invariant, the same for
+    // every class of the genus
+    N_trace = HermGetLevel<T, Tint>(ord, l_fact, l_exp);
+    N = HermLevelOfLattice(L0, *N_trace);
   }
   // The Hecke operators: every prime of E above the primes of ListPrime.
   std::vector<HermNeighborPrime<T, Tint>> l_np;
@@ -471,6 +469,13 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
   for (auto const &A : cls.l_basis) {
     l_lat.push_back(HermLatticeOfBasis(ord, ring, A));
     if (N) {
+#ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_HERM
+      if (HermLevelOfLattice(l_lat.back(), *N_trace).l_tau != N->l_tau) {
+        std::cerr << "AMFH: the ideal of the level test differs between "
+                     "two classes of the genus\n";
+        throw TerminalException{1};
+      }
+#endif
       level_ls.push_back(HermGetLevelSpace(l_lat.back(), *N));
       if (level_ls.back().n_line() > max_level_lines) {
         std::cerr << "AMFH: " << level_ls.back().n_line()

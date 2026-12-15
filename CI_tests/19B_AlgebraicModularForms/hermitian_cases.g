@@ -20,6 +20,11 @@
 #   (an odd and an even genus), Q(sqrt -5), Q(sqrt -6) and Q(sqrt -14):
 #   checked by amf_checks.g (self-adjoint, commuting with the operators at
 #   the other primes).
+# - I_4 over Q(sqrt -2) at the level (sqrt -2), where h(x, x) modulo Tr(n)
+#   = 4 Z depends on the lift of x and the test is modulo I = 2 Z
+#   (HermLevelOfLattice): 7 level lines, and the characteristic polynomial
+#   of T_3 is that of level 1, (x-40)(x-8)(x+8), twice (the old forms),
+#   times x - 8.
 # - Two genera over the non-Galois CM quartics theta^4 + 6 theta^2 + 7 and
 #   theta^4 + 6 theta^2 + 6, and one over a sextic CM field whose real
 #   subfield is the non-Galois cubic of discriminant 229: the classes are
@@ -38,6 +43,7 @@ return [
   rec( auts := [ 4, 4, 4, 16, 16, 32, 32 ], field := rec( conj := [ 782/1253, -909/1253, -132/1253, 320/1253, -18/1253, -96/1253 ] , poly := [ 26, -14, 19, 2, -5, 0, 1 ] ), level := "1", n_class := 7, n_state := 7, name := "sextic over the cubic of discriminant 229", operators := [ [ "(3,0)", 756, [ -4514807808, -2063314944, -389173248, -38672640, -2125440, -60624, -672, 1 ] ] ], primes := [ 3 ], symbol := "m=2; (2,[-15697/1253,4702/1253,-5301/1253,1460/1253,701/1253,-438/1253]): (0,2,+,0); (2,[-16950/1253,4702/1253,-5301/1253,1460/1253,701/1253,-438/1253]): (0,2,+,0)", mpi := false ),
   rec( field := rec( conj := [ 0, -1 ], poly := [ 1, 0, 1 ] ), level := "(2,0)", auts := [ 384 ], n_class := 1, n_state := 1, operators := [ [ "(3,0)", 84, [ -84, 1 ] ], [ "(5,0)", 31, [ -31, 1 ] ], [ "(5,1)", 31, [ -31, 1 ] ] ], name := "I3 over Z[i], level (1+i) (dyadic ramified)", primes := [ 3, 5 ], symbol := "m=3; 2: (0,3,+,0)", mpi := false ),
   rec( field := rec( conj := [ 0, -1 ], poly := [ 1, 0, 1 ] ), level := "(2,0)^4", auts := [ 384 ], n_class := 1, n_state := 1, operators := [ [ "(3,0)", 84, [ -84, 1 ] ], [ "(5,0)", 31, [ -31, 1 ] ], [ "(5,1)", 31, [ -31, 1 ] ] ], name := "I3 over Z[i], level (1+i)^4 = 4", primes := [ 3, 5 ], symbol := "m=3; 2: (0,3,+,0)", mpi := false ),
+  rec( field := rec( conj := [ 0, -1 ], poly := [ 2, 0, 1 ] ), level := "(2,0)", auts := [ 384, 384, 384 ], n_class := 3, n_state := 7, operators := [ [ "(3,0)", 40, [ -52428800, 9175040, 1277952, -282624, -1536, 2112, -88, 1 ] ], [ "(3,1)", 40, [ -52428800, 9175040, 1277952, -282624, -1536, 2112, -88, 1 ] ], [ "(5,0)", 16380, [ -69335100164207027404800, 516693026085966213120, -1486784234480643072, 2060607076639488, -1397736269632, 417245520, -37092, 1 ] ] ], name := "I4 over Q(sqrt-2), level (sqrt-2) (dyadic ramified, Tr(P) = 4 Z, I = 2 Z)", primes := [ 3, 5 ], symbol := "m=4; 2: (0,4,+,0)", mpi := false ),
   rec( field := rec( conj := [ 0, -1 ], poly := [ 1, 0, 1 ] ), level := "(5,0) (5,1)", auts := [ 384 ], n_class := 1, n_state := 7, operators := [ [ "(3,0)", 84, [ -43008000, 32768000, -10060800, 1593600, -138560, 6480, -144, 1 ] ], [ "(13,0)", 183, [ -41537523, 36997903, -13094199, 2343315, -223785, 11037, -237, 1 ] ], [ "(13,1)", 183, [ -41537523, 36997903, -13094199, 2343315, -223785, 11037, -237, 1 ] ] ], name := "I3 over Z[i], level 5 = (2+i)(2-i)", primes := [ 3, 13 ], symbol := "m=3; 2: (0,3,+,0)", mpi := false ),
   rec( field := rec( conj := [ 0, -1 ], poly := [ 1, 0, 1 ] ), level := "(2,0) (3,0)", auts := [ 384 ], n_class := 1, n_state := 3, operators := [ [ "(5,0)", 31, [ -279, 195, -37, 1 ] ], [ "(5,1)", 31, [ -279, 195, -37, 1 ] ] ], name := "I3 over Z[i], level 3(1+i)", primes := [ 5 ], symbol := "m=3; 2: (0,3,+,0)", mpi := false ),
   rec( field := rec( conj := [ 1, -1 ], poly := [ 2, -1, 1 ] ), level := "(2,0) (2,1)", auts := [ 48, 336 ], n_class := 2, n_state := 7, operators := [ [ "(7,0)", 56, [ -14680064, -10747904, -3244032, -512000, -43520, -1728, -8, 1 ] ], [ "(3,0)", 84, [ -5376000000, 1676800000, -220800000, 15840000, -664000, 16080, -204, 1 ] ] ], name := "I3 over Q(sqrt-7), level 2 (split pair)", primes := [ 7, 3 ], symbol := "m=3; 2: (0,3,+); 7: (0,3,+)", mpi := false ),

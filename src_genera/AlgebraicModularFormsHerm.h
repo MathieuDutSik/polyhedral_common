@@ -39,11 +39,12 @@
   line is a free summand O x + n L of rank one of L / n L (the submodule
   O x + n L / n L is isomorphic to O / n) that is the reduction of an
   isotropic vector, the analogue of the cusp of Gamma_0(n): h(x, x) is in
-  the trace ideal Tr_{E/K_0}(n) at the primes under n, the ideal by which
-  h(x, x) moves when x moves by n L. At a split prime the condition is
-  empty (all the lines), at an inert or odd ramified prime it is h(x, x)
-  in P; at a dyadic ramified prime the trace ideal can be smaller than P
-  cap K_0. At a prime level the lines are those of the projective space of
+  the ideal I by which h(x, x) moves when x moves by n L, at the primes
+  under n (HermLevelOfLattice). I is the trace ideal Tr_{E/K_0}(n) except
+  at a ramified dyadic prime, where it can be larger, and the level lines
+  are then a union of orbits of the local unitary group. At a split prime
+  the condition is empty (all the lines), at an inert or odd ramified
+  prime it is h(x, x) in P. At a prime level the lines are those of the projective space of
   L / P L (HermLineSpace); otherwise they are enumerated in L / n L and
   keyed by the Hermite normal form of O x + n L.
 
@@ -73,7 +74,8 @@ HermPairOfBasisInt(RealifiedRing<T, Tint> const &ring, MyMatrix<T> const &A) {
 /*
   A level n = prod P_i^{e_i}: the Z-basis of n (in the coordinates of the
   basis of O_E), its norm N(n), which kills O_E / n, and for each P_i the
-  valuation of Tr_{E/K_0}(n) O_E at P_i.
+  valuation of Tr_{E/K_0}(n) O_E at P_i, replaced by that of the ideal I of
+  HermLevelOfLattice once the lattice is known.
  */
 template <typename Tint> struct HermLevel {
   std::vector<HermIdealPrime<Tint>> l_prime;
@@ -130,7 +132,8 @@ HermLevel<Tint> HermGetLevel(CMOrder<T, Tint> const &ord,
   return lev;
 }
 
-// Whether h(x, x) is in Tr(n) at the primes of n: x is isotropic mod n.
+// Whether h(x, x) is in the ideal of l_tau at the primes of n (Tr(n), or I
+// after HermLevelOfLattice): x is isotropic mod n.
 template <typename T, typename Tint>
 bool HermLevelIsotropic(HermLatticeData<T, Tint> const &L,
                         HermLevel<Tint> const &lev, std::vector<int64_t> const &z) {
@@ -149,27 +152,35 @@ bool HermLevelIsotropic(HermLatticeData<T, Tint> const &L,
 }
 
 /*
-  Whether the test of HermLevelIsotropic is defined on L / n L. Moving x by
-  y in n L changes h(x, x) by Tr h(x, y) + h(y, y), and h(y, y) is in
-  N(n) n(L), which need not be in Tr(n): over Q(sqrt -2), with P the prime
-  over 2 and L = O_E^4 with h = I, Tr(P) = 4 Z, while x and x + sqrt(-2) e_1
-  have h(x, x) = 4 and 6 for x = e_1 + e_2 + e_3 + e_4. The test is defined
-  when, at each prime of n, Tr h(b, y), h(y, y) and Tr h(y, y') are in Tr(n)
-  for b in a Z-basis of L and y, y' in a Z-basis of n L (h(y, y) is then a
-  sum of such terms, with integral coefficients).
+  The ideal I by which h(x, x) moves when x moves by n L: moving x by y in
+  n L changes h(x, x) by Tr h(x, y) + h(y, y), so I = Tr(n) + the ideal of
+  the h(y, y), y in n L, at the primes of n (h(y, y) is a sum of the terms
+  h(y_a, y_a) and Tr h(y_a, y_b) over a Z-basis of n L, with integral
+  coefficients, and Tr h(b, y) is in Tr(n s(L))). Wherever I = Tr(n) this
+  changes nothing. At a ramified dyadic prime I can be larger: over
+  Q(sqrt -2), with P the prime over 2 and L = O_E^4 with h = I, Tr(P) = 4 Z
+  while x and x + sqrt(-2) e_1 have h(x, x) = 4 and 6 for x = e_1 + e_2 +
+  e_3 + e_4, and I = 2 Z. The test h(x, x) in I is then defined on L / n L
+  and kept by U(L_P), so the level lines form a set stable under the local
+  unitary group, a valid level (Greenberg-Voight, Lattice methods for
+  algebraic modular forms, section 2), possibly the union of several orbits
+  of U(L_P). Bruhat-Tits theory in residue characteristic two works with
+  the pseudo-quadratic form h(x, x) / 2 modulo the trace zero elements,
+  whose offset is that between Tr and the norms (J. Yang, arXiv:2406.16774,
+  section 2.2). I is a local invariant of L, the same in the whole genus.
+  The function replaces the valuations l_tau of Tr(n) by those of I.
  */
 template <typename T, typename Tint>
-bool HermLevelIsotropyDefined(HermLatticeData<T, Tint> const &L,
-                              HermLevel<Tint> const &lev) {
+HermLevel<Tint> HermLevelOfLattice(HermLatticeData<T, Tint> const &L,
+                                   HermLevel<Tint> const &lev) {
+  HermLevel<Tint> res = lev;
   int n = L.n();
   MyMatrix<Tint> nL = HermIdealTimesLattice(L, lev.ideal);
-  auto in_tr = [&](MyVector<T> const &x) -> bool {
-    for (size_t i = 0; i < lev.l_prime.size(); i++) {
-      if (HermIdealVal<T, Tint>(*L.ord, lev.l_prime[i], x) < lev.l_tau[i]) {
-        return false;
-      }
+  auto lower = [&](MyVector<T> const &x) -> void {
+    for (size_t i = 0; i < res.l_prime.size(); i++) {
+      res.l_tau[i] = std::min(res.l_tau[i],
+                              HermIdealVal<T, Tint>(*L.ord, res.l_prime[i], x));
     }
-    return true;
   };
   // Tr h(u, v) = h(u, v) + h(v, u), as elements of E
   auto tr_h = [&](MyVector<Tint> const &u, MyVector<Tint> const &v) -> MyVector<T> {
@@ -177,23 +188,17 @@ bool HermLevelIsotropyDefined(HermLatticeData<T, Tint> const &L,
   };
   for (int a = 0; a < nL.rows(); a++) {
     MyVector<Tint> ya = GetMatrixRow(nL, a);
-    if (!in_tr(L.herm(ya, ya))) {
-      return false;
-    }
+    lower(L.herm(ya, ya));
     for (int b = a + 1; b < nL.rows(); b++) {
-      if (!in_tr(tr_h(ya, GetMatrixRow(nL, b)))) {
-        return false;
-      }
+      lower(tr_h(ya, GetMatrixRow(nL, b)));
     }
     for (int k = 0; k < n; k++) {
       MyVector<Tint> bk = ZeroVector<Tint>(n);
       bk(k) = 1;
-      if (!in_tr(tr_h(bk, ya))) {
-        return false;
-      }
+      lower(tr_h(bk, ya));
     }
   }
-  return true;
+  return res;
 }
 
 /*
