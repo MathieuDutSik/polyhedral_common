@@ -132,7 +132,9 @@ void AmfAssembleAndWrite(boost::mpi::communicator &comm,
                          std::vector<Tint> const &my_values,
                          std::vector<int64_t> const &my_neighbor,
                          std::string const &OutFormat,
-                         std::string const &OutFile) {
+                         std::string const &OutFile,
+                         std::optional<std::vector<std::array<size_t, 3>>> const
+                             &local_merges = std::nullopt) {
   std::vector<std::vector<int64_t>> all_entries, all_neighbor;
   std::vector<std::vector<Tint>> all_values;
   boost::mpi::gather(comm, my_entries, all_entries, 0);
@@ -191,6 +193,12 @@ void AmfAssembleAndWrite(boost::mpi::communicator &comm,
   AmfZCheckResult(res);
   std::cerr << "GENUS_MPI_AlgebraicModularForms: " << res.n_state
             << " states\n";
+  if (local_merges) {
+    AmfStateBlocks(res, *local_merges);
+    std::cerr << "GENUS_MPI_AlgebraicModularForms: "
+              << (res.ListBlock.empty() ? 0 : *std::max_element(res.ListBlock.begin(), res.ListBlock.end()) + 1)
+              << " blocks\n";
+  }
   auto f = [&](std::ostream &os_out) -> void {
     WriteAmfZResult(os_out, res, OutFormat);
   };
@@ -363,6 +371,7 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
   std::string ClassesFile = BlockDATA.get_string("ClassesFile");
   std::vector<Tint> ListPrime = ReadListPrime<Tint>(BlockDATA);
   std::string LevelIdeal = BlockDATA.get_string("LevelIdeal");
+  bool level_blocks = BlockDATA.get_bool("LevelBlocks");
   size_t max_level_lines =
       static_cast<size_t>(BlockDATA.get_int("max_level_lines"));
   std::string OutFormat = BlockSYSTEM.get_string("OutFormat");
@@ -554,9 +563,18 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
   res.ListPrime = ListPrimeOp;
   res.ListPrimeName = ListPrimeName;
   res.ListAdjoint = ListAdjoint;
+  // LevelBlocks: the symmetries of the L_P join the level orbits of each
+  // class (HermLevelLocalMerges), the Hecke operators the classes
+  std::optional<std::vector<std::array<size_t, 3>>> local_merges;
+  if (level_blocks && N && comm.rank() == 0) {
+    local_merges = std::vector<std::array<size_t, 3>>{};
+    for (size_t j = 0; j < h; j++) {
+      HermLevelLocalMerges(l_lat[j], j, level_ls[j], *N, ph.ListLevel[j],
+                           max_level_lines, *local_merges);
+    }
+  }
   AmfAssembleAndWrite(comm, res, ph.ListLevel, my_entries, my_values,
-                      my_neighbor,
-                      OutFormat, OutFile);
+                      my_neighbor, OutFormat, OutFile, local_merges);
 }
 
 } // namespace

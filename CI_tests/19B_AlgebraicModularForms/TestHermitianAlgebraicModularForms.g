@@ -14,7 +14,9 @@ Print("Beginning of TestHermitianAlgebraicModularForms\n");
 # polynomial are the expected ones; the checks of amf_checks.g pass (at a
 # split prime the adjoint is the operator at the conjugate prime). With
 # mpi:=true the case is also run on two MPI processes (skipped with the
-# environment variable AMF_MPI=0), which must give the same result.
+# environment variable AMF_MPI=0), which must give the same result. With
+# blocks, it is run with LevelBlocks, which must give the same result and
+# these blocks.
 
 DenseHecke:=function(R, H)
     local M, e;
@@ -49,6 +51,22 @@ FullTest:=function()
         if CheckAmfResult(R) = false then
             Print("The checks of ", eCase.name, " failed\n");
             return false;
+        fi;
+        if IsBound(eCase.blocks) then
+            R2:=get_hermitian_algebraic_modular_forms(eCase.field, eCase.symbol, eCase.primes, eCase.level, rec(level_blocks:=true));
+            if is_error(R2) then
+                return false;
+            fi;
+            if R2.ListBlock <> eCase.blocks then
+                Print("The blocks of ", eCase.name, " are ", R2.ListBlock, "\n");
+                return false;
+            fi;
+            Unbind(R2.ListBlock);
+            if R2 <> R then
+                Print("The result of ", eCase.name, " with LevelBlocks is not the same\n");
+                return false;
+            fi;
+            Print("  blocks ", eCase.blocks, ", correct\n");
         fi;
         if eCase.mpi and use_mpi then
             R2:=get_hermitian_algebraic_modular_forms(eCase.field, eCase.symbol, eCase.primes, eCase.level, rec(np:=2));

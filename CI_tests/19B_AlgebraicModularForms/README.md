@@ -21,3 +21,10 @@ certified L-values (flint). At a split prime the operator is adjoint to the
 one at the conjugate prime. Hecke operators at the dyadic ramified prime
 too, over Z[i], Q(sqrt -2), Q(sqrt -5), Q(sqrt -6) and Q(sqrt -14), odd and
 even genera.
+
+At a dyadic ramified level the test of a level line is h(x, x) in I = Tr(n)
++ the h(y, y), y in n L (Tr(n) alone does not decide it on L / n L): I_4
+over Q(sqrt -2) at the level (sqrt -2). Some cases are run again with
+LevelBlocks, whose blocks (the orbits of the local unitary groups on the
+level lines, the operators being block diagonal) are compared with the
+expected ones: two at that level, one of them the space of level 1.

@@ -3740,19 +3740,24 @@ end;
 # every prime of E above the rational primes of ListPrime, with the level
 # structure at the ideal LevelIdeal ("1": none; otherwise a product of the
 # primes (ell,k), the k-th above ell, or powers (ell,k)^e). The options are those of get_algebraic_modular_forms
-# (np). The result is the record of the program, whose operators carry the
+# (np), and level_blocks (true: the field ListBlock, the orbits of the local
+# unitary groups on the level lines). The result is the record of the program, whose operators carry the
 # ideal and the index of their adjoint.
 get_hermitian_algebraic_modular_forms:=function(arg)
-    local field, symbol, ListPrime, LevelIdeal, np, options, TmpDir, FileC, FileN, FileN2, FileO, FileE, eProg, strOut, binary, list_arg, status, U;
+    local field, symbol, ListPrime, LevelIdeal, np, blocks, options, TmpDir, FileC, FileN, FileN2, FileO, FileE, eProg, strOut, binary, list_arg, status, U;
     field:=arg[1];
     symbol:=arg[2];
     ListPrime:=arg[3];
     LevelIdeal:=arg[4];
     np:=1;
+    blocks:=false;
     if Length(arg) >= 5 then
         options:=arg[5];
         if IsBound(options.np) then
             np:=options.np;
+        fi;
+        if IsBound(options.level_blocks) then
+            blocks:=options.level_blocks;
         fi;
     fi;
     TmpDir:=DirectoryTemporary();
@@ -3777,7 +3782,11 @@ get_hermitian_algebraic_modular_forms:=function(arg)
     fi;
     strOut:=Concatenation("&DATA\n Ring = \"Hermitian\"\n ClassesFile = \"", FileC, "\"\n",
                           " ListPrime = ", JoinStringsWithSeparator(List(ListPrime, String), ", "), "\n",
-                          " LevelIdeal = \"", LevelIdeal, "\"\n/\n\n",
+                          " LevelIdeal = \"", LevelIdeal, "\"\n");
+    if blocks then
+        strOut:=Concatenation(strOut, " LevelBlocks = T\n");
+    fi;
+    strOut:=Concatenation(strOut, "/\n\n",
                           "&METHOD\n/\n\n",
                           "&SYSTEM\n OutFormat = \"GAP\"\n OutFile = \"", FileO, "\"\n/\n");
     WriteStringFile(FileN2, strOut);
