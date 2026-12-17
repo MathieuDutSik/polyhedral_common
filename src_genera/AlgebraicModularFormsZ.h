@@ -10,6 +10,7 @@
 #include "ResidueModInteger.h"
 #include "LatticeInvariantFamily.h"
 #include <array>
+#include <cstdint>
 #include <map>
 #include <string>
 #include <tuple>
@@ -340,6 +341,9 @@ template <typename Tint, typename TintGroup> struct AmfZResult {
   // of its lines under the local unitary groups at the level primes
   // (AmfStateBlocks); empty otherwise
   std::vector<size_t> ListBlock;
+  // for every block, whether its lines are reductions of primitive
+  // isotropic vectors of the L_P (type Gamma_0, HermLevelOrbitIsotropic)
+  std::vector<uint8_t> ListBlockIsotropic;
 };
 
 /*
@@ -351,7 +355,8 @@ template <typename Tint, typename TintGroup> struct AmfZResult {
  */
 template <typename Tint, typename TintGroup>
 void AmfStateBlocks(AmfZResult<Tint, TintGroup> &res,
-                    std::vector<std::array<size_t, 3>> const &local_merges) {
+                    std::vector<std::array<size_t, 3>> const &local_merges,
+                    std::vector<std::vector<uint8_t>> const &orbit_isotropic) {
   std::vector<size_t> parent(res.n_state);
   for (size_t s = 0; s < res.n_state; s++) {
     parent[s] = s;
@@ -386,6 +391,25 @@ void AmfStateBlocks(AmfZResult<Tint, TintGroup> &res,
       iter = index.emplace(r, index.size()).first;
     }
     res.ListBlock[s] = iter->second;
+  }
+  // the type Gamma_0 is kept by the local groups and the Hecke moves, so it
+  // is the same on all the states of a block
+  if (!orbit_isotropic.empty()) {
+    res.ListBlockIsotropic.assign(index.size(), 2);
+    for (size_t j = 0; j < orbit_isotropic.size(); j++) {
+      for (size_t o = 0; o < orbit_isotropic[j].size(); o++) {
+        uint8_t &ref = res.ListBlockIsotropic[res.ListBlock[res.offset[j] + o]];
+        uint8_t val = orbit_isotropic[j][o];
+#ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z
+        if (ref != 2 && ref != val) {
+          std::cerr << "AMF: the block of the state " << (res.offset[j] + o)
+                    << " has states with and without isotropic lifts\n";
+          throw TerminalException{1};
+        }
+#endif
+        ref = val;
+      }
+    }
   }
 #ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z
   // a block is an orbit of the local groups on the level lines, so it has
@@ -440,6 +464,14 @@ void WriteAmfZResult(std::ostream &os, AmfZResult<Tint, TintGroup> const &res,
       os << "ListBlock:=[";
       for (size_t st = 0; st < res.ListBlock.size(); st++) {
         os << (st > 0 ? ", " : "") << (res.ListBlock[st] + 1);
+      }
+      os << "],\n";
+    }
+    if (!res.ListBlockIsotropic.empty()) {
+      os << "ListBlockIsotropic:=[";
+      for (size_t b = 0; b < res.ListBlockIsotropic.size(); b++) {
+        os << (b > 0 ? ", " : "")
+           << (res.ListBlockIsotropic[b] == 1 ? "true" : "false");
       }
       os << "],\n";
     }
@@ -576,7 +608,9 @@ The largest number of lines mod N of a lattice, whose orbits are tabulated";
     ListBoolValues_doc["LevelBlocks"] = "Default: F\n\
 Ring = Hermitian with a level: the blocks of the states (ListBlock), each\n\
 the forms of the level given by one orbit of the local unitary groups\n\
-U(L_P), P | n, on the level lines; the operators are block diagonal";
+U(L_P), P | n, on the level lines; the operators are block diagonal.\n\
+ListBlockIsotropic says whether the lines of each block are reductions of\n\
+primitive isotropic vectors of the L_P (a level of type Gamma_0)";
     SingleBlock BlockDATA;
     BlockDATA.setListBoolValues_doc(ListBoolValues_doc);
     BlockDATA.setListStringValues_doc(ListStringValues_doc);

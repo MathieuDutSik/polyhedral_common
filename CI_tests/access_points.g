@@ -3741,7 +3741,8 @@ end;
 # structure at the ideal LevelIdeal ("1": none; otherwise a product of the
 # primes (ell,k), the k-th above ell, or powers (ell,k)^e). The options are those of get_algebraic_modular_forms
 # (np), and level_blocks (true: the field ListBlock, the orbits of the local
-# unitary groups on the level lines). The result is the record of the program, whose operators carry the
+# unitary groups on the level lines, and ListBlockIsotropic, whether the
+# lines of each block lift to isotropic vectors). The result is the record of the program, whose operators carry the
 # ideal and the index of their adjoint.
 get_hermitian_algebraic_modular_forms:=function(arg)
     local field, symbol, ListPrime, LevelIdeal, np, blocks, options, TmpDir, FileC, FileN, FileN2, FileO, FileE, eProg, strOut, binary, list_arg, status, U;

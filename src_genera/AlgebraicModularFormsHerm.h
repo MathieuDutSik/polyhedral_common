@@ -6,6 +6,7 @@
 #include "AlgebraicModularFormsZ.h"
 #include "HermitianEnumeration.h"
 #include "HermitianGenusMass.h"
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <string>
@@ -688,6 +689,131 @@ void HermLevelLocalMerges(HermLatticeData<T, Tint> const &L, size_t j,
       }
     }
   }
+}
+
+/*
+  Whether the lines of each orbit of U(L) on the level lines (data) are
+  reductions of primitive isotropic vectors of L_P at every level prime P,
+  the type Gamma_0 of their block (AmfStateBlocks): the property is kept
+  by U(L_P) and by the Hecke moves, so it is one of the block. Decided on
+  one line x0 per orbit, L being unimodular at P (HermLevelLocalMerges),
+  so x0 is primitive there. With v = v_P, n = P^k and
+      T = max(2 v(2) + 1, k + v(2)):
+  - if y in P^k L has v(h(x, x)) >= T for x = x0 + y, x lifts: with
+    h(x, z) = 1, x - (h(x, x) / 2) z has v(h) >= 2 v(h(x, x)) - 2 v(2),
+    larger, and the corrections are in P^(v(h(x,x)) - v(2)) L, inside
+    P^k L, so the Newton steps converge to an isotropic vector of
+    x0 + P^k L (the scalar of the line does not matter, h(c x, c x) =
+    N(c) h(x, x));
+  - conversely an isotropic x' in x0 + P^k L has v(h(x', x')) >= T, and
+    so has its class modulo P^T L (moving x' by d in P^T L moves h by Tr
+    h(x', d) + h(d, d), of valuation >= T).
+  So the search over a transversal of P^k L / P^T L decides it. At a
+  split prime P (conj(P) not in n) every line lifts: x0 at P and 0 at
+  conj(P) is isotropic and primitive.
+ */
+template <typename T, typename Tint>
+std::vector<uint8_t> HermLevelOrbitIsotropic(HermLatticeData<T, Tint> const &L,
+                                             HermLevelSpace const &ls,
+                                             HermLevel<Tint> const &lev,
+                                             AmfZLevelData const &data,
+                                             size_t max_vectors) {
+  CMOrder<T, Tint> const &ord = *L.ord;
+  int n = L.n();
+  int d = ord.deg;
+  size_t n_orbit = data.orbit_size.size();
+  std::vector<uint8_t> result(n_orbit, 1);
+  // one line of every orbit
+  std::vector<std::optional<size_t>> repr(n_orbit);
+  for (size_t idx = 0; idx < data.orbit_of_line.size(); idx++) {
+    int64_t o = data.orbit_of_line[idx];
+    if (o >= 0 && !repr[static_cast<size_t>(o)]) {
+      repr[static_cast<size_t>(o)] = idx;
+    }
+  }
+  for (size_t i = 0; i < lev.l_prime.size(); i++) {
+    HermIdealPrime<Tint> const &P = lev.l_prime[i];
+    if (P.type == HermIdealType::Split) {
+      continue;
+    }
+    int k = lev.l_exp[i];
+    MyVector<T> two = ZeroVector<T>(d);
+    two(0) = 2;
+    int v2 = HermIdealVal<T, Tint>(ord, P, two);
+    int T_val = std::max(2 * v2 + 1, k + v2);
+    // a transversal of P^k L / P^T L: the box of the diagonal of the key of
+    // P^T L in the coordinates of P^k L, the quotient being killed by
+    // N(P^(T - k))
+    MyMatrix<Tint> Bk = HermIdealTimesLattice(L, HermGetLevel<T, Tint>(ord, {P}, {k}).ideal);
+    MyMatrix<Tint> BT = HermIdealTimesLattice(L, HermGetLevel<T, Tint>(ord, {P}, {T_val}).ideal);
+    Tint mod_q = HermGetLevel<T, Tint>(ord, {P}, {T_val - k}).norm;
+    if (mod_q >= Tint(1L << 31)) {
+      std::cerr << "AMFH: LevelBlocks, the norm " << mod_q << " of P^"
+                << (T_val - k) << " is beyond 2^31\n";
+      throw TerminalException{1};
+    }
+    int64_t mod_q64 = UniversalScalarConversion<int64_t, Tint>(mod_q);
+    MyMatrix<T> C = UniversalMatrixConversion<T, Tint>(BT) *
+                    Inverse(UniversalMatrixConversion<T, Tint>(Bk));
+    std::vector<std::vector<int64_t>> rows;
+    for (int r = 0; r < C.rows(); r++) {
+      std::vector<int64_t> row(n);
+      for (int c = 0; c < n; c++) {
+        row[c] = order_residue_rat(C(r, c), mod_q64);
+      }
+      rows.push_back(row);
+    }
+    std::vector<int64_t> H = HnfKeyModM(rows, n, mod_q64);
+    std::vector<int64_t> diag(n);
+    Tint n_vect(1);
+    for (int c = 0; c < n; c++) {
+      diag[c] = H[c * n + c];
+      n_vect *= UniversalScalarConversion<Tint, int64_t>(diag[c]);
+    }
+    if (n_vect > UniversalScalarConversion<Tint, size_t>(max_vectors)) {
+      std::cerr << "AMFH: LevelBlocks, the " << n_vect << " vectors of "
+                << P.name << "^" << k << " L / " << P.name << "^" << T_val
+                << " L are more than max_level_lines\n";
+      throw TerminalException{1};
+    }
+    for (size_t o = 0; o < n_orbit; o++) {
+      if (!result[o] || !repr[o]) {
+        continue;
+      }
+      std::vector<int64_t> z0 = ls.line_vector(*repr[o]);
+      MyVector<Tint> x0(n);
+      for (int c = 0; c < n; c++) {
+        x0(c) = UniversalScalarConversion<Tint, int64_t>(z0[c]);
+      }
+      bool found = false;
+      std::vector<int64_t> z(n, 0);
+      for (bool more = true; more && !found;) {
+        MyVector<Tint> x = x0;
+        for (int c = 0; c < n; c++) {
+          if (z[c] != 0) {
+            Tint zc = UniversalScalarConversion<Tint, int64_t>(z[c]);
+            for (int c2 = 0; c2 < n; c2++) {
+              x(c2) += zc * Bk(c, c2);
+            }
+          }
+        }
+        if (HermIdealVal<T, Tint>(ord, P, L.herm(x, x)) >= T_val) {
+          found = true;
+        }
+        more = false;
+        for (int c = 0; c < n; c++) {
+          z[c]++;
+          if (z[c] < diag[c]) {
+            more = true;
+            break;
+          }
+          z[c] = 0;
+        }
+      }
+      result[o] = found ? 1 : 0;
+    }
+  }
+  return result;
 }
 
 /*

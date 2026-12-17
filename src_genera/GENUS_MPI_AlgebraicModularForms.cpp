@@ -134,7 +134,9 @@ void AmfAssembleAndWrite(boost::mpi::communicator &comm,
                          std::string const &OutFormat,
                          std::string const &OutFile,
                          std::optional<std::vector<std::array<size_t, 3>>> const
-                             &local_merges = std::nullopt) {
+                             &local_merges = std::nullopt,
+                         std::vector<std::vector<uint8_t>> const
+                             &orbit_isotropic = {}) {
   std::vector<std::vector<int64_t>> all_entries, all_neighbor;
   std::vector<std::vector<Tint>> all_values;
   boost::mpi::gather(comm, my_entries, all_entries, 0);
@@ -194,7 +196,7 @@ void AmfAssembleAndWrite(boost::mpi::communicator &comm,
   std::cerr << "GENUS_MPI_AlgebraicModularForms: " << res.n_state
             << " states\n";
   if (local_merges) {
-    AmfStateBlocks(res, *local_merges);
+    AmfStateBlocks(res, *local_merges, orbit_isotropic);
     std::cerr << "GENUS_MPI_AlgebraicModularForms: "
               << (res.ListBlock.empty() ? 0 : *std::max_element(res.ListBlock.begin(), res.ListBlock.end()) + 1)
               << " blocks\n";
@@ -565,16 +567,21 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
   res.ListAdjoint = ListAdjoint;
   // LevelBlocks: the symmetries of the L_P join the level orbits of each
   // class (HermLevelLocalMerges), the Hecke operators the classes
+  // and the type Gamma_0 of the orbits (HermLevelOrbitIsotropic)
   std::optional<std::vector<std::array<size_t, 3>>> local_merges;
+  std::vector<std::vector<uint8_t>> orbit_isotropic;
   if (level_blocks && N && comm.rank() == 0) {
     local_merges = std::vector<std::array<size_t, 3>>{};
     for (size_t j = 0; j < h; j++) {
       HermLevelLocalMerges(l_lat[j], j, level_ls[j], *N, ph.ListLevel[j],
                            max_level_lines, *local_merges);
+      orbit_isotropic.push_back(HermLevelOrbitIsotropic(
+          l_lat[j], level_ls[j], *N, ph.ListLevel[j], max_level_lines));
     }
   }
   AmfAssembleAndWrite(comm, res, ph.ListLevel, my_entries, my_values,
-                      my_neighbor, OutFormat, OutFile, local_merges);
+                      my_neighbor, OutFormat, OutFile, local_merges,
+                      orbit_isotropic);
 }
 
 } // namespace

@@ -27,4 +27,8 @@ At a dyadic ramified level the test of a level line is h(x, x) in I = Tr(n)
 over Q(sqrt -2) at the level (sqrt -2). Some cases are run again with
 LevelBlocks, whose blocks (the orbits of the local unitary groups on the
 level lines, the operators being block diagonal) are compared with the
-expected ones: two at that level, one of them the space of level 1.
+expected ones: two at that level, one of them the space of level 1. The
+type Gamma_0 of each block (ListBlockIsotropic: its lines are reductions of
+primitive isotropic vectors of L_P) is compared too: both blocks of that
+level are of type Gamma_0, and the level line of I_2 over Z[i] at (1+i),
+anisotropic at 2, is not.

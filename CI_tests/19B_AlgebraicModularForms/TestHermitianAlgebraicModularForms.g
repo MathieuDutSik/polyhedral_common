@@ -16,7 +16,7 @@ Print("Beginning of TestHermitianAlgebraicModularForms\n");
 # mpi:=true the case is also run on two MPI processes (skipped with the
 # environment variable AMF_MPI=0), which must give the same result. With
 # blocks, it is run with LevelBlocks, which must give the same result and
-# these blocks.
+# these blocks, and with isotropic the expected type Gamma_0 of each block.
 
 DenseHecke:=function(R, H)
     local M, e;
@@ -61,7 +61,12 @@ FullTest:=function()
                 Print("The blocks of ", eCase.name, " are ", R2.ListBlock, "\n");
                 return false;
             fi;
+            if IsBound(eCase.isotropic) and R2.ListBlockIsotropic <> eCase.isotropic then
+                Print("The type Gamma_0 of the blocks of ", eCase.name, " is ", R2.ListBlockIsotropic, "\n");
+                return false;
+            fi;
             Unbind(R2.ListBlock);
+            Unbind(R2.ListBlockIsotropic);
             if R2 <> R then
                 Print("The result of ", eCase.name, " with LevelBlocks is not the same\n");
                 return false;
