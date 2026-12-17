@@ -7,6 +7,7 @@
 #include "ScalarNumberField.h"
 #include "ScalarAbelianField.h"
 #include "PrimeDecomposition.h"
+#include "CheckedArithmetic.h"
 #include "LocalJordan.h"
 #include "ClassicalGroupOrders.h"
 #include "ScalarPolynomialModQ.h"
@@ -247,6 +248,54 @@ inline int ValuationIndexOverlattice(MyMatrix<T> const &M, int64_t q) {
   return RationalValuation(idx, q);
 }
 
+/*
+  The Jordan data from an idempotent: the prime cut out by E on X, of
+  residue degree f_res and ramification index e_ram over q, with the
+  uniformizer Pi and delta = v_P(different of E / Q).
+ */
+template <typename T>
+inline HermitianLocalJordan
+JordanFromIdempotent(MyMatrix<T> const &B, MyMatrix<T> const &E,
+                     MyMatrix<T> const &Pi, int f_res, int e_ram,
+                     int delta, int type, int f_K, int64_t q, int bound) {
+  T_small_prime q_u = static_cast<T_small_prime>(q);
+  ModMatrix Emod = ModMatrixOfMatrix(E, q_u);
+  int m = static_cast<int>(RankModPrime(Emod, q_u)) / (e_ram * f_res);
+  HermitianLocalJordan hj;
+  hj.type = type;
+  hj.f_K = f_K;
+  MyMatrix<T> Binv = Inverse(B);
+  std::vector<int> len;
+  MyMatrix<T> Mk = Binv * E;
+  while (true) {
+    len.push_back(ValuationIndexOverlattice(Mk, q));
+    if (len.back() == 0 || len.size() > static_cast<size_t>(bound)) {
+      break;
+    }
+    Mk *= Pi;
+  }
+  std::vector<int> c;
+  for (size_t k = 0; k + 1 < len.size(); k++) {
+    c.push_back((len[k] - len[k + 1]) / f_res);
+  }
+  std::map<int, int> counts;
+  int n_pos = 0;
+  for (size_t j = 1; j <= c.size(); j++) {
+    int nb = c[j - 1] - ((j < c.size()) ? c[j] : 0);
+    if (nb > 0) {
+      counts[static_cast<int>(j)] += nb;
+      n_pos += nb;
+    }
+  }
+  if (m - n_pos > 0) {
+    counts[0] += m - n_pos;
+  }
+  for (auto &kv : counts) {
+    hj.blocks.push_back({kv.first - delta, kv.second});
+  }
+  return hj;
+}
+
 template <typename T>
 inline std::vector<HermitianLocalJordan>
 HermitianJordanAtPrime(MyMatrix<T> const &B, MyMatrix<T> const &S,
@@ -268,15 +317,12 @@ HermitianJordanAtPrime(MyMatrix<T> const &B, MyMatrix<T> const &S,
   int f = MultiplicativeOrder(q, dp);
   PolyZ<Tint> PhiD = CyclotomicPolynomial<Tint>(static_cast<int>(d));
   PolyZ<Tint> PhiDp = CyclotomicPolynomial<Tint>(static_cast<int>(dp));
-  PolyQ phid_q = PolyReduceSigned(PhiD, q);
   std::vector<PolyQ> gs =
       EqualDegreeFactorization(PolyReduceSigned(PhiDp, q), f);
   // the precision: beyond the exponent of the discriminant group at q
   int vdet = RationalValuation(DeterminantMat(B), q);
   int N = vdet + 4;
-  Tint Q = MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(q), N);
-  // the dual basis, the uniformizer and the idempotent of each factor
-  MyMatrix<T> Binv = Inverse(B);
+  // the uniformizer and the idempotent of each factor
   MyMatrix<T> Id = IdentityMat<T>(r);
   MyMatrix<T> Pi;
   if (qa == 1) {
@@ -289,28 +335,8 @@ HermitianJordanAtPrime(MyMatrix<T> const &B, MyMatrix<T> const &S,
     Pi = Id - Sd;
   }
   auto idempotent_matrix = [&](PolyQ const &g) -> MyMatrix<T> {
-    PolyQ P(g.q, {1});
-    for (int64_t i = 0; i < e_ram; i++) {
-      P = P * g;
-    }
-    PolyQ Qp = phid_q / P;
-    // e = Qp * (Qp^{-1} mod P): 1 modulo P, 0 modulo Qp
-    PolyQ e0 = Qp * PolyInverseModQ(Qp, P);
-    PolyZ<Tint> ez = PolyZOfPolyQ<Tint>(e0);
-    ez = PolyZReduce(ez, PhiD, Q);
-    for (int it = 0; it < 64; it++) {
-      PolyZ<Tint> e2 = PolyZReduce(PolyZMul(ez, ez), PhiD, Q);
-      PolyZ<Tint> e3 = PolyZReduce(PolyZMul(e2, ez), PhiD, Q);
-      PolyZ<Tint> en(e2.size());
-      for (size_t i = 0; i < e2.size(); i++) {
-        en[i] = 3 * e2[i] - 2 * e3[i];
-      }
-      en = PolyZReduce(en, PhiD, Q);
-      if (en == ez) {
-        break;
-      }
-      ez = en;
-    }
+    PolyZ<Tint> ez =
+        AbelianPrimeIdempotentPoly(PhiD, g, static_cast<int>(e_ram), q, N);
     MyMatrix<T> E = ZeroMatrix<T>(r, r);
     MyMatrix<T> pw = Id;
     for (size_t i = 0; i < ez.size(); i++) {
@@ -346,40 +372,9 @@ HermitianJordanAtPrime(MyMatrix<T> const &B, MyMatrix<T> const &S,
       hj.f_K = f / 2;
     }
     MyMatrix<T> E = idempotent_matrix(gs[i]);
-    // the O_P-rank: the rank modulo q of E divided by [O_P : Z_q]
-    int rk = static_cast<int>(RankModPrime(ModMatrixOfMatrix(E, q), q));
-    int m = rk / static_cast<int>(e_ram * f);
-    // len[k] = log_q |pi^k X|, X = e_P L^# / e_P L, until it vanishes
-    std::vector<int> len;
-    MyMatrix<T> Mk = Binv * E;
-    while (true) {
-      len.push_back(ValuationIndexOverlattice(Mk, q));
-      if (len.back() == 0 || len.size() > static_cast<size_t>(4 * vdet + 8)) {
-        break;
-      }
-      Mk *= Pi;
-    }
-    // c[k] = #{invariants t > k} = dim_{F_q}(pi^k X / pi^{k+1} X) / f
-    std::vector<int> c;
-    for (size_t k = 0; k + 1 < len.size(); k++) {
-      c.push_back((len[k] - len[k + 1]) / f);
-    }
-    std::map<int, int> counts;
-    int n_pos = 0;
-    for (size_t j = 1; j <= c.size(); j++) {
-      int nb = c[j - 1] - ((j < c.size()) ? c[j] : 0);
-      if (nb > 0) {
-        counts[static_cast<int>(j)] += nb;
-        n_pos += nb;
-      }
-    }
-    if (m - n_pos > 0) {
-      counts[0] += m - n_pos;
-    }
-    for (auto &kv : counts) {
-      hj.blocks.push_back({kv.first - static_cast<int>(delta), kv.second});
-    }
-    res.push_back(hj);
+    res.push_back(JordanFromIdempotent(B, E, Pi, f, static_cast<int>(e_ram),
+                                       static_cast<int>(delta), hj.type,
+                                       hj.f_K, q, 4 * vdet + 8));
   }
   return res;
 }
@@ -578,92 +573,12 @@ ComputeHermitianLocalGram(MyMatrix<T> const &B,
   last ratio of determinants is a norm and, for i < t, twice the normic
   defect of the i-th ratio (infinite for a norm, v_p(x) + 1 otherwise) is
   at least v_i + v_{i+1} - 2 S_i.
+
+  The code below is that of any dyadic ramified prime (GenericDyadic):
+  the 2 of the different and the residue field F_2 of Q(zeta_{2^a}) are
+  its parameters d and reps, which MassAbelianHermitian.h sets for an
+  abelian field.
  */
-template <typename T> struct DyadicContext {
-  NumberField<T> K;
-  // the valuation at the prime over 2, alone (1 - zeta)
-  PrimeValuation<T> v{2, 1, nullptr};
-  ElemE<T> one;
-  ElemE<T> pi;
-  ElemE<T> pi_inv;
-  ElemE<T> pipibar;
-  ElemE<T> pipibar_inv;
-  std::vector<ElemE<T>> pipow;
-};
-
-template <typename T>
-inline DyadicContext<T> MakeDyadicContext(NumberField<T> const &K) {
-  DyadicContext<T> C;
-  C.K = K;
-  C.one = EZetaPower(0, K);
-  C.pi = C.one - EZetaPower(1, K);
-  C.pi_inv = EInv(C.pi, K);
-  C.pipibar = EMul(C.pi, EConj(C.pi, K), K);
-  C.pipibar_inv = EInv(C.pipibar, K);
-  C.pipow = {C.one};
-  for (int i = 1; i < 6; i++) {
-    C.pipow.push_back(EMul(C.pipow.back(), C.pi, K));
-  }
-  return C;
-}
-
-template <typename T>
-inline int DyadicVal(ElemE<T> const &x, DyadicContext<T> const &C) {
-  return PrimeVal(x, C.K, C.v);
-}
-
-// in P-units: v_P of the ideal Tr(c O_E) O_E
-template <typename T>
-inline int DyadicTraceVal(ElemE<T> const &c, DyadicContext<T> const &C) {
-  int v = DyadicVal(c, C);
-  if (v >= (1 << 27)) {
-    return v;
-  }
-  int num = v + 2;
-  int vp = (num >= 0) ? num / 2 : -((-num + 1) / 2);
-  return 2 * vp;
-}
-
-template <typename T>
-inline int DyadicNormVal(std::vector<std::vector<ElemE<T>>> const &G,
-                         DyadicContext<T> const &C) {
-  int n = static_cast<int>(G.size());
-  int res = 1 << 28;
-  for (int i = 0; i < n; i++) {
-    res = std::min(res, DyadicVal(G[i][i], C));
-    for (int j = i + 1; j < n; j++) {
-      res = std::min(res, DyadicTraceVal(G[i][j], C));
-    }
-  }
-  return res;
-}
-
-// whether x (in K, nonzero) is a norm from E_P
-template <typename T>
-inline bool DyadicIsLocalNorm(ElemE<T> x, DyadicContext<T> const &C) {
-  NumberField<T> const &K = C.K;
-  int w = DyadicVal(x, C);
-  for (int i = 0; i < w / 2; i++) {
-    x = EMul(x, C.pipibar_inv, K);
-  }
-  for (int i = 0; i < -w / 2; i++) {
-    x = EMul(x, C.pipibar, K);
-  }
-  for (int64_t c = 0; c < 32; c++) {
-    ElemE<T> y = C.one;
-    for (int i = 1; i < 6; i++) {
-      if (c & (int64_t(1) << (i - 1))) {
-        for (int t = 0; t < K.deg; t++) {
-          y[t] += C.pipow[i][t];
-        }
-      }
-    }
-    if (DyadicVal(x - EMul(y, EConj(y, K), K), C) >= 4) {
-      return true;
-    }
-  }
-  return false;
-}
 
 // U H U^*, the rows of U being the new basis in the old one
 template <typename T>
@@ -705,38 +620,160 @@ HermitianCongruence(std::vector<std::vector<ElemE<T>>> const &H,
   return R;
 }
 
-// L + R pi^{-1} y, y = sum_{i in mask} x_i
+/*
+  The dyadic ramified prime P of E over the prime p of K, following the
+  method above with what was particular to Q(zeta_{2^a})
+  made general: the exponent d of the relative different of E / K at P
+  (2 there), which is also the conductor exponent of E_P / K_p, so that
+  v_p(Tr(c O_E)) = floor((v_P(c) + d) / 2), a unit u of K is a norm iff
+  u = y y-bar modulo p^d for a unit y of O_P / P^{2d}, and the normic
+  defect of a non-norm x is v_p(x) + d - 1; and the residue field
+  F_P = F_2[x] / g of order 2^f, whose elements are the sum b_j theta^j,
+  j < f, b_j in {0, 1}, over which the lines of L / pi L are taken.
+ */
+template <typename T> struct GenericDyadic {
+  NumberField<T> K;
+  PrimeValuation<T> v;
+  ElemE<T> one;
+  ElemE<T> pi;
+  ElemE<T> pi_inv;
+  ElemE<T> pipibar;
+  ElemE<T> pipibar_inv;
+  int d;
+  int f;
+  // the representatives of F_P, the zero first
+  std::vector<ElemE<T>> reps;
+};
+
+template <typename T>
+inline int GDVal(ElemE<T> const &x, GenericDyadic<T> const &C) {
+  return PrimeVal(x, C.K, C.v);
+}
+
+template <typename T>
+inline int GDTraceVal(ElemE<T> const &c, GenericDyadic<T> const &C) {
+  int v = GDVal(c, C);
+  if (v >= (1 << 27)) {
+    return v;
+  }
+  int num = v + C.d;
+  int vp = (num >= 0) ? num / 2 : -((-num + 1) / 2);
+  return 2 * vp;
+}
+
+template <typename T>
+inline int GDNormVal(std::vector<std::vector<ElemE<T>>> const &G,
+                     GenericDyadic<T> const &C) {
+  int n = static_cast<int>(G.size());
+  int res = 1 << 28;
+  for (int i = 0; i < n; i++) {
+    res = std::min(res, GDVal(G[i][i], C));
+    for (int j = i + 1; j < n; j++) {
+      res = std::min(res, GDTraceVal(G[i][j], C));
+    }
+  }
+  return res;
+}
+
+template <typename T>
+inline bool GDIsLocalNorm(ElemE<T> x, GenericDyadic<T> const &C) {
+  NumberField<T> const &K = C.K;
+  int w = GDVal(x, C);
+  for (int i = 0; i < w / 2; i++) {
+    x = EMul(x, C.pipibar_inv, K);
+  }
+  for (int i = 0; i < -w / 2; i++) {
+    x = EMul(x, C.pipibar, K);
+  }
+  size_t nr = C.reps.size();
+  int len = 2 * C.d;
+  // y = sum_{i < len} a_i pi^i, a_0 a nonzero representative
+  std::vector<ElemE<T>> pipow{C.one};
+  for (int i = 1; i < len; i++) {
+    pipow.push_back(EMul(pipow.back(), C.pi, K));
+  }
+  std::vector<size_t> idx(len, 0);
+  idx[0] = 1;
+  while (true) {
+    ElemE<T> y(K.deg, T(0));
+    for (int i = 0; i < len; i++) {
+      if (idx[i] == 0) {
+        continue;
+      }
+      ElemE<T> t = EMul(C.reps[idx[i]], pipow[i], K);
+      for (int u = 0; u < K.deg; u++) {
+        y[u] += t[u];
+      }
+    }
+    if (GDVal(x - EMul(y, EConj(y, K), K), C) >= 2 * C.d) {
+      return true;
+    }
+    int i = 0;
+    while (i < len) {
+      idx[i]++;
+      if (idx[i] < nr) {
+        break;
+      }
+      idx[i] = (i == 0) ? 1 : 0;
+      i++;
+    }
+    if (i == len) {
+      return false;
+    }
+  }
+}
+
+// the lines of (O_P / P)^m: the first nonzero coordinate is 1
+inline std::vector<std::vector<size_t>> GDLines(int m, size_t nr) {
+  std::vector<std::vector<size_t>> res;
+  for (int lead = 0; lead < m; lead++) {
+    size_t n_tail = CheckedPow<size_t>(nr, m - lead - 1);
+    for (size_t u = 0; u < n_tail; u++) {
+      std::vector<size_t> a(m, 0);
+      a[lead] = 1;
+      size_t t = u;
+      for (int i = lead + 1; i < m; i++) {
+        a[i] = t % nr;
+        t /= nr;
+      }
+      res.push_back(a);
+    }
+  }
+  return res;
+}
+
+// L + R pi^{-1} y, y = sum_i a_i x_i, a_lead = 1
 template <typename T>
 inline std::vector<std::vector<ElemE<T>>>
-DyadicOverlattice(std::vector<std::vector<ElemE<T>>> const &H, int64_t mask,
-                  DyadicContext<T> const &C) {
+GDOverlattice(std::vector<std::vector<ElemE<T>>> const &H,
+              std::vector<size_t> const &a, GenericDyadic<T> const &C) {
   int m = static_cast<int>(H.size());
   ElemE<T> zero(C.K.deg, T(0));
   std::vector<std::vector<ElemE<T>>> U(m, std::vector<ElemE<T>>(m, zero));
   int j = -1;
   for (int i = 0; i < m; i++) {
     U[i][i] = C.one;
-    if (j < 0 && (mask & (int64_t(1) << i))) {
+    if (j < 0 && a[i] != 0) {
       j = i;
     }
   }
   for (int i = 0; i < m; i++) {
-    U[j][i] = (mask & (int64_t(1) << i)) ? C.pi_inv : zero;
+    U[j][i] = (a[i] != 0) ? EMul(C.reps[a[i]], C.pi_inv, C.K) : zero;
   }
   return HermitianCongruence(H, U, C.K);
 }
 
-// the kernel of the functional phi (mask) on L / pi L
+// the kernel of x -> sum_i a_i c_i modulo pi, a_lead = 1
 template <typename T>
 inline std::vector<std::vector<ElemE<T>>>
-DyadicSublattice(std::vector<std::vector<ElemE<T>>> const &H, int64_t mask,
-                 DyadicContext<T> const &C) {
+GDSublattice(std::vector<std::vector<ElemE<T>>> const &H,
+             std::vector<size_t> const &a, GenericDyadic<T> const &C) {
   int m = static_cast<int>(H.size());
   ElemE<T> zero(C.K.deg, T(0));
   std::vector<std::vector<ElemE<T>>> U(m, std::vector<ElemE<T>>(m, zero));
   int j = -1;
   for (int i = 0; i < m; i++) {
-    if (mask & (int64_t(1) << i)) {
+    if (a[i] != 0) {
       j = i;
       break;
     }
@@ -746,15 +783,15 @@ DyadicSublattice(std::vector<std::vector<ElemE<T>>> const &H, int64_t mask,
       U[i][j] = C.pi;
     } else {
       U[i][i] = C.one;
-      if (mask & (int64_t(1) << i)) {
-        U[i][j] = zero - C.one;
+      if (a[i] != 0) {
+        U[i][j] = zero - C.reps[a[i]];
       }
     }
   }
   return HermitianCongruence(H, U, C.K);
 }
 
-template <typename T> struct KirschmerSymbolEntry {
+template <typename T> struct GDSymbolEntry {
   int rank;
   int scale;
   bool normal;
@@ -763,20 +800,19 @@ template <typename T> struct KirschmerSymbolEntry {
 };
 
 template <typename T>
-inline std::vector<KirschmerSymbolEntry<T>>
-KirschmerSymbol(std::vector<std::vector<ElemE<T>>> const &H, DyadicContext<T> const &C) {
+inline std::vector<GDSymbolEntry<T>>
+GDKirschmerSymbol(std::vector<std::vector<ElemE<T>>> const &H,
+                  GenericDyadic<T> const &C) {
   std::vector<LocalJordanComponent<T>> comps =
       LocalJordanSplit(H, C.K, C.v, JordanForm::Hermitian, nullptr);
-  std::vector<int> scales;
-  std::vector<int> nvals;
-  std::vector<int> ranks;
+  std::vector<int> scales, nvals, ranks;
   std::vector<ElemE<T>> dets;
   for (auto const &comp : comps) {
     int nv = 1 << 28;
     int rk = 0;
     ElemE<T> det = C.one;
     for (auto &G : comp.pieces) {
-      nv = std::min(nv, DyadicNormVal(G, C));
+      nv = std::min(nv, GDNormVal(G, C));
       rk += static_cast<int>(G.size());
       det = EMul(det, JordanPieceDet(G, C.K), C.K);
     }
@@ -785,7 +821,7 @@ KirschmerSymbol(std::vector<std::vector<ElemE<T>>> const &H, DyadicContext<T> co
     ranks.push_back(rk);
     dets.push_back(det);
   }
-  std::vector<KirschmerSymbolEntry<T>> sym;
+  std::vector<GDSymbolEntry<T>> sym;
   ElemE<T> det_partial = C.one;
   size_t t = scales.size();
   for (size_t i = 0; i < t; i++) {
@@ -801,9 +837,9 @@ KirschmerSymbol(std::vector<std::vector<ElemE<T>>> const &H, DyadicContext<T> co
 }
 
 template <typename T>
-inline bool DyadicIsLocallyIsometric(std::vector<KirschmerSymbolEntry<T>> const &S1,
-                                     std::vector<KirschmerSymbolEntry<T>> const &S2,
-                                     DyadicContext<T> const &C) {
+inline bool GDIsLocallyIsometric(std::vector<GDSymbolEntry<T>> const &S1,
+                                 std::vector<GDSymbolEntry<T>> const &S2,
+                                 GenericDyadic<T> const &C) {
   size_t t = S1.size();
   if (t != S2.size()) {
     return false;
@@ -817,17 +853,15 @@ inline bool DyadicIsLocallyIsometric(std::vector<KirschmerSymbolEntry<T>> const 
   auto ratio = [&](size_t i) -> ElemE<T> {
     return EMul(S1[i].det, EInv(S2[i].det, C.K), C.K);
   };
-  if (!DyadicIsLocalNorm(ratio(t - 1), C)) {
+  if (!GDIsLocalNorm(ratio(t - 1), C)) {
     return false;
   }
   for (size_t i = 0; i + 1 < t; i++) {
     ElemE<T> x = ratio(i);
-    if (DyadicIsLocalNorm(x, C)) {
+    if (GDIsLocalNorm(x, C)) {
       continue;
     }
-    // normic defect v_p(x) + v_p(disc(O_E / O_K)) - 1, the discriminant
-    // having valuation 2 at p
-    int defect = DyadicVal(x, C) / 2 + 2 - 1;
+    int defect = GDVal(x, C) / 2 + C.d - 1;
     if (2 * defect < S1[i].v + S1[i + 1].v - 2 * S1[i].scale) {
       return false;
     }
@@ -835,22 +869,23 @@ inline bool DyadicIsLocallyIsometric(std::vector<KirschmerSymbolEntry<T>> const 
   return true;
 }
 
+
+/*
+  The local factor of the Hermitian lattice of Gram H (rank m over O_P) at
+  the dyadic ramified prime of C, the residue field of K at p having qK
+  elements: the chain method described above.
+ */
 template <typename T>
-inline std::optional<T>
-HermitianLocalFactorDyadic(MyMatrix<T> const &B,
-                           MyMatrix<T> const &S, int64_t d) {
-  int64_t q = 2;
-  HermitianLocalGram<T> hlg = ComputeHermitianLocalGram(B, S, d, q);
-  DyadicContext<T> C = MakeDyadicContext(hlg.K);
+inline T HermitianDyadicChainFactor(std::vector<std::vector<ElemE<T>>> const &H,
+                                    GenericDyadic<T> const &C, int64_t qK) {
   NumberField<T> const &K = C.K;
-  int m = hlg.m;
-  int64_t n_mask = int64_t(1) << m;
-  // the factor of a maximal lattice of the same space
-  auto maximal_factor = [&](std::vector<std::vector<ElemE<T>>> const &H) -> T {
+  int m = static_cast<int>(H.size());
+  std::vector<std::vector<size_t>> lines = GDLines(m, C.reps.size());
+  auto maximal_factor = [&](std::vector<std::vector<ElemE<T>>> const &H0) -> T {
     if (m % 2 == 1) {
       return T(1) / T(2);
     }
-    std::vector<std::vector<ElemE<T>>> G = H;
+    std::vector<std::vector<ElemE<T>>> G = H0;
     ElemE<T> det = C.one;
     for (int c = 0; c < m; c++) {
       int piv = -1;
@@ -886,25 +921,24 @@ HermitianLocalFactorDyadic(MyMatrix<T> const &B,
         x = -x;
       }
     }
-    if (DyadicIsLocalNorm(det, C)) {
+    if (GDIsLocalNorm(det, C)) {
       return T(1);
     }
-    T qm = MyPow<T>(2, m);
-    return (qm - 1) / UniversalScalarConversion<T, int64_t>(2 * q + 2);
+    T qm = MyPow<T>(UniversalScalarConversion<T, int64_t>(qK), m);
+    return (qm - 1) / UniversalScalarConversion<T, int64_t>(2 * qK + 2);
   };
-  int nL = DyadicNormVal(hlg.H, C);
-  // an overlattice of index 2 keeping the norm level, if any
-  auto find_over = [&](std::vector<std::vector<ElemE<T>>> const &H)
+  int nL = GDNormVal(H, C);
+  auto find_over = [&](std::vector<std::vector<ElemE<T>>> const &H0)
       -> std::optional<std::vector<std::vector<ElemE<T>>>> {
-    for (int64_t mask = 1; mask < n_mask; mask++) {
-      std::vector<std::vector<ElemE<T>>> Hn = DyadicOverlattice(H, mask, C);
-      if (DyadicNormVal(Hn, C) >= nL) {
+    for (auto const &a : lines) {
+      std::vector<std::vector<ElemE<T>>> Hn = GDOverlattice(H0, a, C);
+      if (GDNormVal(Hn, C) >= nL) {
         return Hn;
       }
     }
     return {};
   };
-  std::vector<std::vector<std::vector<ElemE<T>>>> chain{hlg.H};
+  std::vector<std::vector<std::vector<ElemE<T>>>> chain{H};
   while (true) {
     std::optional<std::vector<std::vector<ElemE<T>>>> opt = find_over(chain.back());
     if (!opt) {
@@ -918,20 +952,18 @@ HermitianLocalFactorDyadic(MyMatrix<T> const &B,
     }
 #endif
   }
-  T f = maximal_factor(hlg.H);
+  T fac = maximal_factor(H);
   for (size_t i = 0; i + 1 < chain.size(); i++) {
-    std::vector<KirschmerSymbolEntry<T>> sym_i = KirschmerSymbol(chain[i], C);
-    std::vector<KirschmerSymbolEntry<T>> sym_n = KirschmerSymbol(chain[i + 1], C);
+    std::vector<GDSymbolEntry<T>> sym_i = GDKirschmerSymbol(chain[i], C);
+    std::vector<GDSymbolEntry<T>> sym_n = GDKirschmerSymbol(chain[i + 1], C);
     int64_t A = 0, Bc = 0;
-    for (int64_t mask = 1; mask < n_mask; mask++) {
-      if (DyadicIsLocallyIsometric(
-              KirschmerSymbol(DyadicSublattice(chain[i + 1], mask, C), C), sym_i,
-              C)) {
+    for (auto const &a : lines) {
+      if (GDIsLocallyIsometric(GDKirschmerSymbol(GDSublattice(chain[i + 1], a, C), C),
+                               sym_i, C)) {
         A++;
       }
-      if (DyadicIsLocallyIsometric(
-              KirschmerSymbol(DyadicOverlattice(chain[i], mask, C), C), sym_n,
-              C)) {
+      if (GDIsLocallyIsometric(GDKirschmerSymbol(GDOverlattice(chain[i], a, C), C),
+                               sym_n, C)) {
         Bc++;
       }
     }
@@ -941,10 +973,103 @@ HermitianLocalFactorDyadic(MyMatrix<T> const &B,
       throw TerminalException{1};
     }
 #endif
-    f *= UniversalScalarConversion<T, int64_t>(A) /
+    fac *= UniversalScalarConversion<T, int64_t>(A) /
            UniversalScalarConversion<T, int64_t>(Bc);
   }
-  return f;
+  return fac;
+}
+
+template <typename T>
+inline std::optional<T>
+HermitianLocalFactorDyadic(MyMatrix<T> const &B,
+                           MyMatrix<T> const &S, int64_t d) {
+  HermitianLocalGram<T> hlg = ComputeHermitianLocalGram(B, S, d, int64_t(2));
+  // the prime 1 - zeta, alone over 2, of residue field F_2 and relative
+  // different exponent 2
+  GenericDyadic<T> C;
+  C.K = hlg.K;
+  C.v = PrimeValuation<T>{2, 1, nullptr};
+  C.one = EZetaPower(0, C.K);
+  C.pi = C.one - EZetaPower(1, C.K);
+  C.pi_inv = EInv(C.pi, C.K);
+  C.pipibar = EMul(C.pi, EConj(C.pi, C.K), C.K);
+  C.pipibar_inv = EInv(C.pipibar, C.K);
+  C.d = 2;
+  C.f = 1;
+  C.reps = {ElemE<T>(C.K.deg, T(0)), C.one};
+  return HermitianDyadicChainFactor(hlg.H, C, int64_t(2));
+}
+
+/*
+  The local factor of Hecke.jl at a ramified non-dyadic prime P of E over
+  the prime p of K, the residue field of p having qK elements, for the
+  Hermitian Gram H over O_P: v is the valuation of P, pipibar = pi pi-bar
+  and unit_class the quadratic character of the residue of a P-unit of K.
+ */
+template <typename T, typename Fclass>
+inline T HermitianRamifiedOddFactor(std::vector<std::vector<ElemE<T>>> const &H,
+                                    NumberField<T> const &K,
+                                    PrimeValuation<T> const &v,
+                                    ElemE<T> const &pipibar, T const &qK,
+                                    Fclass const &unit_class) {
+  int m = static_cast<int>(H.size());
+  // the Jordan splitting, the blocks of a scale gathered with their
+  // determinant
+  std::map<int, std::pair<int, ElemE<T>>> blocks;  // scale -> (rank, det)
+  for (auto const &comp :
+       LocalJordanSplit(H, K, v, JordanForm::Hermitian, nullptr)) {
+    blocks[comp.s] = {comp.rank(), LocalComponentDet(comp, K)};
+  }
+  T fac = HeckeGroupOrderSp<T>(2 * (m / 2), qK);
+  int64_t Nexp = 0;
+  int after_total = m;
+  ElemE<T> pinv = EInv(pipibar, K);
+  for (auto &kv : blocks) {
+    int s = kv.first;
+    int mi = kv.second.first;
+    after_total -= mi;
+    int ri = after_total;
+    int64_t fl = (s >= 0) ? s / 2 : -((-s + 1) / 2);
+    Nexp -= fl * mi * mi;
+    if (s % 2 != 0) {
+      Nexp -= static_cast<int64_t>(mi + 1) * (mi / 2);
+      fac /= HeckeGroupOrderSp<T>(mi, qK);
+    } else {
+      // det = (pi pi-bar)^{s mi / 2} u: divided by (pi pi-bar)^{w / 2}, w
+      // of either sign (a block of negative scale when the form has
+      // denominators at P)
+      ElemE<T> u = kv.second.second;
+      int w = PrimeVal(u, K, v);
+      for (int i = 0; i < w / 2; i++) {
+        u = EMul(u, pinv, K);
+      }
+      for (int i = 0; i < -w / 2; i++) {
+        u = EMul(u, pipibar, K);
+      }
+      // the discriminant (-1)^{m_i (m_i - 1) / 2} det, as in Hecke.jl
+      if ((mi * (mi - 1) / 2) % 2 == 1) {
+        for (auto &x : u) {
+          x = -x;
+        }
+      }
+      fac /= HeckeGroupOrderO<T>(mi, unit_class(u), qK);
+    }
+    int64_t smi = static_cast<int64_t>(s) * mi;
+    Nexp -= smi * ri;
+    Nexp += smi * m / 2;
+  }
+  if (m % 2 == 0) {
+    Nexp += m / 2;
+  }
+  T qpow(1);
+  for (int64_t i = 0; i < (Nexp >= 0 ? Nexp : -Nexp); i++) {
+    if (Nexp >= 0) {
+      qpow *= qK;
+    } else {
+      qpow /= qK;
+    }
+  }
+  return qpow * fac;
 }
 
 /*
@@ -961,73 +1086,18 @@ HermitianLocalFactorRamified(MyMatrix<T> const &B,
   }
   HermitianLocalGram<T> hlg = ComputeHermitianLocalGram(B, S, d, q);
   NumberField<T> const &K = hlg.K;
-  int m = hlg.m;
-  std::vector<std::vector<ElemE<T>>> H = hlg.H;
-  // the Jordan splitting, the blocks of a scale gathered with their
-  // determinant
-  std::map<int, std::pair<int, ElemE<T>>> blocks;  // scale -> (rank, det)
   // the prime of E over q is alone (1 - zeta for q | d), its valuation
   // counted in the norm
   PrimeValuation<T> vP{q, 1, nullptr};
-  for (auto const &comp :
-       LocalJordanSplit(H, K, vP, JordanForm::Hermitian, nullptr)) {
-    blocks[comp.s] = {comp.rank(), LocalComponentDet(comp, K)};
-  }
-  // the local factor of Hecke.jl at a ramified non-dyadic prime
-  T qT = UniversalScalarConversion<T, int64_t>(q);
-  T f = HeckeGroupOrderSp<T>(2 * (m / 2), qT);
-  int64_t N = 0;
-  int after_total = m;
   // (1 - zeta)(1 - zeta^{-1}) = 2 - zeta - zeta^{-1}
   ElemE<T> one = EZetaPower(0, K);
   ElemE<T> pipibar = one + one - EZetaPower(1, K) - EZetaPower(-1, K);
-  for (auto &kv : blocks) {
-    int s = kv.first;
-    int mi = kv.second.first;
-    after_total -= mi;
-    int ri = after_total;
-    int64_t fl = (s >= 0) ? s / 2 : -((-s + 1) / 2);
-    N -= fl * mi * mi;
-    if (s % 2 != 0) {
-      N -= static_cast<int64_t>(mi + 1) * (mi / 2);
-      f /= HeckeGroupOrderSp<T>(mi, qT);
-    } else {
-      // det = (pi pi-bar)^{s mi / 2} u
-      ElemE<T> u = kv.second.second;
-      int w = PrimeVal(u, K, vP);
-      // divided by (pi pi-bar)^{w / 2}, w of either sign (a block of
-      // negative scale when the form has denominators at P)
-      ElemE<T> pinv = EInv(pipibar, K);
-      for (int i = 0; i < w / 2; i++) {
-        u = EMul(u, pinv, K);
-      }
-      for (int i = 0; i < -w / 2; i++) {
-        u = EMul(u, pipibar, K);
-      }
-      // the discriminant (-1)^{m_i (m_i - 1) / 2} det, as in Hecke.jl
-      Tint res_u = EResidue(u, q);
-      if ((mi * (mi - 1) / 2) % 2 == 1) {
-        res_u = -res_u;
-      }
-      int leg = LegendreModQ<Tint>(res_u, q);
-      f /= HeckeGroupOrderO<T>(mi, leg, qT);
-    }
-    int64_t smi = static_cast<int64_t>(s) * mi;
-    N -= smi * ri;
-    N += smi * m / 2;
-  }
-  if (m % 2 == 0) {
-    N += m / 2;
-  }
-  T qpow(1);
-  for (int64_t i = 0; i < (N >= 0 ? N : -N); i++) {
-    if (N >= 0) {
-      qpow *= qT;
-    } else {
-      qpow /= qT;
-    }
-  }
-  return qpow * f;
+  auto unit_class = [&](ElemE<T> const &u) -> int {
+    return LegendreModQ<Tint>(EResidue(u, q), q);
+  };
+  return HermitianRamifiedOddFactor(hlg.H, K, vP, pipibar,
+                                    UniversalScalarConversion<T, int64_t>(q),
+                                    unit_class);
 }
 
 /*
