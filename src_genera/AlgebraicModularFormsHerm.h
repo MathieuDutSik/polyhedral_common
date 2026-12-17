@@ -692,6 +692,46 @@ void HermLevelLocalMerges(HermLatticeData<T, Tint> const &L, size_t j,
 }
 
 /*
+  Whether the Hermitian space E L is isotropic at P, a prime of E. Over
+  the completion a Hermitian space is determined by its rank and the norm
+  class of its determinant (Landherr, Jacobowitz), so it is isotropic in
+  rank >= 3, never in rank 1, and in rank 2 when -det is a norm from E_P,
+  the classes being multiplicative (the norms have index 2). At a split
+  prime every space of rank >= 2 is isotropic.
+ */
+template <typename T, typename Tint>
+bool HermLocalIsotropic(HermLatticeData<T, Tint> const &L,
+                        HermIdealPrime<Tint> const &P) {
+  CMOrder<T, Tint> const &ord = *L.ord;
+  int m = L.n() / ord.deg;
+  if (m == 1) {
+    return false;
+  }
+  if (m >= 3 || P.type == HermIdealType::Split) {
+    return true;
+  }
+  std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, P.ell);
+  std::optional<size_t> i_P;
+  for (size_t j = 0; j < l_prime.size(); j++) {
+    if (l_prime[j].ideal == P.ideal) {
+      i_P = j;
+    }
+  }
+#ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_HERM
+  if (!i_P) {
+    std::cerr << "AMFH: the prime " << P.name << " is not among those above "
+              << P.ell << "\n";
+    throw TerminalException{1};
+  }
+#endif
+  int det_cls = HermLocalSymbolOfLattice(L, l_prime, *i_P).det();
+  MyVector<T> minus_one = ZeroVector<T>(ord.deg);
+  minus_one(0) = T(-1);
+  int minus_one_cls = HermLocalNormClass(ord, l_prime, *i_P, minus_one);
+  return det_cls * minus_one_cls == 1;
+}
+
+/*
   Whether the lines of each orbit of U(L) on the level lines (data) are
   reductions of primitive isotropic vectors of L_P at every level prime P,
   the type Gamma_0 of their block (AmfStateBlocks): the property is kept
@@ -710,7 +750,9 @@ void HermLevelLocalMerges(HermLatticeData<T, Tint> const &L, size_t j,
     h(x', d) + h(d, d), of valuation >= T).
   So the search over a transversal of P^k L / P^T L decides it. At a
   split prime P (conj(P) not in n) every line lifts: x0 at P and 0 at
-  conj(P) is isotropic and primitive.
+  conj(P) is isotropic and primitive. When E L is anisotropic at a level
+  prime (HermLocalIsotropic) no line lifts and the search is skipped; it
+  is run under the sanity check, which then requires it to find nothing.
  */
 template <typename T, typename Tint>
 std::vector<uint8_t> HermLevelOrbitIsotropic(HermLatticeData<T, Tint> const &L,
@@ -736,6 +778,12 @@ std::vector<uint8_t> HermLevelOrbitIsotropic(HermLatticeData<T, Tint> const &L,
     if (P.type == HermIdealType::Split) {
       continue;
     }
+    bool anisotropic = !HermLocalIsotropic(L, P);
+#ifndef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_HERM
+    if (anisotropic) {
+      return std::vector<uint8_t>(n_orbit, 0);
+    }
+#endif
     int k = lev.l_exp[i];
     MyVector<T> two = ZeroVector<T>(d);
     two(0) = 2;
@@ -810,6 +858,13 @@ std::vector<uint8_t> HermLevelOrbitIsotropic(HermLatticeData<T, Tint> const &L,
           z[c] = 0;
         }
       }
+#ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_HERM
+      if (anisotropic && found) {
+        std::cerr << "AMFH: an isotropic lift at " << P.name
+                  << ", where the space is anisotropic\n";
+        throw TerminalException{1};
+      }
+#endif
       result[o] = found ? 1 : 0;
     }
   }
