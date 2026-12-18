@@ -79,7 +79,7 @@ HermPairOfBasisInt(RealifiedRing<T, Tint> const &ring, MyMatrix<T> const &A) {
   HermLevelOfLattice once the lattice is known.
  */
 template <typename Tint> struct HermLevel {
-  std::vector<HermIdealPrime<Tint>> l_prime;
+  std::vector<PrimeIdeal<Tint>> l_prime;
   std::vector<int> l_exp;
   MyMatrix<Tint> ideal;
   Tint norm = Tint(1);
@@ -90,7 +90,7 @@ template <typename Tint> struct HermLevel {
 
 template <typename T, typename Tint>
 HermLevel<Tint> HermGetLevel(NumberFieldOrder<T, Tint> const &ord,
-                             std::vector<HermIdealPrime<Tint>> const &l_prime,
+                             std::vector<PrimeIdeal<Tint>> const &l_prime,
                              std::vector<int> const &l_exp) {
   int d = ord.deg;
   HermLevel<Tint> lev;
@@ -125,7 +125,7 @@ HermLevel<Tint> HermGetLevel(NumberFieldOrder<T, Tint> const &ord,
     for (int a = 0; a < lev.ideal.rows(); a++) {
       MyVector<Tint> b = GetMatrixRow(lev.ideal, a);
       MyVector<Tint> tr = b + ord.conjugate(b);
-      tau = std::min(tau, HermIdealVal<T, Tint>(ord, P,
+      tau = std::min(tau, PrimeIdealVal<T, Tint>(ord, P,
                                                 UniversalVectorConversion<T, Tint>(tr)));
     }
     lev.l_tau.push_back(tau);
@@ -145,7 +145,7 @@ bool HermLevelIsotropic(HermLatticeData<T, Tint> const &L,
   }
   MyVector<T> hxx = L.herm(x, x);
   for (size_t i = 0; i < lev.l_prime.size(); i++) {
-    if (HermIdealVal<T, Tint>(*L.ord, lev.l_prime[i], hxx) < lev.l_tau[i]) {
+    if (PrimeIdealVal<T, Tint>(*L.ord, lev.l_prime[i], hxx) < lev.l_tau[i]) {
       return false;
     }
   }
@@ -180,7 +180,7 @@ HermLevel<Tint> HermLevelOfLattice(HermLatticeData<T, Tint> const &L,
   auto lower = [&](MyVector<T> const &x) -> void {
     for (size_t i = 0; i < res.l_prime.size(); i++) {
       res.l_tau[i] = std::min(res.l_tau[i],
-                              HermIdealVal<T, Tint>(*L.ord, res.l_prime[i], x));
+                              PrimeIdealVal<T, Tint>(*L.ord, res.l_prime[i], x));
     }
   };
   // Tr h(u, v) = h(u, v) + h(v, u), as elements of E
@@ -443,7 +443,7 @@ void HermLevelLocalMerges(HermLatticeData<T, Tint> const &L, size_t j,
                    "level prime " << lev.l_prime[i].name << "\n";
       throw TerminalException{1};
     }
-    if (lev.l_prime[i].type == HermIdealType::Split) {
+    if (lev.l_prime[i].type == PrimeIdealType::Split) {
       for (size_t i2 = 0; i2 < n_prime; i2++) {
         if (i2 != i && lev.l_prime[i2].ell == lev.l_prime[i].ell) {
           std::cerr << "AMFH: LevelBlocks is not done when a split prime "
@@ -502,8 +502,8 @@ void HermLevelLocalMerges(HermLatticeData<T, Tint> const &L, size_t j,
     theta0 = UniversalVectorConversion<T, Tint>(MyVector<Tint>(e1 - ord.conjugate(e1)));
   }
   for (size_t i = 0; i < n_prime; i++) {
-    HermIdealPrime<Tint> const &P = lev.l_prime[i];
-    if (P.type == HermIdealType::Split) {
+    PrimeIdeal<Tint> const &P = lev.l_prime[i];
+    if (P.type == PrimeIdealType::Split) {
       continue;
     }
     int k = lev.l_exp[i];
@@ -511,8 +511,8 @@ void HermLevelLocalMerges(HermLatticeData<T, Tint> const &L, size_t j,
     T ell_T = UniversalScalarConversion<T, Tint>(ell);
     MyVector<T> two = ZeroVector<T>(d);
     two(0) = 2;
-    int v2 = HermIdealVal<T, Tint>(ord, P, two);
-    int vtheta = HermIdealVal<T, Tint>(ord, P, theta0);
+    int v2 = PrimeIdealVal<T, Tint>(ord, P, two);
+    int vtheta = PrimeIdealVal<T, Tint>(ord, P, theta0);
     int M = k + v2;
     HermLevel<Tint> levM = HermGetLevel<T, Tint>(ord, {P}, {M});
     if (levM.norm >= Tint(1L << 31)) {
@@ -554,7 +554,7 @@ void HermLevelLocalMerges(HermLatticeData<T, Tint> const &L, size_t j,
           continue;
         }
         Tint const &ell2 = lev.l_prime[i2].ell;
-        int big = lev.l_exp[i2] + HermIdealVal<T, Tint>(ord, lev.l_prime[i2], theta0) + 2;
+        int big = lev.l_exp[i2] + PrimeIdealVal<T, Tint>(ord, lev.l_prime[i2], theta0) + 2;
         others.push_back({ell2, lev.l_exp[i2]});
         mod_oth *= MyPow<Tint>(ell2, big);
       }
@@ -582,7 +582,7 @@ void HermLevelLocalMerges(HermLatticeData<T, Tint> const &L, size_t j,
       for (int b = 0; b < n; b++) {
         MyVector<Tint> eb = ZeroVector<Tint>(n);
         eb(b) = 1;
-        ws = std::min(ws, HermIdealVal<T, Tint>(ord, P, L.herm(eb, s0)));
+        ws = std::min(ws, PrimeIdealVal<T, Tint>(ord, P, L.herm(eb, s0)));
       }
       if (ws != 0) {
         continue;
@@ -590,7 +590,7 @@ void HermLevelLocalMerges(HermLatticeData<T, Tint> const &L, size_t j,
       MyVector<Tint> s = a * s0;
       MyVector<T> s_T = UniversalVectorConversion<T, Tint>(s);
       MyVector<T> sigma0 = L.herm(s, s) / T(2);
-      int vsig0 = HermIdealVal<T, Tint>(ord, P, sigma0);
+      int vsig0 = PrimeIdealVal<T, Tint>(ord, P, sigma0);
       for (int w = 0; w > -k; w--) {
         int prec = k + 2 * w;
         int lo = std::min(w, vsig0);
@@ -623,7 +623,7 @@ void HermLevelLocalMerges(HermLatticeData<T, Tint> const &L, size_t j,
 #endif
           }
           MyVector<T> sigma = sigma0 + c * theta0;
-          if (IsZeroVector(sigma) || HermIdealVal<T, Tint>(ord, P, sigma) != w) {
+          if (IsZeroVector(sigma) || PrimeIdealVal<T, Tint>(ord, P, sigma) != w) {
             continue;
           }
           // S(x) = x - (sigma^{-1} h(x, s)) s, row b the image of e_b
@@ -701,16 +701,16 @@ void HermLevelLocalMerges(HermLatticeData<T, Tint> const &L, size_t j,
  */
 template <typename T, typename Tint>
 bool HermLocalIsotropic(HermLatticeData<T, Tint> const &L,
-                        HermIdealPrime<Tint> const &P) {
+                        PrimeIdeal<Tint> const &P) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
   int m = L.n() / ord.deg;
   if (m == 1) {
     return false;
   }
-  if (m >= 3 || P.type == HermIdealType::Split) {
+  if (m >= 3 || P.type == PrimeIdealType::Split) {
     return true;
   }
-  std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, P.ell);
+  std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, P.ell);
   std::optional<size_t> i_P;
   for (size_t j = 0; j < l_prime.size(); j++) {
     if (l_prime[j].ideal == P.ideal) {
@@ -774,8 +774,8 @@ std::vector<uint8_t> HermLevelOrbitIsotropic(HermLatticeData<T, Tint> const &L,
     }
   }
   for (size_t i = 0; i < lev.l_prime.size(); i++) {
-    HermIdealPrime<Tint> const &P = lev.l_prime[i];
-    if (P.type == HermIdealType::Split) {
+    PrimeIdeal<Tint> const &P = lev.l_prime[i];
+    if (P.type == PrimeIdealType::Split) {
       continue;
     }
     bool anisotropic = !HermLocalIsotropic(L, P);
@@ -787,7 +787,7 @@ std::vector<uint8_t> HermLevelOrbitIsotropic(HermLatticeData<T, Tint> const &L,
     int k = lev.l_exp[i];
     MyVector<T> two = ZeroVector<T>(d);
     two(0) = 2;
-    int v2 = HermIdealVal<T, Tint>(ord, P, two);
+    int v2 = PrimeIdealVal<T, Tint>(ord, P, two);
     int T_val = std::max(2 * v2 + 1, k + v2);
     // a transversal of P^k L / P^T L: the box of the diagonal of the key of
     // P^T L in the coordinates of P^k L, the quotient being killed by
@@ -845,7 +845,7 @@ std::vector<uint8_t> HermLevelOrbitIsotropic(HermLatticeData<T, Tint> const &L,
             }
           }
         }
-        if (HermIdealVal<T, Tint>(ord, P, L.herm(x, x)) >= T_val) {
+        if (PrimeIdealVal<T, Tint>(ord, P, L.herm(x, x)) >= T_val) {
           found = true;
         }
         more = false;

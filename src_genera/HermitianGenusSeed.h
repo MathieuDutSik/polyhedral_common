@@ -61,11 +61,11 @@
 // The primes of O_E above each ell, kept so that their indices stay fixed.
 template <typename T, typename Tint> struct HermPrimeCache {
   NumberFieldOrder<T, Tint> const *ord;
-  std::map<Tint, std::vector<HermIdealPrime<Tint>>> primes;
-  std::vector<HermIdealPrime<Tint>> const &at(Tint const &ell) {
+  std::map<Tint, std::vector<PrimeIdeal<Tint>>> primes;
+  std::vector<PrimeIdeal<Tint>> const &at(Tint const &ell) {
     auto iter = primes.find(ell);
     if (iter == primes.end()) {
-      iter = primes.emplace(ell, HermIdealPrimesAbove(*ord, ell)).first;
+      iter = primes.emplace(ell, PrimeIdealsAbove(*ord, ell)).first;
     }
     return iter->second;
   }
@@ -85,7 +85,7 @@ template <typename Tint> struct HermK0Ref {
 
 // The representative i_P of the prime of K_0 under the prime j of E.
 template <typename Tint>
-size_t HermK0Representative(std::vector<HermIdealPrime<Tint>> const &l_prime,
+size_t HermK0Representative(std::vector<PrimeIdeal<Tint>> const &l_prime,
                             size_t j) {
   return std::min(j, l_prime[j].conj_index);
 }
@@ -178,7 +178,7 @@ HermK0Ref<Tint> HermResolvePrime(HermPrimeCache<T, Tint> &cache,
                                  Tint const &ell,
                            std::vector<T> const &elt) {
   NumberFieldOrder<T, Tint> const &ord = *cache.ord;
-  std::vector<HermIdealPrime<Tint>> const &l_prime = cache.at(ell);
+  std::vector<PrimeIdeal<Tint>> const &l_prime = cache.at(ell);
   std::vector<size_t> l_rep;
   for (size_t j = 0; j < l_prime.size(); j++) {
     if (HermK0Representative(l_prime, j) == j) {
@@ -201,7 +201,7 @@ HermK0Ref<Tint> HermResolvePrime(HermPrimeCache<T, Tint> &cache,
   }
   MyVector<T> a_e = ord.to_e(ElemE<T>(elt));
   for (size_t j : l_rep) {
-    if (HermResidueRat(l_prime[j], a_e).is_zero()) {
+    if (PrimeIdealResidueRat(l_prime[j], a_e).is_zero()) {
       return {ell, j};
     }
   }
@@ -343,7 +343,7 @@ MyMatrix<T> HermHyperplaneSublattice(HermLatticeData<T, Tint> const &L,
     func.push_back(row);
   }
   Tint ell_T = UniversalScalarConversion<Tint, int64_t>(ell);
-  MyMatrix<Tint> Ker = NullspaceMatMod(HermRowsToMatrix<Tint>(func, f), ell_T);
+  MyMatrix<Tint> Ker = NullspaceMatMod(RowsToMatrix<Tint>(func, f), ell_T);
   MyMatrix<T> Gens(Ker.rows() + n, n);
   for (int i = 0; i < Ker.rows(); i++) {
     for (int k = 0; k < n; k++) {
@@ -366,7 +366,7 @@ MyMatrix<T> HermHyperplaneSublattice(HermLatticeData<T, Tint> const &L,
  */
 template <typename T, typename Tint> struct HermScaledResidue {
   HermLatticeData<T, Tint> const *L;
-  std::vector<HermIdealPrime<Tint>> const *l_prime;
+  std::vector<PrimeIdeal<Tint>> const *l_prime;
   size_t i_P;
   // y -> y pi^{-1} (s > 0) or y pi (s <= 0), n_mul = |s| times
   MyMatrix<T> Mul;
@@ -384,17 +384,10 @@ template <typename T, typename Tint> struct HermScaledResidue {
 template <typename T, typename Tint>
 HermScaledResidue<T, Tint>
 MakeHermScaledResidue(HermLatticeData<T, Tint> const &L,
-                      std::vector<HermIdealPrime<Tint>> const &l_prime,
+                      std::vector<PrimeIdeal<Tint>> const &l_prime,
                       size_t i_P, int scale) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
-  HermIdealPrime<Tint> const &P = l_prime[i_P];
-  std::vector<HermIdealPrime<Tint>> l_other;
-  for (size_t j = 0; j < l_prime.size(); j++) {
-    if (j != i_P) {
-      l_other.push_back(l_prime[j]);
-    }
-  }
-  MyVector<Tint> pi = HermFindUniformizer<T, Tint>(P.ideal, P, l_other);
+  MyVector<Tint> pi = PrimeIdealUniformizer<T, Tint>(l_prime, i_P);
   MyMatrix<T> M_pi = UniversalMatrixConversion<T, Tint>(ord.mult_matrix(pi));
   // y -> y pi (product(pi, y) = mult_matrix(pi)^T y), and its inverse
   MyMatrix<T> M_pi_t = M_pi.transpose();
@@ -418,7 +411,7 @@ MakeHermScaledResidue(HermLatticeData<T, Tint> const &L,
 template <typename T, typename Tint>
 std::vector<std::vector<uint64_t>>
 HermResidueFormMatrix(HermLatticeData<T, Tint> const &L,
-                      std::vector<HermIdealPrime<Tint>> const &l_prime,
+                      std::vector<PrimeIdeal<Tint>> const &l_prime,
                       size_t i_P, HermLineSpace const &ls, int scale,
                       bool right_all = false) {
   int n = L.n();
@@ -594,12 +587,12 @@ HermFqLeftKernel(FiniteField const &F,
 template <typename T, typename Tint>
 std::vector<ModVector>
 HermFormHyperplanes(HermLatticeData<T, Tint> const &L,
-                    std::vector<HermIdealPrime<Tint>> const &l_prime,
+                    std::vector<PrimeIdeal<Tint>> const &l_prime,
                     size_t i_P, HermLineSpace const &ls, int scale,
                     size_t max_forms) {
   std::vector<std::vector<uint64_t>> R =
       HermResidueFormMatrix(L, l_prime, i_P, ls, scale,
-                            l_prime[i_P].type == HermIdealType::Split);
+                            l_prime[i_P].type == PrimeIdealType::Split);
   int m = ls.m;
   int n_right = m == 0 ? 0 : static_cast<int>(R[0].size());
   // the columns R(., k) = (res_P(rho h(w_j, w_k)))_j
@@ -634,16 +627,16 @@ template <typename T, typename Tint, typename Flattice>
 std::vector<ModVector>
 HermBlockHyperplanes(HermLatticeData<T, Tint> const &L, MyMatrix<T> const &A,
                      Flattice const &lattice_of,
-                     std::vector<HermIdealPrime<Tint>> const &l_prime,
+                     std::vector<PrimeIdeal<Tint>> const &l_prime,
                      size_t i_P, HermLineSpace const &ls,
                      HermLocalSymbol const &sym) {
-  HermIdealPrime<Tint> const &P = l_prime[i_P];
+  PrimeIdeal<Tint> const &P = l_prime[i_P];
   FiniteField const &F = ls.F;
   int n = L.n();
   int f = F.f;
   Tint const &ell = P.ell;
   uint64_t ell_u = static_cast<uint64_t>(F.p);
-  bool ramified = P.type == HermIdealType::Ramified;
+  bool ramified = P.type == PrimeIdealType::Ramified;
   std::vector<int> l_scale;
   for (auto const &bl : sym.blocks) {
     l_scale.push_back(bl[0]);
@@ -677,7 +670,7 @@ HermBlockHyperplanes(HermLatticeData<T, Tint> const &L, MyMatrix<T> const &A,
         }
         rows.push_back(row);
       }
-      MyMatrix<Tint> Ker = NullspaceMatMod(HermRowsToMatrix<Tint>(rows, n * f), ell);
+      MyMatrix<Tint> Ker = NullspaceMatMod(RowsToMatrix<Tint>(rows, n * f), ell);
       MyMatrix<T> Gens(Ker.rows() + n, n);
       MyMatrix<T> KerW = UniversalMatrixConversion<T, Tint>(Ker) * W;
       T ell_T = UniversalScalarConversion<T, Tint>(ell);
@@ -884,7 +877,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
   std::set<HermK0Ref<Tint>> non_norm;
   for (size_t i = 0; i < input.l_ell.size(); i++) {
     HermK0Ref<Tint> ref = HermResolvePrime(cache, input.l_ell[i], input.l_elt[i]);
-    HermIdealPrime<Tint> const &P = cache.at(ref.ell)[ref.i_P];
+    PrimeIdeal<Tint> const &P = cache.at(ref.ell)[ref.i_P];
     int rk = 0;
     for (auto const &b : input.l_sym[i].blocks) {
       rk += b[1];
@@ -894,7 +887,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
       throw TerminalException{1};
     }
     target[ref] = input.l_sym[i];
-    if (input.l_sym[i].det() == -1 && P.type != HermIdealType::Split) {
+    if (input.l_sym[i].det() == -1 && P.type != PrimeIdealType::Split) {
       non_norm.insert(ref);
     }
   }
@@ -949,7 +942,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
         std::set<HermK0Ref<Tint>> found;
         MyVector<T> a_T = UniversalVectorConversion<T, Tint>(a);
         for (Tint const &ell : l_ell) {
-          std::vector<HermIdealPrime<Tint>> const &l_prime = cache.at(ell);
+          std::vector<PrimeIdeal<Tint>> const &l_prime = cache.at(ell);
           for (size_t j = 0; j < l_prime.size() && ok; j++) {
             if (HermK0Representative(l_prime, j) != j) {
               continue;
@@ -1008,7 +1001,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
   // the lattice only at the primes above ell). This is every prime for
   // the genus of O_E^m.
   auto has_target_at = [&](Tint const &ell) -> bool {
-    std::vector<HermIdealPrime<Tint>> const &l_prime = cache.at(ell);
+    std::vector<PrimeIdeal<Tint>> const &l_prime = cache.at(ell);
     HermLatticeData<T, Tint> L = lattice_of(seed.basis);
     for (size_t j = 0; j < l_prime.size(); j++) {
       if (HermK0Representative(l_prime, j) != j) {
@@ -1016,7 +1009,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
       }
       HermK0Ref<Tint> ref{ell, j};
       HermLocalSymbol tgt = target.count(ref) ? target[ref] : unimod;
-      bool ramified = l_prime[j].type == HermIdealType::Ramified;
+      bool ramified = l_prime[j].type == PrimeIdealType::Ramified;
       bool dyadic = ramified && ell == 2;
       int diff_val = dyadic ? HermDifferentVal(ord, l_prime, j) : 0;
       if (dyadic && tgt.norms.empty()) {
@@ -1044,10 +1037,10 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
     if (l_ell_done.count(ell)) {
       continue;
     }
-    std::vector<HermIdealPrime<Tint>> const &l_prime = cache.at(ell);
+    std::vector<PrimeIdeal<Tint>> const &l_prime = cache.at(ell);
     for (size_t j = 0; j < l_prime.size(); j++) {
       MyMatrix<T> P_inv = HermIdealInverse(ord, l_prime[j]);
-      HermIdealPrime<Tint> const &P = l_prime[j];
+      PrimeIdeal<Tint> const &P = l_prime[j];
       // L + P^{-1} x is norm integral only if its trace terms Tr h(y,
       // P^{-1} x), y in L, are integral, that is h(x, L) in P D^{-1}, D the
       // different of E / K_0: v_P(h(x, L)) >= t = 1 - v_P(D), for P =
@@ -1060,7 +1053,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
       // too, and so one line of the radical is enough. Listing the q + 1
       // lines or more, q the norm of P, is not possible for a large P.
       int t_min = 1;
-      if (P.type == HermIdealType::Ramified) {
+      if (P.type == PrimeIdealType::Ramified) {
         t_min = 1 - ((ell == 2) ? HermDifferentVal(ord, l_prime, j) : 1);
       }
       bool progress = true;
@@ -1069,7 +1062,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
         HermLatticeData<T, Tint> L = lattice_of(seed.basis);
         HermLineSpace ls = HermGetLineSpace(L, l_prime[j]);
         std::optional<std::vector<ModVector>> l_radical;
-        bool split = P.type == HermIdealType::Split;
+        bool split = P.type == PrimeIdealType::Split;
         {
           int sc = 1 << 28;
           for (int k = 0; k < n; k++) {
@@ -1080,7 +1073,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
             for (int l = split ? 0 : k; l < n; l++) {
               MyVector<Tint> el = ZeroVector<Tint>(n);
               el(l) = 1;
-              sc = std::min(sc, HermIdealVal(ord, P, L.herm(ek, el)));
+              sc = std::min(sc, PrimeIdealVal(ord, P, L.herm(ek, el)));
             }
           }
           if (sc == t_min - 1) {
@@ -1140,13 +1133,13 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
     if (l_ell_done.count(ell)) {
       continue;
     }
-    std::vector<HermIdealPrime<Tint>> const &l_prime = cache.at(ell);
+    std::vector<PrimeIdeal<Tint>> const &l_prime = cache.at(ell);
     for (size_t j = 0; j < l_prime.size(); j++) {
       if (HermK0Representative(l_prime, j) != j) {
         continue;
       }
       HermK0Ref<Tint> ref{ell, j};
-      bool ramified = l_prime[j].type == HermIdealType::Ramified;
+      bool ramified = l_prime[j].type == PrimeIdealType::Ramified;
       bool dyadic = ramified && ell == 2;
       int diff_val = dyadic ? HermDifferentVal(ord, l_prime, j) : 0;
       HermLocalSymbol tgt = target.count(ref) ? target[ref] : unimod;
@@ -1157,7 +1150,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
       }
       int vol_tgt = HermLocalSymbolVolume(tgt);
       std::vector<size_t> l_side{j};
-      if (l_prime[j].type == HermIdealType::Split) {
+      if (l_prime[j].type == PrimeIdealType::Split) {
         l_side.push_back(l_prime[j].conj_index);
       }
       HermLocalSymbol sym0 = HermLocalSymbolOfLattice(lattice_of(seed.basis), l_prime, j);
@@ -1175,7 +1168,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
       // that is not dyadic), which are few; then, if the symbol is not
       // reached, with those of the span of the form and with lines (all of
       // them, or a random sample).
-      bool built = l_prime[j].type != HermIdealType::Split && !dyadic;
+      bool built = l_prime[j].type != PrimeIdealType::Split && !dyadic;
       std::optional<MyMatrix<T>> found;
       for (int pass = built ? 0 : 1; pass < 2 && !found; pass++) {
         std::deque<MyMatrix<T>> queue{seed.basis};
@@ -1201,7 +1194,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
             if (pass == 1) {
               // at a split prime there are no isotropic hyperplanes to look
               // for: over a large field a part of those of the span is enough
-              bool split = l_prime[side].type == HermIdealType::Split;
+              bool split = l_prime[side].type == PrimeIdealType::Split;
               size_t max_forms = (split && ls.F.q > 1000) ? 1000 : 100000;
               std::vector<ModVector> l_form_span = HermFormHyperplanes(
                   L, l_prime, side, ls, sym_L.blocks[0][0], max_forms);
@@ -1262,7 +1255,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
   // 4. the check
   HermLatticeData<T, Tint> L = lattice_of(seed.basis);
   for (Tint const &ell : l_ell_all) {
-    std::vector<HermIdealPrime<Tint>> const &l_prime = cache.at(ell);
+    std::vector<PrimeIdeal<Tint>> const &l_prime = cache.at(ell);
     for (size_t j = 0; j < l_prime.size(); j++) {
       if (HermK0Representative(l_prime, j) != j) {
         continue;
@@ -1270,7 +1263,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
       HermK0Ref<Tint> ref{ell, j};
       HermLocalSymbol tgt = target.count(ref) ? target[ref] : unimod;
       HermLocalSymbol sym = HermLocalSymbolOfLattice(L, l_prime, j);
-      bool ramified = l_prime[j].type == HermIdealType::Ramified;
+      bool ramified = l_prime[j].type == PrimeIdealType::Ramified;
       bool dyadic = ramified && ell == 2;
       int diff_val = dyadic ? HermDifferentVal(ord, l_prime, j) : 0;
       if (!HermLocalSymbolEquivalent(sym, tgt, ramified, dyadic, diff_val)) {
@@ -1289,13 +1282,13 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
 template <typename T, typename Tint>
 bool HermSameLocalSymbolsAbove(HermLatticeData<T, Tint> const &L,
                                HermLatticeData<T, Tint> const &L2,
-                               std::vector<HermIdealPrime<Tint>> const &l_prime) {
+                               std::vector<PrimeIdeal<Tint>> const &l_prime) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
   for (size_t jp = 0; jp < l_prime.size(); jp++) {
     if (HermK0Representative(l_prime, jp) != jp) {
       continue;
     }
-    bool ram = l_prime[jp].type == HermIdealType::Ramified;
+    bool ram = l_prime[jp].type == PrimeIdealType::Ramified;
     bool dy = ram && l_prime[jp].ell == 2;
     int dv = dy ? HermDifferentVal(ord, l_prime, jp) : 0;
     if (!HermLocalSymbolEquivalent(HermLocalSymbolOfLattice(L2, l_prime, jp),

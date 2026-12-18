@@ -110,7 +110,7 @@ StandardQuadraticMassAbelian(AbelianField const &FK, int m, bool disc_square,
   index, phi is written over K on m vectors of X spanning X (x) Z_q over
   O_K (x) Z_q (LocalOKGram), and each prime p = (q, g(theta_q)) of K is
   handled on that Gram matrix with the exact arithmetic of K, v_p and the
-  residues being read through the idempotent of p (LocalPrimeK), whatever
+  residues being read through the idempotent of p (PrimeIdealLocal), whatever
   the ramification and the number of primes over q.
 
   At an odd prime the factor only depends on the Jordan components: their
@@ -189,7 +189,7 @@ inline T QuadLocalFactorOdd(std::vector<QuadJordanBlock> blocks,
 
 // The square class (1 or -1) in F_q[x] / g of a residue, q odd.
 template <typename T>
-inline int ResidueSquareClass(FqElt const &u, LocalPrimeK<T> const &P) {
+inline int ResidueSquareClass(FqElt const &u, PrimeIdealLocal<T> const &P) {
 #ifdef SANITY_CHECK_ABELIAN_QUADRATIC_MASS
   if (u.is_zero()) {
     std::cerr << "ABQUAD: the square class of zero\n";
@@ -202,10 +202,9 @@ inline int ResidueSquareClass(FqElt const &u, LocalPrimeK<T> const &P) {
 // The local factor at an odd prime p from the Gram matrix over K.
 template <typename T>
 inline T LocalFactorOddGram(std::vector<std::vector<ElemE<T>>> const &H,
-                                    LocalPrimeK<T> &P) {
+                                    PrimeIdealLocal<T> &P) {
   std::vector<QuadJordanBlock> blocks;
-  for (auto const &C : LocalJordanSplit(H, P.K, PrimeValuation<T>{P.q, 1, &P},
-                                     JordanForm::Quadratic, &P.pi)) {
+  for (auto const &C : LocalJordanSplit(H, P, JordanForm::Quadratic)) {
     int mi = C.rank();
     int chi = 1;
     if ((C.s * mi) % 2 == 0) {
@@ -370,7 +369,7 @@ inline std::pair<int, int> QuadFormTypeChar2(FqMat const &Q, FiniteField const &
   square or the unramified extension as the trace of t' to F_2 is 0 or 1.
  */
 template <typename T>
-inline int DyadicUnramifiedSquareClass(ElemE<T> const &d, LocalPrimeK<T> &P,
+inline int DyadicUnramifiedSquareClass(ElemE<T> const &d, PrimeIdealLocal<T> &P,
                                        FiniteField const &F) {
   NumberField<T> const &K = P.K;
   int v = LocalVal(d, P);
@@ -411,12 +410,11 @@ inline int DyadicUnramifiedSquareClass(ElemE<T> const &d, LocalPrimeK<T> &P,
  */
 template <typename T>
 inline T LocalFactorCho(std::vector<std::vector<ElemE<T>>> const &H,
-                                LocalPrimeK<T> &P) {
+                                PrimeIdealLocal<T> &P) {
   NumberField<T> const &K = P.K;
-  FiniteField F = MakeFiniteField(static_cast<T_small_prime>(P.q), P.g);
+  FiniteField const &F = P.F;
   T q = UniversalScalarConversion<T, typename underlying_z_ring<T>::ring_type>(P.qf);
-  std::vector<LocalJordanComponent<T>> comps = LocalJordanSplit(H, P.K, PrimeValuation<T>{P.q, 1, &P},
-                                     JordanForm::Quadratic, &P.pi);
+  std::vector<LocalJordanComponent<T>> comps = LocalJordanSplit(H, P, JordanForm::Quadratic);
   int m = static_cast<int>(H.size());
   size_t nc = comps.size();
   std::vector<int> S(nc), M(nc);
@@ -632,7 +630,7 @@ inline ElemE<T> LiftResidue(FqElt const &r, NumberField<T> const &K) {
 // (the defect of the unit a, a in the same square class with a - 1 of that
 // valuation), at a dyadic prime
 template <typename T>
-inline std::pair<int, ElemE<T>> QuadDefectUnit(ElemE<T> a, LocalPrimeK<T> &P,
+inline std::pair<int, ElemE<T>> QuadDefectUnit(ElemE<T> a, PrimeIdealLocal<T> &P,
                                             FiniteField const &F) {
   NumberField<T> const &K = P.K;
   auto sqrt_res = [&](ElemE<T> const &x) -> ElemE<T> {
@@ -675,7 +673,7 @@ inline std::pair<int, ElemE<T>> QuadDefectUnit(ElemE<T> a, LocalPrimeK<T> &P,
 }
 
 template <typename T>
-inline int QuadDefect(ElemE<T> const &a, LocalPrimeK<T> &P, FiniteField const &F) {
+inline int QuadDefect(ElemE<T> const &a, PrimeIdealLocal<T> &P, FiniteField const &F) {
   if (a.is_zero()) {
     return QD_INF;
   }
@@ -689,7 +687,7 @@ inline int QuadDefect(ElemE<T> const &a, LocalPrimeK<T> &P, FiniteField const &F
 
 // The Hilbert symbol (a, b)_p at the dyadic prime p (Kirschmer).
 template <typename T>
-inline int HilbertSymbolDyadic(ElemE<T> a, ElemE<T> b, LocalPrimeK<T> &P,
+inline int HilbertSymbolDyadic(ElemE<T> a, ElemE<T> b, PrimeIdealLocal<T> &P,
                                FiniteField const &F) {
   NumberField<T> const &K = P.K;
   int v = LocalVal(a, P);
@@ -792,7 +790,7 @@ inline std::vector<ElemE<T>> DiagonalizeK(KMat<T> F, NumberField<T> const &K) {
 }
 
 template <typename T>
-inline int HasseInvariantDyadic(std::vector<ElemE<T>> const &D, LocalPrimeK<T> &P,
+inline int HasseInvariantDyadic(std::vector<ElemE<T>> const &D, PrimeIdealLocal<T> &P,
                                 FiniteField const &F) {
   int h = 1;
   for (size_t i = 0; i < D.size(); i++) {
@@ -814,7 +812,7 @@ inline ElemE<T> DetK(KMat<T> const &G, NumberField<T> const &K) {
 
 // The Witt invariant of the space of G (Hecke: _hasse_witt).
 template <typename T>
-inline int WittInvariantDyadic(KMat<T> const &G, LocalPrimeK<T> &P,
+inline int WittInvariantDyadic(KMat<T> const &G, PrimeIdealLocal<T> &P,
                                FiniteField const &F) {
   NumberField<T> const &K = P.K;
   std::vector<ElemE<T>> D = DiagonalizeK(G, K);
@@ -846,12 +844,12 @@ inline KMat<T> ScaleKMat(KMat<T> G, ElemE<T> const &c, NumberField<T> const &K) 
 }
 
 template <typename T>
-inline ElemE<T> PiPower(int k, LocalPrimeK<T> const &P) {
+inline ElemE<T> PiPower(int k, PrimeIdealLocal<T> const &P) {
   return LocalShift(EOne(P.K), -k, P);
 }
 
 template <typename T>
-inline int NormValK(KMat<T> const &G, LocalPrimeK<T> &P) {
+inline int NormValK(KMat<T> const &G, PrimeIdealLocal<T> &P) {
   int v = QD_INF;
   for (size_t i = 0; i < G.size(); i++) {
     v = std::min(v, LocalVal(G[i][i], P));
@@ -866,7 +864,7 @@ inline int NormValK(KMat<T> const &G, LocalPrimeK<T> &P) {
 }
 
 template <typename T>
-inline int ScaleValK(KMat<T> const &G, LocalPrimeK<T> &P) {
+inline int ScaleValK(KMat<T> const &G, PrimeIdealLocal<T> &P) {
   int v = QD_INF;
   for (auto const &row : G) {
     for (auto const &x : row) {
@@ -884,7 +882,7 @@ inline T QPowRat(T const &q, int64_t k) {
 
 // Hecke: _local_factor_maximal, on the space of G
 template <typename T>
-inline T LocalFactorMaximalDyadic(KMat<T> const &G, LocalPrimeK<T> &P,
+inline T LocalFactorMaximalDyadic(KMat<T> const &G, PrimeIdealLocal<T> &P,
                                           FiniteField const &F) {
   NumberField<T> const &K = P.K;
   int m = static_cast<int>(G.size());
@@ -937,11 +935,10 @@ template <typename T> struct QuadKirschmerSymbol {
 };
 
 template <typename T>
-inline QuadKirschmerSymbol<T> KirschmerSymbolDyadic(KMat<T> const &G, LocalPrimeK<T> &P,
+inline QuadKirschmerSymbol<T> KirschmerSymbolDyadic(KMat<T> const &G, PrimeIdealLocal<T> &P,
                                              FiniteField const &F) {
   NumberField<T> const &K = P.K;
-  std::vector<LocalJordanComponent<T>> comps = LocalJordanSplit(G, P.K, PrimeValuation<T>{P.q, 1, &P},
-                                     JordanForm::Quadratic, &P.pi);
+  std::vector<LocalJordanComponent<T>> comps = LocalJordanSplit(G, P, JordanForm::Quadratic);
   QuadKirschmerSymbol<T> S;
   int t = static_cast<int>(comps.size());
   int e = P.e;
@@ -1014,7 +1011,7 @@ inline QuadKirschmerSymbol<T> KirschmerSymbolDyadic(KMat<T> const &G, LocalPrime
 // lattices of the same quadratic space at a dyadic prime.
 template <typename T>
 inline bool IsLocallyIsometricDyadic(QuadKirschmerSymbol<T> const &S1,
-                                     QuadKirschmerSymbol<T> const &S2, LocalPrimeK<T> &P,
+                                     QuadKirschmerSymbol<T> const &S2, PrimeIdealLocal<T> &P,
                                      FiniteField const &F) {
   NumberField<T> const &K = P.K;
   if (S1.dims != S2.dims || S1.sL != S2.sL || S1.wL != S2.wL ||
@@ -1128,7 +1125,7 @@ inline KMat<T> TransformKMat(KMat<T> const &Tm, KMat<T> const &G, NumberField<T>
 // L + pi^{-1} y with y = sum c_i b_i
 template <typename T>
 inline KMat<T> SuperlatticeGram(KMat<T> const &G, std::vector<FqElt> const &c,
-                             LocalPrimeK<T> const &P) {
+                             PrimeIdealLocal<T> const &P) {
   NumberField<T> const &K = P.K;
   size_t n = G.size();
   KMat<T> Tm(n, std::vector<ElemE<T>>(n, ElemE<T>(K.deg, T(0))));
@@ -1152,7 +1149,7 @@ inline KMat<T> SuperlatticeGram(KMat<T> const &G, std::vector<FqElt> const &c,
 // {x in L : sum lambda_i x_i = 0 mod p}
 template <typename T>
 inline KMat<T> SublatticeGram(KMat<T> const &G, std::vector<FqElt> const &lambda,
-                           LocalPrimeK<T> const &P) {
+                           PrimeIdealLocal<T> const &P) {
   NumberField<T> const &K = P.K;
   size_t n = G.size();
   KMat<T> Tm(n, std::vector<ElemE<T>>(n, ElemE<T>(K.deg, T(0))));
@@ -1173,7 +1170,7 @@ inline KMat<T> SublatticeGram(KMat<T> const &G, std::vector<FqElt> const &lambda
 
 // An integral overlattice of index p of G (of integral norm), if any.
 template <typename T>
-inline std::optional<KMat<T>> IntegralOverlattice(KMat<T> const &G, LocalPrimeK<T> &P,
+inline std::optional<KMat<T>> IntegralOverlattice(KMat<T> const &G, PrimeIdealLocal<T> &P,
                                                FiniteField const &F) {
   NumberField<T> const &K = P.K;
   size_t n = G.size();
@@ -1314,7 +1311,7 @@ inline std::optional<KMat<T>> IntegralOverlattice(KMat<T> const &G, LocalPrimeK<
  */
 // Hecke: _local_factor_unimodular, G unimodular of integral norm
 template <typename T>
-inline T LocalFactorUnimodularDyadic(KMat<T> const &G, LocalPrimeK<T> &P,
+inline T LocalFactorUnimodularDyadic(KMat<T> const &G, PrimeIdealLocal<T> &P,
                                              FiniteField const &F) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   NumberField<T> const &K = P.K;
@@ -1438,9 +1435,9 @@ inline T LocalFactorUnimodularDyadic(KMat<T> const &G, LocalPrimeK<T> &P,
 }
 
 template <typename T>
-inline T LocalFactorDyadicRamified(KMat<T> const &H, LocalPrimeK<T> &P) {
+inline T LocalFactorDyadicRamified(KMat<T> const &H, PrimeIdealLocal<T> &P) {
   NumberField<T> const &K = P.K;
-  FiniteField F = MakeFiniteField(static_cast<T_small_prime>(P.q), P.g);
+  FiniteField const &F = P.F;
   int m = static_cast<int>(H.size());
   if (m == 1) {
     return T(1);
@@ -1522,14 +1519,13 @@ inline T LocalFactorDyadicRamified(KMat<T> const &H, LocalPrimeK<T> &P) {
   determinant of the shifted lattice.
  */
 template <typename T>
-inline std::pair<T, int> LocalDensityDyadic(KMat<T> const &G, LocalPrimeK<T> &P,
+inline std::pair<T, int> LocalDensityDyadic(KMat<T> const &G, PrimeIdealLocal<T> &P,
                                             FiniteField const &F) {
   NumberField<T> const &K = P.K;
   int n = static_cast<int>(G.size());
   int e = P.e;
   T q = UniversalScalarConversion<T, typename underlying_z_ring<T>::ring_type>(P.qf);
-  std::vector<LocalJordanComponent<T>> comps = LocalJordanSplit(
-      G, K, PrimeValuation<T>{P.q, 1, &P}, JordanForm::Quadratic, &P.pi);
+  std::vector<LocalJordanComponent<T>> comps = LocalJordanSplit(G, P, JordanForm::Quadratic);
   int s0 = comps[0].s;
   // the unimodular blocks C, the shifted scale of each, and the scale of
   // each basis vector
@@ -1740,13 +1736,13 @@ inline std::pair<T, int> LocalDensityDyadic(KMat<T> const &G, LocalPrimeK<T> &P,
   the lattice shifted to the scale o.
  */
 template <typename T>
-inline T LocalFactorDyadic(KMat<T> const &H, LocalPrimeK<T> &P) {
+inline T LocalFactorDyadic(KMat<T> const &H, PrimeIdealLocal<T> &P) {
   NumberField<T> const &K = P.K;
   int n = static_cast<int>(H.size());
   if (n == 1) {
     return T(1);
   }
-  FiniteField F = MakeFiniteField(static_cast<T_small_prime>(P.q), P.g);
+  FiniteField const &F = P.F;
   T q = UniversalScalarConversion<T, typename underlying_z_ring<T>::ring_type>(P.qf);
   int e = P.e;
   auto [dens, D] = LocalDensityDyadic(H, P, F);
@@ -1865,7 +1861,7 @@ QuadLocalFactorsByIdempotents(MyMatrix<T> const &B,
         H[i][j] = ElemE<T>{Gq(i, j)};
       }
     }
-    LocalPrimeK<T> P = MakeLocalPrimeK(lgQ, PolyQ::X(static_cast<T_small_prime>(q)), 1, q);
+    PrimeIdealLocal<T> P = MakePrimeIdealLocal(lgQ, PolyQ::X(static_cast<T_small_prime>(q)), 1, q);
     res *= (q == 2) ? LocalFactorDyadic(H, P) : LocalFactorOddGram(H, P);
   }
   return res;
@@ -1892,7 +1888,7 @@ QuadLocalFactorsByPrimeGenerators(MyMatrix<T> const &B,
   for (auto const &pg : *pgs) {
     std::vector<std::vector<ElemE<T>>> H =
         LocalOKGramFromVectors(B, pg.lg, pg.basis);
-    LocalPrimeK<T> P = MakeLocalPrimeK(pg.lg, pg.g, pg.e, q);
+    PrimeIdealLocal<T> P = MakePrimeIdealLocal(pg.lg, pg.g, pg.e, q);
     if (q != 2) {
       res *= LocalFactorOddGram(H, P);
     } else {
@@ -1928,7 +1924,7 @@ QuadLocalFactorAtPrime(MyMatrix<T> const &B,
   std::vector<std::vector<ElemE<T>>> H = LocalOKGram(B, *lg, q);
   T res(1);
   for (auto const &[g, e] : fac) {
-    LocalPrimeK<T> P = MakeLocalPrimeK(*lg, g, e, q);
+    PrimeIdealLocal<T> P = MakePrimeIdealLocal(*lg, g, e, q);
     if (q != 2) {
       res *= LocalFactorOddGram(H, P);
     } else {
@@ -2371,7 +2367,7 @@ std::optional<AbelianField> AbelianQuadraticExtensionFieldPrimes(
     }
     std::vector<std::pair<PolyQ, int>> fac =
         FactorModQWithMultiplicity(PolyReduceSigned(lg->f, l));
-    LocalPrimeK<T> P = MakeLocalPrimeK(*lg, fac[0].first, 1, l);
+    PrimeIdealLocal<T> P = MakePrimeIdealLocal(*lg, fac[0].first, 1, l);
     if (LocalVal(dl, P) != 0) {
       continue;
     }

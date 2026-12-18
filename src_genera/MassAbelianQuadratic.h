@@ -234,7 +234,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
   std::vector<std::pair<PolyQ, int>> fac =
       FactorModQWithMultiplicity(PolyReduceSigned(lg->f, p));
   {
-    std::vector<AbelianPrime> aps = AbelianPrimesOverQ(*lg, p, 1);
+    std::vector<PrimeIdealLocal<T>> aps = PrimeIdealsLocalOverQ(*lg, p, 1);
     for (size_t i = 0; i < aps.size(); i++) {
       if (aps[i].conj_index != i) {
         return {};
@@ -273,7 +273,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
 
   std::vector<IMat> result;
   for (auto const &[g, e] : fac) {
-    LocalPrimeK<T> P = MakeLocalPrimeK(*lg, g, e, p);
+    PrimeIdealLocal<T> P = MakePrimeIdealLocal(*lg, g, e, p);
     NumberField<T> const &K = P.K;
     FiniteField F = MakeFiniteField(static_cast<T_small_prime>(p), g);
     int fr = P.f_res;

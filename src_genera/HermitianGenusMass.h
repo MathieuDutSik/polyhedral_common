@@ -52,21 +52,21 @@
 
 // The norm of the prime of K_0 under P: N(P) when p splits or ramifies,
 // its square root when p is inert.
-template <typename Tint> Tint HermK0Norm(HermIdealPrime<Tint> const &P) {
-  int f = (P.type == HermIdealType::Inert) ? P.f / 2 : P.f;
+template <typename Tint> Tint HermK0Norm(PrimeIdeal<Tint> const &P) {
+  int f = (P.type == PrimeIdealType::Inert) ? P.f / 2 : P.f;
   return MyPow<Tint>(P.ell, f);
 }
 
 template <typename T, typename Tint, typename Tgroup>
 T HermLocalFactor(NumberFieldOrder<T, Tint> const &ord,
                   RealifiedRing<T, Tint> const &ring, MyMatrix<T> const &A,
-                  std::vector<HermIdealPrime<Tint>> const &l_prime, size_t i_P) {
-  HermIdealPrime<Tint> const &P = l_prime[i_P];
+                  std::vector<PrimeIdeal<Tint>> const &l_prime, size_t i_P) {
+  PrimeIdeal<Tint> const &P = l_prime[i_P];
   HermLatticeData<T, Tint> L = HermLatticeOfBasis(ord, ring, A);
   int m = L.n() / ord.deg;
   T q = UniversalScalarConversion<T, Tint>(HermK0Norm(P));
-  bool ram = P.type == HermIdealType::Ramified;
-  bool split = P.type == HermIdealType::Split;
+  bool ram = P.type == PrimeIdealType::Ramified;
+  bool split = P.type == PrimeIdealType::Split;
   auto disc_norm_class = [&]() -> int {
     // the discriminant (-1)^{m (m - 1) / 2} det of the space
     std::vector<MyVector<Tint>> l_v = HermLocalBasis(L, P.ell);
@@ -201,7 +201,7 @@ T HermLocalFactor(NumberFieldOrder<T, Tint> const &ord,
   if (sym.blocks.size() == 1 && !ram) {
     return T(1);
   }
-  int type = split ? 0 : 1;
+  PrimeIdealType type = split ? PrimeIdealType::Split : PrimeIdealType::Inert;
   T f = ram ? HeckeGroupOrderSp<T>(2 * (m / 2), q)
             : HermitianGroupOrderNormalized<T>(type, m, q);
   int d = ram ? 1 : 2;
@@ -269,7 +269,7 @@ T HermLocalMass(NumberFieldOrder<T, Tint> const &ord, RealifiedRing<T, Tint> con
   }
   T res(1);
   for (Tint const &ell : l_ell) {
-    std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, ell);
+    std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, ell);
     for (size_t j = 0; j < l_prime.size(); j++) {
       if (HermK0Representative(l_prime, j) != j) {
         continue;
@@ -424,11 +424,11 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
     CVPSolver<T, Tint> solver(TKinv, os);
     T bound = T(N) * T(N);
     std::vector<MyVector<Tint>> l_v = solver.at_most_norm_vectors(bound);
-    std::map<Tint, std::vector<HermIdealPrime<Tint>>> cache;
-    auto primes = [&](Tint const &ell) -> std::vector<HermIdealPrime<Tint>> const & {
+    std::map<Tint, std::vector<PrimeIdeal<Tint>>> cache;
+    auto primes = [&](Tint const &ell) -> std::vector<PrimeIdeal<Tint>> const & {
       auto it = cache.find(ell);
       if (it == cache.end()) {
-        it = cache.emplace(ell, HermIdealPrimesAbove(ord, ell)).first;
+        it = cache.emplace(ell, PrimeIdealsAbove(ord, ell)).first;
       }
       return it->second;
     };
@@ -465,16 +465,16 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
         std::vector<Tint> l_ell = PrimeDivisors(num);
         T sigma(1);
         for (Tint const &ell : l_ell) {
-          std::vector<HermIdealPrime<Tint>> const &lp = primes(ell);
+          std::vector<PrimeIdeal<Tint>> const &lp = primes(ell);
           for (size_t i = 0; i < lp.size(); i++) {
             if (HermK0Representative(lp, i) != i) {
               continue;
             }
-            int e_rel = (lp[i].type == HermIdealType::Ramified) ? 2 : 1;
-            int v_nu = HermIdealVal(ord, lp[i], nu) / e_rel;
+            int e_rel = (lp[i].type == PrimeIdealType::Ramified) ? 2 : 1;
+            int v_nu = PrimeIdealVal(ord, lp[i], nu) / e_rel;
             int v_D = 1 << 28;
             for (int r = 0; r < Dual.rows(); r++) {
-              v_D = std::min(v_D, HermIdealVal(ord, lp[i], MyVector<T>(GetMatrixRow(Dual, r))) / e_rel);
+              v_D = std::min(v_D, PrimeIdealVal(ord, lp[i], MyVector<T>(GetMatrixRow(Dual, r))) / e_rel);
             }
             int v = v_nu - v_D;
             T Np = UniversalScalarConversion<T, Tint>(HermK0Norm(lp[i]));
@@ -562,7 +562,7 @@ int HermRootCountModQ(PolyZ<Tint> const &f, int64_t q) {
   zeta values are exact (DedekindZetaTotallyRealExact); the L-values are
   computed numerically (QuadHeckeLNegative of MassQuadraticHeckeL.h, by
   Dokchitser's method, gamma factor Gamma_R(s + 1)^n, conductor A^2 =
-  |d_E| / |d_{K_0}|) from the primes of HermIdealPrimesAbove, the
+  |d_E| / |d_{K_0}|) from the primes of PrimeIdealsAbove, the
   coefficient c_1(q) at a good prime being #roots(Phi_E mod q) -
   #roots(Phi_{K_0} mod q) (a degree one prime of K_0 splits into two of
   degree one, or stays inert with one of degree two). The mass is made
@@ -646,16 +646,16 @@ T HermMassAnyField(NumberFieldOrder<T, Tint> const &ord, RealifiedRing<T, Tint> 
     }
   }
   auto primes_fn = [&](int64_t p) -> std::vector<QuadHeckePrime> {
-    std::vector<HermIdealPrime<Tint>> lp = HermIdealPrimesAbove(
+    std::vector<PrimeIdeal<Tint>> lp = PrimeIdealsAbove(
         ord, UniversalScalarConversion<Tint, int64_t>(p));
     std::vector<QuadHeckePrime> res;
     for (size_t i = 0; i < lp.size(); i++) {
       if (HermK0Representative(lp, i) != i) {
         continue;
       }
-      if (lp[i].type == HermIdealType::Split) {
+      if (lp[i].type == PrimeIdealType::Split) {
         res.push_back({lp[i].f, 1, 0});
-      } else if (lp[i].type == HermIdealType::Inert) {
+      } else if (lp[i].type == PrimeIdealType::Inert) {
         res.push_back({lp[i].f / 2, -1, 0});
       } else {
         res.push_back({lp[i].f, 0, 0});

@@ -16,7 +16,7 @@
 
 /*
   The Jordan splittings of a Gram matrix over a number field at a prime P,
-  the valuation v_P given by a PrimeValuation: a symmetric bilinear form
+  the valuation v_P given as a function (or by a PrimeIdealLocal): a symmetric bilinear form
   (quadratic lattices over a totally real field K) or a Hermitian form
   (over a CM field E, for the conjugation of E).
 
@@ -258,14 +258,13 @@ LocalJordanSplitVal(SmallGram<T> G, NumberField<T> const &K, Fval const &val,
   return res;
 }
 
-// The splitting for the valuation of a PrimeValuation.
+// The splitting at the prime P, on the powers of its local generator.
 template <typename T>
 inline std::vector<LocalJordanComponent<T>>
-LocalJordanSplit(SmallGram<T> G, NumberField<T> const &K,
-                 PrimeValuation<T> const &vP, JordanForm form,
-                 std::type_identity_t<ElemE<T>> const *pi) {
-  auto val = [&](ElemE<T> const &x) -> int { return PrimeVal(x, K, vP); };
-  return LocalJordanSplitVal<T>(std::move(G), K, val, vP.q == 2, form, pi);
+LocalJordanSplit(SmallGram<T> G, PrimeIdealLocal<T> &P, JordanForm form) {
+  auto val = [&](ElemE<T> const &x) -> int { return LocalVal(x, P); };
+  return LocalJordanSplitVal<T>(std::move(G), P.K, val, P.ell == 2, form,
+                                &P.pi);
 }
 
 // clang-format off

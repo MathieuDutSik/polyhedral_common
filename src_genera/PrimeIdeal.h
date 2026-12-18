@@ -1,0 +1,671 @@
+// Copyright (C) 2026 Mathieu Dutour Sikiric <mathieu.dutour@gmail.com>
+#ifndef SRC_GENERA_PRIMEIDEAL_H_
+#define SRC_GENERA_PRIMEIDEAL_H_
+
+// clang-format off
+#include "NumberFieldOrder.h"
+#include "PrimeType.h"
+#include "ResidueModInteger.h"
+#include "ScalarFiniteField.h"
+#include "ScalarPolynomialModQ.h"
+#include <functional>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
+// clang-format on
+
+#ifdef SANITY_CHECK
+# define SANITY_CHECK_PRIME_IDEAL
+#endif
+
+/*
+  The primes of the order O_E of a number field with an involution
+  (NumberFieldOrder.h), on the Z-basis e of O_E: the prime P above the
+  rational prime ell (a Tint), its residue field, the valuation v_P, the
+  residue map, a uniformizer, the conjugate prime and the type of P over
+  the fixed field K_0 of the involution. The elements of E are kept on the
+  basis e; the arithmetic at a prime on the powers of a local generator
+  (the ElemE of ScalarNumberField.h), faster for the mass formulas, is the
+  PrimeIdealLocal of PrimeDecomposition.h.
+
+  Over a rational prime ell, A = O_E / ell O_E is a finite
+  commutative F_ell-algebra. Its radical R is the kernel of x -> x^(ell^j),
+  ell^j >= [E : Q], and A / R is the product of the residue fields of the
+  primes above ell. An element z (from a generator of fixed seed, the same
+  on every run) whose minimal polynomial has
+  distinct irreducible factors g_i of total degree dim A / R generates every
+  residue field: the primary idempotents of F_ell[z] are then the primitive
+  idempotents of A, the prime P_i is the kernel of O_E -> F_ell[x] / g_i, z
+  -> x, its residue degree is deg g_i and its ramification index is dim
+  eps_i A / deg g_i. This needs neither a generator of O_E at ell nor the
+  index of Z[theta]. The conjugate of P is the prime containing the
+  conjugates of its elements, and P is, over the real subfield K_0 with
+  p = P cap K_0: split when conj(P) != P, ramified when conj(P) = P and the
+  conjugation is trivial on O_E / P, inert otherwise.
+
+  When the involution is the identity (quadratic forms over a totally real
+  field) there is no K_0 below E and the type is Trivial.
+ */
+
+// The algebra O_E / ell O_E on the basis e of the order.
+struct OrderResidueAlgebra {
+  T_small_prime ell;
+  int d;
+  // mult[a][b * d + c]: the multiplication by e_a, row b column c, mod ell
+  std::vector<ModVector> mult;
+  ModVector product(ModVector const &x, ModVector const &y) const {
+    ModVector res(d, 0);
+    for (int a = 0; a < d; a++) {
+      if (x[a] == 0) {
+        continue;
+      }
+      for (int b = 0; b < d; b++) {
+        if (y[b] == 0) {
+          continue;
+        }
+        T_residue coef = ResMul(x[a], y[b], ell);
+        for (int c = 0; c < d; c++) {
+          res[c] =
+              ResAdd(res[c], ResMul(coef, mult[a][b * d + c], ell), ell);
+        }
+      }
+    }
+    return res;
+  }
+  ModVector one() const { return unit(0); }
+  // the basis element e_a
+  ModVector unit(int a) const {
+    ModVector v(d, 0);
+    v[a] = 1;
+    return v;
+  }
+  ModVector power(ModVector x, uint64_t e) const {
+    ModVector res = one();
+    while (e > 0) {
+      if (e & 1) {
+        res = product(res, x);
+      }
+      x = product(x, x);
+      e >>= 1;
+    }
+    return res;
+  }
+  ModVector poly_at(PolyQ const &g, ModVector const &z) const {
+    ModVector res(d, 0);
+    for (int k = g.degree(); k >= 0; k--) {
+      res = product(res, z);
+      res[0] = ResAdd(res[0], g.coeff(k), ell);
+    }
+    return res;
+  }
+};
+
+template <typename Tint, typename Tres>
+MyMatrix<Tint> RowsToMatrix(std::vector<std::vector<Tres>> const &rows,
+                                int n_col) {
+  MyMatrix<Tint> M(rows.size(), n_col);
+  for (size_t i = 0; i < rows.size(); i++) {
+    for (int j = 0; j < n_col; j++) {
+      M(i, j) = UniversalScalarConversion<Tint, Tres>(rows[i][j]);
+    }
+  }
+  return M;
+}
+
+/*
+  A prime P of O_E above ell: the residue field F = F_ell[x] / g with z ->
+  x, the residues of the basis e, the Z-basis of P and of P^2 (rows, on e),
+  e and f over Q, the index of conj(P) and the type over K_0.
+ */
+
+template <typename Tint> struct PrimeIdeal {
+  Tint ell;
+  int e;
+  int f;
+  FiniteField F;
+  // the residue of e_a, and the lift of the generator x of F in O_E
+  std::vector<FqElt> res_basis;
+  MyVector<Tint> z;
+  MyMatrix<Tint> ideal;
+  MyMatrix<Tint> ideal_sq;
+  size_t conj_index;
+  PrimeIdealType type;
+  std::string name;
+  // P^1, P^2, ... as Z-bases, computed on demand by PrimeIdealVal
+  mutable std::vector<MyMatrix<Tint>> powers;
+  // the uniformizer, computed on demand by PrimeIdealUniformizer
+  mutable std::optional<MyVector<Tint>> uniformizer;
+  uint64_t q() const { return F.q; }
+};
+
+template <typename Tint>
+FqElt PrimeIdealResidue(PrimeIdeal<Tint> const &P, MyVector<Tint> const &a) {
+  FqElt res = FqFromCoeffs(P.F, std::vector<int64_t>{});
+  for (int k = 0; k < a.size(); k++) {
+    int64_t c = order_residue(a(k), ResToSigned(P.F.p));
+    if (c != 0) {
+      FqElt term = FqMul(P.F, FqFromCoeffs(P.F, std::vector<int64_t>{c}),
+                         P.res_basis[k]);
+      res = FqAdd(P.F, res, term);
+    }
+  }
+  return res;
+}
+
+// The residue of an element of E with denominators prime to ell.
+template <typename T, typename Tint>
+FqElt PrimeIdealResidueRat(PrimeIdeal<Tint> const &P, MyVector<T> const &a) {
+  FqElt res = FqFromCoeffs(P.F, std::vector<int64_t>{});
+  for (int k = 0; k < a.size(); k++) {
+    int64_t c = order_residue_rat(a(k), ResToSigned(P.F.p));
+    if (c != 0) {
+      FqElt term = FqMul(P.F, FqFromCoeffs(P.F, std::vector<int64_t>{c}),
+                         P.res_basis[k]);
+      res = FqAdd(P.F, res, term);
+    }
+  }
+  return res;
+}
+
+// Whether the integral vector a (on e) is in the Z-lattice of the rows of B.
+template <typename T, typename Tint>
+bool InRowLattice(MyMatrix<Tint> const &B, MyVector<Tint> const &a) {
+  std::optional<MyVector<T>> opt =
+      SolutionMat(UniversalMatrixConversion<T, Tint>(B),
+                  UniversalVectorConversion<T, Tint>(a));
+  return opt && IsIntegralVector(*opt);
+}
+
+/*
+  The first nonzero integral combination of the rows of B satisfying pred,
+  the combinations taken by increasing sum s of the absolute values of the
+  coefficients and, for a given s, in a fixed order: the result is the same
+  on every run and on every process of an MPI computation. The elements
+  sought (uniformizers, elements outside finitely many primes) have a
+  positive density, so a small s is reached quickly; max_sum is a safety
+  net for the searches that cannot fail.
+ */
+template <typename Tint, typename F>
+std::optional<MyVector<Tint>> FirstSmallRowCombination(MyMatrix<Tint> const &B,
+                                                       F const &pred,
+                                                       int max_sum) {
+  int k = B.rows();
+  int d = B.cols();
+  std::vector<int> c(k, 0);
+  std::optional<MyVector<Tint>> found;
+  auto test = [&]() -> void {
+    MyVector<Tint> a = ZeroVector<Tint>(d);
+    for (int j = 0; j < k; j++) {
+      if (c[j] != 0) {
+        a += Tint(c[j]) * GetMatrixRow(B, j);
+      }
+    }
+    if (!IsZeroVector(a) && pred(a)) {
+      found = a;
+    }
+  };
+  // the coefficients c_i, ..., c_{k-1} of sum of absolute values rem
+  std::function<void(int, int)> rec = [&](int i, int rem) {
+    if (i == k - 1) {
+      c[i] = rem;
+      test();
+      if (rem != 0 && !found) {
+        c[i] = -rem;
+        test();
+      }
+      return;
+    }
+    for (int x = 0; x <= rem && !found; x++) {
+      c[i] = x;
+      rec(i + 1, rem - x);
+      if (x != 0 && !found) {
+        c[i] = -x;
+        rec(i + 1, rem - x);
+      }
+    }
+  };
+  for (int s = 1; s <= max_sum && !found && k > 0; s++) {
+    rec(0, s);
+  }
+  return found;
+}
+
+/*
+  An element of the Z-lattice of the rows of B (the ideal P, or P cap K_0)
+  of valuation 1 at P and outside the primes of l_other (the other primes
+  above ell), by FirstSmallRowCombination.
+ */
+template <typename T, typename Tint>
+MyVector<Tint>
+PrimeIdealFindUniformizer(MyMatrix<Tint> const &B, PrimeIdeal<Tint> const &P,
+                          std::vector<PrimeIdeal<Tint>> const &l_other) {
+  auto is_uniformizer = [&](MyVector<Tint> const &a) -> bool {
+    if (InRowLattice<T, Tint>(P.ideal_sq, a)) {
+      return false;
+    }
+    for (auto const &Q : l_other) {
+      if (PrimeIdealResidue(Q, a).is_zero()) {
+        return false;
+      }
+    }
+    return true;
+  };
+  std::optional<MyVector<Tint>> opt =
+      FirstSmallRowCombination(B, is_uniformizer, 1000);
+#ifdef SANITY_CHECK_PRIME_IDEAL
+  if (!opt) {
+    std::cerr << "PRIMEIDEAL: no uniformizer found at " << P.name << "\n";
+    throw TerminalException{1};
+  }
+#endif
+  return *opt;
+}
+
+/*
+  The elements of P fixed by the involution (P cap K_0, as the rows of a
+  Z-basis): the kernel of conj - 1 on P.
+ */
+template <typename T, typename Tint>
+MyMatrix<Tint> PrimeIdealFixedPart(NumberFieldOrder<T, Tint> const &ord,
+                                   PrimeIdeal<Tint> const &P) {
+  int d = ord.deg;
+  MyMatrix<Tint> const &Pc = P.ideal;
+  MyMatrix<Tint> Diff(Pc.rows(), d);
+  for (int r = 0; r < Pc.rows(); r++) {
+    MyVector<Tint> v = GetMatrixRow(Pc, r);
+    MyVector<Tint> w = ord.conjugate(v) - v;
+    for (int a = 0; a < d; a++) {
+      Diff(r, a) = w(a);
+    }
+  }
+  return NullspaceIntMat(Diff) * Pc;
+}
+
+/*
+  The uniformizer of l_prime[i_P], the list of the primes above ell: of
+  valuation 1 at it and a unit at the other primes above ell. Computed
+  once, then kept in the prime.
+ */
+template <typename T, typename Tint>
+MyVector<Tint> const &
+PrimeIdealUniformizer(std::vector<PrimeIdeal<Tint>> const &l_prime,
+                      size_t i_P) {
+  PrimeIdeal<Tint> const &P = l_prime[i_P];
+  if (!P.uniformizer) {
+    std::vector<PrimeIdeal<Tint>> l_other;
+    for (size_t j = 0; j < l_prime.size(); j++) {
+      if (j != i_P) {
+        l_other.push_back(l_prime[j]);
+      }
+    }
+    P.uniformizer = PrimeIdealFindUniformizer<T, Tint>(P.ideal, P, l_other);
+  }
+  return *P.uniformizer;
+}
+
+/*
+  The valuation v_P of an element of E (rational coordinates on e): the
+  powers of ell are removed (v_P(ell) = e), then the membership in the
+  successive powers of P, kept in P.powers.
+ */
+template <typename T, typename Tint>
+int PrimeIdealVal(NumberFieldOrder<T, Tint> const &ord, PrimeIdeal<Tint> const &P,
+                 MyVector<T> const &a) {
+  int d = ord.deg;
+  if (IsZeroVector(a)) {
+    return 1 << 28;
+  }
+  Tint const &ell_T = P.ell;
+  Tint den(1);
+  for (int k = 0; k < d; k++) {
+    den = LCMpair(den, GetDenominator_z(a(k)));
+  }
+  // a = num / den: v_P(a) = v_P(num) - e v_ell(den)
+  MyVector<Tint> num(d);
+  for (int k = 0; k < d; k++) {
+    num(k) = UniversalScalarConversion<Tint, T>(a(k) * UniversalScalarConversion<T, Tint>(den));
+  }
+  int val = 0;
+  while (den % ell_T == 0) {
+    den /= ell_T;
+    val -= P.e;
+  }
+  while (true) {
+    bool all = true;
+    for (int k = 0; k < d && all; k++) {
+      all = (num(k) % ell_T == 0);
+    }
+    if (!all) {
+      break;
+    }
+    num /= ell_T;
+    val += P.e;
+  }
+  if (P.powers.empty()) {
+    P.powers.push_back(P.ideal);
+  }
+  int k = 0;
+  while (true) {
+    if (static_cast<int>(P.powers.size()) <= k) {
+      MyMatrix<Tint> const &A = P.powers.back();
+      MyMatrix<Tint> Gen(A.rows() * P.ideal.rows(), d);
+      for (int i = 0; i < A.rows(); i++) {
+        for (int j = 0; j < P.ideal.rows(); j++) {
+          MyVector<Tint> pr = ord.product(GetMatrixRow(A, i), GetMatrixRow(P.ideal, j));
+          for (int c = 0; c < d; c++) {
+            Gen(i * P.ideal.rows() + j, c) = pr(c);
+          }
+        }
+      }
+      P.powers.push_back(GetZbasis(Gen));
+    }
+    if (!InRowLattice<T, Tint>(P.powers[k], num)) {
+      return val + k;
+    }
+    k++;
+  }
+}
+
+/*
+  The primes of O_E above ell.
+ */
+template <typename T, typename Tint>
+std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &ord,
+                                             Tint const &ell) {
+  int d = ord.deg;
+  // the decomposition is computed in the algebra O_E / ell O_E
+  T_small_prime ell_u = ResidueModulusOf(ell);
+  OrderResidueAlgebra A;
+  A.ell = ell_u;
+  A.d = d;
+  for (int a = 0; a < d; a++) {
+    ModVector M(d * d);
+    for (int b = 0; b < d; b++) {
+      for (int c = 0; c < d; c++) {
+        M[b * d + c] = ResModOf(ord.mult[a](b, c), ell_u);
+      }
+    }
+    A.mult.push_back(M);
+  }
+  // the radical: the kernel of the Frobenius power
+  uint64_t qj = ell_u;
+  while (qj < static_cast<uint64_t>(d)) {
+    qj *= ell_u;
+  }
+  std::vector<ModVector> frob;
+  for (int a = 0; a < d; a++) {
+    ModVector ea = A.unit(a);
+    frob.push_back(A.power(ea, qj));
+  }
+  MyMatrix<Tint> Rad = NullspaceMatMod(RowsToMatrix<Tint>(frob, d), ell);
+  int dim_ss = d - static_cast<int>(Rad.rows());
+  std::vector<ModVector> rad_rows;
+  for (int i = 0; i < Rad.rows(); i++) {
+    ModVector r(d);
+    for (int a = 0; a < d; a++) {
+      r[a] = ResModOf(Rad(i, a), ell_u);
+    }
+    rad_rows.push_back(r);
+  }
+  auto rank_of = [&](std::vector<ModVector> const &rows) -> int {
+    if (rows.empty()) {
+      return 0;
+    }
+    return static_cast<int>(rows.size()) -
+           static_cast<int>(
+               NullspaceMatMod(RowsToMatrix<Tint>(rows, d), ell).rows());
+  };
+  // the dimension of eps A / eps R, for an idempotent eps
+  auto ss_dim = [&](ModVector const &eps) -> int {
+    std::vector<ModVector> rows_r;
+    for (auto const &r : rad_rows) {
+      rows_r.push_back(A.product(eps, r));
+    }
+    std::vector<ModVector> rows = rows_r;
+    for (int a = 0; a < d; a++) {
+      rows.push_back(A.product(eps, A.unit(a)));
+    }
+    return rank_of(rows) - rank_of(rows_r);
+  };
+  // the minimal polynomial of z eps in the algebra eps A (of unit eps)
+  auto min_poly = [&](ModVector const &eps, ModVector const &z) -> PolyQ {
+    std::vector<ModVector> pows{eps};
+    while (true) {
+      pows.push_back(A.product(pows.back(), z));
+      MyMatrix<Tint> NSP =
+          NullspaceMatMod(RowsToMatrix<Tint>(pows, d), ell);
+      if (NSP.rows() > 0) {
+        int k = static_cast<int>(pows.size()) - 1;
+        T_residue inv = ResInv(ResModOf(NSP(0, k), ell_u), ell_u);
+        std::vector<T_residue> c(k + 1);
+        for (int i = 0; i <= k; i++) {
+          c[i] = ResMul(ResModOf(NSP(0, i), ell_u), inv, ell_u);
+        }
+        return PolyQ(ell_u, c);
+      }
+    }
+  };
+  // the idempotent of the g-primary part of F_ell[z eps] in eps A
+  auto primary_idempotent = [&](ModVector const &eps, ModVector const &z,
+                                PolyQ const &mu, PolyQ const &g,
+                                int mult) -> ModVector {
+    PolyQ gk(ell_u, {1});
+    for (int i = 0; i < mult; i++) {
+      gk = gk * g;
+    }
+    PolyQ rest = mu / gk;
+    PolyQ u = rest * PolyInverseModQ(rest % gk, gk);
+    return A.product(eps, A.poly_at(u, z));
+  };
+  // The candidates come from a linear congruential generator of fixed seed,
+  // so that every process of an MPI computation gets the same primes, in
+  // the same order, and the same line spaces.
+  uint64_t state = 0x9E3779B97F4A7C15ULL;
+  auto next_z = [&]() -> ModVector {
+    ModVector z(d);
+    for (int a = 0; a < d; a++) {
+      state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+      z[a] = (state >> 33) % ell_u;
+    }
+    return z;
+  };
+  // the prime of the primitive idempotent eps of A / R, whose residue field
+  // is F_ell[z eps] = F_ell[x] / g
+  auto make_prime = [&](ModVector const &eps, ModVector const &z,
+                        PolyQ const &g) -> PrimeIdeal<Tint> {
+    MyVector<Tint> z_lift(d);
+    for (int a = 0; a < d; a++) {
+      z_lift(a) = UniversalScalarConversion<Tint, T_residue>(z[a]);
+    }
+    // eps A, of dimension e f
+    std::vector<ModVector> rows;
+    for (int a = 0; a < d; a++) {
+      rows.push_back(A.product(eps, A.unit(a)));
+    }
+    int dim_loc = rank_of(rows);
+    PrimeIdeal<Tint> P;
+    P.ell = ell;
+    P.f = g.degree();
+    P.e = dim_loc / P.f;
+    P.F = MakeFiniteField(ell_u, g);
+    P.z = z_lift;
+    // eps R, then the residues: a eps = sum_k c_k z^k eps + (eps R)
+    std::vector<ModVector> eps_rad;
+    for (int i = 0; i < Rad.rows(); i++) {
+      ModVector r(d);
+      for (int a = 0; a < d; a++) {
+        r[a] = ResModOf(Rad(i, a), ell_u);
+      }
+      eps_rad.push_back(A.product(eps, r));
+    }
+    std::vector<ModVector> zk_eps;
+    ModVector zk = A.one();
+    for (int k = 0; k < P.f; k++) {
+      zk_eps.push_back(A.product(zk, eps));
+      zk = A.product(zk, z);
+    }
+    for (int a = 0; a < d; a++) {
+      ModVector ea = A.unit(a);
+      std::vector<ModVector> sys = zk_eps;
+      for (auto &r : eps_rad) {
+        sys.push_back(r);
+      }
+      sys.push_back(A.product(ea, eps));
+      MyMatrix<Tint> NSP =
+          NullspaceMatMod(RowsToMatrix<Tint>(sys, d), ell);
+      int last = static_cast<int>(sys.size()) - 1;
+      std::optional<ModVector> coef;
+      for (int i = 0; i < NSP.rows() && !coef; i++) {
+        T_residue lv = ResModOf(NSP(i, last), ell_u);
+        if (lv != 0) {
+          T_residue inv = ResInv(ResNeg(lv, ell_u), ell_u);
+          ModVector c(P.f);
+          for (int k = 0; k < P.f; k++) {
+            c[k] = ResMul(ResModOf(NSP(i, k), ell_u), inv, ell_u);
+          }
+          coef = c;
+        }
+      }
+#ifdef SANITY_CHECK_PRIME_IDEAL
+      if (!coef) {
+        std::cerr << "PRIMEIDEAL: no residue for a basis element\n";
+        throw TerminalException{1};
+      }
+#endif
+      P.res_basis.push_back(FqFromCoeffs(P.F, *coef));
+    }
+    // P: the kernel of the residue map, and ell O_E
+    std::vector<ModVector> res_rows;
+    for (int a = 0; a < d; a++) {
+      ModVector r(P.f, 0);
+      for (int k = 0; k < P.f; k++) {
+        r[k] = P.res_basis[a].coeff(k);
+      }
+      res_rows.push_back(r);
+    }
+    MyMatrix<Tint> Ker =
+        NullspaceMatMod(RowsToMatrix<Tint>(res_rows, P.f), ell);
+    MyMatrix<Tint> Gen(Ker.rows() + d, d);
+    for (int i = 0; i < Ker.rows(); i++) {
+      for (int a = 0; a < d; a++) {
+        Gen(i, a) = Ker(i, a);
+      }
+    }
+    for (int a = 0; a < d; a++) {
+      for (int b = 0; b < d; b++) {
+        Gen(Ker.rows() + a, b) = (a == b) ? ell : Tint(0);
+      }
+    }
+    P.ideal = GetZbasis(Gen);
+    MyMatrix<Tint> Gen2(d * d, d);
+    for (int i = 0; i < d; i++) {
+      for (int j = 0; j < d; j++) {
+        MyVector<Tint> pr = ord.product(GetMatrixRow(P.ideal, i),
+                                        GetMatrixRow(P.ideal, j));
+        for (int a = 0; a < d; a++) {
+          Gen2(i * d + j, a) = pr(a);
+        }
+      }
+    }
+    P.ideal_sq = GetZbasis(Gen2);
+    return P;
+  };
+  std::vector<PrimeIdeal<Tint>> l_prime;
+  // First, one generator z of A / R: distinct irreducible factors of total
+  // degree dim A / R in its minimal polynomial, one per prime.
+  for (int iter = 0; iter < 1000 && l_prime.empty(); iter++) {
+    ModVector z = next_z();
+    PolyQ mu = min_poly(A.one(), z);
+    std::vector<std::pair<PolyQ, int>> fac = FactorModQWithMultiplicity(mu);
+    int tot = 0;
+    for (auto &pr : fac) {
+      tot += pr.first.degree();
+    }
+    if (tot != dim_ss) {
+      continue;
+    }
+    for (auto &[g, mult] : fac) {
+      l_prime.push_back(
+          make_prime(primary_idempotent(A.one(), z, mu, g, mult), z, g));
+    }
+  }
+  // There is none when more primes of residue degree f lie above ell than
+  // there are monic irreducible polynomials of degree f over F_ell (2 in
+  // Q(sqrt -7, sqrt 17), four primes of degree 1): the idempotents are then
+  // refined block by block, each block with its own z, until each block of
+  // A / R is a field generated by its z.
+  if (l_prime.empty()) {
+    std::vector<ModVector> open{A.one()};
+    std::vector<std::tuple<ModVector, ModVector, PolyQ>> done;
+    for (int iter = 0; iter < 1000 && !open.empty(); iter++) {
+      ModVector z = next_z();
+      std::vector<ModVector> next_open;
+      for (auto const &eps : open) {
+        PolyQ mu = min_poly(eps, z);
+        std::vector<std::pair<PolyQ, int>> fac =
+            FactorModQWithMultiplicity(mu);
+        for (auto &[g, mult] : fac) {
+          ModVector sub = (fac.size() == 1)
+                              ? eps
+                              : primary_idempotent(eps, z, mu, g, mult);
+          if (g.degree() == ss_dim(sub)) {
+            done.push_back({sub, z, g});
+          } else {
+            next_open.push_back(sub);
+          }
+        }
+      }
+      open = next_open;
+    }
+#ifdef SANITY_CHECK_PRIME_IDEAL
+    if (!open.empty()) {
+      std::cerr << "PRIMEIDEAL: no splitting of O_E / rad modulo " << ell << "\n";
+      throw TerminalException{1};
+    }
+#endif
+    for (auto const &[eps, z, g] : done) {
+      l_prime.push_back(make_prime(eps, z, g));
+    }
+  }
+  // the conjugate primes and the types
+  bool trivial_involution = ord.conj == IdentityMat<Tint>(d);
+  for (size_t i = 0; i < l_prime.size(); i++) {
+    PrimeIdeal<Tint> &P = l_prime[i];
+    std::optional<size_t> opt_j;
+    for (size_t j = 0; j < l_prime.size() && !opt_j; j++) {
+      bool all = true;
+      for (int r = 0; r < P.ideal.rows() && all; r++) {
+        MyVector<Tint> c = ord.conjugate(GetMatrixRow(P.ideal, r));
+        all = PrimeIdealResidue(l_prime[j], c).is_zero();
+      }
+      if (all) {
+        opt_j = j;
+      }
+    }
+#ifdef SANITY_CHECK_PRIME_IDEAL
+    if (!opt_j) {
+      std::cerr << "PRIMEIDEAL: the conjugate of a prime is not found\n";
+      throw TerminalException{1};
+    }
+#endif
+    P.conj_index = *opt_j;
+    if (trivial_involution) {
+      P.type = PrimeIdealType::Trivial;
+    } else {
+      // conj(P) = P is ramified over K_0 iff conj is trivial on O_E / P
+      bool ramified = PrimeIdealResidue(P, P.z) ==
+                      PrimeIdealResidue(P, ord.conjugate(P.z));
+      P.type = PrimeTypeOverK0(*opt_j == i, ramified, P.f).type;
+    }
+    std::ostringstream os_name;
+    os_name << "(" << ell << "," << i << ")";
+    P.name = os_name.str();
+  }
+  return l_prime;
+}
+
+// clang-format off
+#endif  // SRC_GENERA_PRIMEIDEAL_H_
+// clang-format on

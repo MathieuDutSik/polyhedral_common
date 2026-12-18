@@ -49,7 +49,7 @@
   E / Q being (f'(theta_q)) locally. A ramified prime P of K is treated
   on the Hermitian form over E of vectors spanning X (x) Z_q over O_E (x)
   Z_q, with v_P and the residues read through the idempotent of P
-  (LocalPrimeK), so whatever the other primes over q: for q odd the
+  (PrimeIdealLocal), so whatever the other primes over q: for q odd the
   Jordan splitting, the residue field F_q[x] / g of order q^f for the
   square classes, and the group orders of Hecke at q^{f_K}; for q = 2 the
   chain method with the relative different exponent.
@@ -62,12 +62,10 @@
 template <typename T>
 inline HermitianLocalJordan
 AbelianJordanAtPrime(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
-                     std::vector<AbelianPrime> const &primes, size_t i_prime,
-                     int64_t q) {
+                     PrimeIdealLocal<T> const &ap, int64_t q) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   int r = B.rows();
-  AbelianPrime const &ap = primes[i_prime];
-  int f_res = static_cast<int>(ap.g.size()) - 1;
+  int f_res = ap.f_res;
   int vdet = RationalValuation(DeterminantMat(B), q);
   PolyZ<Tint> const &f = lg.f;
   // the precision covers the discriminant group and the different
@@ -106,53 +104,42 @@ AbelianJordanAtPrime(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
   formula of HermitianLocalFactorRamified with the residue field of P, of
   order q^f. The Hermitian Gram matrix over E is that of m vectors of X
   spanning X (x) Z_q over O_E (x) Z_q, and v_P and the residues are those
-  of LocalPrimeK, so P need not be alone over q.
+  of the PrimeIdealLocal P, so P need not be alone over q.
  */
-template <typename T> struct AbelianLocalGram {
-  NumberField<T> K;
-  PrimeValuation<T> v;
-  int m;
-  std::vector<std::vector<ElemE<T>>> H;
-  std::shared_ptr<LocalPrimeK<T>> P;
-};
-
 // basis: the vectors of X spanning eps_P X over O_{E_P}, at a common index
 // divisor (PrimeLocalGenerators); otherwise those of LocalOKGram.
 template <typename T>
-inline AbelianLocalGram<T>
+inline std::vector<std::vector<ElemE<T>>>
 AbelianLocalHermitianGram(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
-                          AbelianPrime const &ap, int64_t q,
+                          PrimeIdealLocal<T> const &P,
                           std::vector<MyVector<T>> const *basis) {
-  std::shared_ptr<LocalPrimeK<T>> P =
-      std::make_shared<LocalPrimeK<T>>(MakeLocalPrimeK(lg, ap.g, ap.e, q));
-  NumberField<T> K = P->K;
-  PrimeValuation<T> v{q, static_cast<int>(ap.g.size()) - 1, P.get()};
-  std::vector<std::vector<ElemE<T>>> H =
-      basis ? LocalOKGramFromVectors(B, lg, *basis) : LocalOKGram(B, lg, q);
-  int m = static_cast<int>(H.size());
-  return {K, v, m, H, P};
+  return basis ? LocalOKGramFromVectors(B, lg, *basis)
+               : LocalOKGram(B, lg, ResToSigned(P.ell_u));
 }
 
 template <typename T>
 inline T AbelianLocalFactorRamified(MyMatrix<T> const &B,
                                     LocalGenerator<T> const &lg,
-                                    AbelianPrime const &ap, int64_t q,
+                                    PrimeIdealLocal<T> &ap,
                                     std::vector<MyVector<T>> const *basis) {
-  AbelianLocalGram<T> alg = AbelianLocalHermitianGram(B, lg, ap, q, basis);
-  NumberField<T> const &K = alg.K;
-  T qK = MyPow<T>(UniversalScalarConversion<T, int64_t>(q), ap.f_K);
+  using Tint = typename underlying_z_ring<T>::ring_type;
+  std::vector<std::vector<ElemE<T>>> H =
+      AbelianLocalHermitianGram(B, lg, ap, basis);
+  NumberField<T> const &K = ap.K;
+  T qK = MyPow<T>(UniversalScalarConversion<T, Tint>(ap.ell), ap.f_K);
   // pi = g(theta), and pi pi-bar
   ElemE<T> pi = EPolyOfTheta(ap.g, K);
   ElemE<T> pipibar = EMul(pi, EConj(pi, K), K);
   // the square class of a P-unit in the residue field F_q[x] / g
   auto unit_class = [&](ElemE<T> const &u) -> int {
-    FqElt ur = LocalResidue(u, *alg.P);
+    FqElt ur = LocalResidue(u, ap);
     if (ur.is_zero()) {
       return 0;
     }
-    return FqQuadraticCharacter(alg.P->F, ur);
+    return FqQuadraticCharacter(ap.F, ur);
   };
-  return HermitianRamifiedOddFactor(alg.H, K, alg.v, pipibar, qK, unit_class);
+  auto val = [&](ElemE<T> const &x) -> int { return LocalVal(x, ap); };
+  return HermitianRamifiedOddFactor(H, K, val, pipibar, qK, unit_class);
 }
 
 /*
@@ -163,12 +150,13 @@ inline T AbelianLocalFactorRamified(MyMatrix<T> const &B,
 template <typename T>
 inline T AbelianLocalFactorDyadic(MyMatrix<T> const &B,
                                   LocalGenerator<T> const &lg,
-                                  AbelianPrime const &ap, int d,
+                                  PrimeIdealLocal<T> &ap, int d,
                                   std::vector<MyVector<T>> const *basis) {
-  AbelianLocalGram<T> alg = AbelianLocalHermitianGram(B, lg, ap, 2, basis);
+  std::vector<std::vector<ElemE<T>>> H =
+      AbelianLocalHermitianGram(B, lg, ap, basis);
   GenericDyadic<T> C;
-  C.K = alg.K;
-  C.v = alg.v;
+  C.K = ap.K;
+  C.val = [&ap](ElemE<T> const &x) -> int { return LocalVal(x, ap); };
   NumberField<T> const &K = C.K;
   int deg = K.deg;
   C.one = EZetaPower(0, K);
@@ -190,7 +178,7 @@ inline T AbelianLocalFactorDyadic(MyMatrix<T> const &B,
     }
     C.reps.push_back(x);
   }
-  return HermitianDyadicChainFactor(alg.H, C, int64_t(1) << ap.f_K);
+  return HermitianDyadicChainFactor(H, C, int64_t(1) << ap.f_K);
 }
 
 // sum over the characters of v_q(conductor): v_q(|disc|) of their field
@@ -379,10 +367,9 @@ UnramifiedFactorsByIdempotents(MyMatrix<T> const &B,
     done.insert(i);
     done.insert(j);
     int f_res = static_cast<int>(dE.f);
-    int type = (j != i) ? 0 : 1;
-    int f_K = (j != i) ? f_res : f_res / 2;
+    PrimeTypeData pt = PrimeTypeOverK0(j == i, false, f_res);
     res *= HermitianLocalFactorUnramified<T>(
-        JordanFromIdempotent(B, idem[i], Pi, f_res, 1, 0, type, f_K, q,
+        JordanFromIdempotent(B, idem[i], Pi, f_res, 1, 0, pt.type, pt.f_K, q,
                              4 * vdet + 8),
         q);
   }
@@ -454,20 +441,22 @@ HermitianMassAbelianLattice(MyMatrix<T> const &B,
         return {};
       }
       for (auto const &pg : *pgs) {
-        AbelianPrime ap{pg.g, pg.e, 0, 2, static_cast<int>(dK.f)};
+        PrimeIdealLocal<T> ap = MakePrimeIdealLocal(pg.lg, pg.g, pg.e, q);
+        ap.type = PrimeIdealType::Ramified;
+        ap.f_K = static_cast<int>(dK.f);
         if (q == 2) {
           int vE = DiscriminantValuationCharacters(G, XE, 2);
           int vK = DiscriminantValuationCharacters(G, XK, 2);
           int dexp = (vE - 2 * vK) / (static_cast<int>(dE.g) * ap.f_K);
           res *= AbelianLocalFactorDyadic(B, pg.lg, ap, dexp, &pg.basis);
         } else {
-          res *= AbelianLocalFactorRamified(B, pg.lg, ap, q, &pg.basis);
+          res *= AbelianLocalFactorRamified(B, pg.lg, ap, &pg.basis);
         }
       }
       continue;
     }
     int64_t eK = (F.n % q == 0) ? PrimeDecompositionCharacters(G, XK, q).e : 1;
-    std::vector<AbelianPrime> aps = AbelianPrimesOverQ(*lg, q, eK);
+    std::vector<PrimeIdealLocal<T>> aps = PrimeIdealsLocalOverQ(*lg, q, eK);
     std::set<size_t> done;
     for (size_t i = 0; i < aps.size(); i++) {
       if (done.count(i)) {
@@ -475,7 +464,7 @@ HermitianMassAbelianLattice(MyMatrix<T> const &B,
       }
       done.insert(i);
       done.insert(aps[i].conj_index);
-      if (aps[i].type == 2) {
+      if (aps[i].type == PrimeIdealType::Ramified) {
         if (q == 2) {
           // d = v_p(d(E / K)): the g primes over 2 are all ramified over
           // K, so v_2 |disc E| - 2 v_2 |disc K| = g f_K d
@@ -485,11 +474,11 @@ HermitianMassAbelianLattice(MyMatrix<T> const &B,
           int dexp = (vE - 2 * vK) / (g_primes * aps[i].f_K);
           res *= AbelianLocalFactorDyadic<T>(B, *lg, aps[i], dexp, nullptr);
         } else {
-          res *= AbelianLocalFactorRamified<T>(B, *lg, aps[i], q, nullptr);
+          res *= AbelianLocalFactorRamified<T>(B, *lg, aps[i], nullptr);
         }
       } else {
         res *= HermitianLocalFactorUnramified<T>(
-            AbelianJordanAtPrime(B, *lg, aps, i, q), q);
+            AbelianJordanAtPrime(B, *lg, aps[i], q), q);
       }
     }
   }

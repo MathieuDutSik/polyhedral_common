@@ -6,6 +6,7 @@
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
 #include "CyclotomicArithmetic.h"
+#include "PrimeType.h"
 #include <cstdint>
 #include <iostream>
 #include <numeric>
@@ -138,13 +139,13 @@ FieldCharacters(DirichletGroup const &G, std::vector<int64_t> const &H,
 /*
   The decomposition of q in a CM field E and in its real subfield K, and
   the type of the primes of K over q in E (all alike, E / K being abelian):
-  ramified (2) when e_q(E) = 2 e_q(K), split (0) when g_q(E) = 2 g_q(K),
-  inert (1) otherwise.
+  ramified when e_q(E) = 2 e_q(K), split when g_q(E) = 2 g_q(K), inert
+  otherwise (PrimeType.h).
  */
 struct CMPrimeDecomposition {
   PrimeDecompositionData E;
   PrimeDecompositionData K;
-  int type;
+  PrimeIdealType type;
 };
 
 inline CMPrimeDecomposition DecomposePrimeCM(AbelianField const &F,
@@ -153,13 +154,10 @@ inline CMPrimeDecomposition DecomposePrimeCM(AbelianField const &F,
   CMPrimeDecomposition res;
   res.E = PrimeDecompositionCharacters(G, FieldCharacters(G, F.H, false), q);
   res.K = PrimeDecompositionCharacters(G, FieldCharacters(G, F.H, true), q);
-  if (res.E.e == 2 * res.K.e) {
-    res.type = 2;
-  } else if (res.E.g == 2 * res.K.g) {
-    res.type = 0;
-  } else {
-    res.type = 1;
-  }
+  // a prime of E over a split prime of K is not its own conjugate
+  bool split = res.E.e != 2 * res.K.e && res.E.g == 2 * res.K.g;
+  res.type = PrimeTypeOverK0(!split, res.E.e == 2 * res.K.e,
+                             static_cast<int>(res.E.f)).type;
   return res;
 }
 

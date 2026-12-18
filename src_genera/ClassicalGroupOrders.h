@@ -5,6 +5,7 @@
 // clang-format off
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
+#include "PrimeType.h"
 #include <vector>
 // clang-format on
 
@@ -52,11 +53,12 @@ inline T HeckeGroupOrderO(int m, int eps, T const &q) {
 }
 
 template <typename T>
-inline T HermitianGroupOrderNormalized(int type, int m, T const &qK) {
+inline T HermitianGroupOrderNormalized(PrimeIdealType type, int m,
+                                      T const &qK) {
   // GL (split) or U (inert): prod_{j=1}^{m} (1 - (+-qK)^{-j})
   T res(1);
   T base = qK;
-  if (type != 0) {
+  if (type != PrimeIdealType::Split) {
     base = -base;
   }
   T pw(1);

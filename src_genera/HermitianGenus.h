@@ -66,8 +66,8 @@
 
 struct HermPrimeData {
   int64_t l;
-  // 0 split, 1 inert, 2 ramified
-  int kind;
+  // the type of the primes of E over l (PrimeType.h)
+  PrimeIdealType kind;
   bool dyadic;
   // the number of primes of K_0 above l, and their ramification index
   // over l
@@ -96,14 +96,14 @@ inline HermPrimeData HermPrimesAbove(int64_t d_in, int64_t l) {
     int64_t e_E = EulerPhi(la);
     int64_t f = MultiplicativeOrder(l, m);
     int64_t g_E = EulerPhi(m) / f;
-    int kind = 0;
+    PrimeIdealType kind = PrimeIdealType::Split;
     int64_t n_prime = g_E / 2, e0 = e_E;
     if (la > 1 && m == 1) {
-      kind = 2;
+      kind = PrimeIdealType::Ramified;
       n_prime = g_E;
       e0 = e_E / 2;
     } else if (IsPowerModulo<int64_t>(-1, l, m)) {
-      kind = 1;
+      kind = PrimeIdealType::Inert;
       n_prime = g_E;
     }
     if (kind != res.kind || n_prime != res.n_prime || e0 != res.e0) {
@@ -225,10 +225,10 @@ HermitianLocalGenera(HermPrimeData const &pd, int n, int min_scale,
         sr.push_back({min_scale + static_cast<int>(i), c[i]});
       }
     }
-    if (pd.kind != 2) {
+    if (pd.kind != PrimeIdealType::Ramified) {
       HermLocalSymbol g;
       for (auto const &[s, r] : sr) {
-        int det = (pd.kind == 1 && (s * r) % 2 != 0) ? -1 : 1;
+        int det = (pd.kind == PrimeIdealType::Inert && (s * r) % 2 != 0) ? -1 : 1;
         g.blocks.push_back({s, r, det});
       }
       res.push_back(g);
@@ -377,16 +377,16 @@ inline std::vector<HermPrimeSymbols> HermitianPrimeSymbols(int64_t d, int n,
       vN++;
     }
     int max_scale = static_cast<int>(2 * pd.e0 * vN);
-    if (pd.kind != 2) {
+    if (pd.kind != PrimeIdealType::Ramified) {
       max_scale /= 2;
     }
     int hyperbolic_det = 1;
-    if (pd.kind == 2 && !pd.dyadic) {
+    if (pd.kind == PrimeIdealType::Ramified && !pd.dyadic) {
       hyperbolic_det = (((l - 1) / 2) % 2 == 0) ? 1 : -1;
     }
     // the dyadic ramified prime: d = 2^a, -1 a local norm unless d = 4
     int e_diff = 0;
-    if (pd.kind == 2 && pd.dyadic) {
+    if (pd.kind == PrimeIdealType::Ramified && pd.dyadic) {
       hyperbolic_det = (dn == 4) ? -1 : 1;
       e_diff = 2;
     }
@@ -415,7 +415,7 @@ HermitianGlobalGenera(std::vector<HermPrimeSymbols> const &ps) {
   while (true) {
     int n_minus = 0;
     for (size_t i = 0; i < ps.size(); i++) {
-      if (ps[i].pd.kind != 0 && ps[i].symbols[idx[i]].det() == -1) {
+      if (ps[i].pd.kind != PrimeIdealType::Split && ps[i].symbols[idx[i]].det() == -1) {
         n_minus++;
       }
     }

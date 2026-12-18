@@ -397,13 +397,13 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
     }
   };
   // The level ideal N of E: the factors (ell,k) or (ell,k)^e, the k-th prime
-  // above ell as HermIdealPrimesAbove lists them (their names).
+  // above ell as PrimeIdealsAbove lists them (their names).
   std::optional<HermLevel<Tint>> N;
   // the level with the valuations of Tr(n), before HermLevelOfLattice
   std::optional<HermLevel<Tint>> N_trace;
   std::vector<Tint> level_ell;
   if (LevelIdeal != "1") {
-    std::vector<HermIdealPrime<Tint>> l_fact;
+    std::vector<PrimeIdeal<Tint>> l_fact;
     std::vector<int> l_exp;
     std::string error;
     std::optional<std::vector<HermIdealFactor<Tint>>> opt_fact =
@@ -424,7 +424,7 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
         throw TerminalException{1};
       }
       check_prime(ell, "level prime");
-      std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, fac.ell);
+      std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, fac.ell);
       if (i_rank == 0) {
         for (auto const &P : l_prime) {
           std::cerr << "GENUS_MPI_AlgebraicModularForms: above " << ell
@@ -459,7 +459,7 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
         throw TerminalException{1};
       }
     }
-    std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, p);
+    std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, p);
     size_t first = l_np.size();
     for (size_t k = 0; k < l_prime.size(); k++) {
       l_np.push_back(HermGetNeighborPrime(ord, l_prime, k));

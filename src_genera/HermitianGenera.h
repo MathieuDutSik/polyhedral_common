@@ -105,11 +105,11 @@ inline void HermGeneraScaleRanks(int m, int smin, int smax, int dv,
 template <typename T, typename Tint>
 std::vector<HermLocalSymbol>
 HermLocalGenera(NumberFieldOrder<T, Tint> const &ord,
-                std::vector<HermIdealPrime<Tint>> const &l_prime, size_t i_P,
+                std::vector<PrimeIdeal<Tint>> const &l_prime, size_t i_P,
                 int m, HermGeneraBounds const &bd) {
-  HermIdealPrime<Tint> const &P = l_prime[i_P];
-  bool ramified = P.type == HermIdealType::Ramified;
-  bool inert = P.type == HermIdealType::Inert;
+  PrimeIdeal<Tint> const &P = l_prime[i_P];
+  bool ramified = P.type == PrimeIdealType::Ramified;
+  bool inert = P.type == PrimeIdealType::Inert;
   bool dyadic = ramified && P.ell == 2;
   std::vector<std::vector<std::array<int, 2>>> l_sr;
   HermGeneraScaleRanks(m, bd.min_scale, bd.max_scale, bd.det_val, l_sr);
@@ -209,7 +209,7 @@ HermLocalGenera(NumberFieldOrder<T, Tint> const &ord,
 // A relevant prime of K_0 for the listing.
 template <typename Tint> struct HermGeneraPrime {
   Tint ell;
-  std::vector<HermIdealPrime<Tint>> l_prime;
+  std::vector<PrimeIdeal<Tint>> l_prime;
   HermK0Prime<Tint> p;
   // always written (over 2 or ramified)
   bool always;
@@ -228,7 +228,7 @@ HermitianGenera(NumberFieldOrder<T, Tint> const &ord, int m,
                 int n_odd_signature, [[maybe_unused]] std::ostream &os) {
   std::vector<HermGeneraPrime<Tint>> l_p;
   for (auto const &[ell, bmap] : l_bound) {
-    std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, ell);
+    std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, ell);
     for (auto const &p : HermK0PrimesAbove(ord, l_prime)) {
       HermGeneraBounds bd{0, 0, 0};
       auto iter = bmap.find(p.i_P);
@@ -239,7 +239,7 @@ HermitianGenera(NumberFieldOrder<T, Tint> const &ord, int m,
       gp.ell = ell;
       gp.l_prime = l_prime;
       gp.p = p;
-      gp.always = (ell == 2) || p.type == HermIdealType::Ramified;
+      gp.always = (ell == 2) || p.type == PrimeIdealType::Ramified;
       gp.l_local = HermLocalGenera(ord, l_prime, p.i_P, m, bd);
 #ifdef DEBUG_HERMITIAN_GENERA
       os << "HERMGENERA: at " << p.name << ", " << gp.l_local.size()
@@ -259,7 +259,7 @@ HermitianGenera(NumberFieldOrder<T, Tint> const &ord, int m,
     int n_non_norm = n_odd_signature;
     for (size_t i = 0; i < l_p.size(); i++) {
       HermLocalSymbol const &sym = l_p[i].l_local[idx[i]];
-      if (l_p[i].p.type != HermIdealType::Split && sym.det() == -1) {
+      if (l_p[i].p.type != PrimeIdealType::Split && sym.det() == -1) {
         n_non_norm++;
       }
     }
@@ -324,8 +324,8 @@ bool HermGenusEquivalent(HermPrimeCache<T, Tint> &cache, int m,
     keys.insert(kv.first);
   }
   for (auto const &ref : keys) {
-    std::vector<HermIdealPrime<Tint>> const &l_prime = cache.at(ref.ell);
-    bool ramified = l_prime[ref.i_P].type == HermIdealType::Ramified;
+    std::vector<PrimeIdeal<Tint>> const &l_prime = cache.at(ref.ell);
+    bool ramified = l_prime[ref.i_P].type == PrimeIdealType::Ramified;
     bool dyadic = ramified && ref.ell == 2;
     int e = dyadic ? HermDifferentVal(*cache.ord, l_prime, ref.i_P) : 0;
     auto ia = a.find(ref);

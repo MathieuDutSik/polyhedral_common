@@ -72,7 +72,7 @@ void PrintPrimes(int64_t dmax, int64_t lmax) {
         continue;
       }
       HermPrimeData pd = HermPrimesAbove(d, l);
-      std::cout << d << " " << l << " " << pd.kind << " " << pd.n_prime << " "
+      std::cout << d << " " << l << " " << static_cast<int>(pd.kind) << " " << pd.n_prime << " "
                 << pd.e0 << "\n";
     }
   }

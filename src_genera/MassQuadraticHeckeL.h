@@ -28,7 +28,7 @@
   norm p^f and chi(P) = 1 (split in E), -1 (inert) or 0 (ramified). At a
   prime p not dividing 2 disc(f) N(d) they are read off the factors g of f
   modulo p: chi(P) is the quadratic character of d modulo (p, g(theta)).
-  At the other primes the local arithmetic of LocalPrimeK is used: at an
+  At the other primes the local arithmetic of PrimeIdealLocal is used: at an
   odd P, chi(P) = 0 when v_P(d) is odd and otherwise the character of the
   unit part; at a dyadic P of ramification index e, with d = pi^v u, the
   extension K_P(sqrt d) is ramified when v is odd (conductor exponent
@@ -491,7 +491,7 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
         PolyQ const &g = bp.g;
         int e = bp.e;
         ElemE<T> const &dp = bp.dp;
-        LocalPrimeK<T> P = MakeLocalPrimeK(bp.lg, g, e, p);
+        PrimeIdealLocal<T> P = MakePrimeIdealLocal(bp.lg, g, e, p);
         int fr = P.f_res;
         int v = LocalVal(dp, P);
         // the unit part, when v is even

@@ -143,7 +143,7 @@ bool process(FullNamelist const &eFull) {
     }
     for (Tint const &ell : PrimeDivisors(n_det)) {
       int a = static_cast<int>(prime_valuation(n_det, ell));
-      std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, ell);
+      std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, ell);
       for (size_t k = 0; k < l_prime.size(); k++) {
         l_det.push_back({ell, k, a * l_prime[k].e});
       }
@@ -194,7 +194,7 @@ bool process(FullNamelist const &eFull) {
   // K_0
   std::vector<std::pair<Tint, std::map<size_t, HermGeneraBounds>>> l_bound;
   for (Tint const &ell : l_ell) {
-    std::vector<HermIdealPrime<Tint>> l_prime = HermIdealPrimesAbove(ord, ell);
+    std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, ell);
     auto val_of = [&](std::vector<HermIdealFactor<Tint>> const &l, size_t i_P,
                       int def) -> int {
       std::optional<int> v;
@@ -222,7 +222,7 @@ bool process(FullNamelist const &eFull) {
     std::map<size_t, HermGeneraBounds> bmap;
     for (auto const &p : HermK0PrimesAbove(ord, l_prime)) {
       int dv = val_of(l_det, p.i_P, 0);
-      if (p.type == HermIdealType::Ramified && dv % 2 != 0) {
+      if (p.type == PrimeIdealType::Ramified && dv % 2 != 0) {
         // the determinant is the ideal of an element of K_0 up to norms:
         // an even valuation at a ramified prime (as Hecke.jl requires)
         std::cerr << "GENUS_HermitianGenera: the determinant has an odd "

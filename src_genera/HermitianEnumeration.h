@@ -349,7 +349,7 @@ HermitianEnumeration(NumberFieldOrder<T, Tint> const &ord, HermSeed<T, Tint> con
   // never changes the special genus, so a split prime of small norm comes
   // before it. As N(P) >= ell, the primes above every ell <= N(P) are known
   // before P is taken.
-  std::map<Tint, std::vector<HermIdealPrime<Tint>>> primes_above;
+  std::map<Tint, std::vector<PrimeIdeal<Tint>>> primes_above;
   // (N(P), ell, index of P above ell), smallest first
   using Tpending = std::tuple<Tint, Tint, size_t>;
   std::priority_queue<Tpending, std::vector<Tpending>, std::greater<Tpending>>
@@ -362,7 +362,7 @@ HermitianEnumeration(NumberFieldOrder<T, Tint> const &ord, HermSeed<T, Tint> con
       if (!HermIsUnimodularAt(L0, ell)) {
         continue;
       }
-      std::vector<HermIdealPrime<Tint>> l_p = HermIdealPrimesAbove(ord, ell);
+      std::vector<PrimeIdeal<Tint>> l_p = PrimeIdealsAbove(ord, ell);
 #ifdef DEBUG_HERMITIAN_ENUMERATION
       for (auto const &P : l_p) {
         os << "HERMENUM: above " << ell << " the prime " << P.name
@@ -396,7 +396,7 @@ HermitianEnumeration(NumberFieldOrder<T, Tint> const &ord, HermSeed<T, Tint> con
     }
     auto [norm, ell, ip] = pending.top();
     pending.pop();
-    std::vector<HermIdealPrime<Tint>> const &l_prime = primes_above[ell];
+    std::vector<PrimeIdeal<Tint>> const &l_prime = primes_above[ell];
     {
       HermNeighborPrime<T, Tint> np = HermGetNeighborPrime(ord, l_prime, ip);
       res.primes_used.push_back(ell);

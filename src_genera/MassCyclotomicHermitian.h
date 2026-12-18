@@ -148,7 +148,7 @@ RamifiedPrimesCM(AbelianField const &F) {
       x /= q;
     }
     CMPrimeDecomposition dec = DecomposePrimeCM(F, q);
-    if (dec.type == 2) {
+    if (dec.type == PrimeIdealType::Ramified) {
       res.push_back({q, dec.K.g});
     }
   }
@@ -209,12 +209,12 @@ inline T RankOneHermitianMassAbelian(AbelianField const &F) {
 
 
 /*
-  The Jordan data of h at a prime of K over q: the splitting type (0 split,
-  1 inert, 2 ramified), the residue degree of the prime of K and the list
+  The Jordan data of h at a prime of K over q: the type of the prime of E
+  over it (PrimeType.h), the residue degree of the prime of K and the list
   of (scale, rank) in increasing scales.
  */
 struct HermitianLocalJordan {
-  int type;
+  PrimeIdealType type;
   int f_K;
   std::vector<std::pair<int, int>> blocks;
 };
@@ -257,7 +257,8 @@ template <typename T>
 inline HermitianLocalJordan
 JordanFromIdempotent(MyMatrix<T> const &B, MyMatrix<T> const &E,
                      MyMatrix<T> const &Pi, int f_res, int e_ram,
-                     int delta, int type, int f_K, int64_t q, int bound) {
+                     int delta, PrimeIdealType type, int f_K, int64_t q,
+                     int bound) {
   T_small_prime q_u = static_cast<T_small_prime>(q);
   ModMatrix Emod = ModMatrixOfMatrix(E, q_u);
   int m = static_cast<int>(RankModPrime(Emod, q_u)) / (e_ram * f_res);
@@ -360,21 +361,11 @@ HermitianJordanAtPrime(MyMatrix<T> const &B, MyMatrix<T> const &S,
     }
     done[i] = true;
     done[j] = true;
-    HermitianLocalJordan hj;
-    if (j != i) {
-      hj.type = 0;
-      hj.f_K = f;
-    } else if (qa > 1 && dp == 1) {
-      hj.type = 2;
-      hj.f_K = f;
-    } else {
-      hj.type = 1;
-      hj.f_K = f / 2;
-    }
+    PrimeTypeData pt = PrimeTypeOverK0(j == i, qa > 1 && dp == 1, f);
     MyMatrix<T> E = idempotent_matrix(gs[i]);
     res.push_back(JordanFromIdempotent(B, E, Pi, f, static_cast<int>(e_ram),
-                                       static_cast<int>(delta), hj.type,
-                                       hj.f_K, q, 4 * vdet + 8));
+                                       static_cast<int>(delta), pt.type,
+                                       pt.f_K, q, 4 * vdet + 8));
   }
   return res;
 }
@@ -630,7 +621,8 @@ HermitianCongruence(std::vector<std::vector<ElemE<T>>> const &H,
  */
 template <typename T> struct GenericDyadic {
   NumberField<T> K;
-  PrimeValuation<T> v;
+  // the valuation v_P (an int of a nonzero ElemE)
+  std::function<int(ElemE<T> const &)> val;
   ElemE<T> one;
   ElemE<T> pi;
   ElemE<T> pi_inv;
@@ -644,7 +636,7 @@ template <typename T> struct GenericDyadic {
 
 template <typename T>
 inline int GDVal(ElemE<T> const &x, GenericDyadic<T> const &C) {
-  return PrimeVal(x, C.K, C.v);
+  return x.is_zero() ? (1 << 28) : C.val(x);
 }
 
 template <typename T>
@@ -801,7 +793,8 @@ inline std::vector<GDSymbolEntry<T>>
 GDKirschmerSymbol(std::vector<std::vector<ElemE<T>>> const &H,
                   GenericDyadic<T> const &C) {
   std::vector<LocalJordanComponent<T>> comps =
-      LocalJordanSplit(H, C.K, C.v, JordanForm::Hermitian, nullptr);
+      LocalJordanSplitVal<T>(H, C.K, C.val, true, JordanForm::Hermitian,
+                             nullptr);
   std::vector<int> scales, nvals, ranks;
   std::vector<ElemE<T>> dets;
   for (auto const &comp : comps) {
@@ -985,7 +978,10 @@ HermitianLocalFactorDyadic(MyMatrix<T> const &B,
   // different exponent 2
   GenericDyadic<T> C;
   C.K = hlg.K;
-  C.v = PrimeValuation<T>{2, 1, nullptr};
+  // 1 - zeta is alone over 2, of residue degree 1: v_P = v_2 o N
+  C.val = [K = C.K](ElemE<T> const &x) -> int {
+    return ENormValuation(x, K, 2);
+  };
   C.one = EZetaPower(0, C.K);
   C.pi = C.one - EZetaPower(1, C.K);
   C.pi_inv = EInv(C.pi, C.K);
@@ -1000,13 +996,13 @@ HermitianLocalFactorDyadic(MyMatrix<T> const &B,
 /*
   The local factor of Hecke.jl at a ramified non-dyadic prime P of E over
   the prime p of K, the residue field of p having qK elements, for the
-  Hermitian Gram H over O_P: v is the valuation of P, pipibar = pi pi-bar
+  Hermitian Gram H over O_P: val is the valuation of P, pipibar = pi pi-bar
   and unit_class the quadratic character of the residue of a P-unit of K.
  */
-template <typename T, typename Fclass>
+template <typename T, typename Fval, typename Fclass>
 inline T HermitianRamifiedOddFactor(std::vector<std::vector<ElemE<T>>> const &H,
                                     NumberField<T> const &K,
-                                    PrimeValuation<T> const &v,
+                                    Fval const &val,
                                     ElemE<T> const &pipibar, T const &qK,
                                     Fclass const &unit_class) {
   int m = static_cast<int>(H.size());
@@ -1014,7 +1010,8 @@ inline T HermitianRamifiedOddFactor(std::vector<std::vector<ElemE<T>>> const &H,
   // determinant
   std::map<int, std::pair<int, ElemE<T>>> blocks;  // scale -> (rank, det)
   for (auto const &comp :
-       LocalJordanSplit(H, K, v, JordanForm::Hermitian, nullptr)) {
+       LocalJordanSplitVal<T>(H, K, val, false, JordanForm::Hermitian,
+                              nullptr)) {
     blocks[comp.s] = {comp.rank(), LocalComponentDet(comp, K)};
   }
   T fac = HeckeGroupOrderSp<T>(2 * (m / 2), qK);
@@ -1036,7 +1033,7 @@ inline T HermitianRamifiedOddFactor(std::vector<std::vector<ElemE<T>>> const &H,
       // of either sign (a block of negative scale when the form has
       // denominators at P)
       ElemE<T> u = kv.second.second;
-      int w = PrimeVal(u, K, v);
+      int w = u.is_zero() ? (1 << 28) : val(u);
       for (int i = 0; i < w / 2; i++) {
         u = EMul(u, pinv, K);
       }
@@ -1083,9 +1080,11 @@ HermitianLocalFactorRamified(MyMatrix<T> const &B,
   }
   HermitianLocalGram<T> hlg = ComputeHermitianLocalGram(B, S, d, q);
   NumberField<T> const &K = hlg.K;
-  // the prime of E over q is alone (1 - zeta for q | d), its valuation
-  // counted in the norm
-  PrimeValuation<T> vP{q, 1, nullptr};
+  // the prime of E over q is alone (1 - zeta for q | d), of residue degree
+  // 1: v_P = v_q o N
+  auto vP = [&](ElemE<T> const &x) -> int {
+    return ENormValuation(x, K, q);
+  };
   // (1 - zeta)(1 - zeta^{-1}) = 2 - zeta - zeta^{-1}
   ElemE<T> one = EZetaPower(0, K);
   ElemE<T> pipibar = one + one - EZetaPower(1, K) - EZetaPower(-1, K);
@@ -1134,7 +1133,7 @@ HermitianMassCyclotomicLattice(MyMatrix<T> const &B,
     // the residue fields of the primes over q
     int64_t q = ResToSigned(ResidueModulusOf(q_T));
     for (auto &hj : HermitianJordanAtPrime(B, Sd, d, q)) {
-      if (hj.type == 2) {
+      if (hj.type == PrimeIdealType::Ramified) {
         std::optional<T> opt = HermitianLocalFactorRamified(B, Sd, d, q);
         if (!opt) {
           return {};

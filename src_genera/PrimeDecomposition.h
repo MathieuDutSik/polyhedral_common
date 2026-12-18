@@ -7,6 +7,7 @@
 #include "ScalarFiniteField.h"
 #include "ScalarNumberField.h"
 #include "ScalarPolynomialModQ.h"
+#include "PrimeType.h"
 #include "MAT_MatrixModPrime.h"
 #include <map>
 #include <memory>
@@ -26,12 +27,12 @@
     [O_E : Z[theta_q]] (LocalGenerator), so that Z_q[theta_q] = O_E (x) Z_q;
   - the primes of E over q by Dedekind, the factors g of the minimal
     polynomial modulo q, with their ramification index, the conjugate
-    factor and the type over the real subfield (AbelianPrime);
+    factor and the type over the real subfield (PrimeIdealsLocalOverQ);
   - at a prime P = (q, g(theta_q)), whatever the other primes over q, the
     valuation v_P, the residues in F_q[x] / g and a uniformizer, through
-    the idempotent of P (LocalPrimeK);
-  - PrimeValuation, the valuation at a prime given either by the norm (P
-    alone over q) or by LocalPrimeK;
+    the idempotent of P (PrimeIdealLocal, the arithmetic on the powers of
+    theta_q of a prime, beside the PrimeIdeal of PrimeIdeal.h on a basis
+    of the maximal order);
   - at a common index divisor q (no theta_q), a generator theta_P for each
     prime P over q, regular at P (PrimeLocalGenerators).
  */
@@ -205,73 +206,6 @@ inline MyMatrix<T> PolyOfMatrixQ(PolyQ const &g, MyMatrix<T> const &S) {
 }
 
 /*
-  A prime of E over q: the factor g, its multiplicity (the ramification
-  index over q), the conjugate factor, the type over K (0 split, 1 inert,
-  2 ramified), f_K = log_q of the residue field of the prime of K below,
-  and the idempotent of the prime on X modulo q^N.
- */
-struct AbelianPrime {
-  PolyQ g;
-  int e;
-  size_t conj_index;
-  int type;
-  int f_K;
-};
-
-template <typename T>
-inline std::vector<AbelianPrime>
-AbelianPrimesOverQ(LocalGenerator<T> const &lg, int64_t q, int64_t eK) {
-  using Tint = typename underlying_z_ring<T>::ring_type;
-  std::vector<std::pair<PolyQ, int>> fac =
-      FactorModQWithMultiplicity(PolyReduceSigned(lg.f, q));
-  // the conjugate of the prime of g: the factor dividing g(conj(x))
-  T_small_prime q_u = static_cast<T_small_prime>(q);
-  auto compose_conj = [&](PolyQ const &g) -> PolyQ {
-    // g(c(x)) modulo f and q, c the conjugate of theta (q-integral), by
-    // Horner
-    std::vector<T_residue> cc;
-    for (auto const &x : lg.conj) {
-      cc.push_back(ResModOfRational<T, Tint>(x, q_u));
-    }
-    PolyQ c(q_u, std::move(cc));
-    PolyQ fq = PolyReduceSigned(lg.f, q);
-    PolyQ res(q_u);
-    for (size_t i = g.size(); i-- > 0;) {
-      res = (res * c) % fq + PolyQ(q_u, {g[i]});
-    }
-    return res;
-  };
-  std::vector<AbelianPrime> res;
-  for (size_t i = 0; i < fac.size(); i++) {
-    PolyQ gc = compose_conj(fac[i].first);
-    size_t j = i;
-    for (size_t u = 0; u < fac.size(); u++) {
-      if ((gc % fac[u].first).is_zero()) {
-        j = u;
-        break;
-      }
-    }
-    AbelianPrime ap;
-    ap.g = fac[i].first;
-    ap.e = fac[i].second;
-    ap.conj_index = j;
-    int deg_g = fac[i].first.degree();
-    if (j != i) {
-      ap.type = 0;
-      ap.f_K = deg_g;
-    } else if (ap.e == 2 * eK) {
-      ap.type = 2;
-      ap.f_K = deg_g;
-    } else {
-      ap.type = 1;
-      ap.f_K = deg_g / 2;
-    }
-    res.push_back(ap);
-  }
-  return res;
-}
-
-/*
   The idempotent on X of the prime (q, g(theta)) of ramification index e,
   lifted modulo q^N: the CRT idempotent of g^e in F_q[x] / f, refined by e
   <- 3 e^2 - 2 e^3 modulo (f, q^N), evaluated at theta.
@@ -332,38 +266,49 @@ inline MyMatrix<T> AbelianPrimeIdempotent(LocalGenerator<T> const &lg,
   same holds for a prime P of a CM field E, and LocalOKGram then gives the
   Hermitian form over E (h linear in its first argument).
  */
-template <typename T> struct LocalPrimeK {
+template <typename T> struct PrimeIdealLocal {
   using Tint = typename underlying_z_ring<T>::ring_type;
   NumberField<T> K;
-  int64_t q;
+  // the prime ell below, and the modulus of the residue arithmetic
+  Tint ell;
+  T_small_prime ell_u;
   PolyQ g;
   int e;
   int f_res;
-  // the residue field F_q[x] / g
+  // the residue field F_ell[x] / g
   FiniteField F;
   // the order of the residue field, an abstract size
   Tint qf;
   ElemE<T> pi;
   ElemE<T> pi_inv;
+  // the index of the conjugate prime among the primes over ell, the type
+  // over K_0 and the residue degree of the prime of K_0 below
+  size_t conj_index = 0;
+  PrimeIdealType type = PrimeIdealType::Trivial;
+  int f_K = 0;
   std::map<int, PolyZ<Tint>> eps;
 };
 
-template <typename T>
-inline LocalPrimeK<T> MakeLocalPrimeK(LocalGenerator<T> const &lg, PolyQ const &g,
-                                   int e, int64_t q) {
+// The prime (ell, g(theta)) of ramification index e, ell given in any
+// integer type.
+template <typename T, typename Tq>
+inline PrimeIdealLocal<T>
+MakePrimeIdealLocal(LocalGenerator<T> const &lg, PolyQ const &g, int e,
+                    Tq const &ell_in) {
   using Tint = typename underlying_z_ring<T>::ring_type;
-  LocalPrimeK<T> P;
+  PrimeIdealLocal<T> P;
   int deg = static_cast<int>(lg.f.size()) - 1;
   P.K = NumberFieldOfPolynomial<T>(lg.f, lg.conj);
-  P.q = q;
+  P.ell = UniversalScalarConversion<Tint, Tq>(ell_in);
+  P.ell_u = ResidueModulusOf(P.ell);
   P.g = g;
   P.e = e;
   P.f_res = g.degree();
-  P.F = MakeFiniteField(static_cast<T_small_prime>(q), g);
-  P.qf = MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(q), P.f_res);
+  P.F = MakeFiniteField(P.ell_u, g);
+  P.qf = MyPow<Tint>(P.ell, P.f_res);
   if (e == 1) {
     P.pi = ElemE<T>(deg, T(0));
-    P.pi[0] = UniversalScalarConversion<T, int64_t>(q);
+    P.pi[0] = UniversalScalarConversion<T, Tint>(P.ell);
   } else {
     P.pi = EPolyOfTheta(g, P.K);
   }
@@ -372,11 +317,11 @@ inline LocalPrimeK<T> MakeLocalPrimeK(LocalGenerator<T> const &lg, PolyQ const &
 }
 
 template <typename T>
-inline PolyZ<typename underlying_z_ring<T>::ring_type> const &LocalEps(LocalPrimeK<T> &P, int N) {
+inline PolyZ<typename underlying_z_ring<T>::ring_type> const &LocalEps(PrimeIdealLocal<T> &P, int N) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   auto it = P.eps.find(N);
   if (it == P.eps.end()) {
-    it = P.eps.emplace(N, AbelianPrimeIdempotentPoly<Tint>(P.K.Phi, P.g, P.e, P.q, N))
+    it = P.eps.emplace(N, AbelianPrimeIdempotentPoly<Tint>(P.K.Phi, P.g, P.e, ResToSigned(P.ell_u), N))
              .first;
   }
   return it->second;
@@ -400,16 +345,16 @@ ClearDenominators(ElemE<T> const &x) {
 }
 
 template <typename T>
-inline int LocalVal(ElemE<T> const &x, LocalPrimeK<T> &P) {
+inline int LocalVal(ElemE<T> const &x, PrimeIdealLocal<T> &P) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   if (x.is_zero()) {
     return 1 << 28;
   }
   auto [y, d] = ClearDenominators(x);
-  int k = IntegerValuation(d, P.q);
+  int k = IntegerValuation(d, P.ell);
   int N = P.f_res * (P.e * k + 4) + 4;
   while (true) {
-    Tint Q = MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(P.q), N);
+    Tint Q = MyPow<Tint>(P.ell, N);
     PolyZ<Tint> const &eps = LocalEps(P, N);
     PolyZ<Tint> w = PolyZReduce(PolyZMul(eps, y), P.K.Phi, Q);
     for (size_t i = 0; i < eps.size(); i++) {
@@ -424,7 +369,7 @@ inline int LocalVal(ElemE<T> const &x, LocalPrimeK<T> &P) {
     T det = DeterminantMat(EMulMatrix(we, P.K));
     Tint dn = GetNumerator_z(det);
     if (ResInt(dn, Q) != 0) {
-      int v = IntegerValuation(dn, P.q);
+      int v = IntegerValuation(dn, P.ell);
       return v / P.f_res - P.e * k;
     }
     N *= 2;
@@ -433,14 +378,14 @@ inline int LocalVal(ElemE<T> const &x, LocalPrimeK<T> &P) {
 
 // The residue in F_q[x] / g of x with v_p(x) >= 0.
 template <typename T>
-inline FqElt LocalResidue(ElemE<T> const &x, LocalPrimeK<T> &P) {
+inline FqElt LocalResidue(ElemE<T> const &x, PrimeIdealLocal<T> &P) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   auto [y, d] = ClearDenominators(x);
-  int k = IntegerValuation(d, P.q);
-  Tint qk = MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(P.q), k);
-  Tint Q = qk * UniversalScalarConversion<Tint, int64_t>(P.q);
+  int k = IntegerValuation(d, P.ell);
+  Tint qk = MyPow<Tint>(P.ell, k);
+  Tint Q = qk * P.ell;
   PolyZ<Tint> z = PolyZReduce(PolyZMul(LocalEps(P, k + 1), y), P.K.Phi, Q);
-  T_small_prime q_u = static_cast<T_small_prime>(P.q);
+  T_small_prime q_u = P.ell_u;
   T_residue inv = ResInv(ResModOf(QuoInt(d, qk), q_u), q_u);
   std::vector<T_residue> res;
   for (auto const &c : z) {
@@ -457,7 +402,7 @@ inline FqElt LocalResidue(ElemE<T> const &x, LocalPrimeK<T> &P) {
 
 // x pi^{-k}
 template <typename T>
-inline ElemE<T> LocalShift(ElemE<T> x, int k, LocalPrimeK<T> const &P) {
+inline ElemE<T> LocalShift(ElemE<T> x, int k, PrimeIdealLocal<T> const &P) {
   if (k > 0) {
     ElemE<T> pinv = (P.pi_inv.size() == 0) ? EInv(P.pi, P.K) : P.pi_inv;
     for (int i = 0; i < k; i++) {
@@ -471,29 +416,55 @@ inline ElemE<T> LocalShift(ElemE<T> x, int k, LocalPrimeK<T> const &P) {
 }
 
 /*
-  The valuation v_P of E at a prime P over q: v_q(N(a)) / div when P is
-  the only prime over q (div its residue degree, or 1 when the
-  ramification is counted in the norm, as at 1 - zeta in Q(zeta_d)), or
-  read through the idempotent of P (LocalPrimeK) otherwise.
+  The primes of E over q, through the factors g of the minimal polynomial
+  of theta_q modulo q: each with its ramification index over q, the index
+  of the conjugate prime (the factor dividing g(conj(x))) and its type over
+  K_0, eK being the ramification index of q in K_0.
  */
-template <typename T> struct PrimeValuation {
-  int64_t q;
-  int div = 1;
-  // not owned, kept alive by the caller
-  LocalPrimeK<T> *local = nullptr;
-};
-
 template <typename T>
-inline int PrimeVal(ElemE<T> const &a, NumberField<T> const &K,
-                    PrimeValuation<T> const &v) {
-  if (a.is_zero()) {
-    return 1 << 28;
+inline std::vector<PrimeIdealLocal<T>>
+PrimeIdealsLocalOverQ(LocalGenerator<T> const &lg, int64_t q, int64_t eK) {
+  using Tint = typename underlying_z_ring<T>::ring_type;
+  std::vector<std::pair<PolyQ, int>> fac =
+      FactorModQWithMultiplicity(PolyReduceSigned(lg.f, q));
+  // the conjugate of the prime of g: the factor dividing g(conj(x))
+  T_small_prime q_u = static_cast<T_small_prime>(q);
+  auto compose_conj = [&](PolyQ const &g) -> PolyQ {
+    // g(c(x)) modulo f and q, c the conjugate of theta (q-integral), by
+    // Horner
+    std::vector<T_residue> cc;
+    for (auto const &x : lg.conj) {
+      cc.push_back(ResModOfRational<T, Tint>(x, q_u));
+    }
+    PolyQ c(q_u, std::move(cc));
+    PolyQ fq = PolyReduceSigned(lg.f, q);
+    PolyQ res(q_u);
+    for (size_t i = g.size(); i-- > 0;) {
+      res = (res * c) % fq + PolyQ(q_u, {g[i]});
+    }
+    return res;
+  };
+  std::vector<PrimeIdealLocal<T>> res;
+  for (size_t i = 0; i < fac.size(); i++) {
+    PolyQ gc = compose_conj(fac[i].first);
+    size_t j = i;
+    for (size_t u = 0; u < fac.size(); u++) {
+      if ((gc % fac[u].first).is_zero()) {
+        j = u;
+        break;
+      }
+    }
+    PrimeIdealLocal<T> P =
+        MakePrimeIdealLocal(lg, fac[i].first, fac[i].second, q);
+    P.conj_index = j;
+    PrimeTypeData pt = PrimeTypeOverK0(j == i, P.e == 2 * eK, P.f_res);
+    P.type = pt.type;
+    P.f_K = pt.f_K;
+    res.push_back(std::move(P));
   }
-  if (v.local) {
-    return LocalVal(a, *v.local);
-  }
-  return ENormValuation(a, K, v.q) / v.div;
+  return res;
 }
+
 
 /*
   Dedekind's criterion: with f = prod g_i^{e_i} modulo q (f monic, the g_i
@@ -541,7 +512,7 @@ inline bool DedekindRegularAt(PolyZ<Tint> const &f,
   idempotent of P lies in Z_q[theta] and O_{K_P} = Z_q[theta] eps_P. So for
   each prime P a generator theta_P is searched among the small elements of
   O_K, P being recognized by its idempotent modulo q; the local arithmetic
-  of P is that of LocalPrimeK for (theta_P, g, e), and the Gram matrix over
+  of P is that of PrimeIdealLocal for (theta_P, g, e), and the Gram matrix over
   K is taken on m vectors v_i with O_{K_P}-span eps_P X, that is with the
   theta^t eps_P v_i, t < e f, of F_q-rank m e f modulo q. Nothing when the
   g primes are not all found. For a totally real field the conjugate of
