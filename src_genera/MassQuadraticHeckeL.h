@@ -459,11 +459,7 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
       auto disc_of = [&](LocalGenerator<T> const &lg,
                          std::vector<std::vector<ElemE<T>>> const &H)
           -> ElemE<T> {
-        NumberField<T> Kp;
-        Kp.d = 0;
-        Kp.deg = n;
-        Kp.Phi = lg.f;
-        Kp.conj = lg.conj;
+        NumberField<T> Kp = NumberFieldOfPolynomial<T>(lg.f, lg.conj);
         ElemE<T> dp = DetK(H, Kp);
         if ((m * (m - 1) / 2) % 2 == 1) {
           dp = -dp;

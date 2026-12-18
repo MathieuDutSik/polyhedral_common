@@ -60,19 +60,20 @@ HermClasses<T> ReadHermClassesFile(std::string const &file) {
     throw TerminalException{1};
   }
   HermClasses<T> res;
-  res.K.d = 0;
-  is >> res.K.deg;
-  for (int k = 0; k <= res.K.deg; k++) {
-    std::string tok;
-    is >> tok;
-    res.K.Phi.push_back(ParseScalar<typename NumberField<T>::Tint>(tok));
+  int deg;
+  is >> deg;
+  if (deg < 1) {
+    std::cerr << "AMFH: the classes file " << file << " has no field\n";
+    throw TerminalException{1};
   }
-  res.K.conj = ElemE<T>(res.K.deg, T(0));
-  for (int k = 0; k < res.K.deg; k++) {
-    std::string tok;
+  std::vector<std::string> l_poly(deg + 1), l_conj(deg);
+  for (auto &tok : l_poly) {
     is >> tok;
-    res.K.conj[k] = ParseScalar<T>(tok);
   }
+  for (auto &tok : l_conj) {
+    is >> tok;
+  }
+  res.K = ParseNumberField<T>(l_poly, l_conj, "the classes file " + file);
   is >> res.m;
   for (int k = 0; k < res.K.deg; k++) {
     res.h.push_back(ReadMatrix<T>(is));
@@ -385,8 +386,8 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
     throw TerminalException{1};
   }
   // every node builds the same order (the computation is deterministic)
-  CMOrder<T, Tint> ord = CMOrderOfField<T, Tint>(cls.K, true, os);
-  RealifiedRing<T, Tint> ring = CMOrderRealifiedRing<T, Tint>(ord, cls.m, cls.h);
+  NumberFieldOrder<T, Tint> ord = NumberFieldOrderOfField<T, Tint>(cls.K, true, os);
+  RealifiedRing<T, Tint> ring = NumberFieldOrderRealifiedRing<T, Tint>(ord, cls.m, cls.h);
   HermLatticeData<T, Tint> L0 = HermLatticeOfBasis(ord, ring, cls.l_basis[0]);
   auto check_prime = [&](Tint const &p, std::string const &what) -> void {
     if (!IsSmallPrime(p) || !HermIsUnimodularAt(L0, p)) {

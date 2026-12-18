@@ -18,7 +18,7 @@
 
 /*
   The local factors of the mass of a genus of positive definite Hermitian
-  lattices over the order O_E of any CM field (CMOrder.h), as local_factor
+  lattices over the order O_E of any CM field (NumberFieldOrder.h), as local_factor
   of Hecke.jl (QuadForm/Herm/Mass.jl, after Gan-Hanke-Yu and Cho), from the
   local symbols of HermitianGenusSymbol.h. The mass is the standard mass
   times the product of the local factors at the primes of the symbol.
@@ -58,7 +58,7 @@ template <typename Tint> Tint HermK0Norm(HermIdealPrime<Tint> const &P) {
 }
 
 template <typename T, typename Tint, typename Tgroup>
-T HermLocalFactor(CMOrder<T, Tint> const &ord,
+T HermLocalFactor(NumberFieldOrder<T, Tint> const &ord,
                   RealifiedRing<T, Tint> const &ring, MyMatrix<T> const &A,
                   std::vector<HermIdealPrime<Tint>> const &l_prime, size_t i_P) {
   HermIdealPrime<Tint> const &P = l_prime[i_P];
@@ -69,23 +69,13 @@ T HermLocalFactor(CMOrder<T, Tint> const &ord,
   bool split = P.type == HermIdealType::Split;
   auto disc_norm_class = [&]() -> int {
     // the discriminant (-1)^{m (m - 1) / 2} det of the space
-    MyMatrix<T> H(m, m);
     std::vector<MyVector<Tint>> l_v = HermLocalBasis(L, P.ell);
-    (void)H;
     // det h on the local basis, in K_0
-    int d = ord.deg;
-    MyMatrix<T> Bt = ord.basis_theta;
-    MyMatrix<T> Bt_inv = Inverse(Bt);
     NumberField<T> const &K = ord.field;
     SmallGram<T> G(m, std::vector<ElemE<T>>(m));
     for (int i = 0; i < m; i++) {
       for (int j = 0; j < m; j++) {
-        MyVector<T> th = Bt.transpose() * L.herm(l_v[i], l_v[j]);
-        ElemE<T> x(d, T(0));
-        for (int k = 0; k < d; k++) {
-          x[k] = th(k);
-        }
-        G[i][j] = x;
+        G[i][j] = ord.to_theta(L.herm(l_v[i], l_v[j]));
       }
     }
     // the determinant by elimination over E
@@ -114,11 +104,7 @@ T HermLocalFactor(CMOrder<T, Tint> const &ord,
     if ((m * (m - 1) / 2) % 2 == 1) {
       det = -det;
     }
-    MyVector<T> th(d);
-    for (int k = 0; k < d; k++) {
-      th(k) = det[k];
-    }
-    return HermLocalNormClass(ord, l_prime, i_P, MyVector<T>(Bt_inv.transpose() * th));
+    return HermLocalNormClass(ord, l_prime, i_P, ord.to_e(det));
   };
   if (ram && P.ell == 2) {
     // the chain method
@@ -273,7 +259,7 @@ T HermLocalFactor(CMOrder<T, Tint> const &ord,
   of its genus symbol (the primes of HermGenusSymbolOfLattice).
  */
 template <typename T, typename Tint, typename Tgroup>
-T HermLocalMass(CMOrder<T, Tint> const &ord, RealifiedRing<T, Tint> const &ring,
+T HermLocalMass(NumberFieldOrder<T, Tint> const &ord, RealifiedRing<T, Tint> const &ring,
                 MyMatrix<T> const &A, std::ostream &os) {
   HermLatticeData<T, Tint> L = HermLatticeOfBasis(ord, ring, A);
   Tint det = T_abs(DeterminantMat(L.G));
@@ -320,7 +306,7 @@ T HermLocalMass(CMOrder<T, Tint> const &ord, RealifiedRing<T, Tint> const &ring,
   primes of K_0 being those at the primes of E above them.
  */
 template <typename T, typename Tint>
-T DedekindZetaTotallyRealExact(CMOrder<T, Tint> const &ord, int k,
+T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
                                std::ostream &os) {
   int d = ord.deg;
   int n = d / 2;
@@ -521,7 +507,7 @@ T DedekindZetaTotallyRealExact(CMOrder<T, Tint> const &ord, int k,
 // The minimal polynomial (integer, by increasing degree) of the element x
 // of O_E (coordinates on e), from its powers on the basis e.
 template <typename T, typename Tint>
-PolyZ<Tint> HermMinimalPolynomial(CMOrder<T, Tint> const &ord,
+PolyZ<Tint> HermMinimalPolynomial(NumberFieldOrder<T, Tint> const &ord,
                                   MyVector<Tint> const &x) {
   int d = ord.deg;
   std::vector<MyVector<Tint>> pows;
@@ -587,7 +573,7 @@ int HermRootCountModQ(PolyZ<Tint> const &f, int64_t q) {
   agree.
  */
 template <typename T, typename Tint, typename Tgroup>
-T HermMassAnyField(CMOrder<T, Tint> const &ord, RealifiedRing<T, Tint> const &ring,
+T HermMassAnyField(NumberFieldOrder<T, Tint> const &ord, RealifiedRing<T, Tint> const &ring,
                    MyMatrix<T> const &A, std::ostream &os) {
   int d = ord.deg;
   int n = d / 2;

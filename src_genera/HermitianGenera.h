@@ -104,7 +104,7 @@ inline void HermGeneraScaleRanks(int m, int smin, int smax, int dv,
  */
 template <typename T, typename Tint>
 std::vector<HermLocalSymbol>
-HermLocalGenera(CMOrder<T, Tint> const &ord,
+HermLocalGenera(NumberFieldOrder<T, Tint> const &ord,
                 std::vector<HermIdealPrime<Tint>> const &l_prime, size_t i_P,
                 int m, HermGeneraBounds const &bd) {
   HermIdealPrime<Tint> const &P = l_prime[i_P];
@@ -223,7 +223,7 @@ template <typename Tint> struct HermGeneraPrime {
  */
 template <typename T, typename Tint>
 std::vector<std::string>
-HermitianGenera(CMOrder<T, Tint> const &ord, int m,
+HermitianGenera(NumberFieldOrder<T, Tint> const &ord, int m,
                 std::vector<std::pair<Tint, std::map<size_t, HermGeneraBounds>>> const &l_bound,
                 int n_odd_signature, [[maybe_unused]] std::ostream &os) {
   std::vector<HermGeneraPrime<Tint>> l_p;

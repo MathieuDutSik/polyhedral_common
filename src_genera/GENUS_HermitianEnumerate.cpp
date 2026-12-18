@@ -171,7 +171,7 @@ void process(FullNamelist const &eFull) {
     mass_input = ParseScalar<T>(str_mass);
   }
   Tint max_prime(BlockMETHOD.get_int("max_prime"));
-  CMOrder<T, Tint> ord = CMOrderOfField<T, Tint>(K, true, std::cerr);
+  NumberFieldOrder<T, Tint> ord = NumberFieldOrderOfField<T, Tint>(K, true, std::cerr);
   HermSeed<T, Tint> seed = HermSeedFromSymbol<T, Tint>(ord, symbol, std::cerr);
   std::cerr << "GENUS_HermitianEnumerate: seed of " << symbol << " built\n";
   std::optional<T> mass = mass_input;

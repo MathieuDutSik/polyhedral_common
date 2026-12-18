@@ -445,10 +445,7 @@ inline HermitianLocalGram<T>
 ComputeHermitianLocalGram(MyMatrix<T> const &B,
                           MyMatrix<T> const &S, int64_t d, int64_t q) {
   int r = B.rows();
-  NumberField<T> K;
-  K.d = d;
-  K.Phi = CyclotomicPolynomial<typename NumberField<T>::Tint>(static_cast<int>(d));
-  K.deg = static_cast<int>(K.Phi.size()) - 1;
+  NumberField<T> K = NumberFieldCyclotomic<T>(d);
   int m = r / K.deg;
   // the dual basis of (zeta^t) for the trace: T_{st} = Tr(zeta^{s+t})
   auto trace = [&](ElemE<T> const &x) -> T {

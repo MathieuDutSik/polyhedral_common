@@ -354,10 +354,7 @@ inline LocalPrimeK<T> MakeLocalPrimeK(LocalGenerator<T> const &lg, PolyQ const &
   using Tint = typename underlying_z_ring<T>::ring_type;
   LocalPrimeK<T> P;
   int deg = static_cast<int>(lg.f.size()) - 1;
-  P.K.d = 0;
-  P.K.deg = deg;
-  P.K.Phi = lg.f;
-  P.K.conj = lg.conj;
+  P.K = NumberFieldOfPolynomial<T>(lg.f, lg.conj);
   P.q = q;
   P.g = g;
   P.e = e;

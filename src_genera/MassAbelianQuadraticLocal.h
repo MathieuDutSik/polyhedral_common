@@ -2364,11 +2364,7 @@ std::optional<AbelianField> AbelianQuadraticExtensionFieldPrimes(
     if (!lg) {
       continue;
     }
-    NumberField<T> Kl;
-    Kl.d = 0;
-    Kl.deg = K.deg;
-    Kl.Phi = lg->f;
-    Kl.conj = lg->conj;
+    NumberField<T> Kl = NumberFieldOfPolynomial<T>(lg->f, lg->conj);
     ElemE<T> dl = DetK(LocalOKGram(B, *lg, l), Kl);
     if ((m * (m - 1) / 2) % 2 == 1) {
       dl = -dl;

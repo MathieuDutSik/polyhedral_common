@@ -26,13 +26,13 @@ template <typename T, typename Tint>
 void process(std::string const &FileDesc, std::string const &OutFormat,
              std::string const &OutFile) {
   DescriptionTokenReader<Tint> tr{read_description_tokens(FileDesc)};
-  auto [ring, opt_ord] = read_cm_realified_ring<T, Tint>(tr, std::cerr);
+  auto [ring, opt_ord] = read_number_field_realified_ring<T, Tint>(tr, std::cerr);
   if (!opt_ord) {
     std::cerr << "GENUS_HermitianIndefinite: the ring must be given as a "
                  "NumberField\n";
     throw TerminalException{1};
   }
-  CMOrder<T, Tint> const &ord = *opt_ord;
+  NumberFieldOrder<T, Tint> const &ord = *opt_ord;
   if (ord.deg != 2) {
     std::cerr << "GENUS_HermitianIndefinite: only the imaginary quadratic "
                  "fields (K_0 = Q) are treated\n";

@@ -89,7 +89,7 @@ template <typename Tint> struct HermLevel {
 };
 
 template <typename T, typename Tint>
-HermLevel<Tint> HermGetLevel(CMOrder<T, Tint> const &ord,
+HermLevel<Tint> HermGetLevel(NumberFieldOrder<T, Tint> const &ord,
                              std::vector<HermIdealPrime<Tint>> const &l_prime,
                              std::vector<int> const &l_exp) {
   int d = ord.deg;
@@ -428,7 +428,7 @@ void HermLevelLocalMerges(HermLatticeData<T, Tint> const &L, size_t j,
                           HermLevelSpace const &ls, HermLevel<Tint> const &lev,
                           AmfZLevelData const &data, size_t max_vectors,
                           std::vector<std::array<size_t, 3>> &merges) {
-  CMOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = *L.ord;
   int n = L.n();
   int d = ord.deg;
   if (d != 2) {
@@ -702,7 +702,7 @@ void HermLevelLocalMerges(HermLatticeData<T, Tint> const &L, size_t j,
 template <typename T, typename Tint>
 bool HermLocalIsotropic(HermLatticeData<T, Tint> const &L,
                         HermIdealPrime<Tint> const &P) {
-  CMOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = *L.ord;
   int m = L.n() / ord.deg;
   if (m == 1) {
     return false;
@@ -760,7 +760,7 @@ std::vector<uint8_t> HermLevelOrbitIsotropic(HermLatticeData<T, Tint> const &L,
                                              HermLevel<Tint> const &lev,
                                              AmfZLevelData const &data,
                                              size_t max_vectors) {
-  CMOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = *L.ord;
   int n = L.n();
   int d = ord.deg;
   size_t n_orbit = data.orbit_size.size();
@@ -878,7 +878,7 @@ std::vector<uint8_t> HermLevelOrbitIsotropic(HermLatticeData<T, Tint> const &L,
   spaces of L_j / N L_j and level the level orbits of every class.
  */
 template <typename T, typename Tint, typename Tgroup>
-AmfZRow<Tint> HermAmfComputeRow(CMOrder<T, Tint> const &ord,
+AmfZRow<Tint> HermAmfComputeRow(NumberFieldOrder<T, Tint> const &ord,
                           RealifiedRing<T, Tint> const &ring,
                           std::vector<MyMatrix<T>> const &l_basis, size_t i,
                           HermNeighborPrime<T, Tint> const &np,

@@ -3,7 +3,7 @@
 #define SRC_GENERA_HERMITIANNEIGHBOR_H_
 
 // clang-format off
-#include "CMOrder.h"
+#include "NumberFieldOrder.h"
 #include "ResidueModInteger.h"
 #include "ScalarFiniteField.h"
 #include "ScalarPolynomialModQ.h"
@@ -23,7 +23,7 @@
 
 /*
   The Kneser neighbors of a Hermitian lattice over the order O_E of a CM
-  field (CMOrder.h) at any prime P of O_E, as neighbours of Hecke.jl
+  field (NumberFieldOrder.h) at any prime P of O_E, as neighbours of Hecke.jl
   (QuadForm/Herm/GenusRep.jl).
 
   The primes. Over a rational prime ell, A = O_E / ell O_E is a finite
@@ -244,7 +244,7 @@ HermFindUniformizer(MyMatrix<Tint> const &B, HermIdealPrime<Tint> const &P,
   successive powers of P, kept in P.powers.
  */
 template <typename T, typename Tint>
-int HermIdealVal(CMOrder<T, Tint> const &ord, HermIdealPrime<Tint> const &P,
+int HermIdealVal(NumberFieldOrder<T, Tint> const &ord, HermIdealPrime<Tint> const &P,
                  MyVector<T> const &a) {
   int d = ord.deg;
   if (IsZeroVector(a)) {
@@ -305,7 +305,7 @@ int HermIdealVal(CMOrder<T, Tint> const &ord, HermIdealPrime<Tint> const &P,
   The primes of O_E above ell.
  */
 template <typename T, typename Tint>
-std::vector<HermIdealPrime<Tint>> HermIdealPrimesAbove(CMOrder<T, Tint> const &ord,
+std::vector<HermIdealPrime<Tint>> HermIdealPrimesAbove(NumberFieldOrder<T, Tint> const &ord,
                                              Tint const &ell) {
   int d = ord.deg;
   // the decomposition is computed in the algebra O_E / ell O_E
@@ -638,7 +638,7 @@ HermParseIdealFactors(std::string const &str, std::string &error) {
   Omega_a). h(y, x) on e is the solution z of Tr(e_a z) = y Omega_a G x^T.
  */
 template <typename T, typename Tint> struct HermLatticeData {
-  CMOrder<T, Tint> const *ord;
+  NumberFieldOrder<T, Tint> const *ord;
   MyMatrix<Tint> G;
   std::vector<MyMatrix<Tint>> Omega;
   MyMatrix<T> tr_inv;
@@ -666,7 +666,7 @@ template <typename T, typename Tint> struct HermLatticeData {
 
 template <typename T, typename Tint>
 HermLatticeData<T, Tint>
-HermLatticeOfBasis(CMOrder<T, Tint> const &ord, RealifiedRing<T, Tint> const &ring,
+HermLatticeOfBasis(NumberFieldOrder<T, Tint> const &ord, RealifiedRing<T, Tint> const &ring,
                    MyMatrix<T> const &A) {
   HermLatticeData<T, Tint> L;
   L.ord = &ord;
@@ -926,7 +926,7 @@ HermLineSpace HermGetLineSpace(HermLatticeData<T, Tint> const &L,
   the rows of a Z-basis on e.
  */
 template <typename T, typename Tint>
-MyMatrix<T> HermIdealInverse(CMOrder<T, Tint> const &ord,
+MyMatrix<T> HermIdealInverse(NumberFieldOrder<T, Tint> const &ord,
                              HermIdealPrime<Tint> const &C) {
   int d = ord.deg;
   Tint const &ell = C.ell;
@@ -971,7 +971,7 @@ template <typename T, typename Tint> struct HermNeighborPrime {
 
 template <typename T, typename Tint>
 HermNeighborPrime<T, Tint>
-HermGetNeighborPrime(CMOrder<T, Tint> const &ord,
+HermGetNeighborPrime(NumberFieldOrder<T, Tint> const &ord,
                      std::vector<HermIdealPrime<Tint>> const &l_prime, size_t i) {
   int d = ord.deg;
   HermNeighborPrime<T, Tint> np;
@@ -1010,7 +1010,7 @@ HermGetNeighborPrime(CMOrder<T, Tint> const &ord,
 template <typename T, typename Tint>
 int HermNormValAt(HermLatticeData<T, Tint> const &L,
                   HermIdealPrime<Tint> const &P) {
-  CMOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = *L.ord;
   int n = L.n();
   MyMatrix<T> C = UniversalMatrixConversion<T, Tint>(ord.conj).transpose();
   int best = 1 << 28;
@@ -1037,7 +1037,7 @@ std::vector<MyMatrix<T>>
 HermNeighbors(HermLatticeData<T, Tint> const &L,
               HermNeighborPrime<T, Tint> const &np,
               std::vector<int64_t> const &z) {
-  CMOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = *L.ord;
   int n = L.n();
   int d = ord.deg;
   Tint const &ell = np.P.ell;

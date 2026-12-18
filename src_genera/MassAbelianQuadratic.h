@@ -55,11 +55,7 @@ QuadDiscriminantK(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega) {
       return {};
     }
   }
-  NumberField<T> K;
-  K.d = 0;
-  K.deg = deg;
-  K.Phi = lg->f;
-  K.conj = lg->conj;
+  NumberField<T> K = NumberFieldOfPolynomial<T>(lg->f, lg->conj);
   ElemE<T> d = DetK(LocalOKGram(B, *lg, q0), K);
   if ((m * (m - 1) / 2) % 2 == 1) {
     d = -d;

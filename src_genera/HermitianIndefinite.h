@@ -97,7 +97,7 @@ BinaryForm<Tint> HermPrimeForm(HermIdealPrime<Tint> const &P,
 
 template <typename T, typename Tint>
 HermIndefiniteResult<T, Tint>
-HermIndefiniteRepresentatives(CMOrder<T, Tint> const &ord,
+HermIndefiniteRepresentatives(NumberFieldOrder<T, Tint> const &ord,
                               RealifiedRing<T, Tint> const &ring,
                               MyMatrix<T> const &A, Tint const &max_prime,
                               [[maybe_unused]] std::ostream &os) {

@@ -4,12 +4,14 @@
 
 // clang-format off
 #include "ScalarPolynomialModQ.h"
+#include "CyclotomicArithmetic.h"
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
 #include "MAT_Matrix.h"
 #include "MAT_MatrixSolutionMat.h"
 #include <initializer_list>
 #include <optional>
+#include <string>
 #include <type_traits>
 #include <cstdint>
 #include <vector>
@@ -103,10 +105,16 @@ ElemE<T> operator*(std::type_identity_t<T> const &x, ElemE<T> a) {
   return a *= x;
 }
 
+/*
+  A number field E with an involution: d > 0 is Q(zeta_d) on the powers of
+  zeta, with the complex conjugation; d = 0 is a field Q(theta) on the
+  powers of theta, Phi the minimal polynomial of theta (monic, integral)
+  and conj the image of theta by the involution on the same basis. The
+  involution is the complex conjugation for a CM field (Hermitian forms)
+  and the identity, conj = theta, for the quadratic forms. It is built by
+  NumberFieldCyclotomic or NumberFieldOfPolynomial, not filled by hand.
+ */
 template <typename T> struct NumberField {
-  // d > 0: Q(zeta_d) on the powers of zeta; d = 0: a field Q(theta) on the
-  // powers of theta, with Phi the minimal polynomial of theta and conj the
-  // complex conjugate of theta on the same basis
   using Tint = typename underlying_z_ring<T>::ring_type;
   int64_t d;
   int deg;
@@ -248,6 +256,116 @@ inline bool EIsOne(ElemE<T> const &a) {
 
 template <typename T>
 inline ElemE<T> EOne(NumberField<T> const &K) { return EZetaPower(0, K); }
+
+// Q(zeta_d) with the complex conjugation, zeta -> zeta^{-1}.
+template <typename T> NumberField<T> NumberFieldCyclotomic(int64_t d) {
+  using Tint = typename NumberField<T>::Tint;
+  NumberField<T> K;
+  K.d = d;
+  K.Phi = CyclotomicPolynomial<Tint>(static_cast<int>(d));
+  K.deg = static_cast<int>(K.Phi.size()) - 1;
+  K.conj = EZetaPower(d - 1, K);
+  return K;
+}
+
+/*
+  Q(theta), theta a root of the monic integral Phi (by increasing degree),
+  with the involution sending theta to conj (on the powers of theta).
+ */
+template <typename T>
+NumberField<T> NumberFieldOfPolynomial(PolyZ<typename NumberField<T>::Tint> const &Phi,
+                                       ElemE<T> const &conj) {
+  NumberField<T> K;
+  K.d = 0;
+  K.Phi = Phi;
+  K.deg = static_cast<int>(Phi.size()) - 1;
+  K.conj = conj;
+#ifdef SANITY_CHECK_NUMBER_FIELD
+  if (K.deg < 1 || Phi[K.deg] != 1) {
+    std::cerr << "NUMBERFIELD: the polynomial of theta is not monic of "
+                 "degree at least 1\n";
+    throw TerminalException{1};
+  }
+  if (static_cast<int>(conj.size()) != K.deg) {
+    std::cerr << "NUMBERFIELD: the image of theta has " << conj.size()
+              << " coordinates for a field of degree " << K.deg << "\n";
+    throw TerminalException{1};
+  }
+  // the involution: Phi(conj) = 0 and conj(conj(theta)) = theta
+  ElemE<T> val(K.deg, T(0));
+  for (int i = K.deg; i >= 0; i--) {
+    val = EMul(val, conj, K);
+    val[0] += UniversalScalarConversion<T, typename NumberField<T>::Tint>(Phi[i]);
+  }
+  if (!val.is_zero()) {
+    std::cerr << "NUMBERFIELD: the image of theta is not a root of Phi\n";
+    throw TerminalException{1};
+  }
+  if (!(EConj(conj, K) == EZetaPower(1, K))) {
+    std::cerr << "NUMBERFIELD: the map of theta is not an involution\n";
+    throw TerminalException{1};
+  }
+#endif
+  return K;
+}
+
+// Q(theta) with the identity involution, for the quadratic forms.
+template <typename T>
+NumberField<T> NumberFieldOfPolynomial(PolyZ<typename NumberField<T>::Tint> const &Phi) {
+  NumberField<T> K;
+  K.d = 0;
+  K.Phi = Phi;
+  K.deg = static_cast<int>(Phi.size()) - 1;
+  return NumberFieldOfPolynomial<T>(Phi, EZetaPower(1, K));
+}
+
+/*
+  The field read from the strings of the coefficients of Phi (deg + 1 of
+  them, by increasing degree) and of the image of theta (deg of them), as
+  written in the input files. A parsing function: it checks its input
+  completely and throws with a message naming the input.
+ */
+template <typename T>
+NumberField<T> ParseNumberField(std::vector<std::string> const &l_poly,
+                                std::vector<std::string> const &l_conj,
+                                std::string const &input) {
+  using Tint = typename NumberField<T>::Tint;
+  PolyZ<Tint> Phi;
+  for (auto const &s : l_poly) {
+    Phi.push_back(ParseScalar<Tint>(s));
+  }
+  int deg = static_cast<int>(Phi.size()) - 1;
+  if (deg < 1 || Phi[deg] != 1) {
+    std::cerr << input << ": the polynomial of theta must be monic of "
+              << "degree at least 1\n";
+    throw TerminalException{1};
+  }
+  if (static_cast<int>(l_conj.size()) != deg) {
+    std::cerr << input << ": the image of theta needs " << deg
+              << " coordinates, " << l_conj.size() << " given\n";
+    throw TerminalException{1};
+  }
+  NumberField<T> K;
+  K.d = 0;
+  K.Phi = Phi;
+  K.deg = deg;
+  K.conj = ElemE<T>(deg, T(0));
+  for (int k = 0; k < deg; k++) {
+    K.conj[k] = ParseScalar<T>(l_conj[k]);
+  }
+  // the checks of NumberFieldOfPolynomial, on the input
+  ElemE<T> val(deg, T(0));
+  for (int i = deg; i >= 0; i--) {
+    val = EMul(val, K.conj, K);
+    val[0] += UniversalScalarConversion<T, Tint>(Phi[i]);
+  }
+  if (!val.is_zero() || !(EConj(K.conj, K) == EZetaPower(1, K))) {
+    std::cerr << input << ": the image of theta does not define an "
+              << "involution of the field\n";
+    throw TerminalException{1};
+  }
+  return K;
+}
 // g(theta) in E = Q(theta), g with integer coefficients.
 template <typename T>
 inline ElemE<T> EPolyOfTheta(PolyQ const &g, NumberField<T> const &K) {

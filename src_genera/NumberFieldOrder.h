@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Mathieu Dutour Sikiric <mathieu.dutour@gmail.com>
-#ifndef SRC_GENERA_CMORDER_H_
-#define SRC_GENERA_CMORDER_H_
+#ifndef SRC_GENERA_NUMBERFIELDORDER_H_
+#define SRC_GENERA_NUMBERFIELDORDER_H_
 
 // clang-format off
 #include "RealifiedRing.h"
@@ -13,22 +13,29 @@
 // clang-format on
 
 #ifdef SANITY_CHECK
-#define SANITY_CHECK_CM_ORDER
+# define SANITY_CHECK_NUMBER_FIELD_ORDER
 #endif
 
 /*
-  The order O_E of a CM field E = Q(theta), and the Hermitian lattices over
-  it realified (RealifiedRing.h) for any degree d = [E : Q].
+  The order O_E of a number field E = Q(theta) with an involution, and the
+  lattices over it realified (RealifiedRing.h) for any degree d = [E : Q].
+  The involution is the complex conjugation of a CM field (Hermitian
+  lattices) or the identity (quadratic lattices over a totally real field);
+  the trace form Tr(x conj(y)) is then positive definite, which the roots
+  of unity and the realified lattices below need, so E is CM or totally
+  real (a field with a complex place and the identity is not handled).
 
-  E is given by the minimal polynomial of theta, monic and integral, and
-  the complex conjugate of theta on the powers of theta. O_E is the maximal
+  E is given by the NumberField of ScalarNumberField.h: the minimal
+  polynomial of theta, monic and integral, and the image of theta by the
+  involution on the powers of theta. O_E is the maximal
   order (Round 2 of MaximalOrders.h, from Z[theta]), or Z[theta] itself
   when asked, as the quadratic rings Z[omega] of the description files
   are. The elements are coordinate row vectors on a Z-basis e_0, ..., e_{d-1}
   of O_E with e_0 = 1, and an element acts by its multiplication matrix on
   the right, x -> x M, as in ScalarNumberField.h. The roots of unity are
   the x of O_E with Tr(x conj(x)) = d: that sum of the |sigma(x)|^2 is at
-  least d for a nonzero integer, with equality exactly when every
+  least d for a nonzero integer (for the identity on a totally real field,
+  the roots of unity are +-1), with equality exactly when every
   |sigma(x)| = 1 (Kronecker).
 
   The realified lattice: the vector (x_1, ..., x_m) of E^m, x_j = sum_a
@@ -42,11 +49,12 @@
   being nondegenerate.
  */
 
-template <typename T, typename Tint> struct CMOrder {
+template <typename T, typename Tint> struct NumberFieldOrder {
   NumberField<T> field;
   int deg;
-  // the rows: the basis e_a of O_E on the powers of theta
+  // the rows: the basis e_a of O_E on the powers of theta, and its inverse
   MyMatrix<T> basis_theta;
+  MyMatrix<T> basis_theta_inv;
   // the multiplication by e_a, and the conjugation, on the basis e
   std::vector<MyMatrix<Tint>> mult;
   MyMatrix<Tint> conj;
@@ -79,6 +87,23 @@ template <typename T, typename Tint> struct CMOrder {
     }
     return t;
   }
+  // The element of coordinates a_e on the basis e, on the powers of theta
+  // (the ElemE of the field), and back.
+  ElemE<T> to_theta(MyVector<T> const &a_e) const {
+    MyVector<T> th = basis_theta.transpose() * a_e;
+    ElemE<T> x(deg, T(0));
+    for (int k = 0; k < deg; k++) {
+      x[k] = th(k);
+    }
+    return x;
+  }
+  MyVector<T> to_e(ElemE<T> const &x) const {
+    MyVector<T> th(deg);
+    for (int k = 0; k < deg; k++) {
+      th(k) = x[k];
+    }
+    return basis_theta_inv.transpose() * th;
+  }
   // The form Tr(x conj(y)) on the basis e, positive definite.
   MyMatrix<Tint> trace_norm_form() const {
     MyMatrix<Tint> Q(deg, deg);
@@ -100,12 +125,12 @@ template <typename T, typename Tint> struct CMOrder {
   on the rows are completed to a unimodular matrix.
  */
 template <typename T, typename Tint>
-MyMatrix<T> CMOrderBasisStartingWith(MyMatrix<T> const &A,
+MyMatrix<T> NumberFieldOrderBasisStartingWith(MyMatrix<T> const &A,
                                      MyVector<T> const &v) {
   int n = A.rows();
   std::optional<MyVector<T>> opt = SolutionMat(A, v);
   if (!opt || !IsIntegralVector(*opt)) {
-    std::cerr << "CMORDER: 1 is not in the order\n";
+    std::cerr << "NFORDER: 1 is not in the order\n";
     throw TerminalException{1};
   }
   MyVector<Tint> c = UniversalVectorConversion<Tint, T>(*opt);
@@ -121,17 +146,17 @@ MyMatrix<T> CMOrderBasisStartingWith(MyMatrix<T> const &A,
     }
   }
   if (T_abs(DeterminantMat(U)) != 1) {
-    std::cerr << "CMORDER: 1 is not primitive in the order\n";
+    std::cerr << "NFORDER: 1 is not primitive in the order\n";
     throw TerminalException{1};
   }
   return MyMatrix<T>(UniversalMatrixConversion<T, Tint>(U) * A);
 }
 
 template <typename T, typename Tint>
-CMOrder<T, Tint> CMOrderOfField(NumberField<T> const &K, bool maximal,
+NumberFieldOrder<T, Tint> NumberFieldOrderOfField(NumberField<T> const &K, bool maximal,
                                 std::ostream &os) {
   int d = K.deg;
-  CMOrder<T, Tint> ord;
+  NumberFieldOrder<T, Tint> ord;
   ord.field = K;
   ord.deg = d;
   // Z[theta]: the multiplication matrices of the powers of theta
@@ -150,11 +175,12 @@ CMOrder<T, Tint> CMOrderOfField(NumberField<T> const &K, bool maximal,
   }
   MyVector<T> one = ZeroVector<T>(d);
   one(0) = 1;
-  ord.basis_theta = CMOrderBasisStartingWith<T, Tint>(A, one);
+  ord.basis_theta = NumberFieldOrderBasisStartingWith<T, Tint>(A, one);
   MyMatrix<T> Binv = Inverse(ord.basis_theta);
+  ord.basis_theta_inv = Binv;
   auto to_int = [&](MyMatrix<T> const &M) -> MyMatrix<Tint> {
     if (!IsIntegralMatrix(M)) {
-      std::cerr << "CMORDER: the basis is not that of an order\n";
+      std::cerr << "NFORDER: the basis is not that of an order\n";
       throw TerminalException{1};
     }
     return UniversalMatrixConversion<Tint, T>(M);
@@ -183,7 +209,7 @@ CMOrder<T, Tint> CMOrderOfField(NumberField<T> const &K, bool maximal,
   }
   MyVector<T> theta_e = Binv.transpose() * theta_t;
   if (!IsIntegralVector(theta_e)) {
-    std::cerr << "CMORDER: theta is not in the order\n";
+    std::cerr << "NFORDER: theta is not in the order\n";
     throw TerminalException{1};
   }
   ord.theta = UniversalVectorConversion<Tint, T>(theta_e);
@@ -203,17 +229,17 @@ CMOrder<T, Tint> CMOrderOfField(NumberField<T> const &K, bool maximal,
     ord.roots_of_unity.push_back(v);
     ord.roots_of_unity.push_back(MyVector<Tint>(-v));
   }
-#ifdef SANITY_CHECK_CM_ORDER
+#ifdef SANITY_CHECK_NUMBER_FIELD_ORDER
   for (int a = 0; a < d; a++) {
     for (int b = 0; b < d; b++) {
       if (ord.mult[a] * ord.mult[b] != ord.mult[b] * ord.mult[a]) {
-        std::cerr << "CMORDER: the order is not commutative\n";
+        std::cerr << "NFORDER: the order is not commutative\n";
         throw TerminalException{1};
       }
     }
   }
   if (ord.conj * ord.conj != IdentityMat<Tint>(d)) {
-    std::cerr << "CMORDER: the conjugation is not an involution\n";
+    std::cerr << "NFORDER: the conjugation is not an involution\n";
     throw TerminalException{1};
   }
   for (int a = 0; a < d; a++) {
@@ -222,17 +248,17 @@ CMOrder<T, Tint> CMOrderOfField(NumberField<T> const &K, bool maximal,
     // conj(e_a x) = conj(e_a) conj(x): C M_a = M_{conj(e_a)} C
     if (ord.conj * ord.mult_matrix(ord.conjugate(ea)) !=
         ord.mult[a] * ord.conj) {
-      std::cerr << "CMORDER: the conjugation is not a ring morphism\n";
+      std::cerr << "NFORDER: the conjugation is not a ring morphism\n";
       throw TerminalException{1};
     }
   }
   if (!IsPositiveDefinite(Q_T, os)) {
-    std::cerr << "CMORDER: Tr(x conj(x)) is not positive definite, E is not "
+    std::cerr << "NFORDER: Tr(x conj(x)) is not positive definite, E is not "
                  "CM or totally real\n";
     throw TerminalException{1};
   }
   if (ord.roots_of_unity.size() % 2 != 0 || ord.roots_of_unity.empty()) {
-    std::cerr << "CMORDER: the roots of unity are not closed under -1\n";
+    std::cerr << "NFORDER: the roots of unity are not closed under -1\n";
     throw TerminalException{1};
   }
 #endif
@@ -244,7 +270,7 @@ CMOrder<T, Tint> CMOrderOfField(NumberField<T> const &K, bool maximal,
   (a m + j, b m + j) is M_x(a, b).
  */
 template <typename T, typename Tint>
-MyMatrix<Tint> CMOrderRealified(MyMatrix<Tint> const &M, int m) {
+MyMatrix<Tint> NumberFieldOrderRealified(MyMatrix<Tint> const &M, int m) {
   int d = M.rows();
   MyMatrix<Tint> R = ZeroMatrix<Tint>(d * m, d * m);
   for (int a = 0; a < d; a++) {
@@ -267,7 +293,7 @@ MyMatrix<Tint> CMOrderRealified(MyMatrix<Tint> const &M, int m) {
   norm of e_1, so that O_E = Z[e_1] is the ring of RealifiedRing.h.
  */
 template <typename T, typename Tint>
-RealifiedRing<T, Tint> CMOrderRealifiedRing(CMOrder<T, Tint> const &ord, int m,
+RealifiedRing<T, Tint> NumberFieldOrderRealifiedRing(NumberFieldOrder<T, Tint> const &ord, int m,
                                             std::vector<MyMatrix<T>> const &h) {
   int d = ord.deg;
   RealifiedRing<T, Tint> ring;
@@ -279,13 +305,13 @@ RealifiedRing<T, Tint> CMOrderRealifiedRing(CMOrder<T, Tint> const &ord, int m,
     ring.s = ord.trace_of(e1);
     ring.p = ord.trace_of(ord.product(e1, ord.conjugate(e1))) / Tint(2);
   }
-  ring.W = CMOrderRealified<T, Tint>(ord.mult_matrix(ord.theta), m);
+  ring.W = NumberFieldOrderRealified<T, Tint>(ord.mult_matrix(ord.theta), m);
   for (int a = 0; a < d; a++) {
-    ring.l_ring_basis.push_back(CMOrderRealified<T, Tint>(ord.mult[a], m));
+    ring.l_ring_basis.push_back(NumberFieldOrderRealified<T, Tint>(ord.mult[a], m));
   }
-  ring.Conj = CMOrderRealified<T, Tint>(ord.conj, m);
+  ring.Conj = NumberFieldOrderRealified<T, Tint>(ord.conj, m);
   for (auto &u : ord.roots_of_unity) {
-    ring.l_unit.push_back(CMOrderRealified<T, Tint>(ord.mult_matrix(u), m));
+    ring.l_unit.push_back(NumberFieldOrderRealified<T, Tint>(ord.mult_matrix(u), m));
   }
   // the entries h_ij on the basis e
   MyMatrix<T> Binv = Inverse(ord.basis_theta);
@@ -316,7 +342,7 @@ RealifiedRing<T, Tint> CMOrderRealifiedRing(CMOrder<T, Tint> const &ord, int m,
     }
   }
   if (!IsIntegralMatrix(B_T)) {
-    std::cerr << "CMORDER: the trace form of h is not integral\n";
+    std::cerr << "NFORDER: the trace form of h is not integral\n";
     throw TerminalException{1};
   }
   ring.B = UniversalMatrixConversion<Tint, T>(B_T);
@@ -337,8 +363,8 @@ RealifiedRing<T, Tint> CMOrderRealifiedRing(CMOrder<T, Tint> const &ord, int m,
   read_realified_ring.
  */
 template <typename T, typename Tint>
-std::pair<RealifiedRing<T, Tint>, std::optional<CMOrder<T, Tint>>>
-read_cm_realified_ring(DescriptionTokenReader<Tint> &tr, std::ostream &os) {
+std::pair<RealifiedRing<T, Tint>, std::optional<NumberFieldOrder<T, Tint>>>
+read_number_field_realified_ring(DescriptionTokenReader<Tint> &tr, std::ostream &os) {
   size_t pos0 = tr.pos;
   tr.expect("ring");
   std::string ring_name = tr.next();
@@ -346,21 +372,16 @@ read_cm_realified_ring(DescriptionTokenReader<Tint> &tr, std::ostream &os) {
     tr.pos = pos0;
     return {read_realified_ring<T, Tint>(tr), {}};
   }
-  NumberField<T> K;
-  K.d = 0;
-  K.deg = tr.next_int();
-  for (int k = 0; k <= K.deg; k++) {
-    K.Phi.push_back(ParseScalar<typename NumberField<T>::Tint>(tr.next()));
-  }
-  if (K.Phi[K.deg] != 1) {
-    std::cerr << "CMORDER: the polynomial of theta must be monic\n";
-    throw TerminalException{1};
+  int deg = tr.next_int();
+  std::vector<std::string> l_poly, l_conj;
+  for (int k = 0; k <= deg; k++) {
+    l_poly.push_back(tr.next());
   }
   tr.expect("conj");
-  K.conj = ElemE<T>(K.deg, T(0));
-  for (int k = 0; k < K.deg; k++) {
-    K.conj[k] = ParseScalar<T>(tr.next());
+  for (int k = 0; k < deg; k++) {
+    l_conj.push_back(tr.next());
   }
+  NumberField<T> K = ParseNumberField<T>(l_poly, l_conj, "the ring NumberField");
   tr.expect("dimension");
   int m = tr.next_int();
   tr.expect("form");
@@ -368,10 +389,10 @@ read_cm_realified_ring(DescriptionTokenReader<Tint> &tr, std::ostream &os) {
   for (int k = 0; k < K.deg; k++) {
     h.push_back(UniversalMatrixConversion<T, Tint>(tr.next_matrix()));
   }
-  CMOrder<T, Tint> ord = CMOrderOfField<T, Tint>(K, true, os);
-  return {CMOrderRealifiedRing<T, Tint>(ord, m, h), ord};
+  NumberFieldOrder<T, Tint> ord = NumberFieldOrderOfField<T, Tint>(K, true, os);
+  return {NumberFieldOrderRealifiedRing<T, Tint>(ord, m, h), ord};
 }
 
 // clang-format off
-#endif  // SRC_GENERA_CMORDER_H_
+#endif  // SRC_GENERA_NUMBERFIELDORDER_H_
 // clang-format on

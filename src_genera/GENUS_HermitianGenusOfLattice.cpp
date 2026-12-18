@@ -9,7 +9,7 @@
 /*
   GENUS_HermitianGenusOfLattice: the genus symbol (HermitianGenusSymbol.h)
   of a Hermitian lattice over a CM field, given by a description file
-  (read_cm_realified_ring of CMOrder.h):
+  (read_number_field_realified_ring of NumberFieldOrder.h):
 
     ring NumberField deg c_0 ... c_deg conj t_0 ... t_{deg-1}
     dimension m
@@ -25,13 +25,13 @@
 template <typename T, typename Tint>
 void process(std::string const &FileDesc, std::string const &out) {
   DescriptionTokenReader<Tint> tr{read_description_tokens(FileDesc)};
-  auto [ring, opt_ord] = read_cm_realified_ring<T, Tint>(tr, std::cerr);
+  auto [ring, opt_ord] = read_number_field_realified_ring<T, Tint>(tr, std::cerr);
   if (!opt_ord) {
     std::cerr << "GENUS_HermitianGenusOfLattice: the ring must be given as "
                  "a NumberField\n";
     throw TerminalException{1};
   }
-  CMOrder<T, Tint> const &ord = *opt_ord;
+  NumberFieldOrder<T, Tint> const &ord = *opt_ord;
   MyMatrix<T> A = read_herm_lattice_basis<T, Tint>(tr, ord, ring);
   HermLatticeData<T, Tint> L = HermLatticeOfBasis(ord, ring, A);
   std::string sym = HermGlobalSymbolString(HermGenusSymbolOfLattice(L));

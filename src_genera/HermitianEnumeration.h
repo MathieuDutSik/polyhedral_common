@@ -34,7 +34,7 @@
 
 /*
   The enumeration of a genus of positive definite Hermitian lattices over
-  the order O_E of a CM field (CMOrder.h) by Kneser neighbors
+  the order O_E of a CM field (NumberFieldOrder.h) by Kneser neighbors
   (HermitianNeighbor.h), from a seed (HermitianGenusSeed.h).
 
   A class is kept by a canonical basis: the canonical form of the pair
@@ -69,11 +69,7 @@
 template <typename T>
 NumberField<T> NumberFieldOfAbelianCM(AbelianField const &F) {
   int64_t n = F.n;
-  NumberField<T> Z;
-  Z.d = n;
-  Z.Phi = CyclotomicPolynomial<typename NumberField<T>::Tint>(static_cast<int>(n));
-  Z.deg = static_cast<int>(Z.Phi.size()) - 1;
-  Z.conj = ElemE<T>(Z.deg, T(0));
+  NumberField<T> Z = NumberFieldCyclotomic<T>(n);
   std::set<int64_t> Hs(F.H.begin(), F.H.end());
   // the coset representatives of H in (Z/n)^*
   std::vector<int64_t> reps;
@@ -131,9 +127,7 @@ NumberField<T> NumberFieldOfAbelianCM(AbelianField const &F) {
       }
       poly = next;
     }
-    NumberField<T> K;
-    K.d = 0;
-    K.deg = deg;
+    PolyZ<typename NumberField<T>::Tint> Phi;
     for (auto const &c : poly) {
       for (int k = 1; k < Z.deg; k++) {
         if (c[k] != 0) {
@@ -145,7 +139,7 @@ NumberField<T> NumberFieldOfAbelianCM(AbelianField const &F) {
         std::cerr << "HERMENUM: the minimal polynomial is not integral\n";
         throw TerminalException{1};
       }
-      K.Phi.push_back(UniversalScalarConversion<typename NumberField<T>::Tint, T>(c[0]));
+      Phi.push_back(UniversalScalarConversion<typename NumberField<T>::Tint, T>(c[0]));
     }
     // sigma_{-1}(theta) on the powers of theta
     ElemE<T> theta = l_conj[0];
@@ -167,11 +161,11 @@ NumberField<T> NumberFieldOfAbelianCM(AbelianField const &F) {
       std::cerr << "HERMENUM: the conjugate is not in Q(theta)\n";
       throw TerminalException{1};
     }
-    K.conj = ElemE<T>(deg, T(0));
+    ElemE<T> conj(deg, T(0));
     for (int k = 0; k < deg; k++) {
-      K.conj[k] = (*sol)(k);
+      conj[k] = (*sol)(k);
     }
-    return K;
+    return NumberFieldOfPolynomial<T>(Phi, conj);
   }
   std::cerr << "HERMENUM: no generator of the fixed field found\n";
   throw TerminalException{1};
@@ -217,22 +211,19 @@ std::optional<HermFieldInput<T>> HermFieldFromBlock(SingleBlock const &B,
     res.K = NumberFieldOfAbelianCM<T>(*res.opt_F);
     return res;
   }
-  res.K.d = 0;
+  std::vector<std::string> l_poly;
   for (int c : B.get_list_int("FieldPolynomial")) {
-    res.K.Phi.push_back(c);
+    l_poly.push_back(std::to_string(c));
   }
-  res.K.deg = static_cast<int>(res.K.Phi.size()) - 1;
+  int deg = static_cast<int>(l_poly.size()) - 1;
   std::vector<std::string> l_conj = B.get_list_string("FieldConjugate");
-  if (res.K.deg < 1 || static_cast<int>(l_conj.size()) != res.K.deg) {
+  if (deg < 1 || static_cast<int>(l_conj.size()) != deg) {
     error = "the field is given by AbelianConductor or by FieldPolynomial "
-            "and FieldConjugate (" + std::to_string(res.K.deg) +
+            "and FieldConjugate (" + std::to_string(deg) +
             " coefficients)";
     return {};
   }
-  res.K.conj = ElemE<T>(res.K.deg, T(0));
-  for (int k = 0; k < res.K.deg; k++) {
-    res.K.conj[k] = ParseScalar<T>(l_conj[k]);
-  }
+  res.K = ParseNumberField<T>(l_poly, l_conj, "FieldPolynomial and FieldConjugate");
   return res;
 }
 
@@ -304,7 +295,7 @@ HermLineOrbits(HermLineSpace const &ls, std::vector<MyMatrix<Tint>> const &l_gen
 
 template <typename T, typename Tint, typename Tgroup>
 HermEnumResult<T, Tint>
-HermitianEnumeration(CMOrder<T, Tint> const &ord, HermSeed<T, Tint> const &seed,
+HermitianEnumeration(NumberFieldOrder<T, Tint> const &ord, HermSeed<T, Tint> const &seed,
                      std::optional<T> const &target_mass,
                      Tint const &max_prime,
                      std::ostream &os) {

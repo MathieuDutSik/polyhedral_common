@@ -60,7 +60,7 @@
 
 // The primes of O_E above each ell, kept so that their indices stay fixed.
 template <typename T, typename Tint> struct HermPrimeCache {
-  CMOrder<T, Tint> const *ord;
+  NumberFieldOrder<T, Tint> const *ord;
   std::map<Tint, std::vector<HermIdealPrime<Tint>>> primes;
   std::vector<HermIdealPrime<Tint>> const &at(Tint const &ell) {
     auto iter = primes.find(ell);
@@ -177,7 +177,7 @@ template <typename T, typename Tint>
 HermK0Ref<Tint> HermResolvePrime(HermPrimeCache<T, Tint> &cache,
                                  Tint const &ell,
                            std::vector<T> const &elt) {
-  CMOrder<T, Tint> const &ord = *cache.ord;
+  NumberFieldOrder<T, Tint> const &ord = *cache.ord;
   std::vector<HermIdealPrime<Tint>> const &l_prime = cache.at(ell);
   std::vector<size_t> l_rep;
   for (size_t j = 0; j < l_prime.size(); j++) {
@@ -193,11 +193,13 @@ HermK0Ref<Tint> HermResolvePrime(HermPrimeCache<T, Tint> &cache,
     }
     return {ell, l_rep[0]};
   }
-  MyVector<T> th(ord.deg);
-  for (int k = 0; k < ord.deg; k++) {
-    th(k) = elt[k];
+  if (static_cast<int>(elt.size()) != ord.deg) {
+    std::cerr << "HERMSEED: the element naming a prime above " << ell
+              << " has " << elt.size() << " coordinates, the field degree is "
+              << ord.deg << "\n";
+    throw TerminalException{1};
   }
-  MyVector<T> a_e = Inverse(ord.basis_theta).transpose() * th;
+  MyVector<T> a_e = ord.to_e(ElemE<T>(elt));
   for (size_t j : l_rep) {
     if (HermResidueRat(l_prime[j], a_e).is_zero()) {
       return {ell, j};
@@ -384,7 +386,7 @@ HermScaledResidue<T, Tint>
 MakeHermScaledResidue(HermLatticeData<T, Tint> const &L,
                       std::vector<HermIdealPrime<Tint>> const &l_prime,
                       size_t i_P, int scale) {
-  CMOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = *L.ord;
   HermIdealPrime<Tint> const &P = l_prime[i_P];
   std::vector<HermIdealPrime<Tint>> l_other;
   for (size_t j = 0; j < l_prime.size(); j++) {
@@ -870,7 +872,7 @@ template <typename T, typename Tint> struct HermSeed {
 };
 
 template <typename T, typename Tint>
-HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
+HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
                                      std::string const &str, std::ostream &os) {
   int d = ord.deg;
   HermSymbolInput<T, Tint> input = ParseHermSymbol<T, Tint>(str);
@@ -979,7 +981,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(CMOrder<T, Tint> const &ord,
     h[k](m - 1, m - 1) = a_th(k);
   }
   HermSeed<T, Tint> seed;
-  seed.ring = CMOrderRealifiedRing<T, Tint>(ord, m, h);
+  seed.ring = NumberFieldOrderRealifiedRing<T, Tint>(ord, m, h);
   seed.h = h;
   int n = seed.ring.n();
   seed.basis = IdentityMat<T>(n);
@@ -1288,7 +1290,7 @@ template <typename T, typename Tint>
 bool HermSameLocalSymbolsAbove(HermLatticeData<T, Tint> const &L,
                                HermLatticeData<T, Tint> const &L2,
                                std::vector<HermIdealPrime<Tint>> const &l_prime) {
-  CMOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = *L.ord;
   for (size_t jp = 0; jp < l_prime.size(); jp++) {
     if (HermK0Representative(l_prime, jp) != jp) {
       continue;

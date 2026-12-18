@@ -114,7 +114,7 @@ bool process(FullNamelist const &eFull) {
     std::cerr << "GENUS_HermitianGenera: " << error << "\n";
     throw TerminalException{1};
   }
-  CMOrder<T, Tint> ord = CMOrderOfField<T, Tint>(opt_field->K, true, std::cerr);
+  NumberFieldOrder<T, Tint> ord = NumberFieldOrderOfField<T, Tint>(opt_field->K, true, std::cerr);
   int m = BlockDATA.get_int("Rank");
   if (m < 1) {
     std::cerr << "GENUS_HermitianGenera: the rank must be positive\n";
