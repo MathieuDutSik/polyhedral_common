@@ -3,6 +3,7 @@
 #define SRC_GENERA_MASSGLUE_H_
 
 // clang-format off
+#include "Basic_random.h"
 #include "CheckedArithmetic.h"
 #include "MassComponents.h"
 #include "MassLocalImage.h"
@@ -866,12 +867,11 @@ std::vector<MyMatrix<Tint>> CayleyLocalElements(IsometryComponent<T> const &comp
   Tint q_T = UniversalScalarConversion<Tint, int64_t>(q);
   Tint qc = MyPow<Tint>(q_T, c);
   std::mt19937_64 rng(static_cast<uint64_t>(q) * 2654435761ULL + k);
-  std::uniform_int_distribution<int> unif(-2, 2);
   MyMatrix<Tint> Id = IdentityMat<Tint>(k);
   for (size_t iter = 0; iter < 20 * count && res.size() < count; iter++) {
     MyMatrix<Tint> Y = ZeroMatrix<Tint>(k, k);
     for (auto const &S : ListSkew) {
-      int coef = unif(rng);
+      int coef = random_int(rng, -2, 2);
       if (coef != 0) {
         MyMatrix<Tint> term = S * Tint(coef);
         Y += term;

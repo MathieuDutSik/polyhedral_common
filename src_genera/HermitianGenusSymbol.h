@@ -293,7 +293,9 @@ int HermLocalNormClass(NumberFieldOrder<T, Tint> const &ord,
 
 /*
   A local basis of L at ell: m vectors whose O_E-span has index prime to
-  ell, by random small combinations of the basis of L.
+  ell, by random small combinations of the basis of L. The engine has a
+  fixed seed, so that the basis depends only on L and ell (the same on every
+  run and every MPI process).
  */
 template <typename T, typename Tint>
 std::vector<MyVector<Tint>> HermLocalBasis(HermLatticeData<T, Tint> const &L,
@@ -301,14 +303,21 @@ std::vector<MyVector<Tint>> HermLocalBasis(HermLatticeData<T, Tint> const &L,
   int n = L.n();
   int d = L.ord->deg;
   int m = n / d;
-  for (int iter = 0; iter < 10000; iter++) {
+  std::mt19937_64 engine(1);
+  for (int iter = 0;; iter++) {
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
+    if (iter == 10000) {
+      std::cerr << "HERMSYM: no local basis found at " << ell << "\n";
+      throw TerminalException{1};
+    }
+#endif
     int range = 1 + iter / 1000;
     std::vector<MyVector<Tint>> l_v;
     MyMatrix<Tint> Gen(m * d, n);
     for (int i = 0; i < m; i++) {
       MyVector<Tint> v = ZeroVector<Tint>(n);
       for (int k = 0; k < n; k++) {
-        v(k) = Tint(random_int(-range, range));
+        v(k) = Tint(random_int(engine, -range, range));
       }
       l_v.push_back(v);
       for (int a = 0; a < d; a++) {
@@ -324,8 +333,6 @@ std::vector<MyVector<Tint>> HermLocalBasis(HermLatticeData<T, Tint> const &L,
     }
     return l_v;
   }
-  std::cerr << "HERMSYM: no local basis found at " << ell << "\n";
-  throw TerminalException{1};
 }
 
 /*

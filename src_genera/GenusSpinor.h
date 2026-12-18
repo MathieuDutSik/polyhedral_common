@@ -3,6 +3,7 @@
 #define SRC_GENERA_GENUSSPINOR_H_
 
 // clang-format off
+#include "Basic_random.h"
 #include "GenusSymbol.h"
 #include <cstdint>
 #include <optional>
@@ -387,10 +388,9 @@ SpinorGenusData<Tint> GenusSpinorData(GenusSymbol<Tint> const &s,
   std::mt19937_64 gen(1);
   for (int iter = 0; iter < 1000000; iter++) {
     int B = 2 + iter / 1000;
-    std::uniform_int_distribution<int> dist(-B, B);
     MyVector<T> x(n);
     for (int i = 0; i < n; i++) {
-      x(i) = T(dist(gen));
+      x(i) = T(random_int(gen, -B, B));
     }
     T qT = x.dot(*G * x);
     if (qT == 0) {

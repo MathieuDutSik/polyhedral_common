@@ -100,12 +100,12 @@ std::optional<MyMatrix<T>> GenusIndefiniteNeighbor(MyMatrix<Tint> const &G,
     return {};
   }
   std::mt19937_64 rng(1);
-  std::uniform_int_distribution<T_residue> unif(0, l - 1);
   for (size_t i_try = 0; i_try < max_lines; i_try++) {
     ModVector v(n, 0);
     bool is_zero = true;
     for (auto &x : v) {
-      x = unif(rng);
+      x = static_cast<T_residue>(
+          random_index(rng, static_cast<size_t>(l)));
       is_zero = is_zero && x == 0;
     }
     if (is_zero) {

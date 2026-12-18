@@ -1727,10 +1727,9 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
         std::mt19937_64 rng_point(static_cast<uint64_t>(pos) * 7919ULL +
                                   p * 104729ULL +
                                   i_round);
-        std::uniform_int_distribution<size_t> unif(0, n_point - 1);
         size_t n_draw = (mode == 3) ? n_sample_before_orbits : n_sample;
         for (size_t i_s = 0; i_s < n_draw; i_s++) {
-          if (visit(unif(rng_point))) {
+          if (visit(random_index(rng_point, n_point))) {
             break;
           }
         }
@@ -1819,10 +1818,9 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
         std::mt19937_64 rng_point(static_cast<uint64_t>(pos) * 7919ULL +
                                   p * 104729ULL +
                                   i_round);
-        std::uniform_int_distribution<size_t> unif(0, n_line - 1);
         size_t n_draw = (mode == 3) ? n_sample_before_orbits : n_sample;
         for (size_t i_s = 0; i_s < n_draw; i_s++) {
-          if (visit_line(unif(rng_point))) {
+          if (visit_line(random_index(rng_point, n_line))) {
             break;
           }
         }

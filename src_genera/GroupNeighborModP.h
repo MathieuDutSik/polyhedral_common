@@ -3,6 +3,7 @@
 #define SRC_GENERA_GROUPNEIGHBORMODP_H_
 
 // clang-format off
+#include "Basic_random.h"
 #include "FiniteFieldProjective.h"
 #include "ScalarPolynomialModQ.h"
 #include "MassCyclotomicHermitian.h"
@@ -216,14 +217,14 @@ inline std::pair<GroupSubmodule, std::pair<ModMatrix, PolyQ>>
 IrreducibleSubmodule(RowSpaceModP const &W, std::vector<ModMatrix> const &gens,
                      T_small_prime p, std::mt19937_64 &rng) {
   int n = W.basis.cols();
-  std::uniform_int_distribution<T_residue> unif(0, p - 1);
   ModMatrix v(1, n);
   do {
     for (int j = 0; j < n; j++) {
       v(0, j) = 0;
     }
     for (int r = 0; r < W.basis.rows(); r++) {
-      T_residue c = unif(rng);
+      T_residue c =
+          static_cast<T_residue>(random_index(rng, static_cast<size_t>(p)));
       for (int j = 0; j < n; j++) {
         v(0, j) = ResAdd(v(0, j), ResMul(c, W.basis(r, j), p), p);
       }
@@ -241,7 +242,8 @@ IrreducibleSubmodule(RowSpaceModP const &W, std::vector<ModMatrix> const &gens,
     // a random element of End_G(S)
     ModMatrix x = ZeroMatrix<T_residue>(k, k);
     for (auto const &E : End) {
-      T_residue c = unif(rng);
+      T_residue c =
+          static_cast<T_residue>(random_index(rng, static_cast<size_t>(p)));
       for (int i = 0; i < k; i++) {
         for (int j = 0; j < k; j++) {
           x(i, j) = ResAdd(x(i, j), ResMul(c, E(i, j), p), p);
