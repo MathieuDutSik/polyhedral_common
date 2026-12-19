@@ -5,6 +5,7 @@
 // clang-format off
 #include "LatticeDelaunay.h"
 #include "Enumeration_k_space.h"
+#include <algorithm>
 #include <optional>
 #include <set>
 #include <string>
@@ -133,10 +134,125 @@ T CoveringRadiusSquaredDim2(MyMatrix<T> const &G) {
   return a * c * third / den;
 }
 
+// The exact squared covering radius of a three dimensional lattice.
+// Every three dimensional lattice is of Voronoi's first type: Selling
+// reduction yields an obtuse superbase v_0, ..., v_3 (sum zero, all
+// v_i . v_j <= 0 for i != j), obtained by the steps v_i -> -v_i,
+// v_k -> v_k + v_i for the two indices k other than i, j whenever
+// v_i . v_j > 0; each step decreases sum |v_k|^2 by 2 v_i . v_j, so
+// the reduction terminates for rational Gram matrices. The Delaunay
+// tessellation is then, up to translation, made of the six tetrahedra
+// {0, v_a, v_a + v_b, v_a + v_b + v_c} for (a, b, c) a permutation of
+// {1, 2, 3} (cells merge when some v_i . v_j = 0, but the merged
+// tetrahedra share their circumsphere). The covering radius is the
+// largest circumradius: for edge vectors w_1, w_2, w_3 from the vertex
+// 0 with Gram matrix H and d = diag(H), it is d^T H^{-1} d / 4.
+template <typename T> T CoveringRadiusSquaredDim3(MyMatrix<T> const &G) {
+  // The Gram matrix of the superbase (e_1, e_2, e_3, -e_1-e_2-e_3).
+  MyMatrix<T> Q(4, 4);
+  for (int i = 0; i < 3; i++) {
+    for (int j = 0; j < 3; j++) {
+      Q(i, j) = G(i, j);
+    }
+  }
+  for (int i = 0; i < 3; i++) {
+    T sum(0);
+    for (int j = 0; j < 3; j++) {
+      sum -= G(i, j);
+    }
+    Q(i, 3) = sum;
+    Q(3, i) = sum;
+  }
+  T sum_all(0);
+  for (int i = 0; i < 3; i++) {
+    for (int j = 0; j < 3; j++) {
+      sum_all += G(i, j);
+    }
+  }
+  Q(3, 3) = sum_all;
+  // Selling reduction on the Gram matrix of the superbase.
+  while (true) {
+    int pos_i = -1, pos_j = -1;
+    for (int i = 0; i < 4 && pos_i == -1; i++) {
+      for (int j = 0; j < 4; j++) {
+        if (i != j && Q(i, j) > 0) {
+          pos_i = i;
+          pos_j = j;
+          break;
+        }
+      }
+    }
+    if (pos_i == -1) {
+      break;
+    }
+    MyMatrix<T> M = IdentityMat<T>(4);
+    M(pos_i, pos_i) = T(-1);
+    for (int k = 0; k < 4; k++) {
+      if (k != pos_i && k != pos_j) {
+        M(k, pos_i) = T(1);
+      }
+    }
+    Q = M * Q * M.transpose();
+  }
+  // The circumradii of the six tetrahedra; the vertices are the
+  // partial sums v_a, v_a + v_b, v_a + v_b + v_c.
+  std::vector<int> perm{0, 1, 2};
+  T best(0);
+  do {
+    MyMatrix<T> A = ZeroMatrix<T>(3, 4);
+    for (int r = 0; r < 3; r++) {
+      for (int s = 0; s <= r; s++) {
+        A(r, perm[s]) = T(1);
+      }
+    }
+    MyMatrix<T> H = A * Q * A.transpose();
+    MyVector<T> d(3);
+    for (int k = 0; k < 3; k++) {
+      d(k) = H(k, k);
+    }
+    MyVector<T> Hd = Inverse(H) * d;
+    T R2 = d.dot(Hd) / T(4);
+    if (R2 > best) {
+      best = R2;
+    }
+  } while (std::next_permutation(perm.begin(), perm.end()));
+  return best;
+}
+
+// The exact squared covering radius of a positive definite Gram
+// matrix: closed forms in dimensions one (a quarter of the norm of the
+// generator), two and three, the Delaunay tessellation beyond. Dimension
+// zero gives 0.
+template <typename T, typename Tint, typename Tgroup>
+T CoveringRadiusSquaredLowDim(MyMatrix<T> const &G, std::ostream &os) {
+  int k = G.rows();
+  if (k == 0) {
+    return T(0);
+  }
+  if (k == 1) {
+    return G(0, 0) / T(4);
+  }
+  if (k == 2) {
+    return CoveringRadiusSquaredDim2<T, Tint>(G);
+  }
+  if (k == 3) {
+    T val = CoveringRadiusSquaredDim3<T>(G);
+#ifdef SANITY_CHECK_IMINIMUM
+    T val_del = ComputeCoveringRadiusSquared<T, Tint, Tgroup>(G, os);
+    if (val != val_del) {
+      std::cerr << "CoveringRadiusSquaredDim3: val=" << val
+                << " but the Delaunay tessellation gives " << val_del << "\n";
+      throw TerminalException{1};
+    }
+#endif
+    return val;
+  }
+  return ComputeCoveringRadiusSquared<T, Tint, Tgroup>(G, os);
+}
+
 // The exact squared covering radius of the label lattice pi_W(L) for
 // a subspace W spanned by dual vectors. The input is the Gram matrix
-// of L* cap W, whose dual is the label lattice. Closed forms in
-// dimensions one and two, the Delaunay tessellation beyond.
+// of L* cap W, whose dual is the label lattice.
 template <typename T, typename Tint, typename Tgroup>
 T LabelLatticeCovSqr(MyMatrix<T> const &GramDualSection, std::ostream &os) {
   int k = GramDualSection.rows();
@@ -144,10 +260,7 @@ T LabelLatticeCovSqr(MyMatrix<T> const &GramDualSection, std::ostream &os) {
     return T(1) / (T(4) * GramDualSection(0, 0));
   }
   MyMatrix<T> LabelGram = Inverse(GramDualSection);
-  if (k == 2) {
-    return CoveringRadiusSquaredDim2<T, Tint>(LabelGram);
-  }
-  return ComputeCoveringRadiusSquared<T, Tint, Tgroup>(LabelGram, os);
+  return CoveringRadiusSquaredLowDim<T, Tint, Tgroup>(LabelGram, os);
 }
 
 // The saturated sublattice basis of the subspace spanned by the rows
@@ -215,7 +328,7 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
   std::vector<SectionClass> classes;
   std::unordered_map<MyMatrix<Tint>, std::pair<size_t, MyMatrix<Tint>>>
       map_section;
-  // Cache of the label losses in dimension at least 3, keyed by the
+  // Cache of the label losses in dimension at least 4, keyed by the
   // LLL reduced Gram matrix of the dual section: equal keys are
   // isometric label lattices, so the reuse is sound (unequal keys
   // may recompute, which is only a cost).
@@ -458,7 +571,7 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
       MyMatrix<T> Ys_T = UniversalMatrixConversion<T, Tint>(Ys);
       MyMatrix<T> GramDualSection = Ys_T * G_S_inv * Ys_T.transpose();
       T loss;
-      if (kW <= 2) {
+      if (kW <= 3) {
         loss = LabelLatticeCovSqr<T, Tint, Tgroup>(GramDualSection, os);
       } else {
         LLLreduction<T, Tint> recLLL =
@@ -570,7 +683,7 @@ ComputeIminimumCertified(MyMatrix<T> const &GramMat, int const &i,
       return iter->second;
     }
     MyMatrix<T> RedGram = GetProjectedGramMatrix(GramMat, Xcan);
-    T covsqr = ComputeCoveringRadiusSquared<T, Tint, Tgroup>(RedGram, os);
+    T covsqr = CoveringRadiusSquaredLowDim<T, Tint, Tgroup>(RedGram, os);
     map_covsqr[Xcan] = covsqr;
     return covsqr;
   };

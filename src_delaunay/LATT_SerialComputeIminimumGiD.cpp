@@ -68,7 +68,7 @@ void compute_i_minimum(int const &i, std::string const &strMaxDet,
     MyMatrix<T> eGram = eLatt_T * GramMat * eLatt_T.transpose();
     T TheDet = DeterminantMat(eGram);
     MyMatrix<T> RedGram = GetProjectedGramMatrix(GramMat, eLatt);
-    T CovSqr = ComputeCoveringRadiusSquared<T, Tint, Tgroup>(RedGram, os);
+    T CovSqr = CoveringRadiusSquaredLowDim<T, Tint, Tgroup>(RedGram, os);
     if (CovSqr > MaxCovSqr) {
       MaxCovSqr = CovSqr;
     }
