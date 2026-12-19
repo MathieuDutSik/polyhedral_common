@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "ResidueArithmeticLegacy.h"
+#include "MatrixUtilities.h"
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
 #include "MassIsometry.h"
@@ -404,23 +405,6 @@ template <typename T> struct GluedPair {
   // single isometry)
   std::vector<MyMatrix<T>> extra_isom;
 };
-
-template <typename T> MyMatrix<T> BlockDiagonal(MyMatrix<T> const &X,
-                                                MyMatrix<T> const &Y) {
-  int a = X.rows(), b = Y.rows();
-  MyMatrix<T> Z = ZeroMatrix<T>(a + b, a + b);
-  for (int i = 0; i < a; i++) {
-    for (int j = 0; j < a; j++) {
-      Z(i, j) = X(i, j);
-    }
-  }
-  for (int i = 0; i < b; i++) {
-    for (int j = 0; j < b; j++) {
-      Z(a + i, a + j) = Y(i, j);
-    }
-  }
-  return Z;
-}
 
 // phi on the first summand of M1 (+) M2 (shift 0) or the second.
 inline ModuleAut ExtendModuleAut(ModuleAut const &phi, size_t r1, size_t r2,

@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "MassGlue.h"
+#include "MatrixUtilities.h"
 // clang-format on
 
 /*
@@ -11,6 +12,10 @@
   prod_p [O(X_p) : Stab(L_p)] for the multiplicity lattice X
   (MultiplicityLocalFactor), from the images of the local orthogonal
   groups (MassLocalImage.h) acting on the glue modules (MassGlue.h).
+
+  References:
+  - J. A. Howell, Spans in the module (Z_m)^s, Linear Multilinear Algebra 19
+    (1986), 67-77. (the Howell normal form)
  */
 /*
   The product over the primes of [O(X_p) : Stab(L_p)].
@@ -347,14 +352,9 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
         }
       }
     }
-    ModRowsI64 A_mod(m, std::vector<int64_t>(m));
-    for (int i = 0; i < m; i++) {
-      for (int j = 0; j < m; j++) {
-        // exact (the generators read it modulo p^W, the listings modulo
-        // p^{K+1}); the conversion throws beyond 64 bits
-        A_mod[i][j] = UniversalScalarConversion<int64_t, T>(GramX(i, j));
-      }
-    }
+    // exact (the generators read it modulo p^W, the listings modulo
+    // p^{K+1}); the conversion throws beyond 64 bits
+    ModRowsI64 A_mod = MatrixToRows<int64_t>(GramX);
     // which construction gave the image (for the sanity checks)
     bool gens_over_Q = false, gens_over_K = false;
     (void)gens_over_Q;
@@ -367,7 +367,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       pW *= MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(p), Wn);
       MyMatrix<T> Binv = Inverse(GramX);
       T pe = MyPow<T>(UniversalScalarConversion<T, int64_t>(p), e);
-      T_residue pW_r = ResidueModulusOf(pW);
+      T_residue pW_r = UniversalScalarConversion<T_small_prime, Tint>(pW);
       ModRowsI64 Be = ResidueRowsOfRational<T, Tint>(MyMatrix<T>(Binv * pe),
                                                      pW_r, false);
       LocalImageOrder order;
@@ -390,7 +390,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       pW *= MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(p), Wn);
       MyMatrix<T> Binv = Inverse(GramX);
       T pe = MyPow<T>(UniversalScalarConversion<T, int64_t>(p), e);
-      T_residue pW_r = ResidueModulusOf(pW);
+      T_residue pW_r = UniversalScalarConversion<T_small_prime, Tint>(pW);
       ModRowsI64 Be = ResidueRowsOfRational<T, Tint>(MyMatrix<T>(Binv * pe),
                                                      pW_r, false);
       auto to_cols = [&](MyMatrix<T> const &Y) -> ModRowsI64 {
@@ -489,7 +489,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       pW *= MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(p), Wn);
       MyMatrix<T> Binv = Inverse(GramX);
       T pe = MyPow<T>(UniversalScalarConversion<T, int64_t>(p), e);
-      T_residue pW_r = ResidueModulusOf(pW);
+      T_residue pW_r = UniversalScalarConversion<T_small_prime, Tint>(pW);
       ModRowsI64 Be = ResidueRowsOfRational<T, Tint>(MyMatrix<T>(Binv * pe),
                                                      pW_r, false);
       auto to_cols = [&](MyMatrix<T> const &Y) -> ModRowsI64 {
@@ -515,7 +515,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       std::optional<std::vector<ModRowsI64>> kg = LocalOrthogonalImageGenerators(
           A_mod, Be, Om, Lam, {}, Lie3, p, c, e, bounds, &order_k);
       if (kg) {
-        int64_t pcl = ResiduePrimePower(p, c);
+        int64_t pcl = ResToSigned(ResiduePrimePower(p, c));
         auto closure_of = [&](std::vector<ModRowsI64> const &gens, bool transpose,
                               size_t cap) -> std::set<ModRowsI64> {
           ModRowsI64 Idm(m, std::vector<int64_t>(m, 0));
@@ -639,7 +639,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
         }
       }
       if (listed) {
-        int64_t pcl = ResiduePrimePower(p, c);
+        int64_t pcl = ResToSigned(ResiduePrimePower(p, c));
         std::set<ModRowsI64> listed_set;
         for (auto const &g : *listed) {
           ModRowsI64 h = g;
@@ -746,7 +746,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
     }
     // the subgroups live in (Z / p^C)^r: p^C is the modulus, and x p^{C -
     // a_s} < p^C for x < p^{a_s}
-    int64_t pC = ResiduePrimePower(p, Cexp);
+    int64_t pC = ResToSigned(ResiduePrimePower(p, Cexp));
     auto powp = [&](int k) -> int64_t { return ResiduePrimePower(p, k); };
     auto canon = [&](std::vector<std::vector<int64_t>> const &gens_orig)
         -> ModRowsI64 {

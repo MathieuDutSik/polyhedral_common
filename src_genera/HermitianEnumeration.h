@@ -195,7 +195,11 @@ std::vector<MyMatrix<T>> HermPairOfBasis(RealifiedRing<T, Tint> const &ring,
                                          MyMatrix<T> const &A) {
   MyMatrix<T> G = A * UniversalMatrixConversion<T, Tint>(ring.B) * A.transpose();
   MyMatrix<T> Om = A * UniversalMatrixConversion<T, Tint>(ring.W) * Inverse(A);
-  return {G, MyMatrix<T>(G * Om.transpose())};
+  MyMatrix<T> GOm = G * Om.transpose();
+  std::vector<MyMatrix<T>> pair;
+  pair.push_back(std::move(G));
+  pair.push_back(std::move(GOm));
+  return pair;
 }
 
 /*

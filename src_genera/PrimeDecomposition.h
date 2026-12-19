@@ -38,10 +38,13 @@
     prime P over q, regular at P (PrimeLocalGenerators).
 
   References:
-  - J. Neukirch, Algebraic Number Theory, Grundlehren 322, Springer, 1999. (the
-    decomposition of primes)
+  - J. Neukirch, Algebraic Number Theory, Grundlehren 322, Springer, 1999.
+    (Chapter I, Section 8: Proposition 8.2, sum e_i f_i = n; Proposition 8.3,
+    the factorization of p prime to the conductor of o[theta])
   - H. Cohen, A Course in Computational Algebraic Number Theory, GTM 138,
-    Springer, 1993. (Dedekind's criterion)
+    Springer, 1993. (Definition 6.1.1: p-maximality; Section 6.1.2, Theorem
+    6.1.4: Dedekind's criterion; Chapter 6, Exercise 3: the criterion factor
+    by factor; Proposition 6.2.3: the prime ideals (p, g(theta)))
  */
 
 /*
@@ -79,7 +82,7 @@ inline KrylovData<T> KrylovMinimalPolynomial(MyMatrix<T> const &S) {
           basis(i, j) = pw[i](j);
         }
       }
-      return {mp, basis};
+      return {std::move(mp), std::move(basis)};
     }
     pw.push_back(w);
   }
@@ -132,7 +135,8 @@ template <typename T> struct LocalGenerator {
 template <typename T>
 inline std::optional<LocalGenerator<T>>
 FindLocalGenerator(MyMatrix<T> const &B,
-                   std::vector<MyMatrix<T>> const &Omega, int64_t q) {
+                   std::vector<MyMatrix<T>> const &Omega,
+                   typename underlying_z_ring<T>::ring_type const &q) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   int deg = static_cast<int>(Omega.size());
   int r = B.rows();
@@ -218,10 +222,10 @@ inline MyMatrix<T> PolyOfMatrixQ(PolyQ const &g, MyMatrix<T> const &S) {
  */
 template <typename Tint>
 inline PolyZ<Tint> AbelianPrimeIdempotentPoly(PolyZ<Tint> const &f,
-                                        PolyQ const &g, int e, int64_t q,
+                                        PolyQ const &g, int e, Tint const &q,
                                         int N) {
-  Tint Q = MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(q), N);
-  PolyQ fq = PolyReduceSigned(f, q);
+  Tint Q = MyPow<Tint>(q, N);
+  PolyQ fq = PolyReduceSigned(f, g.q);
   PolyQ P(g.q, {1});
   for (int i = 0; i < e; i++) {
     P = P * g;
@@ -249,7 +253,8 @@ inline PolyZ<Tint> AbelianPrimeIdempotentPoly(PolyZ<Tint> const &f,
 template <typename T>
 inline MyMatrix<T> AbelianPrimeIdempotent(LocalGenerator<T> const &lg,
                                                   PolyQ const &g, int e,
-                                                  int64_t q, int N) {
+                                                  typename underlying_z_ring<T>::ring_type const &q,
+                                                  int N) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   int r = lg.S.rows();
   PolyZ<Tint> ez = AbelianPrimeIdempotentPoly<Tint>(lg.f, g, e, q, N);
@@ -306,7 +311,7 @@ MakePrimeIdealLocal(LocalGenerator<T> const &lg, PolyQ const &g, int e,
   int deg = static_cast<int>(lg.f.size()) - 1;
   P.K = NumberFieldOfPolynomial<T>(lg.f, lg.conj);
   P.ell = UniversalScalarConversion<Tint, Tq>(ell_in);
-  P.ell_u = ResidueModulusOf(P.ell);
+  P.ell_u = UniversalScalarConversion<T_small_prime, Tint>(P.ell);
   P.g = g;
   P.e = e;
   P.f_res = g.degree();
@@ -327,7 +332,7 @@ inline PolyZ<typename underlying_z_ring<T>::ring_type> const &LocalEps(PrimeIdea
   using Tint = typename underlying_z_ring<T>::ring_type;
   auto it = P.eps.find(N);
   if (it == P.eps.end()) {
-    it = P.eps.emplace(N, AbelianPrimeIdempotentPoly<Tint>(P.K.Phi, P.g, P.e, ResToSigned(P.ell_u), N))
+    it = P.eps.emplace(N, AbelianPrimeIdempotentPoly<Tint>(P.K.Phi, P.g, P.e, P.ell, N))
              .first;
   }
   return it->second;
@@ -347,7 +352,7 @@ ClearDenominators(ElemE<T> const &x) {
     T t = c * T(d);
     y.push_back(GetNumerator_z(t));
   }
-  return {y, d};
+  return {std::move(y), std::move(d)};
 }
 
 template <typename T>
@@ -429,12 +434,14 @@ inline ElemE<T> LocalShift(ElemE<T> x, int k, PrimeIdealLocal<T> const &P) {
  */
 template <typename T>
 inline std::vector<PrimeIdealLocal<T>>
-PrimeIdealsLocalOverQ(LocalGenerator<T> const &lg, int64_t q, int64_t eK) {
+PrimeIdealsLocalOverQ(LocalGenerator<T> const &lg,
+                      typename underlying_z_ring<T>::ring_type const &q,
+                      int eK) {
   using Tint = typename underlying_z_ring<T>::ring_type;
+  T_small_prime q_u = UniversalScalarConversion<T_small_prime, Tint>(q);
   std::vector<std::pair<PolyQ, int>> fac =
-      FactorModQWithMultiplicity(PolyReduceSigned(lg.f, q));
+      FactorModQWithMultiplicity(PolyReduceSigned(lg.f, q_u));
   // the conjugate of the prime of g: the factor dividing g(conj(x))
-  T_small_prime q_u = static_cast<T_small_prime>(q);
   auto compose_conj = [&](PolyQ const &g) -> PolyQ {
     // g(c(x)) modulo f and q, c the conjugate of theta (q-integral), by
     // Horner
@@ -443,7 +450,7 @@ PrimeIdealsLocalOverQ(LocalGenerator<T> const &lg, int64_t q, int64_t eK) {
       cc.push_back(ResModOfRational<T, Tint>(x, q_u));
     }
     PolyQ c(q_u, std::move(cc));
-    PolyQ fq = PolyReduceSigned(lg.f, q);
+    PolyQ fq = PolyReduceSigned(lg.f, q_u);
     PolyQ res(q_u);
     for (size_t i = g.size(); i-- > 0;) {
       res = (res * c) % fq + PolyQ(q_u, {g[i]});
@@ -471,17 +478,24 @@ PrimeIdealsLocalOverQ(LocalGenerator<T> const &lg, int64_t q, int64_t eK) {
   return res;
 }
 
-
 /*
   Dedekind's criterion: with f = prod g_i^{e_i} modulo q (f monic, the g_i
   monic) and F = (f - prod G_i^{e_i}) / q for lifts G_i of the g_i,
   Z_q[theta] is maximal at the prime (q, g(theta)) iff e = 1 or g does not
-  divide F modulo q.
+  divide F modulo q. Z_q[theta] is q-maximal (maximal at every prime over
+  q) iff this holds for every g_i.
+
+  References:
+  - H. Cohen, A Course in Computational Algebraic Number Theory, GTM 138,
+    Springer, 1993. (Definition 6.1.1: p-maximality; Section 6.1.2, Theorem
+    6.1.4: Dedekind's criterion, Z[theta] is p-maximal iff (g, h, F) = 1
+    modulo p, and (3) its index; Chapter 6, Exercise 3: the criterion
+    factor by factor, as here)
  */
 template <typename Tint>
-inline bool DedekindRegularAt(PolyZ<Tint> const &f,
+inline bool DedekindMaximalAt(PolyZ<Tint> const &f,
                               std::vector<std::pair<PolyQ, int>> const &fac,
-                              PolyQ const &g, int e, int64_t q) {
+                              PolyQ const &g, int e, Tint const &q) {
   if (e == 1) {
     return true;
   }
@@ -492,7 +506,7 @@ inline bool DedekindRegularAt(PolyZ<Tint> const &f,
       prod = PolyZMul(prod, gz);
     }
   }
-  Tint qz = UniversalScalarConversion<Tint, int64_t>(q);
+  Tint const &qz = q;
   std::vector<T_residue> Fc;
   for (size_t k = 0; k < f.size(); k++) {
     Tint c = f[k];
@@ -534,14 +548,15 @@ template <typename T> struct PrimeLocalGenerator {
 template <typename T>
 inline std::optional<std::vector<PrimeLocalGenerator<T>>>
 PrimeLocalGenerators(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega,
-                     int64_t q, PrimeDecompositionData const &dK, bool cm) {
+                     typename underlying_z_ring<T>::ring_type const &q,
+                     PrimeDecompositionData const &dK, bool cm) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   int e_ram = static_cast<int>(dK.e);
   int deg = static_cast<int>(Omega.size());
   int r = B.rows();
   int m = r / deg;
   int f_res = static_cast<int>(dK.f);
-  T_small_prime q_u = static_cast<T_small_prime>(q);
+  T_small_prime q_u = UniversalScalarConversion<T_small_prime, Tint>(q);
   auto red = [&](T const &x) -> T_residue {
     return ResModOfRational<T, Tint>(x, q_u);
   };
@@ -571,7 +586,7 @@ PrimeLocalGenerators(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega
   std::set<std::vector<int64_t>> found;
   std::vector<PrimeLocalGenerator<T>> res;
   for (auto const &c : cands) {
-    if (static_cast<int64_t>(found.size()) == dK.g) {
+    if (found.size() == static_cast<size_t>(dK.g)) {
       break;
     }
     MyMatrix<T> S = ZeroMatrix<T>(r, r);
@@ -604,10 +619,10 @@ PrimeLocalGenerators(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega
     }
     LocalGenerator<T> lg{S, f, conj};
     std::vector<std::pair<PolyQ, int>> fac =
-        FactorModQWithMultiplicity(PolyReduceSigned(f, q));
+        FactorModQWithMultiplicity(PolyReduceSigned(f, q_u));
     for (auto const &[g, mult] : fac) {
       if (mult != e_ram || static_cast<int>(g.size()) - 1 != f_res ||
-          !DedekindRegularAt<Tint>(f, fac, g, mult, q)) {
+          !DedekindMaximalAt<Tint>(f, fac, g, mult, q)) {
         continue;
       }
       MyMatrix<T> E = AbelianPrimeIdempotent(lg, g, e_ram, q, 1);
@@ -659,7 +674,7 @@ PrimeLocalGenerators(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega
       res.push_back({lg, g, e_ram, chosen});
     }
   }
-  if (static_cast<int64_t>(found.size()) != dK.g) {
+  if (found.size() != static_cast<size_t>(dK.g)) {
     return {};
   }
   return res;

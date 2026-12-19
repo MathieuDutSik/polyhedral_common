@@ -61,7 +61,10 @@
     algebra and number theory packages for the Julia programming language,
     ISSAC 2017, 157-164. (genus(L))
   - M. Kirschmer, Definite quadratic and hermitian forms with small class
-    number, Habilitation thesis, RWTH Aachen, 2016. (the genus symbols)
+    number, Habilitation thesis, RWTH Aachen, 2016. (Section 3.3: Theorem
+    3.3.6, the symbols (s, r, d) at the good primes; Definition 3.3.14 and
+    Theorem 3.3.18, the norms and the normic defect at the ramified dyadic
+    primes)
   - R. Jacobowitz, Hermitian forms over local fields, Amer. J. Math. 84
     (1962), 441-465. (the local Hermitian forms)
  */
@@ -314,7 +317,7 @@ std::vector<MyVector<Tint>> HermLocalBasis(HermLatticeData<T, Tint> const &L,
   }
   int m = L.n() / L.ord->deg;
   std::vector<MyVector<Tint>> l_v;
-  for (auto const &v : LocalModuleBasis(ListA, m, ResidueModulusOf(ell))) {
+  for (auto const &v : LocalModuleBasis(ListA, m, UniversalScalarConversion<T_small_prime, Tint>(ell))) {
     l_v.push_back(UniversalVectorConversion<Tint, T>(v));
   }
   return l_v;
@@ -466,7 +469,7 @@ inline std::string HermLocalSymbolString(HermLocalSymbol const &sym) {
   std::ostringstream os;
   for (size_t i = 0; i < sym.blocks.size(); i++) {
     auto const &b = sym.blocks[i];
-    os << "(" << b[0] << "," << b[1] << "," << (b[2] == 1 ? "+" : "-");
+    os << "(" << b.scale << "," << b.rank << "," << (b.det == 1 ? "+" : "-");
     if (!sym.norms.empty()) {
       os << "," << sym.norms[i];
     }

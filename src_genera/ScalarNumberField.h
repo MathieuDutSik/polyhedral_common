@@ -32,7 +32,8 @@
 
   References:
   - H. Cohen, A Course in Computational Algebraic Number Theory, GTM 138,
-    Springer, 1993. (the arithmetic of number fields)
+    Springer, 1993. (Sections 4.2.2-4.2.3: the standard and matrix
+    representations; Section 4.3, Proposition 4.3.3: the power traces)
  */
 
 /*
@@ -227,7 +228,7 @@ inline ElemE<T> EInv(ElemE<T> const &a, NumberField<T> const &K) {
 // PrimeDecomposition.h)
 template <typename T>
 inline int ENormValuation(ElemE<T> const &a, NumberField<T> const &K,
-                          int64_t q) {
+                          typename underlying_z_ring<T>::ring_type const &q) {
   if (a.is_zero()) {
     return 1 << 28;
   }
@@ -236,10 +237,10 @@ inline int ENormValuation(ElemE<T> const &a, NumberField<T> const &K,
 
 // the residue at zeta = 1 modulo q of a P-integral element
 template <typename T>
-inline typename underlying_z_ring<T>::ring_type EResidue(ElemE<T> const &a,
-                                                        int64_t q) {
+inline typename underlying_z_ring<T>::ring_type
+EResidue(ElemE<T> const &a, typename underlying_z_ring<T>::ring_type const &q) {
   using Tint = typename underlying_z_ring<T>::ring_type;
-  Tint qz = UniversalScalarConversion<Tint, int64_t>(q);
+  Tint const &qz = q;
   Tint res(0);
   for (auto &x : a) {
     Tint num = ResInt(GetNumerator_z(x), qz);

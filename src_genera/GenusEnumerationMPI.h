@@ -527,7 +527,7 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
   bool complete = coord_complete;
   boost::mpi::broadcast(comm, complete, 0);
   result.complete = complete;
-  return {result, complete};
+  return {std::move(result), complete};
 }
 
 /*

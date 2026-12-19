@@ -43,6 +43,8 @@ struct FiniteField {
   uint64_t q;
 };
 
+// An element of F_q, by its coefficients on 1, x, ..., x^{f-1}, without
+// the trailing zeros: the default one is 0.
 struct FqElt {
   FqElt() = default;
 
@@ -67,8 +69,6 @@ inline FiniteField MakeFiniteField(T_small_prime p, PolyQ const &mu_in) {
     std::cerr << "FQ: the modulus is not a polynomial modulo " << p << "\n";
     throw TerminalException{1};
   }
-# ifdef SANITY_CHECK_FINITE_FIELD
-# endif
   if (mu_in.degree() < 1) {
     std::cerr << "FQ: the modulus has degree < 1\n";
     throw TerminalException{1};
@@ -80,7 +80,7 @@ inline FiniteField MakeFiniteField(T_small_prime p, PolyQ const &mu_in) {
   for (int i = 0; i < f && q != 0; i++) {
     q = (q > kMaxResidueModulus / p) ? 0 : q * p;
   }
-  return {p, f, mu, q};
+  return {p, f, std::move(mu), q};
 }
 
 // F_p as F_p[x] / (x)
@@ -120,6 +120,8 @@ inline FqElt FqFromCoeffs(FiniteField const &F, std::vector<Tcoef> const &a) {
 inline PolyQ FqToPoly(FiniteField const &F, FqElt const &a) {
   return PolyQ(F.p, std::vector<T_residue>(a.begin(), a.end()));
 }
+
+inline FqElt FqZero() { return FqElt(); }
 
 inline FqElt FqOne(FiniteField const &F) {
   return FqFromPoly(F, PolyQ(F.p, {1}));

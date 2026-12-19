@@ -236,7 +236,7 @@ struct HermLineSpace {
   FiniteField F;
   std::vector<int64_t> basis;
   std::vector<int64_t> basis_inv;
-  int64_t ell() const { return static_cast<int64_t>(F.p); }
+  int64_t ell() const { return ResToSigned(F.p); }
   size_t n_line() const {
     FqCheckCodes(F);
     return NumberProjectiveLines(m, F.q);

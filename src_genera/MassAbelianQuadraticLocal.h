@@ -10,6 +10,7 @@
 #include "ScalarAbelianField.h"
 #include "LocalGramOverOK.h"
 #include "LocalJordan.h"
+#include "LocalFactorNonDyadic.h"
 #include "ScalarFiniteField.h"
 #include "ClassicalGroupOrders.h"
 #include "ArithmeticFunctions.h"
@@ -57,10 +58,20 @@
   - C. L. Siegel, Über die analytische Theorie der quadratischen Formen, Ann. of
     Math. (2) 36 (1935), 527-606. (the mass formula)
   - M. Kirschmer, Definite quadratic and hermitian forms with small class
-    number, Habilitation thesis, RWTH Aachen, 2016. (the dyadic local factors)
+    number, Habilitation thesis, RWTH Aachen, 2016. (Definition 4.2.6: the
+    local factor; Proposition 4.3.5: the chains of lattices; Theorem 4.4.1:
+    the p^k-maximal lattices; Section 4.4, Theorems 4.4.4, 4.4.6, 4.4.9,
+    4.4.10 and Lemma 4.4.8: the unimodular dyadic lattices; Proposition
+    3.3.11: the types; Theorem 3.3.13: the dyadic isometry test; Definition
+    3.1.1 and Algorithm 3.1.3: the quadratic defect)
   - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
     algebra and number theory packages for the Julia programming language, ISSAC
     2017, 157-164. (MassQuad.jl)
+  - S. Cho, Group schemes and local densities of quadratic lattices in residue
+    characteristic 2, Compos. Math. 151 (2015), 793-827. (LocalFactorCho)
+  - S. Cho, C.-H. Lee and J. Lee, A uniform closed formula for local densities
+    of dyadic quadratic lattices, preprint. (LocalFactorDyadic, the closed
+    dyadic formula)
  */
 
 template <typename T>
@@ -125,78 +136,15 @@ StandardQuadraticMassAbelian(AbelianField const &FK, int m, bool disc_square,
 
   At an odd prime the factor only depends on the Jordan components: their
   scales s_i = v_p, ranks m_i and the square classes of their determinants
-  divided by pi^{s_i m_i} (QuadJordanBlock). At a dyadic prime, of any
-  ramification, it is the closed formula of Cho, Lee and Lee
+  divided by pi^{s_i m_i} (LocalJordanBlock, QuadLocalFactorOdd of
+  LocalFactorNonDyadic.h). At a dyadic prime, of any ramification, it is
+  the closed formula of Cho, Lee and Lee
   (LocalFactorDyadic); the former methods, Cho's formula (LocalFactorCho)
   for the primes unramified over 2 and the chain of overlattices
   (LocalFactorDyadicRamified) for the others, remain as the check of
   SANITY_CHECK_ABELIAN_QUADRATIC_MASS_EXTENSIVE. The common index divisors
   are not computed.
  */
-struct QuadJordanBlock {
-  int s;
-  int m;
-  int chi;
-};
-
-// Hecke's local factor at an odd prime from the Jordan components, the
-// residue field having qf elements.
-template <typename T>
-inline T QuadLocalFactorOdd(std::vector<QuadJordanBlock> blocks,
-                            T const &qf) {
-  using Tint = typename underlying_z_ring<T>::ring_type;
-  std::sort(blocks.begin(), blocks.end(),
-            [](QuadJordanBlock const &a, QuadJordanBlock const &b) {
-              return a.s < b.s;
-            });
-  if (blocks.size() <= 1) {
-    return T(1);
-  }
-  int chi_m1 = (ResInt(GetNumerator_z(qf), Tint(4)) == 1) ? 1 : -1;
-  auto sign_class = [&](int k) -> int { return (k % 2 == 0) ? 1 : chi_m1; };
-  int m = 0;
-  int64_t vd = 0;
-  int chid = 1;
-  for (auto const &bl : blocks) {
-    m += bl.m;
-    vd += static_cast<int64_t>(bl.s) * bl.m;
-    chid *= bl.chi;
-  }
-  chid *= sign_class(m * (m - 1) / 2);
-  T f;
-  if (m % 2 == 1) {
-    f = HeckeGroupOrderO<T>(m, 1, qf);
-  } else if (vd % 2 != 0) {
-    f = HeckeGroupOrderO<T>(m - 1, 1, qf);
-  } else {
-    f = HeckeGroupOrderO<T>(m, chid, qf);
-  }
-  // twice the exponent N
-  int64_t N2 = 0;
-  int after = m;
-  for (auto const &bl : blocks) {
-    int64_t s = bl.s, mi = bl.m;
-    after -= bl.m;
-    int64_t ri = after;
-    int sq = ((s * mi) % 2 != 0) ? -1 : sign_class(bl.m * (bl.m - 1) / 2) * bl.chi;
-    f /= HeckeGroupOrderO<T>(bl.m, sq, qf);
-    N2 -= s * mi * (mi + 1) + 2 * s * mi * ri;
-    N2 += s * mi * (m + 1);
-  }
-  if (m % 2 == 0 && vd % 2 != 0) {
-    N2 += 1 - m;
-  }
-#ifdef SANITY_CHECK_ABELIAN_QUADRATIC_MASS
-  if (N2 % 2 != 0) {
-    std::cerr << "ABQUAD: the exponent N is not integral\n";
-    throw TerminalException{1};
-  }
-#endif
-  int64_t N = N2 / 2;
-  T qpow = MyPow<T>(qf, (N >= 0 ? N : -N));
-  return (N >= 0) ? T(qpow * f) : T(f / qpow);
-}
-
 // The square class (1 or -1) in F_q[x] / g of a residue, q odd.
 template <typename T>
 inline int ResidueSquareClass(FqElt const &u, PrimeIdealLocal<T> const &P) {
@@ -213,7 +161,7 @@ inline int ResidueSquareClass(FqElt const &u, PrimeIdealLocal<T> const &P) {
 template <typename T>
 inline T LocalFactorOddGram(std::vector<std::vector<ElemE<T>>> const &H,
                                     PrimeIdealLocal<T> &P) {
-  std::vector<QuadJordanBlock> blocks;
+  std::vector<LocalJordanBlock> blocks;
   for (auto const &C : LocalJordanSplit(H, P, JordanForm::Quadratic)) {
     int mi = C.rank();
     int chi = 1;
@@ -1083,7 +1031,7 @@ inline bool IsLocallyIsometricDyadic(QuadKirschmerSymbol<T> const &S1,
 inline std::vector<std::vector<FqElt>> FqAllProjectivePoints(FiniteField const &F, int m) {
   std::vector<FqElt> elts;
   FqCheckCodes(F);
-  int64_t qf = static_cast<int64_t>(F.q);
+  int64_t qf = ResToSigned(F.q);
   for (int64_t u = 0; u < qf; u++) {
     elts.push_back(FqDecode(F, static_cast<uint64_t>(u)));
   }
@@ -1721,7 +1669,7 @@ inline std::pair<T, int> LocalDensityDyadic(KMat<T> const &G, PrimeIdealLocal<T>
     }
   }
   T dens = QPowRat(T(2), beta + n_ev - 1) * qpow(N) * prod;
-  return {dens, D};
+  return {std::move(dens), D};
 }
 
 /*
@@ -1824,13 +1772,14 @@ template <typename T>
 inline std::optional<T>
 QuadLocalFactorsByIdempotents(MyMatrix<T> const &B,
                               std::vector<MyMatrix<T>> const &Omega,
-                              int64_t q, PrimeDecompositionData const &dK) {
+                              typename underlying_z_ring<T>::ring_type const &q,
+                              PrimeDecompositionData const &dK) {
   if (dK.e != 1 || dK.f != 1) {
     return {};
   }
   std::vector<MyMatrix<T>> idem =
       PrimeIdempotentsByRefinement(B, Omega, q, dK.g);
-  if (static_cast<int64_t>(idem.size()) != dK.g) {
+  if (idem.size() != static_cast<size_t>(dK.g)) {
     return {};
   }
   // Q as Q(theta), theta = 0, with the prime (q, x)
@@ -1838,7 +1787,8 @@ QuadLocalFactorsByIdempotents(MyMatrix<T> const &B,
   lgQ.S = ZeroMatrix<T>(1, 1);
   lgQ.f = {0, 1};
   lgQ.conj = {T(0)};
-  T_small_prime q_u = static_cast<T_small_prime>(q);
+  using Tint = typename underlying_z_ring<T>::ring_type;
+  T_small_prime q_u = UniversalScalarConversion<T_small_prime, Tint>(q);
   T res(1);
   for (auto const &E : idem) {
     // the rows of E independent modulo q: a Z_q-basis of eps_p X
@@ -1871,7 +1821,7 @@ QuadLocalFactorsByIdempotents(MyMatrix<T> const &B,
         H[i][j] = ElemE<T>{Gq(i, j)};
       }
     }
-    PrimeIdealLocal<T> P = MakePrimeIdealLocal(lgQ, PolyQ::X(static_cast<T_small_prime>(q)), 1, q);
+    PrimeIdealLocal<T> P = MakePrimeIdealLocal(lgQ, PolyQ::X(q_u), 1, q);
     res *= (q == 2) ? LocalFactorDyadic(H, P) : LocalFactorOddGram(H, P);
   }
   return res;
@@ -1884,7 +1834,8 @@ template <typename T>
 inline std::optional<T>
 QuadLocalFactorsByPrimeGenerators(MyMatrix<T> const &B,
                                   std::vector<MyMatrix<T>> const &Omega,
-                                  int64_t q, PrimeDecompositionData const &dK) {
+                                  typename underlying_z_ring<T>::ring_type const &q,
+                                  PrimeDecompositionData const &dK) {
   int m = B.rows() / static_cast<int>(Omega.size());
   std::optional<std::vector<PrimeLocalGenerator<T>>> pgs =
       PrimeLocalGenerators(B, Omega, q, dK, false);
@@ -1917,7 +1868,8 @@ template <typename T>
 inline std::optional<T>
 QuadLocalFactorAtPrime(MyMatrix<T> const &B,
                        std::vector<MyMatrix<T>> const &Omega,
-                       int64_t q, PrimeDecompositionData const &dK) {
+                       typename underlying_z_ring<T>::ring_type const &q,
+                       PrimeDecompositionData const &dK) {
   std::optional<LocalGenerator<T>> lg = FindLocalGenerator(B, Omega, q);
   if (!lg) {
     if (dK.e == 1 && dK.f == 1) {
@@ -1925,8 +1877,9 @@ QuadLocalFactorAtPrime(MyMatrix<T> const &B,
     }
     return QuadLocalFactorsByPrimeGenerators(B, Omega, q, dK);
   }
+  using Tint = typename underlying_z_ring<T>::ring_type;
   std::vector<std::pair<PolyQ, int>> fac =
-      FactorModQWithMultiplicity(PolyReduceSigned(lg->f, q));
+      FactorModQWithMultiplicity(PolyReduceSigned(lg->f, UniversalScalarConversion<T_small_prime, Tint>(q)));
   int m = B.rows() / (static_cast<int>(lg->f.size()) - 1);
   if (m == 1) {
     return T(1);
@@ -1987,18 +1940,16 @@ QuadraticLocalFactors(MyMatrix<T> const &B,
       // the sum over the primes p of K over q of f_p v_p(det phi)
       int c = rational_prime_valuation(detB, q_T);
       if (q_T <= n_T) {
-        c -= m * DiscriminantValuationCharacters(
-                     G, XK, UniversalScalarConversion<int64_t, Tint>(q_T));
+        c -= m * DiscriminantValuationCharacters(G, XK, q_T);
       }
       if (c == 0) {
         continue;
       }
     }
-    // from here on, the residue fields of the primes over q, in residue
-    // arithmetic: q at most 2^62 (ResidueModulusOf)
-    int64_t q = ResToSigned(ResidueModulusOf(q_T));
-    res[q_T] = QuadLocalFactorAtPrime(B, Omega, q,
-                                      PrimeDecompositionCharacters(G, XK, q));
+    // the residue arithmetic at the primes over q converts q_T where it
+    // starts (q below 2^64, a ConversionError otherwise)
+    res[q_T] = QuadLocalFactorAtPrime(B, Omega, q_T,
+                                      PrimeDecompositionCharacters(G, XK, q_T));
   }
   return res;
 }
@@ -2110,7 +2061,7 @@ inline AbelianField LiftAbelianField(AbelianField const &F, int64_t N) {
       H.push_back(a);
     }
   }
-  return {N, H};
+  return {N, std::move(H)};
 }
 
 /*
@@ -2364,18 +2315,20 @@ std::optional<AbelianField> AbelianQuadraticExtensionFieldPrimes(
         HN.count(l % N) == 0) {
       continue;
     }
-    std::optional<LocalGenerator<T>> lg = FindLocalGenerator(B, Omega, l);
+    // a small prime, searched
+    Tint l_T = UniversalScalarConversion<Tint, int64_t>(l);
+    std::optional<LocalGenerator<T>> lg = FindLocalGenerator(B, Omega, l_T);
     if (!lg) {
       continue;
     }
     NumberField<T> Kl = NumberFieldOfPolynomial<T>(lg->f, lg->conj);
-    ElemE<T> dl = DetK(LocalOKGram(B, *lg, l), Kl);
+    ElemE<T> dl = DetK(LocalOKGram(B, *lg, l_T), Kl);
     if ((m * (m - 1) / 2) % 2 == 1) {
       dl = -dl;
     }
     std::vector<std::pair<PolyQ, int>> fac =
         FactorModQWithMultiplicity(PolyReduceSigned(lg->f, l));
-    PrimeIdealLocal<T> P = MakePrimeIdealLocal(*lg, fac[0].first, 1, l);
+    PrimeIdealLocal<T> P = MakePrimeIdealLocal(*lg, fac[0].first, 1, l_T);
     if (LocalVal(dl, P) != 0) {
       continue;
     }

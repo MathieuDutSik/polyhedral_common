@@ -24,7 +24,9 @@
 
   References:
   - L. C. Washington, Introduction to Cyclotomic Fields, 2nd ed., GTM 83,
-    Springer, 1997. (Dirichlet characters, generalized Bernoulli numbers)
+    Springer, 1997. (Chapter 3: the Dirichlet characters and their
+    conductors; Proposition 4.1 and Theorem 4.2: B_{n,chi} and L(1 - n, chi)
+    = -B_{n,chi} / n)
  */
 
 // The polynomials have integer coefficients, by increasing degree.
@@ -254,7 +256,7 @@ PrimitiveCharacter(DirichletGroup const &G, std::vector<int64_t> const &t) {
     if (f == 1) {
       val[0] = 0;
     }
-    return {f, val};
+    return {f, std::move(val)};
   }
 #ifdef SANITY_CHECK_CYCLOTOMIC_ARITHMETIC
   std::cerr << "CYCLO: no conductor found\n";

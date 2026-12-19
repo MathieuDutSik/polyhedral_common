@@ -504,7 +504,7 @@ T RankOneDensityCounting(SiegelJordanBlocks<Tint> const &q, PadicClass<Tint> con
   }
   int k = a.val + e_max + ((p == 2) ? 4 : 2);
   T p_T = UniversalScalarConversion<T, Tint>(p);
-  T_small_prime p_s = ResidueModulusOf(p);
+  T_small_prime p_s = UniversalScalarConversion<T_small_prime, Tint>(p);
   auto density_at = [&](int kk) -> T {
     ResidueClasses const &rc = GetResidueClasses(cache.classes, p_s, kk);
     return CountRepresentationsModPk<T, Tint>(rc, q, a, cache) /
@@ -582,13 +582,13 @@ std::optional<T> CountingDensity(std::vector<PadicClass<Tint>> const &Sigma,
         return true;
       }
     }
-    return cost * cache.orbits.get(ResidueModulusOf(p), k, j).n_orbit() > budget;
+    return cost * cache.orbits.get(UniversalScalarConversion<T_small_prime, Tint>(p), k, j).n_orbit() > budget;
   };
   auto density_at = [&](int k) -> std::optional<T> {
     if (too_expensive(k)) {
       return {};
     }
-    T_small_prime p_s = ResidueModulusOf(p);
+    T_small_prime p_s = UniversalScalarConversion<T_small_prime, Tint>(p);
     SymmetricOrbits &so = cache.orbits.get(p_s, k, j);
     int no = so.n_orbit();
     std::vector<T> state(no, T(0));

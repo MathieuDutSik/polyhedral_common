@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "MAT_Matrix.h"
+#include <optional>
 #include <vector>
 // clang-format on
 
@@ -38,9 +39,132 @@ std::vector<MyMatrix<T>> UnflattenMatrices(MyMatrix<T> const &R, int n) {
         X(i, j) = R(k, i * n + j);
       }
     }
-    res.push_back(X);
+    res.push_back(std::move(X));
   }
   return res;
+}
+
+// The rows (of length n_col) as a matrix, each entry converted to Tout.
+template <typename Tout, typename Tin>
+MyMatrix<Tout> RowsToMatrix(std::vector<std::vector<Tin>> const &rows,
+                            int n_col) {
+  MyMatrix<Tout> M(static_cast<int>(rows.size()), n_col);
+  for (size_t i = 0; i < rows.size(); i++) {
+    for (int j = 0; j < n_col; j++) {
+      M(static_cast<int>(i), j) = UniversalScalarConversion<Tout, Tin>(rows[i][j]);
+    }
+  }
+  return M;
+}
+
+// The inverse of RowsToMatrix: the rows of M, each entry converted to Tout.
+template <typename Tout, typename Tin>
+std::vector<std::vector<Tout>> MatrixToRows(MyMatrix<Tin> const &M) {
+  std::vector<std::vector<Tout>> rows(M.rows(), std::vector<Tout>(M.cols()));
+  for (int i = 0; i < M.rows(); i++) {
+    for (int j = 0; j < M.cols(); j++) {
+      rows[i][j] = UniversalScalarConversion<Tout, Tin>(M(i, j));
+    }
+  }
+  return rows;
+}
+
+/*
+  Whether the integral vector a is in the Z-lattice spanned by the rows of
+  B, the rows of B being linearly independent: the solution x of x B = a
+  over the field T is then unique, and a is in the lattice iff x is
+  integral.
+ */
+template <typename T, typename Tint>
+bool InRowLattice(MyMatrix<Tint> const &B, MyVector<Tint> const &a) {
+  std::optional<MyVector<T>> opt =
+      SolutionMat(UniversalMatrixConversion<T, Tint>(B),
+                  UniversalVectorConversion<T, Tint>(a));
+  return opt && IsIntegralVector(*opt);
+}
+
+// The block diagonal matrix of U and V (any shapes).
+template <typename T>
+MyMatrix<T> BlockDiagonal(MyMatrix<T> const &U, MyMatrix<T> const &V) {
+  MyMatrix<T> R = ZeroMatrix<T>(U.rows() + V.rows(), U.cols() + V.cols());
+  R.block(0, 0, U.rows(), U.cols()) = U;
+  R.block(U.rows(), U.cols(), V.rows(), V.cols()) = V;
+  return R;
+}
+
+// The Kronecker product U (x) V: the entry (i r_V + k, j c_V + l) is
+// U(i, j) V(k, l).
+template <typename T>
+MyMatrix<T> KroneckerProduct(MyMatrix<T> const &U, MyMatrix<T> const &V) {
+  MyMatrix<T> R(U.rows() * V.rows(), U.cols() * V.cols());
+  for (int i = 0; i < U.rows(); i++) {
+    for (int j = 0; j < U.cols(); j++) {
+      R.block(i * V.rows(), j * V.cols(), V.rows(), V.cols()) = U(i, j) * V;
+    }
+  }
+  return R;
+}
+
+// U (x) I_c, the entry (i c + k, j c + k) being U(i, j), without the
+// products of KroneckerProduct.
+template <typename T>
+MyMatrix<T> KroneckerWithIdentity(MyMatrix<T> const &U, int c) {
+  MyMatrix<T> R = ZeroMatrix<T>(U.rows() * c, U.cols() * c);
+  for (int i = 0; i < U.rows(); i++) {
+    for (int j = 0; j < U.cols(); j++) {
+      if (U(i, j) != 0) {
+        for (int k = 0; k < c; k++) {
+          R(i * c + k, j * c + k) = U(i, j);
+        }
+      }
+    }
+  }
+  return R;
+}
+
+// tr(X Y) = sum_{i,j} X(i, j) Y(j, i), without forming X Y.
+template <typename T>
+T TraceOfProduct(MyMatrix<T> const &X, MyMatrix<T> const &Y) {
+  T t(0);
+  for (int i = 0; i < X.rows(); i++) {
+    for (int j = 0; j < X.cols(); j++) {
+      t += X(i, j) * Y(j, i);
+    }
+  }
+  return t;
+}
+
+// Whether P is c I for some c (a scalar isometry sigma = +-I has the whole
+// of O(L) as centralizer).
+template <typename T> bool IsScalarMatrix(MyMatrix<T> const &P) {
+  int n = P.rows();
+  for (int i = 0; i < n; i++) {
+    for (int j = 0; j < n; j++) {
+      if (i != j && P(i, j) != 0) {
+        return false;
+      }
+    }
+    if (P(i, i) != P(0, 0)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Whether the diagonal entries of A are even integers (for an integral
+// Gram matrix: whether the lattice is even).
+template <typename T> bool IsEvenDiagonal(MyMatrix<T> const &A) {
+  for (int i = 0; i < A.rows(); i++) {
+    if (!IsInteger(A(i, i) / T(2))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Whether A is the Gram matrix of an even integral lattice.
+template <typename T> bool IsEvenIntegralGram(MyMatrix<T> const &A) {
+  return IsIntegralMatrix(A) && IsEvenDiagonal(A);
 }
 
 // clang-format off

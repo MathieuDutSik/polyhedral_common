@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "RealifiedRing.h"
+#include "MatrixUtilities.h"
 #include "ScalarNumberField.h"
 #include "MaximalOrders.h"
 #include "Shvec_exact.h"
@@ -50,7 +51,8 @@
 
   References:
   - H. Cohen, A Course in Computational Algebraic Number Theory, GTM 138,
-    Springer, 1993. (Round 2, the maximal order)
+    Springer, 1993. (Section 6.1: Definition 6.1.1, the p-radical and
+    p-maximality; Theorem 6.1.3 (Pohst-Zassenhaus); Algorithm 6.1.8, Round 2)
  */
 
 template <typename T, typename Tint> struct NumberFieldOrder {
@@ -270,31 +272,13 @@ NumberFieldOrder<T, Tint> NumberFieldOrderOfField(NumberField<T> const &K, bool 
 }
 
 /*
-  The realified multiplication by the element x of O_E on E^m: the entry
-  (a m + j, b m + j) is M_x(a, b).
- */
-template <typename T, typename Tint>
-MyMatrix<Tint> NumberFieldOrderRealified(MyMatrix<Tint> const &M, int m) {
-  int d = M.rows();
-  MyMatrix<Tint> R = ZeroMatrix<Tint>(d * m, d * m);
-  for (int a = 0; a < d; a++) {
-    for (int b = 0; b < d; b++) {
-      if (M(a, b) != 0) {
-        for (int j = 0; j < m; j++) {
-          R(a * m + j, b * m + j) = M(a, b);
-        }
-      }
-    }
-  }
-  return R;
-}
-
-/*
   The realified ring of E^m with the Hermitian form h = sum_k theta^k h_k
   (h_k on the powers of theta): B(a m + i, b m + j) = Tr(e_a h_ij
   conj(e_b)), which must be integral. W is the multiplication by theta, the
   units are the roots of unity; for d = 2, s and p are the trace and the
-  norm of e_1, so that O_E = Z[e_1] is the ring of RealifiedRing.h.
+  norm of e_1, so that O_E = Z[e_1] is the ring of RealifiedRing.h. The
+  multiplication M_x by x in O_E acts on E^m as M_x (x) I_m (the entry (a m
+  + j, b m + j) is M_x(a, b), KroneckerWithIdentity).
  */
 template <typename T, typename Tint>
 RealifiedRing<T, Tint> NumberFieldOrderRealifiedRing(NumberFieldOrder<T, Tint> const &ord, int m,
@@ -309,13 +293,13 @@ RealifiedRing<T, Tint> NumberFieldOrderRealifiedRing(NumberFieldOrder<T, Tint> c
     ring.s = ord.trace_of(e1);
     ring.p = ord.trace_of(ord.product(e1, ord.conjugate(e1))) / Tint(2);
   }
-  ring.W = NumberFieldOrderRealified<T, Tint>(ord.mult_matrix(ord.theta), m);
+  ring.W = KroneckerWithIdentity(ord.mult_matrix(ord.theta), m);
   for (int a = 0; a < d; a++) {
-    ring.l_ring_basis.push_back(NumberFieldOrderRealified<T, Tint>(ord.mult[a], m));
+    ring.l_ring_basis.push_back(KroneckerWithIdentity(ord.mult[a], m));
   }
-  ring.Conj = NumberFieldOrderRealified<T, Tint>(ord.conj, m);
+  ring.Conj = KroneckerWithIdentity(ord.conj, m);
   for (auto &u : ord.roots_of_unity) {
-    ring.l_unit.push_back(NumberFieldOrderRealified<T, Tint>(ord.mult_matrix(u), m));
+    ring.l_unit.push_back(KroneckerWithIdentity(ord.mult_matrix(u), m));
   }
   // the entries h_ij on the basis e
   MyMatrix<T> Binv = Inverse(ord.basis_theta);

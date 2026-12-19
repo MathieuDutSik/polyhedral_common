@@ -134,21 +134,24 @@ template <typename T> struct LocalOKBasisGram {
 template <typename T>
 inline LocalOKBasisGram<T>
 LocalOKGramBasis(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
-                 int64_t q) {
+                 typename underlying_z_ring<T>::ring_type const &q) {
   int r = B.rows();
   int deg = static_cast<int>(lg.f.size()) - 1;
   std::vector<MyMatrix<T>> Spow{IdentityMat<T>(r)};
   for (int t = 1; t < deg; t++) {
     Spow.push_back(Spow.back() * lg.S);
   }
+  using Tint = typename underlying_z_ring<T>::ring_type;
   std::vector<MyVector<T>> chosen =
-      LocalModuleBasis(Spow, r / deg, ResidueModulusOf(q));
-  return {chosen, LocalOKGramFromVectors(B, lg, chosen)};
+      LocalModuleBasis(Spow, r / deg, UniversalScalarConversion<T_small_prime, Tint>(q));
+  std::vector<std::vector<ElemE<T>>> H = LocalOKGramFromVectors(B, lg, chosen);
+  return {std::move(chosen), std::move(H)};
 }
 
 template <typename T>
 inline std::vector<std::vector<ElemE<T>>>
-LocalOKGram(MyMatrix<T> const &B, LocalGenerator<T> const &lg, int64_t q) {
+LocalOKGram(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
+            typename underlying_z_ring<T>::ring_type const &q) {
   return LocalOKGramBasis(B, lg, q).H;
 }
 

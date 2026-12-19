@@ -43,7 +43,9 @@
   - C. L. Siegel, Über die analytische Theorie der quadratischen Formen, Ann. of
     Math. (2) 36 (1935), 527-606. (the mass formula)
   - L. C. Washington, Introduction to Cyclotomic Fields, 2nd ed., GTM 83,
-    Springer, 1997. (generalized Bernoulli numbers, L-values)
+    Springer, 1997. (Chapter 4, p. 30: the functional equation of L(s, chi);
+    Proposition 4.1 and Theorem 4.2: the generalized Bernoulli numbers and
+    the L-values)
  */
 
 //

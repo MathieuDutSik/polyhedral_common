@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "ResidueArithmeticLegacy.h"
+#include "MatrixUtilities.h"
 #include "FiniteMatrixGroupFund.h"
 #include "MAT_MatrixPolynomial.h"
 #include "ResidueArithmetic.h"
@@ -336,16 +337,13 @@ AbelianGroupComponents(MyMatrix<T> const &A,
  */
 template <typename T>
 void CheckIsometryInput(MyMatrix<T> const &A, MyMatrix<T> const &g) {
-  int n = A.rows();
   if (!IsSymmetricMatrix(A) || !IsIntegralMatrix(A) || !IsIntegralMatrix(g)) {
     std::cerr << "ISOM_MASS: A must be symmetric integral and g integral\n";
     throw TerminalException{1};
   }
-  for (int i = 0; i < n; i++) {
-    if (!IsInteger(A(i, i) / T(2))) {
-      std::cerr << "ISOM_MASS: the lattice must be even\n";
-      throw TerminalException{1};
-    }
+  if (!IsEvenDiagonal(A)) {
+    std::cerr << "ISOM_MASS: the lattice must be even\n";
+    throw TerminalException{1};
   }
   if (g.transpose() * A * g != A) {
     std::cerr << "ISOM_MASS: g^T A g is not A\n";

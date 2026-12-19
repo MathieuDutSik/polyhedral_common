@@ -28,6 +28,8 @@
   - J. H. Conway and N. J. A. Sloane, Low-dimensional lattices. IV. The mass
     formula, Proc. Roy. Soc. London Ser. A 419 (1988), 259-286. (the mass
     formula)
+  - The Sage Developers, SageMath, the Sage Mathematics Software System,
+    https://www.sagemath.org. (the local symbols, the standard mass)
  */
 
 // The diagonal factor M_p(species) of Conway-Sloane, Table 2.

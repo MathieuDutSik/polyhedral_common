@@ -41,8 +41,9 @@
   Hermitian masses.
 
   References:
-  - O. T. O'Meara, Introduction to Quadratic Forms, Grundlehren 117, Springer,
-    1963. (Jordan splittings of quadratic lattices)
+  - O. T. O'Meara, Introduction to Quadratic Forms, Grundlehren 117,
+    Springer, 1963. (Section 91C: Jordan splittings; Theorem 91:9: two Jordan
+    splittings have the same type)
   - R. Jacobowitz, Hermitian forms over local fields, Amer. J. Math. 84 (1962),
     441-465. (Jordan splittings of Hermitian lattices)
   - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer

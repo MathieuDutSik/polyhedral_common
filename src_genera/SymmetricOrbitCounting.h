@@ -41,7 +41,8 @@
 
   References:
   - Y. Kitaoka, Arithmetic of Quadratic Forms, Cambridge Tracts in Math. 106,
-    Cambridge University Press, 1993. (local densities, Jordan invariants)
+    Cambridge University Press, 1993. (Section 5.3: Jordan decompositions;
+    Section 5.6: the local densities)
  */
 
 // The Jordan invariants of a symmetric j x j matrix modulo p^k, p odd, as a

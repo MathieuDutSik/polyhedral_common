@@ -9,6 +9,7 @@
 #include "CyclotomicArithmetic.h"
 #include "ScalarAbelianField.h"
 #include "ScalarPolynomialModQ.h"
+#include "LocalJordanBlock.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -67,12 +68,19 @@
   - R. Jacobowitz, Hermitian forms over local fields, Amer. J. Math. 84 (1962),
     441-465. (local hermitian invariants)
   - M. Kirschmer, Definite quadratic and hermitian forms with small class
-    number, Habilitation thesis, RWTH Aachen, 2016. (local genus symbols)
+    number, Habilitation thesis, RWTH Aachen, 2016. (Section 3.3: Definition
+    3.3.1, Jordan decompositions and Jordan type; Theorem 3.3.6, the blocks
+    at the good primes; Definition 3.3.14 and Theorem 3.3.18 (after
+    Jacobowitz), the ramified dyadic primes; Corollary 3.3.20, the modular
+    blocks; Theorem 3.2.3 and Remark 3.4.2(3), the spaces and the product
+    formula)
   - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
     algebra and number theory packages for the Julia programming language, ISSAC
     2017, 157-164. (hermitian_genera)
   - L. C. Washington, Introduction to Cyclotomic Fields, 2nd ed., GTM 83,
-    Springer, 1997. (primes of cyclotomic fields)
+    Springer, 1997. (Theorem 2.13: the primes over p prime to n; Proposition
+    2.15: the ramification in Q(zeta_n) / Q(zeta_n)^+; Theorem 3.7: e, f and
+    g from the characters)
  */
 
 struct HermPrimeData {
@@ -130,12 +138,12 @@ inline HermPrimeData HermPrimesAbove(int64_t d_in, int64_t l) {
 // A local symbol: the Jordan blocks (scale, rank, det), and at a dyadic
 // ramified prime the norm valuation of each block.
 struct HermLocalSymbol {
-  std::vector<std::array<int, 3>> blocks;
+  std::vector<LocalJordanBlock> blocks;
   std::vector<int> norms;
   int det() const {
     int res = 1;
     for (auto const &b : blocks) {
-      res *= b[2];
+      res *= b.det;
     }
     return res;
   }
@@ -155,7 +163,7 @@ inline std::vector<int> HermDyadicNi(HermLocalSymbol const &g) {
     // the norms may be negative: no value of best can mean "not set"
     int best = 0;
     for (size_t j = 0; j < t; j++) {
-      int v = 2 * std::max(0, g.blocks[i][0] - g.blocks[j][0]) + 2 * g.norms[j];
+      int v = 2 * std::max(0, g.blocks[i].scale - g.blocks[j].scale) + 2 * g.norms[j];
       if (j == 0 || v < best) {
         best = v;
       }
@@ -176,8 +184,8 @@ inline bool HermDyadicEquivalent(HermLocalSymbol const &g1,
     return false;
   }
   for (size_t i = 0; i < t; i++) {
-    bool normal1 = g1.blocks[i][0] == 2 * g1.norms[i];
-    bool normal2 = g2.blocks[i][0] == 2 * g2.norms[i];
+    bool normal1 = g1.blocks[i].scale == 2 * g1.norms[i];
+    bool normal2 = g2.blocks[i].scale == 2 * g2.norms[i];
     if (normal1 != normal2) {
       return false;
     }
@@ -188,10 +196,10 @@ inline bool HermDyadicEquivalent(HermLocalSymbol const &g1,
   }
   int d1 = 1, d2 = 1;
   for (size_t i = 0; i + 1 < t; i++) {
-    d1 *= g1.blocks[i][2];
-    d2 *= g2.blocks[i][2];
+    d1 *= g1.blocks[i].det;
+    d2 *= g2.blocks[i].det;
     if (d1 * d2 != 1 &&
-        2 * (e - 1) < ni1[i] + ni1[i + 1] - 2 * g1.blocks[i][0]) {
+        2 * (e - 1) < ni1[i] + ni1[i + 1] - 2 * g1.blocks[i].scale) {
       return false;
     }
   }
@@ -239,8 +247,7 @@ HermitianLocalGenera(HermPrimeData const &pd, int n, int min_scale,
     if (pd.kind != PrimeIdealType::Ramified) {
       HermLocalSymbol g;
       for (auto const &[s, r] : sr) {
-        int det = (pd.kind == PrimeIdealType::Inert && (s * r) % 2 != 0) ? -1 : 1;
-        g.blocks.push_back({s, r, det});
+        g.blocks.push_back({s, r, ForcedBlockDet(pd.kind, s, r)});
       }
       res.push_back(g);
       continue;

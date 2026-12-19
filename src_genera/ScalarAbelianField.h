@@ -7,6 +7,7 @@
 #include "ResidueArithmetic.h"
 #include "CyclotomicArithmetic.h"
 #include "PrimeType.h"
+#include "TypeConversion.h"
 #include <algorithm>
 #include <cstdint>
 #include <iostream>
@@ -25,7 +26,9 @@
 
   References:
   - L. C. Washington, Introduction to Cyclotomic Fields, 2nd ed., GTM 83,
-    Springer, 1997. (Dirichlet characters, decomposition of primes)
+    Springer, 1997. (Theorems 3.5 and 3.7, Corollary 3.6: the ramification
+    and the splitting from the group of characters; Theorem 4.3: zeta_K as
+    the product of the L(s, chi))
  */
 
 struct AbelianField {
@@ -68,7 +71,7 @@ inline AbelianField MakeAbelianCMField(int64_t n,
     std::cerr << "CYCLO: -1 is in H, the field is not CM\n";
     throw TerminalException{1};
   }
-  return {n, H};
+  return {n, std::move(H)};
 }
 
 inline int64_t AbelianFieldDegree(AbelianField const &F) {
@@ -98,20 +101,31 @@ struct PrimeDecompositionData {
   int g;
 };
 
+/*
+  The prime q (a Tint, as the primes of the determinants) enters only
+  through its residue modulo the conductors, which divide the modulus G.d
+  of the characters, and through whether it divides them, which needs
+  q <= G.d.
+ */
+template <typename Tint>
 inline PrimeDecompositionData
 PrimeDecompositionCharacters(DirichletGroup const &G,
                              std::vector<std::vector<int64_t>> const &X,
-                             int64_t q) {
+                             Tint const &q) {
+  Tint d_T = UniversalScalarConversion<Tint, int64_t>(G.d);
+  int64_t q_mod = UniversalScalarConversion<int64_t, Tint>(q % d_T);
+  // q itself when it may divide a conductor, 0 otherwise
+  int64_t q_div = (q <= d_T) ? UniversalScalarConversion<int64_t, Tint>(q) : 0;
   int64_t n_unr = 0;
   int64_t f = 1;
   for (auto const &t : X) {
     std::pair<int64_t, std::vector<int64_t>> prim = PrimitiveCharacter(G, t);
     int64_t cond = prim.first;
-    if (cond % q == 0) {
+    if (q_div != 0 && cond % q_div == 0) {
       continue;
     }
     n_unr++;
-    int64_t ex = prim.second[q % cond];
+    int64_t ex = prim.second[q_mod % cond];
     int64_t ord = G.e / std::gcd(G.e, ex);
     f = std::lcm(f, ord);
   }
@@ -154,8 +168,9 @@ struct CMPrimeDecomposition {
   PrimeIdealType type;
 };
 
+template <typename Tint>
 inline CMPrimeDecomposition DecomposePrimeCM(AbelianField const &F,
-                                             int64_t q) {
+                                             Tint const &q) {
   DirichletGroup G = ComputeDirichletGroup(F.n);
   CMPrimeDecomposition res;
   res.E = PrimeDecompositionCharacters(G, FieldCharacters(G, F.H, false), q);

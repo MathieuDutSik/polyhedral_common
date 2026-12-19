@@ -15,9 +15,9 @@
 
   References:
   - H. Cohen, A Course in Computational Algebraic Number Theory, GTM 138,
-    Springer, 1993: Newton's identities for the power sums of the roots
-    (Section 4.3) and the discriminant as the determinant of the trace
-    form (Section 4.4).
+    Springer, 1993. (Section 4.3, Proposition 4.3.3: Newton's formulas for
+    the power sums of the roots; Section 4.4, Propositions 4.4.1 and 4.4.4:
+    the discriminant as the determinant of the trace form)
  */
 
 // Tr(theta^k), k = 0, ..., kmax, theta a root of the monic f, from the

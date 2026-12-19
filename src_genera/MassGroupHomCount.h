@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "GenusEnumeration.h"
+#include "MatrixUtilities.h"
 #include "GenusEnumerationGroup.h"
 #include "GenusEnumerationOdd.h"
 #include "MassGenus.h"
@@ -247,10 +248,7 @@ std::optional<T> HomomorphismGenusMass(MyMatrix<T> const &A,
   using Tmass = typename GenusEnumerationResult<T, Tint, Tgroup>::Tmass;
   T mass = GenusMass<T, Tint>(A);
   GenusMethods methods;
-  bool even = true;
-  for (int i = 0; i < A.rows(); i++) {
-    even = even && IsInteger(A(i, i) / T(2));
-  }
+  bool even = IsEvenDiagonal(A);
   GenusEnumerationResult<T, Tint, Tgroup> genus =
       even ? GenusEnumeration<T, Tint, Tgroup>(
                  std::vector<MyMatrix<T>>{A}, MassToGroupField<Tmass>(mass),

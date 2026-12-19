@@ -47,8 +47,9 @@
   - M. Kneser, Klassenzahlen indefiniter quadratischer Formen in drei oder mehr
     Veränderlichen, Arch. Math. 7 (1956), 323-332. (spinor genera and indefinite
     classes)
-  - J. W. S. Cassels, Rational Quadratic Forms, Academic Press, 1978. (spinor
-    genera, strong approximation)
+  - J. W. S. Cassels, Rational Quadratic Forms, Academic Press, 1978.
+    (Chapter 10, Section 7, Theorem 7.1: strong approximation; Chapter 11,
+    Theorem 1.4: for n >= 3 an indefinite spinor genus is one class)
   - D. Simon, Solving quadratic equations using reduced unimodular quadratic
     forms, Math. Comp. 74 (2005), 1531-1543. (indefinite LLL)
  */
@@ -81,7 +82,7 @@ std::optional<MyMatrix<T>> GenusIndefiniteNeighbor(MyMatrix<Tint> const &G,
                                                    size_t max_lines,
                                                    std::ostream &os) {
   int n = G.rows();
-  T_small_prime l = ResidueModulusOf(l_T);
+  T_small_prime l = UniversalScalarConversion<T_small_prime, Tint>(l_T);
   auto try_line = [&](ModVector const &v) -> std::optional<MyMatrix<T>> {
     std::optional<GenusNeighborBasis<T, Tint>> opt =
         GenusNeighborKernel<T, Tint>(G, v, l, os);

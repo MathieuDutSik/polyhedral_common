@@ -40,10 +40,16 @@
   References:
   - M. Kirschmer, Definite quadratic and hermitian forms with small class
     number, Habilitation thesis, RWTH Aachen, 2016. (Lemma 3.5.2)
-  - O. T. O'Meara, Introduction to Quadratic Forms, Grundlehren 117, Springer,
-    1963. (91:2)
-  - I. Reiner, Maximal Orders, London Math. Soc. Monographs 5, Academic Press,
-    1975. (maximal orders)
+  - O. T. O'Meara, Introduction to Quadratic Forms, Grundlehren 117,
+    Springer, 1963. (Section 91A, Theorem 91:2: the a-maximal lattices on V
+    are isometric)
+  - I. Reiner, Maximal Orders, London Math. Soc. Monographs 5, Academic
+    Press, 1975. (Corollary 10.4: the existence of maximal orders; Section
+    12, Theorem 12.8: the unique maximal order of a local skewfield; Section
+    17: the maximal orders of M_r(D) over a complete local ring; Chapter 4,
+    Sections 15-16: Morita equivalence)
+  - G. Shimura, Arithmetic of unitary groups, Ann. of Math. (2) 79 (1964),
+    369-409. (the maximal lattices)
  */
 
 // The commutant End_G(M) cap M_n(Z), on the columns.

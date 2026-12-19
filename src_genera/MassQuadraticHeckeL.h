@@ -40,9 +40,16 @@
 
   References:
   - J. Neukirch, Algebraic Number Theory, Grundlehren 322, Springer, 1999.
-    (Hecke L-functions, conductors)
-  - O. T. O'Meara, Introduction to Quadratic Forms, Grundlehren 117, Springer,
-    1963. (the quadratic defect)
+    (Chapter VII: Section 6, (6.8)-(6.9), the Dirichlet characters and their
+    conductors; Section 8, Theorem 8.5, the functional equation of the Hecke
+    L-series; Section 10, Corollary 10.5, zeta_L = zeta_K prod L(chi);
+    Section 11, (11.9), the conductor-discriminant formula; Chapter V, (1.6),
+    the local conductor)
+  - O. T. O'Meara, Introduction to Quadratic Forms, Grundlehren 117,
+    Springer, 1963. (Section 63A, 63:2-63:5: the quadratic defect; 63:3: a
+    unit of defect 4o gives the unramified quadratic extension)
+  - T. Dokchitser, Computing special values of motivic L-functions, Experiment.
+    Math. 13 (2004), 137-149. (the L-values by the functional equation)
  */
 struct QuadHeckePrime {
   int f;
@@ -60,7 +67,7 @@ template <typename T> struct QuadHeckeCharacter {
   Tint D_K;
   Tint norm_conductor;
   // 2 and the primes of disc(f) and of N(d); they go into residue
-  // arithmetic, so they are at most 2^62 (ResidueModulusOf)
+  // arithmetic, so they are below 2^63 (ResToSigned)
   std::set<int64_t> bad;
   std::map<int64_t, std::vector<QuadHeckePrime>> primes;
 };
@@ -391,7 +398,7 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
       Tint num = T_abs(GetNumerator_z(x));
       if (num > 1) {
         for (Tint const &p : FactorsInt(num)) {
-          bad.insert(ResToSigned(ResidueModulusOf(p)));
+          bad.insert(ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(p)));
         }
       }
     }
@@ -401,7 +408,7 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
   // the residue degree by the classes modulo N (residue_degree) needs p
   // prime to N
   for (Tint const &p : FactorsInt(UniversalScalarConversion<Tint, int64_t>(FK.n))) {
-    bad.insert(ResToSigned(ResidueModulusOf(p)));
+    bad.insert(ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(p)));
   }
   res.bad = bad;
   // D_K from the characters
@@ -474,9 +481,11 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
         }
         return dp;
       };
-      std::optional<LocalGenerator<T>> lg = FindLocalGenerator(B, Omega, p);
+      // p a prime of the conductor or of the sieve, in residue arithmetic
+      Tint p_T = UniversalScalarConversion<Tint, int64_t>(p);
+      std::optional<LocalGenerator<T>> lg = FindLocalGenerator(B, Omega, p_T);
       if (lg) {
-        ElemE<T> dp = disc_of(*lg, LocalOKGram(B, *lg, p));
+        ElemE<T> dp = disc_of(*lg, LocalOKGram(B, *lg, p_T));
         for (auto const &[g, e] :
              FactorModQWithMultiplicity(PolyReduceSigned(lg->f, p))) {
           bps.push_back({*lg, g, e, dp});
@@ -484,7 +493,7 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
       } else {
         // a common index divisor: a generator for each prime
         std::optional<std::vector<PrimeLocalGenerator<T>>> pgs =
-            PrimeLocalGenerators(B, Omega, p,
+            PrimeLocalGenerators(B, Omega, p_T,
                                  PrimeDecompositionCharacters(G, XK, p), false);
         if (!pgs) {
           return {};
@@ -499,7 +508,7 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
         PolyQ const &g = bp.g;
         int e = bp.e;
         ElemE<T> const &dp = bp.dp;
-        PrimeIdealLocal<T> P = MakePrimeIdealLocal(bp.lg, g, e, p);
+        PrimeIdealLocal<T> P = MakePrimeIdealLocal(bp.lg, g, e, p_T);
         int fr = P.f_res;
         int v = LocalVal(dp, P);
         // the unit part, when v is even

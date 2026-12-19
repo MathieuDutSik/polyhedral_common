@@ -63,7 +63,10 @@
     algebra and number theory packages for the Julia programming language, ISSAC
     2017, 157-164. (representative)
   - M. Kirschmer, Definite quadratic and hermitian forms with small class
-    number, Habilitation thesis, RWTH Aachen, 2016. (Lemma 3.5.2, Theorem 3.3.6)
+    number, Habilitation thesis, RWTH Aachen, 2016. (Lemma 3.5.2: the maximal
+    lattices form one genus; Theorem 3.3.6 and, at the ramified dyadic
+    primes, Theorem 3.3.18; Remark 3.4.2(3): the definite space <1, ..., 1,
+    d>; Algorithms 3.5.4-3.5.7: the maximal lattice and the descent)
  */
 
 // The primes of O_E above each ell, kept so that their indices stay fixed.
@@ -153,7 +156,7 @@ inline bool HermLocalSymbolEquivalent(HermLocalSymbol const &a,
     return false;
   }
   for (size_t i = 0; i < t; i++) {
-    if (a.blocks[i][0] != b.blocks[i][0] || a.blocks[i][1] != b.blocks[i][1]) {
+    if (a.blocks[i].scale != b.blocks[i].scale || a.blocks[i].rank != b.blocks[i].rank) {
       return false;
     }
   }
@@ -165,7 +168,7 @@ inline bool HermLocalSymbolEquivalent(HermLocalSymbol const &a,
   }
   if (!dyadic) {
     for (size_t i = 0; i < t; i++) {
-      if (a.blocks[i][0] % 2 == 0 && a.blocks[i][2] != b.blocks[i][2]) {
+      if (a.blocks[i].scale % 2 == 0 && a.blocks[i].det != b.blocks[i].det) {
         return false;
       }
     }
@@ -183,7 +186,7 @@ inline bool HermLocalSymbolEquivalent(HermLocalSymbol const &a,
 inline int HermLocalSymbolVolume(HermLocalSymbol const &a) {
   int v = 0;
   for (auto const &bl : a.blocks) {
-    v += bl[0] * bl[1];
+    v += bl.scale * bl.rank;
   }
   return v;
 }
@@ -565,7 +568,7 @@ HermBlockHyperplanes(HermLatticeData<T, Tint> const &L, MyMatrix<T> const &A,
   bool ramified = P.type == PrimeIdealType::Ramified;
   std::vector<int> l_scale;
   for (auto const &bl : sym.blocks) {
-    l_scale.push_back(bl[0]);
+    l_scale.push_back(bl.scale);
   }
   std::sort(l_scale.begin(), l_scale.end());
   std::vector<ModVector> res;
@@ -806,7 +809,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
     PrimeIdeal<Tint> const &P = cache.at(ref.ell)[ref.i_P];
     int rk = 0;
     for (auto const &b : input.l_sym[i].blocks) {
-      rk += b[1];
+      rk += b.rank;
     }
     if (rk != m) {
       std::cerr << "HERMSEED: a local symbol is not of rank " << m << "\n";
@@ -1123,7 +1126,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
               bool split = l_prime[side].type == PrimeIdealType::Split;
               size_t max_forms = (split && ls.F.q > 1000) ? 1000 : 100000;
               std::vector<ModVector> l_form_span = HermFormHyperplanes(
-                  L, l_prime, side, ls, sym_L.blocks[0][0], max_forms);
+                  L, l_prime, side, ls, sym_L.blocks[0].scale, max_forms);
               l_form.insert(l_form.end(), l_form_span.begin(), l_form_span.end());
             }
             size_t n_form = l_form.size();

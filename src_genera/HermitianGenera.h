@@ -51,7 +51,12 @@
     algebra and number theory packages for the Julia programming language, ISSAC
     2017, 157-164. (hermitian_genera)
   - M. Kirschmer, Definite quadratic and hermitian forms with small class
-    number, Habilitation thesis, RWTH Aachen, 2016. (the local genus symbols)
+    number, Habilitation thesis, RWTH Aachen, 2016. (Section 3.3: Definition
+    3.3.1, Jordan decompositions and Jordan type; Theorem 3.3.6, the blocks
+    at the good primes; Definition 3.3.14 and Theorem 3.3.18 (after
+    Jacobowitz), the ramified dyadic primes; Corollary 3.3.20, the modular
+    blocks; Theorem 3.2.3 and Remark 3.4.2(3), the spaces and the product
+    formula)
   - R. Jacobowitz, Hermitian forms over local fields, Amer. J. Math. 84 (1962),
     441-465. (the local Hermitian lattices)
  */
@@ -118,7 +123,6 @@ HermLocalGenera(NumberFieldOrder<T, Tint> const &ord,
                 int m, HermGeneraBounds const &bd) {
   PrimeIdeal<Tint> const &P = l_prime[i_P];
   bool ramified = P.type == PrimeIdealType::Ramified;
-  bool inert = P.type == PrimeIdealType::Inert;
   bool dyadic = ramified && P.ell == 2;
   std::vector<std::vector<std::array<int, 2>>> l_sr;
   HermGeneraScaleRanks(m, bd.min_scale, bd.max_scale, bd.det_val, l_sr);
@@ -127,8 +131,7 @@ HermLocalGenera(NumberFieldOrder<T, Tint> const &ord,
     for (auto const &g : l_sr) {
       HermLocalSymbol sym;
       for (auto const &b : g) {
-        int d = (inert && (b[0] * b[1]) % 2 != 0) ? -1 : 1;
-        sym.blocks.push_back({b[0], b[1], d});
+        sym.blocks.push_back({b[0], b[1], ForcedBlockDet(P.type, b[0], b[1])});
       }
       res.push_back(sym);
     }

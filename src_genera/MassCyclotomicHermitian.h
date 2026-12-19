@@ -10,6 +10,7 @@
 #include "CheckedArithmetic.h"
 #include "LocalGramOverOK.h"
 #include "LocalJordan.h"
+#include "LocalFactorNonDyadic.h"
 #include "ClassicalGroupOrders.h"
 #include "ScalarPolynomialModQ.h"
 #include "ArithmeticFunctions.h"
@@ -77,10 +78,13 @@
     algebra and number theory packages for the Julia programming language, ISSAC
     2017, 157-164. (Mass.jl)
   - M. Kirschmer, Definite quadratic and hermitian forms with small class
-    number, Habilitation thesis, RWTH Aachen, 2016. (the genus symbol)
+    number, Habilitation thesis, RWTH Aachen, 2016. (Definition 3.3.14 and
+    Theorem 3.3.18: the genus symbol at the ramified dyadic prime;
+    Proposition 4.3.5: the chain method; Theorem 4.5.1: the maximal lattices)
   - L. C. Washington, Introduction to Cyclotomic Fields, 2nd ed., GTM 83,
-    Springer, 1997. (Dirichlet L-values, generalized Bernoulli numbers, the
-    class number formula)
+    Springer, 1997. (Theorems 4.2 and 4.3: the L-values and zeta_K as a
+    product of L-series; Theorem 4.17 and Corollary 4.13: the class number
+    formula h^- = Q w prod (-B_{1,chi} / 2))
  */
 
 
@@ -223,18 +227,20 @@ inline T RankOneHermitianMassAbelian(AbelianField const &F) {
 
 /*
   The Jordan data of h at a prime of K over q: the type of the prime of E
-  over it (PrimeType.h), the residue degree of the prime of K and the list
-  of (scale, rank) in increasing scales.
+  over it (PrimeType.h), the residue degree of the prime of K and the
+  Jordan blocks in increasing scales (LocalJordanBlock.h), with their
+  forced det at a prime unramified over K and det 0 at a ramified one.
  */
 struct HermitianLocalJordan {
   PrimeIdealType type;
   int f_K;
-  std::vector<std::pair<int, int>> blocks;
+  std::vector<LocalJordanBlock> blocks;
 };
 
 // v_q of the index [L + span(rows of M) : L], M rational, L = Z^r.
 template <typename T>
-inline int ValuationIndexOverlattice(MyMatrix<T> const &M, int64_t q) {
+inline int ValuationIndexOverlattice(MyMatrix<T> const &M,
+                                     typename underlying_z_ring<T>::ring_type const &q) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   int r = M.cols();
   Tint D(1);
@@ -270,9 +276,11 @@ template <typename T>
 inline HermitianLocalJordan
 JordanFromIdempotent(MyMatrix<T> const &B, MyMatrix<T> const &E,
                      MyMatrix<T> const &Pi, int f_res, int e_ram,
-                     int delta, PrimeIdealType type, int f_K, int64_t q,
+                     int delta, PrimeIdealType type, int f_K,
+                     typename underlying_z_ring<T>::ring_type const &q,
                      int bound) {
-  T_small_prime q_u = static_cast<T_small_prime>(q);
+  using Tint = typename underlying_z_ring<T>::ring_type;
+  T_small_prime q_u = UniversalScalarConversion<T_small_prime, Tint>(q);
   ModMatrix Emod = ModMatrixOfMatrix(E, q_u);
   int m = static_cast<int>(RankModPrime(Emod, q_u)) / (e_ram * f_res);
   HermitianLocalJordan hj;
@@ -305,7 +313,11 @@ JordanFromIdempotent(MyMatrix<T> const &B, MyMatrix<T> const &E,
     counts[0] += m - n_pos;
   }
   for (auto &kv : counts) {
-    hj.blocks.push_back({kv.first - delta, kv.second});
+    int s = kv.first - delta;
+    int det = (type == PrimeIdealType::Ramified)
+                  ? 0
+                  : ForcedBlockDet(type, s, kv.second);
+    hj.blocks.push_back({s, kv.second, det});
   }
   return hj;
 }
@@ -313,26 +325,31 @@ JordanFromIdempotent(MyMatrix<T> const &B, MyMatrix<T> const &E,
 template <typename T>
 inline std::vector<HermitianLocalJordan>
 HermitianJordanAtPrime(MyMatrix<T> const &B, MyMatrix<T> const &S,
-                       int64_t d, int64_t q) {
+                       int64_t d,
+                       typename underlying_z_ring<T>::ring_type const &q) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   int r = B.rows();
+  // the residue arithmetic: the q-part of the conductor d, the order of q
+  // modulo the rest, the factors of Phi modulo q
+  T_small_prime q_u = UniversalScalarConversion<T_small_prime, Tint>(q);
+  int64_t ql = ResToSigned(q_u);
   int64_t qa = 1;
   int64_t dp = d;
-  while (dp % q == 0) {
-    dp /= q;
-    qa *= q;
+  while (dp % ql == 0) {
+    dp /= ql;
+    qa *= ql;
   }
   int a = 0;
-  for (int64_t x = qa; x > 1; x /= q) {
+  for (int64_t x = qa; x > 1; x /= ql) {
     a++;
   }
-  int64_t e_ram = (qa == 1) ? 1 : qa / q * (q - 1);
-  int64_t delta = (qa == 1) ? 0 : a * e_ram - qa / q;
-  int f = MultiplicativeOrder(q, dp);
+  int64_t e_ram = (qa == 1) ? 1 : qa / ql * (ql - 1);
+  int64_t delta = (qa == 1) ? 0 : a * e_ram - qa / ql;
+  int f = MultiplicativeOrder(ql, dp);
   PolyZ<Tint> PhiD = CyclotomicPolynomial<Tint>(static_cast<int>(d));
   PolyZ<Tint> PhiDp = CyclotomicPolynomial<Tint>(static_cast<int>(dp));
   std::vector<PolyQ> gs =
-      EqualDegreeFactorization(PolyReduceSigned(PhiDp, q), f);
+      EqualDegreeFactorization(PolyReduceSigned(PhiDp, q_u), f);
   // the precision: beyond the exponent of the discriminant group at q
   int vdet = RationalValuation(DeterminantMat(B), q);
   int N = vdet + 4;
@@ -340,7 +357,7 @@ HermitianJordanAtPrime(MyMatrix<T> const &B, MyMatrix<T> const &S,
   MyMatrix<T> Id = IdentityMat<T>(r);
   MyMatrix<T> Pi;
   if (qa == 1) {
-    Pi = Id * UniversalScalarConversion<T, int64_t>(q);
+    Pi = Id * UniversalScalarConversion<T, Tint>(q);
   } else {
     MyMatrix<T> Sd = Id;
     for (int64_t i = 0; i < dp; i++) {
@@ -383,38 +400,13 @@ HermitianJordanAtPrime(MyMatrix<T> const &B, MyMatrix<T> const &S,
   return res;
 }
 
+// The local factor at a prime of E unramified over K (LocalFactorNonDyadic.h).
 template <typename T>
 inline T HermitianLocalFactorUnramified(HermitianLocalJordan const &hj,
-                                                int64_t q) {
-  if (hj.blocks.size() <= 1) {
-    return T(1);
-  }
-  T qK = MyPow<T>(UniversalScalarConversion<T, int64_t>(q), hj.f_K);
-  int m = 0;
-  for (auto &b : hj.blocks) {
-    m += b.second;
-  }
-  T f = HermitianGroupOrderNormalized<T>(hj.type, m, qK);
-  int64_t N = 0;
-  int before = 0;
-  for (size_t i = 0; i < hj.blocks.size(); i++) {
-    int s = hj.blocks[i].first;
-    int mi = hj.blocks[i].second;
-    int after = m - before - mi;
-    N += static_cast<int64_t>(s) * mi * (before - after);
-    f /= HermitianGroupOrderNormalized<T>(hj.type, mi, qK);
-    before += mi;
-  }
-  T qpow(1);
-  T qK_T = qK;
-  for (int64_t i = 0; i < (N >= 0 ? N : -N); i++) {
-    if (N >= 0) {
-      qpow *= qK_T;
-    } else {
-      qpow /= qK_T;
-    }
-  }
-  return qpow * f;
+                                        typename underlying_z_ring<T>::ring_type const &q) {
+  using Tint = typename underlying_z_ring<T>::ring_type;
+  T qK = MyPow<T>(UniversalScalarConversion<T, Tint>(q), hj.f_K);
+  return HermitianLocalFactorNonDyadic<T>(hj.type, hj.blocks, qK, 1);
 }
 
 /*
@@ -447,7 +439,8 @@ template <typename T> struct HermitianLocalGram {
 template <typename T>
 inline HermitianLocalGram<T>
 ComputeHermitianLocalGram(MyMatrix<T> const &B,
-                          MyMatrix<T> const &S, int64_t d, int64_t q) {
+                          MyMatrix<T> const &S, int64_t d,
+                          typename underlying_z_ring<T>::ring_type const &q) {
   NumberField<T> K = NumberFieldCyclotomic<T>(d);
   LocalGenerator<T> lg{S, K.Phi, K.conj};
   return {K, LocalOKGram(B, lg, q)};
@@ -792,7 +785,7 @@ inline bool GDIsLocallyIsometric(std::vector<GDSymbolEntry<T>> const &S1,
  */
 template <typename T>
 inline T HermitianDyadicChainFactor(std::vector<std::vector<ElemE<T>>> const &H,
-                                    GenericDyadic<T> const &C, int64_t qK) {
+                                    GenericDyadic<T> const &C, T const &qK) {
   NumberField<T> const &K = C.K;
   int m = static_cast<int>(H.size());
   std::vector<std::vector<size_t>> lines = GDLines(m, C.reps.size());
@@ -839,8 +832,8 @@ inline T HermitianDyadicChainFactor(std::vector<std::vector<ElemE<T>>> const &H,
     if (GDIsLocalNorm(det, C)) {
       return T(1);
     }
-    T qm = MyPow<T>(UniversalScalarConversion<T, int64_t>(qK), m);
-    return (qm - 1) / UniversalScalarConversion<T, int64_t>(2 * qK + 2);
+    T qm = MyPow<T>(qK, m);
+    return (qm - 1) / (2 * qK + 2);
   };
   int nL = GDNormVal(H, C);
   auto find_over = [&](std::vector<std::vector<ElemE<T>>> const &H0)
@@ -898,7 +891,7 @@ template <typename T>
 inline std::optional<T>
 HermitianLocalFactorDyadic(MyMatrix<T> const &B,
                            MyMatrix<T> const &S, int64_t d) {
-  HermitianLocalGram<T> hlg = ComputeHermitianLocalGram(B, S, d, int64_t(2));
+  HermitianLocalGram<T> hlg = ComputeHermitianLocalGram(B, S, d, 2);
   // the prime 1 - zeta, alone over 2, of residue field F_2 and relative
   // different exponent 2
   GenericDyadic<T> C;
@@ -915,7 +908,7 @@ HermitianLocalFactorDyadic(MyMatrix<T> const &B,
   C.d = 2;
   C.f = 1;
   C.reps = {ElemE<T>(C.K.deg, T(0)), C.one};
-  return HermitianDyadicChainFactor(hlg.H, C, int64_t(2));
+  return HermitianDyadicChainFactor(hlg.H, C, T(2));
 }
 
 /*
@@ -930,34 +923,18 @@ inline T HermitianRamifiedOddFactor(std::vector<std::vector<ElemE<T>>> const &H,
                                     Fval const &val,
                                     ElemE<T> const &pipibar, T const &qK,
                                     Fclass const &unit_class) {
-  int m = static_cast<int>(H.size());
-  // the Jordan splitting, the blocks of a scale gathered with their
-  // determinant
-  std::map<int, std::pair<int, ElemE<T>>> blocks;  // scale -> (rank, det)
+  // the Jordan splitting, its components of increasing scales; the
+  // class of the determinant of a component of even scale s and rank m_i:
+  // det = (pi pi-bar)^{s m_i / 2} u, w = v_P(det) of either sign (a block
+  // of negative scale when the form has denominators at P)
+  ElemE<T> pinv = EInv(pipibar, K);
+  std::vector<LocalJordanBlock> blocks;
   for (auto const &comp :
        LocalJordanSplitVal<T>(H, K, val, false, JordanForm::Hermitian,
                               nullptr)) {
-    blocks[comp.s] = {comp.rank(), LocalComponentDet(comp, K)};
-  }
-  T fac = HeckeGroupOrderSp<T>(2 * (m / 2), qK);
-  int64_t Nexp = 0;
-  int after_total = m;
-  ElemE<T> pinv = EInv(pipibar, K);
-  for (auto &kv : blocks) {
-    int s = kv.first;
-    int mi = kv.second.first;
-    after_total -= mi;
-    int ri = after_total;
-    int64_t fl = (s >= 0) ? s / 2 : -((-s + 1) / 2);
-    Nexp -= fl * mi * mi;
-    if (s % 2 != 0) {
-      Nexp -= static_cast<int64_t>(mi + 1) * (mi / 2);
-      fac /= HeckeGroupOrderSp<T>(mi, qK);
-    } else {
-      // det = (pi pi-bar)^{s mi / 2} u: divided by (pi pi-bar)^{w / 2}, w
-      // of either sign (a block of negative scale when the form has
-      // denominators at P)
-      ElemE<T> u = kv.second.second;
+    int det = 0;
+    if (comp.s % 2 == 0) {
+      ElemE<T> u = LocalComponentDet(comp, K);
       int w = u.is_zero() ? (1 << 28) : val(u);
       for (int i = 0; i < w / 2; i++) {
         u = EMul(u, pinv, K);
@@ -965,30 +942,13 @@ inline T HermitianRamifiedOddFactor(std::vector<std::vector<ElemE<T>>> const &H,
       for (int i = 0; i < -w / 2; i++) {
         u = EMul(u, pipibar, K);
       }
-      // the discriminant (-1)^{m_i (m_i - 1) / 2} det, as in Hecke.jl
-      if ((mi * (mi - 1) / 2) % 2 == 1) {
-        for (auto &x : u) {
-          x = -x;
-        }
-      }
-      fac /= HeckeGroupOrderO<T>(mi, unit_class(u), qK);
+      det = unit_class(u);
     }
-    int64_t smi = static_cast<int64_t>(s) * mi;
-    Nexp -= smi * ri;
-    Nexp += smi * m / 2;
+    blocks.push_back({comp.s, comp.rank(), det});
   }
-  if (m % 2 == 0) {
-    Nexp += m / 2;
-  }
-  T qpow(1);
-  for (int64_t i = 0; i < (Nexp >= 0 ? Nexp : -Nexp); i++) {
-    if (Nexp >= 0) {
-      qpow *= qK;
-    } else {
-      qpow /= qK;
-    }
-  }
-  return qpow * fac;
+  ElemE<T> neg_one = -EZetaPower(0, K);
+  return HermitianLocalFactorNonDyadic<T>(PrimeIdealType::Ramified, blocks, qK,
+                                          unit_class(neg_one));
 }
 
 /*
@@ -998,7 +958,7 @@ template <typename T>
 inline std::optional<T>
 HermitianLocalFactorRamified(MyMatrix<T> const &B,
                              MyMatrix<T> const &S, int64_t d,
-                             int64_t q) {
+                             typename underlying_z_ring<T>::ring_type const &q) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   if (q == 2) {
     return HermitianLocalFactorDyadic(B, S, d);
@@ -1017,7 +977,7 @@ HermitianLocalFactorRamified(MyMatrix<T> const &B,
     return LegendreModQ<Tint>(EResidue(u, q), q);
   };
   return HermitianRamifiedOddFactor(hlg.H, K, vP, pipibar,
-                                    UniversalScalarConversion<T, int64_t>(q),
+                                    UniversalScalarConversion<T, Tint>(q),
                                     unit_class);
 }
 
@@ -1054,9 +1014,7 @@ HermitianMassCyclotomicLattice(MyMatrix<T> const &B,
       primes.insert(p);
     }
   }
-  for (Tint const &q_T : primes) {
-    // the residue fields of the primes over q
-    int64_t q = ResToSigned(ResidueModulusOf(q_T));
+  for (Tint const &q : primes) {
     for (auto &hj : HermitianJordanAtPrime(B, Sd, d, q)) {
       if (hj.type == PrimeIdealType::Ramified) {
         std::optional<T> opt = HermitianLocalFactorRamified(B, Sd, d, q);

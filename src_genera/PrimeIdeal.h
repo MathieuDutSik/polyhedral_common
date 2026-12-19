@@ -3,6 +3,7 @@
 #define SRC_GENERA_PRIMEIDEAL_H_
 
 // clang-format off
+#include "MatrixUtilities.h"
 #include "NumberFieldOrder.h"
 #include "PrimeType.h"
 #include "ResidueModInteger.h"
@@ -50,7 +51,9 @@
 
   References:
   - H. Cohen, A Course in Computational Algebraic Number Theory, GTM 138,
-    Springer, 1993. (the decomposition of primes)
+    Springer, 1993. (Section 4.8.2, Theorem 4.8.13; Section 6.2: Proposition
+    6.2.8, the splitting of separable F_p-algebras, and Algorithm 6.2.9, the
+    decomposition of primes)
  */
 
 // The algebra O_E / ell O_E on the basis e of the order.
@@ -106,18 +109,6 @@ struct OrderResidueAlgebra {
   }
 };
 
-template <typename Tint, typename Tres>
-MyMatrix<Tint> RowsToMatrix(std::vector<std::vector<Tres>> const &rows,
-                                int n_col) {
-  MyMatrix<Tint> M(rows.size(), n_col);
-  for (size_t i = 0; i < rows.size(); i++) {
-    for (int j = 0; j < n_col; j++) {
-      M(i, j) = UniversalScalarConversion<Tint, Tres>(rows[i][j]);
-    }
-  }
-  return M;
-}
-
 /*
   A prime P of O_E above ell: the residue field F = F_ell[x] / g with z ->
   x, the residues of the basis e, the Z-basis of P and of P^2 (rows, on e),
@@ -146,7 +137,7 @@ template <typename Tint> struct PrimeIdeal {
 
 template <typename Tint>
 FqElt PrimeIdealResidue(PrimeIdeal<Tint> const &P, MyVector<Tint> const &a) {
-  FqElt res = FqFromCoeffs(P.F, std::vector<int64_t>{});
+  FqElt res = FqZero();
   for (int k = 0; k < a.size(); k++) {
     int64_t c = order_residue(a(k), ResToSigned(P.F.p));
     if (c != 0) {
@@ -161,7 +152,7 @@ FqElt PrimeIdealResidue(PrimeIdeal<Tint> const &P, MyVector<Tint> const &a) {
 // The residue of an element of E with denominators prime to ell.
 template <typename T, typename Tint>
 FqElt PrimeIdealResidueRat(PrimeIdeal<Tint> const &P, MyVector<T> const &a) {
-  FqElt res = FqFromCoeffs(P.F, std::vector<int64_t>{});
+  FqElt res = FqZero();
   for (int k = 0; k < a.size(); k++) {
     int64_t c = order_residue_rat(a(k), ResToSigned(P.F.p));
     if (c != 0) {
@@ -171,15 +162,6 @@ FqElt PrimeIdealResidueRat(PrimeIdeal<Tint> const &P, MyVector<T> const &a) {
     }
   }
   return res;
-}
-
-// Whether the integral vector a (on e) is in the Z-lattice of the rows of B.
-template <typename T, typename Tint>
-bool InRowLattice(MyMatrix<Tint> const &B, MyVector<Tint> const &a) {
-  std::optional<MyVector<T>> opt =
-      SolutionMat(UniversalMatrixConversion<T, Tint>(B),
-                  UniversalVectorConversion<T, Tint>(a));
-  return opt && IsIntegralVector(*opt);
 }
 
 /*
@@ -380,7 +362,7 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
                                              Tint const &ell) {
   int d = ord.deg;
   // the decomposition is computed in the algebra O_E / ell O_E
-  T_small_prime ell_u = ResidueModulusOf(ell);
+  T_small_prime ell_u = UniversalScalarConversion<T_small_prime, Tint>(ell);
   OrderResidueAlgebra A;
   A.ell = ell_u;
   A.d = d;

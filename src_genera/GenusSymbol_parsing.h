@@ -33,8 +33,8 @@ inline std::optional<int> ParseSymbolInteger(std::string const &str) {
 /*
   The genus of the symbol. A symbol that cannot be read, or that no positive
   definite lattice has, ends with a message and a TerminalException. The
-  conditions of existence are those of Conway-Sloane, Chapter 15, Theorem
-  11: every local symbol exists, their signs match the determinant, and the
+  conditions of existence are those of Conway-Sloane, Chapter 15, Section
+  7.7, Theorem 11: every local symbol exists, their signs match the determinant, and the
   oddity formula holds.
  */
 template <typename Tint>

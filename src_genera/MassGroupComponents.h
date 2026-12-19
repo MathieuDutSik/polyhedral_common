@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "CheckedArithmetic.h"
+#include "MatrixUtilities.h"
 #include "MassMultiplicityLocalFactor.h"
 #include "MassCyclotomicHermitian.h"
 #include "MassAbelianHermitian.h"
@@ -26,8 +27,9 @@
   (FiniteGroupComponents).
 
   References:
-  - J. Voight, Quaternion Algebras, GTM 288, Springer, 2021. (the quaternion
-    algebras)
+  - J. Voight, Quaternion Algebras, GTM 288, Springer, 2021. (Definition
+    14.5.7 and Main Theorem 14.6.1: the totally definite algebras; Theorem
+    15.5.5: the maximal orders)
   - W. T. Gan, J. P. Hanke and J.-K. Yu, On an exact mass formula of Shimura,
     Duke Math. J. 107 (2001), 103-133. (the masses over totally real fields)
  */
@@ -574,7 +576,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
           Hgens.push_back(a);
         }
       }
-      return {ClassSum, Nexp, Hgens};
+      return {std::move(ClassSum), Nexp, std::move(Hgens)};
     };
     std::vector<MyMatrix<T>> End = commutant(ListAct);
     /*
@@ -1171,7 +1173,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
             MyMatrix<T> G(d0, d0);
             for (int i = 0; i < d0; i++) {
               for (int j = 0; j < d0; j++) {
-                G(i, j) = QuatTrace(MyMatrix<T>(L[i] * L[j])) / tr_scale;
+                G(i, j) = TraceOfProduct(L[i], L[j]) / tr_scale;
               }
             }
             return T_abs(DeterminantMat(G));
@@ -1183,7 +1185,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
             MyMatrix<T> pw = IdentityMat<T>(mX);
             for (int kk = 1; kk <= mX; kk++) {
               pw = pw * x;
-              pk[kk] = QuatTrace(pw);
+              pk[kk] = pw.trace();
             }
             ek[0] = T(1);
             for (int kk = 1; kk <= mX; kk++) {
@@ -1232,7 +1234,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
             bool enlarged = false;
             for (Tint const &pp : pr) {
               // the p^c elements are listed
-              size_t p_s = ResidueModulusOf(pp);
+              size_t p_s = UniversalScalarConversion<T_small_prime, Tint>(pp);
               size_t n_el = CheckedPow<size_t>(p_s, c);
               for (size_t sidx = 1; sidx < n_el && !enlarged; sidx++) {
                 size_t tt = sidx;

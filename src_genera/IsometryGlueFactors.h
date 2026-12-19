@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "IsometryGlue.h"
+#include "MatrixUtilities.h"
 #include "IsotypicPieces.h"
 #include "HermitianLattice.h"
 #include "CyclotomicArithmetic.h"
@@ -509,18 +510,6 @@ template <typename T>
 std::vector<MyMatrix<T>>
 FactorsModelRepresentation(std::vector<IsometryFactor<T>> const &factors) {
   size_t n_gen = factors[0].mus.size();
-  auto kron_id = [](MyMatrix<T> const &U, int c) -> MyMatrix<T> {
-    int m = U.rows();
-    MyMatrix<T> R = ZeroMatrix<T>(m * c, m * c);
-    for (int i = 0; i < m; i++) {
-      for (int j = 0; j < m; j++) {
-        for (int k = 0; k < c; k++) {
-          R(i * c + k, j * c + k) = U(i, j);
-        }
-      }
-    }
-    return R;
-  };
   std::vector<MyMatrix<T>> res;
   for (size_t j = 0; j < n_gen; j++) {
     std::vector<MyMatrix<T>> blocks;
@@ -528,7 +517,7 @@ FactorsModelRepresentation(std::vector<IsometryFactor<T>> const &factors) {
       if (f.orth) {
         blocks.push_back(T(f.signs[j]) * IdentityMat<T>(f.rank));
       } else if (f.irrep) {
-        blocks.push_back(kron_id(f.irrep->gens[j], f.multiplicity));
+        blocks.push_back(KroneckerWithIdentity(f.irrep->gens[j], f.multiplicity));
       } else if (f.herm_d != 0) {
         std::vector<T> phi =
             CyclotomicPolynomialCoeffs<T>(static_cast<int>(f.herm_d));
@@ -540,7 +529,7 @@ FactorsModelRepresentation(std::vector<IsometryFactor<T>> const &factors) {
         for (int i = 0; i < k; i++) {
           Cm(i, k - 1) = -phi[i];
         }
-        blocks.push_back(kron_id(MatrixPower(Cm, f.powers[j]), f.multiplicity));
+        blocks.push_back(KroneckerWithIdentity(MatrixPower(Cm, f.powers[j]), f.multiplicity));
       } else {
         blocks.push_back(f.pieces[0].second[j]);
       }
@@ -608,9 +597,10 @@ GlueBound<Tint> GlueBounds(std::vector<IsometryFactor<T>> const &factors,
       // the image H of G, as N e_X is in Z[H] for the central idempotent
       // e_X, acting as N on X and 0 on Y
       Tint N = FactorsGroupOrder<T, Tint>(factors);
-      return {N, MyPow<Tint>(N, std::min(rank_in, rank_out))};
+      Tint N_pow = MyPow<Tint>(N, std::min(rank_in, rank_out));
+      return {std::move(N), std::move(N_pow)};
     }
-    return {expo, order};
+    return {std::move(expo), std::move(order)};
   }
   if (idx_in.size() != 1 && idx_out.size() != 1) {
     Tint prod(1);
@@ -636,7 +626,7 @@ GlueBound<Tint> GlueBounds(std::vector<IsometryFactor<T>> const &factors,
     if (expo == 0) {
       expo = prod;
     }
-    return {expo, prod};
+    return {std::move(expo), std::move(prod)};
   }
   std::vector<size_t> const &iX = (idx_in.size() == 1) ? idx_in : idx_out;
   std::vector<size_t> const &iY = (idx_in.size() == 1) ? idx_out : idx_in;
@@ -718,7 +708,8 @@ GlueBound<Tint> GlueBounds(std::vector<IsometryFactor<T>> const &factors,
     c_Y = factors[iY[0]].rank /
           static_cast<int>(CharacterFieldDegree(factors[iY[0]]));
   }
-  return {E, MyPow<Tint>(E, std::min(c_X, c_Y))};
+  Tint E_pow = MyPow<Tint>(E, std::min(c_X, c_Y));
+  return {std::move(E), std::move(E_pow)};
 }
 
 /*

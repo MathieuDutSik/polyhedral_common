@@ -57,8 +57,14 @@
   References:
   - H. Katsurada, An explicit formula for Siegel series, Amer. J. Math. 121
     (1999), 415-452. (the recursion for the Siegel series)
-  - O. T. O'Meara, Introduction to Quadratic Forms, Grundlehren 117, Springer,
-    1963. (the Hasse invariant)
+  - O. T. O'Meara, Introduction to Quadratic Forms, Grundlehren 117,
+    Springer, 1963. (Section 63B: the Hilbert symbol and the Hasse symbol;
+    Theorem 63:20: the local spaces are classified by the dimension, the
+    discriminant and the Hasse symbol)
+  - S. Takemori, siegel_series, a SageMath package (GPL-3),
+    https://github.com/stakemori/siegel_series. (the code followed)
+  - The Sage Developers, SageMath, the Sage Mathematics Software System,
+    https://www.sagemath.org.
  */
 
 
@@ -910,7 +916,7 @@ KatsuradaTheorem42Coefficients(std::vector<SiegelJordanBlock<Tint>> const &b1,
                PolyMonomial<T>(coef20, expt2),
            OneMinus<T>(MyPowSigned(two, n), 2)};
   }
-  return {c11, c10, c21, c20};
+  return {std::move(c11), std::move(c10), std::move(c21), std::move(c20)};
 }
 
 /*

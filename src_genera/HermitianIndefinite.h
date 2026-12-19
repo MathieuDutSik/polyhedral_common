@@ -27,7 +27,7 @@
 
   By strong approximation for the special unitary group, the classes of an
   indefinite genus are its special genera (Schiemann; Kirschmer,
-  Habilitation, Chapter 5; Hecke.jl's genus_generators, after [Kir19,
+  Habilitation, Corollary 5.1.4 and Theorem 5.4.14; Hecke.jl's genus_generators, after [Kir19,
   Algorithm 4.7]). They form a group Q = C / C_0 extended, in even rank, by
   an F_2-space W: C is the class group of E and C_0 its subgroup generated
   by the ramified primes (the classes coming from Q being trivial); W is
@@ -47,8 +47,10 @@
   - A. Schiemann, Classification of Hermitian forms with the neighbour method,
     J. Symbolic Comput. 26 (1998), 487-508.
   - M. Kirschmer, Definite quadratic and hermitian forms with small class
-    number, Habilitation thesis, RWTH Aachen, 2016. (Chapter 5, the special
-    genera)
+    number, Habilitation thesis, RWTH Aachen, 2016. (Chapter 5: Definition
+    5.1.2, the special genus; Theorem 5.1.3 and Corollary 5.1.4, strong
+    approximation; Section 5.4.2, Proposition 5.4.13 and Theorem 5.4.14, the
+    special genera of a hermitian genus)
   - R. Jacobowitz, Hermitian forms over local fields, Amer. J. Math. 84 (1962),
     441-465. (the dyadic Jordan blocks)
   - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
@@ -152,14 +154,14 @@ HermIndefiniteRepresentatives(NumberFieldOrder<T, Tint> const &ord,
       int e = (ell == 2) ? HermDifferentVal(ord, l_prime, j) : 1;
       for (size_t i = 0; i < sym.blocks.size(); i++) {
         auto const &b = sym.blocks[i];
-        if (b[1] % 2 != 0) {
+        if (b.rank % 2 != 0) {
           in_PP = false;
         }
-        if (ell != 2 && b[0] % 2 == 0) {
+        if (ell != 2 && b.scale % 2 == 0) {
           in_PP = false;
         }
         // a hyperbolic block, the norm p^k = P^{2 k} (norms holds k)
-        if (ell == 2 && e + b[0] != 2 * sym.norms[i]) {
+        if (ell == 2 && e + b.scale != 2 * sym.norms[i]) {
           in_PP = false;
         }
       }

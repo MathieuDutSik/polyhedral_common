@@ -6,6 +6,7 @@
 #include "PolynomialUtilities.h"
 #include "HermitianGenusSeed.h"
 #include "ClassicalGroupOrders.h"
+#include "LocalFactorNonDyadic.h"
 #include "MassQuadraticHeckeL.h"
 #include <map>
 #include <string>
@@ -24,20 +25,9 @@
   local symbols of HermitianGenusSymbol.h. The mass is the standard mass
   times the product of the local factors at the primes of the symbol.
 
-  At a prime p of K_0 that is not dyadic and ramified, with q = N(p) and the
-  Jordan blocks (s_i, m_i, d_i) of L_p, m = sum m_i, r_i = sum_{j > i} m_j:
-
-    q^N f,  f = G(m) / prod_i G_i(m_i),
-
-  G the group order of Hecke.jl (ClassicalGroupOrders.h): GL at a split
-  prime, U at an inert one, Sp(2 floor(m / 2)) at a ramified one, with G_i
-  = GL, U, and at a ramified prime Sp(m_i) for an odd s_i, O+ or O- for an
-  even s_i as the discriminant (-1)^{m_i (m_i - 1) / 2} det of the block is
-  a norm or not; and N = sum_i (- c_i - d s_i m_i r_i + d s_i m_i m / 2),
-  d = 2 and c_i = s_i m_i^2 at an unramified prime, d = 1 and c_i =
-  floor(s_i / 2) m_i^2 (plus (m_i + 1) floor(m_i / 2) for an odd s_i) at a
-  ramified one, plus m / 2 at a ramified prime when m is even. The factor
-  is 1 at an unramified prime with a single block.
+  At a prime p of K_0 that is not dyadic and ramified, the formula of
+  HermitianLocalFactorNonDyadic (LocalFactorNonDyadic.h) on the Jordan
+  blocks of the local symbol.
 
   At a dyadic ramified prime, the chain method of Hecke.jl: with the
   lattices whose norm has the p-valuation at least that of L (a-maximal for
@@ -58,6 +48,10 @@
     Duke Math. J. 107 (2001), 103-133. (the local factors)
   - D. W. Hoffmann, On positive definite Hermitian forms, Manuscripta Math. 71
     (1991), 399-429. (Hermitian masses)
+  - S. Cho, Group schemes and local densities of quadratic lattices in residue
+    characteristic 2, Compos. Math. 151 (2015), 793-827. (the local factors)
+  - T. Dokchitser, Computing special values of motivic L-functions, Experiment.
+    Math. 13 (2004), 137-149. (the L-values by the functional equation)
  */
 
 // The norm of the prime of K_0 under P: N(P) when p splits or ramifies,
@@ -76,7 +70,6 @@ T HermLocalFactor(NumberFieldOrder<T, Tint> const &ord,
   int m = L.n() / ord.deg;
   T q = UniversalScalarConversion<T, Tint>(HermK0Norm(P));
   bool ram = P.type == PrimeIdealType::Ramified;
-  bool split = P.type == PrimeIdealType::Split;
   auto disc_norm_class = [&]() -> int {
     // the discriminant (-1)^{m (m - 1) / 2} det of the space
     std::vector<MyVector<Tint>> l_v = HermLocalBasis(L, P.ell);
@@ -208,60 +201,13 @@ T HermLocalFactor(NumberFieldOrder<T, Tint> const &ord,
     return f;
   }
   HermLocalSymbol sym = HermLocalSymbolOfLattice(L, l_prime, i_P);
-  if (sym.blocks.size() == 1 && !ram) {
-    return T(1);
+  int neg_one = 1;
+  if (ram) {
+    MyVector<T> v = ZeroVector<T>(ord.deg);
+    v(0) = -1;
+    neg_one = HermLocalNormClass(ord, l_prime, i_P, v);
   }
-  PrimeIdealType type = split ? PrimeIdealType::Split : PrimeIdealType::Inert;
-  T f = ram ? HeckeGroupOrderSp<T>(2 * (m / 2), q)
-            : HermitianGroupOrderNormalized<T>(type, m, q);
-  int d = ram ? 1 : 2;
-  int64_t N = 0;
-  int neg_one = ram ? HermLocalNormClass(ord, l_prime, i_P,
-                                         MyVector<T>([&]() {
-                                           MyVector<T> v = ZeroVector<T>(ord.deg);
-                                           v(0) = -1;
-                                           return v;
-                                         }()))
-                    : 1;
-  size_t t = sym.blocks.size();
-  for (size_t i = 0; i < t; i++) {
-    int64_t s = sym.blocks[i][0];
-    int64_t mi = sym.blocks[i][1];
-    int64_t ri = 0;
-    for (size_t j = i + 1; j < t; j++) {
-      ri += sym.blocks[j][1];
-    }
-    if (ram) {
-      int64_t fl = (s >= 0) ? s / 2 : -((-s + 1) / 2);
-      N -= fl * mi * mi;
-      if (s % 2 != 0) {
-        N -= (mi + 1) * (mi / 2);
-        f /= HeckeGroupOrderSp<T>(static_cast<int>(mi), q);
-      } else {
-        int cls = sym.blocks[i][2];
-        if ((mi * (mi - 1) / 2) % 2 == 1) {
-          cls *= neg_one;
-        }
-        f /= HeckeGroupOrderO<T>(static_cast<int>(mi), cls, q);
-      }
-    } else {
-      N -= s * mi * mi;
-      f /= HermitianGroupOrderNormalized<T>(type, static_cast<int>(mi), q);
-    }
-    N -= d * s * mi * ri;
-    N += (d * s * mi * m) / 2;
-  }
-  if (ram && m % 2 == 0) {
-    N += m / 2;
-  }
-  T qN(1);
-  for (int64_t i = 0; i < std::abs(N); i++) {
-    qN *= q;
-  }
-  if (N < 0) {
-    qN = T(1) / qN;
-  }
-  return qN * f;
+  return HermitianLocalFactorNonDyadic<T>(P.type, sym.blocks, q, neg_one);
 }
 
 /*
@@ -651,7 +597,7 @@ T HermMassAnyField(NumberFieldOrder<T, Tint> const &ord, RealifiedRing<T, Tint> 
   std::set<int64_t> bad{2};
   for (Tint D : {disc_of(PhiE), disc_of(*PhiK0)}) {
     for (Tint const &p : PrimeDivisors(D)) {
-      bad.insert(ResToSigned(ResidueModulusOf(p)));
+      bad.insert(ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(p)));
     }
   }
   auto primes_fn = [&](int64_t p) -> std::vector<QuadHeckePrime> {

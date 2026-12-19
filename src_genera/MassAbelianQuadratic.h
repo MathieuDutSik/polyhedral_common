@@ -27,7 +27,8 @@
   - W. T. Gan, J. P. Hanke and J.-K. Yu, On an exact mass formula of Shimura,
     Duke Math. J. 107 (2001), 103-133. (the local factors)
   - L. C. Washington, Introduction to Cyclotomic Fields, 2nd ed., GTM 83,
-    Springer, 1997. (the characters of abelian fields)
+    Springer, 1997. (Chapter 3, Theorems 3.5 and 3.7: the field of a group of
+    characters; Theorem 4.3: zeta_K as the product of the L(s, chi))
  */
 
 /*
@@ -40,6 +41,7 @@
 template <typename T>
 inline std::optional<std::pair<NumberField<T>, ElemE<T>>>
 QuadDiscriminantK(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega) {
+  using Tint = typename underlying_z_ring<T>::ring_type;
   int deg = static_cast<int>(Omega.size());
   int m = B.rows() / deg;
   auto is_prime = [](int64_t x) -> bool {
@@ -51,10 +53,11 @@ QuadDiscriminantK(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega) {
     return x >= 2;
   };
   std::optional<LocalGenerator<T>> lg;
+  // a small prime, searched: any prime with a local generator will do
   int64_t q0 = 2;
   while (!lg) {
     if (is_prime(q0)) {
-      lg = FindLocalGenerator(B, Omega, q0);
+      lg = FindLocalGenerator(B, Omega, UniversalScalarConversion<Tint, int64_t>(q0));
     }
     if (!lg) {
       q0++;
@@ -64,7 +67,7 @@ QuadDiscriminantK(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega) {
     }
   }
   NumberField<T> K = NumberFieldOfPolynomial<T>(lg->f, lg->conj);
-  ElemE<T> d = DetK(LocalOKGram(B, *lg, q0), K);
+  ElemE<T> d = DetK(LocalOKGram(B, *lg, UniversalScalarConversion<Tint, int64_t>(q0)), K);
   if ((m * (m - 1) / 2) % 2 == 1) {
     d = -d;
   }
@@ -233,7 +236,9 @@ LocalImagePiAdic(MyMatrix<T> const &B,
                  int c, size_t max_solution) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   using IMat = std::vector<std::vector<int64_t>>;
-  std::optional<LocalGenerator<T>> lg = FindLocalGenerator(B, Omega, p);
+  // p in residue arithmetic, from the caller (MassMultiplicityLocalFactor.h)
+  Tint p_T = UniversalScalarConversion<Tint, int64_t>(p);
+  std::optional<LocalGenerator<T>> lg = FindLocalGenerator(B, Omega, p_T);
   if (!lg) {
     return {};
   }
@@ -242,14 +247,14 @@ LocalImagePiAdic(MyMatrix<T> const &B,
   std::vector<std::pair<PolyQ, int>> fac =
       FactorModQWithMultiplicity(PolyReduceSigned(lg->f, p));
   {
-    std::vector<PrimeIdealLocal<T>> aps = PrimeIdealsLocalOverQ(*lg, p, 1);
+    std::vector<PrimeIdealLocal<T>> aps = PrimeIdealsLocalOverQ(*lg, p_T, 1);
     for (size_t i = 0; i < aps.size(); i++) {
       if (aps[i].conj_index != i) {
         return {};
       }
     }
   }
-  LocalOKBasisGram<T> bg = LocalOKGramBasis(B, *lg, p);
+  LocalOKBasisGram<T> bg = LocalOKGramBasis(B, *lg, p_T);
   std::vector<std::vector<ElemE<T>>> const &H = bg.H;
   int m = static_cast<int>(H.size());
   // W: the rows x_i theta^t, index i deg + t
@@ -267,8 +272,8 @@ LocalImagePiAdic(MyMatrix<T> const &B,
     }
   }
   MyMatrix<T> Winv = Inverse(W);
-  Tint pc = MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(p), c);
-  T_residue pc_r = ResidueModulusOf(pc);
+  Tint pc = MyPow<Tint>(p_T, c);
+  T_residue pc_r = UniversalScalarConversion<T_small_prime, Tint>(pc);
   auto mod_pc = [&](T const &x) -> int64_t {
 #ifdef SANITY_CHECK_ABELIAN_QUADRATIC_MASS
     if (ResModOf(GetDenominator_z(x), static_cast<T_residue>(p)) == 0) {
@@ -281,9 +286,9 @@ LocalImagePiAdic(MyMatrix<T> const &B,
 
   std::vector<IMat> result;
   for (auto const &[g, e] : fac) {
-    PrimeIdealLocal<T> P = MakePrimeIdealLocal(*lg, g, e, p);
+    PrimeIdealLocal<T> P = MakePrimeIdealLocal(*lg, g, e, p_T);
     NumberField<T> const &K = P.K;
-    FiniteField F = MakeFiniteField(static_cast<T_small_prime>(p), g);
+    FiniteField F = MakeFiniteField(P.ell_u, g);
     int fr = P.f_res;
     // the conjugate of pi; the involution must be trivial on F_P
     ElemE<T> pibar = EConj(P.pi, K);
@@ -389,7 +394,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
     // affine solutions of rows [coefficients | rhs] over F_q
     auto affine = [&](IMat const &aug, size_t nvar)
         -> std::optional<std::pair<std::vector<int64_t>, IMat>> {
-      T_small_prime p_u = static_cast<T_small_prime>(p);
+      T_small_prime p_u = P.ell_u;
       int n_row = static_cast<int>(aug.size());
       int n_var = static_cast<int>(nvar);
       ModMatrix A(n_row, n_var + 1);

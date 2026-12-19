@@ -116,7 +116,7 @@ AmfZLevelData AmfZLevelOrbits(MyMatrix<Tint> const &G,
                               std::vector<MyMatrix<Tint>> const &ListGen,
                               Tint const &N_T, size_t max_lines) {
   AmfZLevelData data;
-  T_small_prime N = ResidueModulusOf(N_T);
+  T_small_prime N = UniversalScalarConversion<T_small_prime, Tint>(N_T);
   if (N == 1) {
     data.orbit_size = {1};
     return data;
@@ -200,8 +200,8 @@ AmfZRow<Tint> AmfZComputeRow(size_t i, Tint const &p_T, InvariantFamily<Tint> co
                        GenusMethods const &methods, std::ostream &os) {
   MyMatrix<Tint> const &G_i = family.ListGram[i];
   // the lines at p and at the level are in residues
-  T_small_prime p = ResidueModulusOf(p_T);
-  T_small_prime N = ResidueModulusOf(N_T);
+  T_small_prime p = UniversalScalarConversion<T_small_prime, Tint>(p_T);
+  T_small_prime N = UniversalScalarConversion<T_small_prime, Tint>(N_T);
   int n = G_i.rows();
 #ifdef TIMINGS_ALGEBRAIC_MODULAR_FORMS_Z
   MicrosecondTime time;

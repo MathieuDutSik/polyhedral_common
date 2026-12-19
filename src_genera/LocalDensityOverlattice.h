@@ -8,8 +8,8 @@
 #include "ResidueArithmetic.h"
 #include "LocalDensityBadPrimes.h"
 #include "MAT_MatrixInt.h"
-#include "ResidueArithmetic.h"
 #include "MAT_MatrixModPrime.h"
+#include "MatrixUtilities.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -35,16 +35,19 @@
   2-adic symbol), and the representation masses M_S / mass(G) they give.
 
   References:
-  - J. H. Conway and N. J. A. Sloane, Sphere Packings, Lattices and Groups, 3rd
-    ed., Grundlehren 290, Springer, 1999 (Chapter 15: the genus symbol). (the
-    canonical 2-adic symbol)
+  - J. H. Conway and N. J. A. Sloane, Sphere Packings, Lattices and Groups,
+    3rd ed., Grundlehren 290, Springer, 1999. (Chapter 15, Sections 7.5-7.6:
+    the equivalences of Jordan decompositions, the canonical 2-adic symbol)
   - C. L. Siegel, Über die analytische Theorie der quadratischen Formen, Ann. of
     Math. (2) 36 (1935), 527-606. (local densities, representation masses)
   - Y. Kitaoka, Arithmetic of Quadratic Forms, Cambridge Tracts in Math. 106,
-    Cambridge University Press, 1993. (local densities)
+    Cambridge University Press, 1993. (Section 5.6: the local densities,
+    Lemmas 5.6.4-5.6.5; Section 6.8: the Minkowski-Siegel formula)
   - V. V. Nikulin, Integral symmetric bilinear forms and some of their
     applications, Math. USSR Izv. 14 (1980), 103-167. (discriminant forms,
     gluing)
+  - The Sage Developers, SageMath, the Sage Mathematics Software System,
+    https://www.sagemath.org. (canonical_2_adic_reduction, symbol_tuple_list)
  */
 
 //
@@ -509,7 +512,7 @@ template <typename T> bool LatticeContained(MyMatrix<T> const &B1,
 // the free unknown f has a 1 at f and 0 at the other free unknowns.
 template <typename T, typename Tint>
 ModMatrix KernelBasisModP(MyMatrix<T> const &G, Tint const &p_T) {
-  T_small_prime p = ResidueModulusOf(p_T);
+  T_small_prime p = UniversalScalarConversion<T_small_prime, Tint>(p_T);
   // the columns of G mod p, as the rows of the system c G = 0
   RowSpaceModP rs =
       ComputeRowSpaceModP(ModMatrixOfMatrix(MyMatrix<T>(G.transpose()), p), p);
@@ -523,7 +526,7 @@ std::vector<ModVector> ProjectiveKernelModP(MyMatrix<T> const &G,
                                             Tint const &p_T) {
   int m = G.rows();
   ModMatrix basis = KernelBasisModP(G, p_T);
-  T_small_prime p = ResidueModulusOf(p_T);
+  T_small_prime p = UniversalScalarConversion<T_small_prime, Tint>(p_T);
   int t = basis.rows();
   std::vector<ModVector> dirs;
   uint64_t total = CheckedPow<uint64_t>(p, t);
@@ -619,23 +622,6 @@ OverlatticeSet<T> EnumerateOverlattices(MyMatrix<T> const &R, Tint const &p) {
   return os;
 }
 
-template <typename T>
-MyMatrix<T> BlockDiagonal2(MyMatrix<T> const &A, MyMatrix<T> const &B) {
-  int a = A.rows(), b = B.rows();
-  MyMatrix<T> M = ZeroMatrix<T>(a + b, a + b);
-  for (int i = 0; i < a; i++) {
-    for (int j = 0; j < a; j++) {
-      M(i, j) = A(i, j);
-    }
-  }
-  for (int i = 0; i < b; i++) {
-    for (int j = 0; j < b; j++) {
-      M(a + i, a + j) = B(i, j);
-    }
-  }
-  return M;
-}
-
 /*
   The density of the definition at a unimodular target. At p = 2,
   AlphaUnimodularTarget is 2^{m-1} times it, the convention under which the
@@ -668,7 +654,7 @@ T PrimitiveDensityOverlattices(MyMatrix<T> const &S, OverlatticeSet<T> const &os
   size_t K = os.basis.size();
   std::vector<T> f(K), g(K);
   for (size_t i = 0; i < K; i++) {
-    MyMatrix<T> G = (m == 0) ? os.gram[i] : BlockDiagonal2(S, os.gram[i]);
+    MyMatrix<T> G = (m == 0) ? os.gram[i] : BlockDiagonal(S, os.gram[i]);
     f[i] = TrueAlphaUnimodularTarget<T, Tint>(G, p, k_N, xi_N, cache);
   }
   // from the largest overlattices down
@@ -750,7 +736,7 @@ ElementaryOverlatticeClassesKernel(MyMatrix<T> const &R, Tint const &p) {
     }
   }
   Tval p_V = UniversalScalarConversion<Tval, Tint>(p);
-  size_t p_s = ResidueModulusOf(p);
+  size_t p_s = UniversalScalarConversion<T_small_prime, Tint>(p);
   Tval p2 = p_V * p_V;
   Tval mod_q = (p == 2) ? Tval(Tval(2) * p2) : p2;
   // ResInt of a possibly negative value, in [0, mod)
@@ -761,12 +747,7 @@ ElementaryOverlatticeClassesKernel(MyMatrix<T> const &R, Tint const &p) {
     }
     return r;
   };
-  std::vector<std::vector<Tval>> Ri(m, std::vector<Tval>(m));
-  for (int i = 0; i < m; i++) {
-    for (int j = 0; j < m; j++) {
-      Ri[i][j] = UniversalScalarConversion<Tval, T>(R(i, j));
-    }
-  }
+  std::vector<std::vector<Tval>> Ri = MatrixToRows<Tval>(R);
   auto form = [&](std::vector<Tval> const &x,
                   std::vector<Tval> const &y) -> Tval {
     Tval s(0);
@@ -1021,7 +1002,7 @@ T PrimitiveDensityElementary(
   T p_T = UniversalScalarConversion<T, Tint>(p);
   T g(0);
   for (auto const &cls : classes) {
-    MyMatrix<T> G = (m == 0) ? cls.gram : BlockDiagonal2(S, cls.gram);
+    MyMatrix<T> G = (m == 0) ? cls.gram : BlockDiagonal(S, cls.gram);
     T f = TrueAlphaUnimodularTarget<T, Tint>(G, p, k_N, xi_N, cache);
     T coef = MyPowSigned(p_T, cls.k * (cls.k - 1) / 2 + c * cls.k) *
              UniversalScalarConversion<T, size_t>(cls.count);
@@ -1165,7 +1146,7 @@ std::optional<T> BruteForceDensity(MyMatrix<T> const &S, MyMatrix<T> const &Tgra
     // the values of X^T T X are taken modulo 2q, as residues, so that no
     // product overflows; Ti and Si are reduced modulo 2q once
     Tint q2_T = Tint(2) * UniversalScalarConversion<Tint, int64_t>(q);
-    T_residue q2 = ResidueModulusOf(q2_T);
+    T_residue q2 = UniversalScalarConversion<T_small_prime, Tint>(q2_T);
     std::vector<T_residue> Ti(n * n), Si(m * m);
     for (int i = 0; i < n; i++) {
       for (int j = 0; j < n; j++) {
@@ -1335,12 +1316,7 @@ template <typename T, typename Tint, typename Tval>
 std::map<std::vector<int>, size_t>
 OverlatticeClassCountsAtIndexKernel(MyMatrix<T> const &R, Tint const &p, int h) {
   int m = R.rows();
-  std::vector<std::vector<Tval>> Ri(m, std::vector<Tval>(m));
-  for (int i = 0; i < m; i++) {
-    for (int j = 0; j < m; j++) {
-      Ri[i][j] = UniversalScalarConversion<Tval, T>(R(i, j));
-    }
-  }
+  std::vector<std::vector<Tval>> Ri = MatrixToRows<Tval>(R);
   Tval p_V = UniversalScalarConversion<Tval, Tint>(p);
   Tval P = MyPow<Tval>(p_V, h);
   Tval P2 = P * P;

@@ -32,12 +32,18 @@
   and maximal lattices in MaximalLattices.h.
 
   References:
-  - I. Reiner, Maximal Orders, London Math. Soc. Monographs 5, Academic Press,
-    1975. (the maximal orders)
-  - J. Voight, Quaternion Algebras, GTM 288, Springer, 2021. (the definite
-    quaternion algebras)
+  - I. Reiner, Maximal Orders, London Math. Soc. Monographs 5, Academic
+    Press, 1975. (Corollary 10.4: the existence of maximal orders; Section
+    12, Theorem 12.8: the unique maximal order of a local skewfield; Section
+    17: the maximal orders of M_r(D) over a complete local ring)
+  - J. Voight, Quaternion Algebras, GTM 288, Springer, 2021. (Definition
+    14.5.7 and Main Theorem 14.6.1: the totally definite algebras and their
+    ramification; Proposition 13.3.4 and Theorem 13.3.11: the unique maximal
+    order of a local division algebra)
   - M. Kneser, Klassenzahlen definiter quadratischer Formen, Arch. Math. 8
     (1957), 241-250. (the neighbours of the steps)
+  - G. Shimura, Arithmetic of unitary groups, Ann. of Math. (2) 79 (1964),
+    369-409. (the Hermitian spaces over a local field)
  */
 /*
   The key of a start X (genus symbol gs, determinant d): its local symbols
@@ -806,7 +812,7 @@ IsotypicPiecesTwisted(GroupLattice<T> const &M_in, int c,
     for (auto const &g : Lc.gens) {
       key.push_back(g);
     }
-    return {key, Lc};
+    return {std::move(key), std::move(Lc)};
   };
   std::set<std::vector<MyMatrix<T>>> seen_tw;
   std::vector<GroupLattice<T>> twists;

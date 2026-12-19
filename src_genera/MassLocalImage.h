@@ -63,6 +63,10 @@
   On V_rho the element g of O(X_p) acts as 1 (x) g; in the basis
   {gamma_a x_i} of V_rho (gamma_a in G with gamma_a x_1 a basis of the
   W-side, x_i a basis of X) it is block diagonal.
+
+  References:
+  - J. A. Howell, Spans in the module (Z_m)^s, Linear Multilinear Algebra 19
+    (1986), 67-77. (the Howell normal form)
  */
 
 struct MultiplicityFactorBounds {
@@ -875,7 +879,7 @@ JordanBasisModPW(ModRowsI64 const &A, int64_t p, int W) {
 #endif
     }
   }
-  return {P, levels};
+  return {std::move(P), std::move(levels)};
 }
 
 /*
@@ -1002,10 +1006,10 @@ inline std::vector<ModRowsI64> CayleyLayerGenerators(std::vector<ModRowsI64> con
                                                  int64_t p, int c,
                                                  size_t &layer_exp) {
   std::vector<ModRowsI64> res;
-  int64_t pc = ResiduePrimePower(p, c);
+  int64_t pc = ResToSigned(ResiduePrimePower(p, c));
   int j0 = (p == 2) ? 2 : 1;
   for (int j = j0; j < c; j++) {
-    int64_t scale = ResiduePrimePower(p, (p == 2) ? j - 1 : j);
+    int64_t scale = ResToSigned(ResiduePrimePower(p, (p == 2) ? j - 1 : j));
     for (auto const &Y0 : Lie) {
       size_t m = Y0.size();
       ModRowsI64 Y(m, std::vector<int64_t>(m));

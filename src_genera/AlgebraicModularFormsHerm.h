@@ -72,6 +72,15 @@
     J. Symbolic Comput. 26 (1998), 487-508. (Hermitian neighbours)
   - R. Jacobowitz, Hermitian forms over local fields, Amer. J. Math. 84 (1962),
     441-465. (the local Hermitian spaces)
+  - J. Yang, Wildly ramified unitary local models for special parahorics. The
+    odd dimensional case, arXiv:2406.16774. (the offset between the trace and
+    the norms)
+  - S. Brandhorst and T. Hofmann, Generation of local unitary groups, with an
+    appendix by S. Manthe, arXiv:2104.12529. (the generation of local unitary
+    groups)
+  - W. Landherr, Äquivalenz Hermitescher Formen über einem beliebigen
+    algebraischen Zahlkörper, Abh. Math. Sem. Univ. Hamburg 11 (1935), 245-248.
+    (the classification of Hermitian spaces)
  */
 
 // The pair of HermPairOfBasis in Tint (both are integral).

@@ -57,9 +57,12 @@
 
   References:
   - L. C. Washington, Introduction to Cyclotomic Fields, 2nd ed., GTM 83,
-    Springer, 1997. (Dirichlet characters, decomposition of primes)
+    Springer, 1997. (Theorems 3.5 and 3.7, Corollary 3.6: the ramification
+    and the splitting from the group of characters; Theorem 4.3: zeta_K as
+    the product of the L(s, chi))
   - J. Neukirch, Algebraic Number Theory, Grundlehren 322, Springer, 1999.
-    (Dedekind's factorization of primes)
+    (Chapter I, Section 8, Proposition 8.3: Dedekind's factorization; Section
+    10, Proposition 10.3: the primes of Q(zeta_n))
   - R. Jacobowitz, Hermitian forms over local fields, Amer. J. Math. 84 (1962),
     441-465. (local hermitian lattices)
   - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
@@ -74,7 +77,7 @@
 template <typename T>
 inline HermitianLocalJordan
 AbelianJordanAtPrime(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
-                     PrimeIdealLocal<T> const &ap, int64_t q) {
+                     PrimeIdealLocal<T> const &ap, typename underlying_z_ring<T>::ring_type const &q) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   int r = B.rows();
   int f_res = ap.f_res;
@@ -87,7 +90,7 @@ AbelianJordanAtPrime(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
   MyMatrix<T> E = AbelianPrimeIdempotent(lg, ap.g, ap.e, q, N);
   // the uniformizer: q, or g(theta) when the prime is ramified over q
   MyMatrix<T> Pi =
-      (ap.e == 1) ? MyMatrix<T>(Id * UniversalScalarConversion<T, int64_t>(q))
+      (ap.e == 1) ? MyMatrix<T>(Id * UniversalScalarConversion<T, Tint>(q))
                   : PolyOfMatrixQ(ap.g, lg.S);
   // delta = v_P(f'(theta)): v_q(det(f'(S) E + 1 - E)) on X is m f v_P
   PolyZ<Tint> fprime;
@@ -96,7 +99,7 @@ AbelianJordanAtPrime(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
   }
   MyMatrix<T> FP = EvaluatePolynomialMatrix(fprime, lg.S);
   // the O_P-rank m
-  T_small_prime q_u = static_cast<T_small_prime>(q);
+  T_small_prime q_u = UniversalScalarConversion<T_small_prime, Tint>(q);
   ModMatrix Emod = ModMatrixOfMatrix(E, q_u);
   int rk = static_cast<int>(RankModPrime(Emod, q_u));
   int m = rk / (ap.e * f_res);
@@ -126,7 +129,7 @@ AbelianLocalHermitianGram(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
                           PrimeIdealLocal<T> const &P,
                           std::vector<MyVector<T>> const *basis) {
   return basis ? LocalOKGramFromVectors(B, lg, *basis)
-               : LocalOKGram(B, lg, ResToSigned(P.ell_u));
+               : LocalOKGram(B, lg, P.ell);
 }
 
 template <typename T>
@@ -190,18 +193,24 @@ inline T AbelianLocalFactorDyadic(MyMatrix<T> const &B,
     }
     C.reps.push_back(x);
   }
-  return HermitianDyadicChainFactor(H, C, int64_t(1) << ap.f_K);
+  return HermitianDyadicChainFactor(H, C, MyPow<T>(T(2), ap.f_K));
 }
 
-// sum over the characters of v_q(conductor): v_q(|disc|) of their field
+// sum over the characters of v_q(conductor): v_q(|disc|) of their field;
+// 0 for q > G.d, the conductors dividing G.d
+template <typename Tint>
 inline int DiscriminantValuationCharacters(DirichletGroup const &G,
                                            std::vector<std::vector<int64_t>> const &X,
-                                           int64_t q) {
+                                           Tint const &q) {
+  if (q > UniversalScalarConversion<Tint, int64_t>(G.d)) {
+    return 0;
+  }
+  int64_t ql = UniversalScalarConversion<int64_t, Tint>(q);
   int res = 0;
   for (auto const &t : X) {
     int64_t c = PrimitiveCharacter(G, t).first;
-    while (c % q == 0) {
-      c /= q;
+    while (c % ql == 0) {
+      c /= ql;
       res++;
     }
   }
@@ -219,14 +228,15 @@ template <typename T>
 inline std::vector<MyMatrix<T>>
 PrimeIdempotentsByRefinement(MyMatrix<T> const &B,
                              std::vector<MyMatrix<T>> const &Omega,
-                             int64_t q, int64_t n_primes) {
+                             typename underlying_z_ring<T>::ring_type const &q, int n_primes) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   int r = B.rows();
   int deg = static_cast<int>(Omega.size());
   int vdet = RationalValuation(DeterminantMat(B), q);
   int N = vdet + 6;
-  Tint Q = MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(q), N);
-  Tint qz = UniversalScalarConversion<Tint, int64_t>(q);
+  Tint Q = MyPow<Tint>(q, N);
+  Tint const &qz = q;
+  T_small_prime q_u = UniversalScalarConversion<T_small_prime, Tint>(q);
   auto reduce_mod = [&](MyMatrix<T> M, Tint const &mod) {
     for (int i = 0; i < M.rows(); i++) {
       for (int j = 0; j < M.cols(); j++) {
@@ -263,8 +273,8 @@ PrimeIdempotentsByRefinement(MyMatrix<T> const &B,
     return true;
   };
   std::vector<MyMatrix<T>> idem{IdentityMat<T>(r)};
-  for (int i0 = 0; i0 < deg && static_cast<int64_t>(idem.size()) < n_primes; i0++) {
-    for (int i1 = 0; i1 < deg && static_cast<int64_t>(idem.size()) < n_primes;
+  for (int i0 = 0; i0 < deg && idem.size() < static_cast<size_t>(n_primes); i0++) {
+    for (int i1 = 0; i1 < deg && idem.size() < static_cast<size_t>(n_primes);
          i1++) {
       MyMatrix<T> S = Omega[i0] + Omega[i1] * T(i1 + 1);
       KrylovData<T> kd = KrylovMinimalPolynomial(S);
@@ -279,7 +289,7 @@ PrimeIdempotentsByRefinement(MyMatrix<T> const &B,
       if (f.empty()) {
         continue;
       }
-      PolyQ fq = PolyReduceSigned(f, q);
+      PolyQ fq = PolyReduceSigned(f, q_u);
       std::vector<std::pair<PolyQ, int>> fac = FactorModQWithMultiplicity(fq);
       if (fac.size() <= 1) {
         continue;
@@ -318,13 +328,14 @@ template <typename T>
 inline std::optional<T>
 UnramifiedFactorsByIdempotents(MyMatrix<T> const &B,
                                std::vector<MyMatrix<T>> const &Omega,
-                               int64_t q, PrimeDecompositionData const &dE) {
+                               typename underlying_z_ring<T>::ring_type const &q,
+                               PrimeDecompositionData const &dE) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   int r = B.rows();
   int vdet = RationalValuation(DeterminantMat(B), q);
   int N = vdet + 6;
-  Tint Q = MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(q), N);
-  Tint qz = UniversalScalarConversion<Tint, int64_t>(q);
+  Tint Q = MyPow<Tint>(q, N);
+  Tint const &qz = q;
   auto reduce_mod = [&](MyMatrix<T> M, Tint const &mod) {
     for (int i = 0; i < M.rows(); i++) {
       for (int j = 0; j < M.cols(); j++) {
@@ -350,7 +361,7 @@ UnramifiedFactorsByIdempotents(MyMatrix<T> const &B,
   };
   std::vector<MyMatrix<T>> idem =
       PrimeIdempotentsByRefinement(B, Omega, q, dE.g);
-  if (static_cast<int64_t>(idem.size()) != dE.g) {
+  if (idem.size() != static_cast<size_t>(dE.g)) {
     return {};
   }
   // the conjugation: E* = (B^{-1} E B)^T
@@ -370,7 +381,7 @@ UnramifiedFactorsByIdempotents(MyMatrix<T> const &B,
   T res(1);
   std::set<size_t> done;
   MyMatrix<T> Pi =
-      IdentityMat<T>(r) * UniversalScalarConversion<T, int64_t>(q);
+      IdentityMat<T>(r) * UniversalScalarConversion<T, Tint>(q);
   for (size_t i = 0; i < idem.size(); i++) {
     if (done.count(i)) {
       continue;
@@ -424,8 +435,7 @@ HermitianMassAbelianLattice(MyMatrix<T> const &B,
   std::vector<std::vector<int64_t>> XK = FieldCharacters(G, F.H, true);
   std::vector<std::vector<int64_t>> XE = FieldCharacters(G, F.H, false);
   for (Tint const &q_T : primes) {
-    // the residue fields of the primes over q
-    int64_t q = ResToSigned(ResidueModulusOf(q_T));
+    Tint const &q = q_T;
     std::optional<LocalGenerator<T>> lg = FindLocalGenerator(B, Omega, q);
     if (!lg) {
       // a common index divisor
@@ -467,7 +477,9 @@ HermitianMassAbelianLattice(MyMatrix<T> const &B,
       }
       continue;
     }
-    int64_t eK = (F.n % q == 0) ? PrimeDecompositionCharacters(G, XK, q).e : 1;
+    int eK = (UniversalScalarConversion<Tint, int64_t>(F.n) % q == 0)
+                 ? PrimeDecompositionCharacters(G, XK, q).e
+                 : 1;
     std::vector<PrimeIdealLocal<T>> aps = PrimeIdealsLocalOverQ(*lg, q, eK);
     std::set<size_t> done;
     for (size_t i = 0; i < aps.size(); i++) {

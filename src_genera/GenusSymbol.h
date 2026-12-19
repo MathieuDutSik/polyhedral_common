@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "CheckedArithmetic.h"
+#include "MatrixUtilities.h"
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
 #include "LocalDensity.h"
@@ -38,7 +39,7 @@
 
   The genus of L is determined by its rank, its parity and its Jordan
   decompositions at the primes p dividing 2 det(L) (Conway-Sloane, Sphere
-  Packings, Lattices and Groups, Chapter 15):
+  Packings, Lattices and Groups, Chapter 15, Sections 7.1-7.4 and 7.8):
   * at an odd p, a component q^{eps n} per scale q = p^k: its rank n and
     the Legendre symbol eps of the product of its units;
   * at p = 2, a component q^{eps n}_t or q^{eps n}_II per scale q = 2^k:
@@ -48,7 +49,7 @@
     consecutive scales) are invariants, and the signs can be walked along
     a train; CanonicalTwoAdicReduction picks one symbol per class.
 
-  The text form is that of the labels of DefLatDB (Brandhorst-Hofmann),
+  The text form is that of the labels of DefLatDB (S. Muller),
   "rank.n_plus.det.level." followed by the symbol, the prefix being
   optional:
       II{1}^{8}_{II}{2}^{2}_{2}{5}^{2}
@@ -83,13 +84,20 @@
   5. an LLL reduction, and the check that the genus is the given one.
 
   References:
-  - J. H. Conway and N. J. A. Sloane, Sphere Packings, Lattices and Groups, 3rd
-    ed., Grundlehren 290, Springer, 1999 (Chapter 15: the genus symbol).
+  - J. H. Conway and N. J. A. Sloane, Sphere Packings, Lattices and Groups,
+    3rd ed., Grundlehren 290, Springer, 1999. (Chapter 15, Sections 7.2-7.8:
+    the p-adic and 2-adic symbols, oddity fusion and sign walking (7.5), the
+    canonical 2-adic symbol (7.6), the existence (7.7), the symbol for the
+    genus (7.8))
   - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
     algebra and number theory packages for the Julia programming language, ISSAC
     2017, 157-164. (the construction of a representative)
   - A. K. Lenstra, H. W. Lenstra and L. Lovász, Factoring polynomials with
     rational coefficients, Math. Ann. 261 (1982), 515-534. (the final reduction)
+  - S. Muller, DefLatDB: a database of genera of definite integer lattices,
+    https://github.com/StevellM/DefLatDB. (the text form of the symbols)
+  - The Sage Developers, SageMath, the Sage Mathematics Software System,
+    https://www.sagemath.org. (the construction of a representative, genera())
  */
 
 // The symbol of a genus. The 2-adic part is in canonical form: one
@@ -192,12 +200,7 @@ GenusSymbol<Tint> GenusSymbolOfGram(MyMatrix<T> const &G) {
   GenusSymbol<Tint> s;
   int n = G.rows();
   s.rank = n;
-  s.even = true;
-  for (int i = 0; i < n; i++) {
-    if (!IsInteger(G(i, i) / T(2))) {
-      s.even = false;
-    }
-  }
+  s.even = IsEvenDiagonal(G);
   // the Jordan splitting of G, as TwoAdicSymbolRaw reads it from 2 G
   std::vector<std::array<int, 5>> raw = TwoAdicSymbolRaw<T, Tint>(T(2) * G);
   for (auto &c : raw) {
@@ -636,7 +639,8 @@ void ApplyBasisChange(SymbolLattice<T> &L, MyMatrix<T> const &E) {
 
 /*
   The vectors modulo p of the functions below are residues (ResidueArithmetic
-  .h), so p is at most 2^62 there; the check is in ResidueModulusOf.
+  .h): p is converted to T_small_prime by UniversalScalarConversion, a
+  ConversionError beyond 2^64.
  */
 
 // A non-zero isotropic vector of the quadratic form c M c^T over F_p, p
@@ -735,7 +739,7 @@ template <typename T, typename Tint>
 std::optional<ModVector> IsotropicRadicalVector(MyMatrix<T> const &G,
                                                 Tint const &p) {
   ModMatrix R = KernelBasisModP(G, p);
-  T_small_prime p_s = ResidueModulusOf(p);
+  T_small_prime p_s = UniversalScalarConversion<T_small_prime, Tint>(p);
   int m = R.rows();
   int n = G.rows();
   if (m == 0) {
@@ -819,7 +823,7 @@ inline int NormalizeModVector(ModVector &y, T_small_prime p) {
 template <typename T, typename Tint>
 void GoUp(SymbolLattice<T> &L, ModVector y, Tint const &p) {
   int n = L.G.rows();
-  int k = NormalizeModVector(y, ResidueModulusOf(p));
+  int k = NormalizeModVector(y, UniversalScalarConversion<T_small_prime, Tint>(p));
   MyMatrix<T> E = IdentityMat<T>(n);
   T p_T = UniversalScalarConversion<T, Tint>(p);
   for (int j = 0; j < n; j++) {
@@ -912,7 +916,7 @@ std::pair<MyMatrix<T>, std::vector<T>> PadicAdaptedBasis(MyMatrix<T> const &G,
   for (int i = 0; i < n; i++) {
     diag[i] = S(i, i);
   }
-  return {P, diag};
+  return {std::move(P), std::move(diag)};
 }
 
 /*
@@ -926,7 +930,7 @@ template <typename T, typename Tint>
 std::vector<ModVector> SublatticeForms(MyMatrix<T> const &G, Tint const &p,
                                        int weight) {
   int n = G.rows();
-  T_small_prime p_s = ResidueModulusOf(p);
+  T_small_prime p_s = UniversalScalarConversion<T_small_prime, Tint>(p);
   auto [P, diag] = PadicAdaptedBasis<T, Tint>(G, p);
   MyMatrix<T> Q = Inverse(P);
   ModMatrix Qp(n, n);
@@ -1222,7 +1226,7 @@ SymbolLattice<T> DescendToLocalSymbol(SymbolLattice<T> const &L,
       bool match;
       if (mod) {
         std::optional<std::vector<int>> key = LocalSymbolKeyModular(
-            SublatticeGramModular(Gm, f, ResidueModulusOf(p), mod->second), p, mod->first);
+            SublatticeGramModular(Gm, f, UniversalScalarConversion<T_small_prime, Tint>(p), mod->second), p, mod->first);
         match = key && *key == chain[i];
       } else {
         SymbolLattice<T> N = cur;
@@ -1253,7 +1257,7 @@ SymbolLattice<T> DescendToLocalSymbol(SymbolLattice<T> const &L,
 #ifdef DEBUG_GENUS_SYMBOL
       os << "GSYM: p=" << p << " step " << i << ", all the forms\n";
 #endif
-      found = ForEachLinearForm(n, ResidueModulusOf(p), try_form);
+      found = ForEachLinearForm(n, UniversalScalarConversion<T_small_prime, Tint>(p), try_form);
     }
 #ifdef SANITY_CHECK_GENUS_SYMBOL
     if (!found) {

@@ -250,8 +250,10 @@ the cases at hand:
   `Tint`, never `int64_t`. So are their products, and the powers `p^k`.
 - **A prime**: `Tint`, as the primes are those of determinants. Only the
   residue arithmetic (the vectors of F_p, the tables modulo p^k) uses
-  `T_small_prime`, converted once, where it starts, with `ResidueModulusOf`,
-  which is checked. This holds for the primes of a neighbor search too: the
+  `T_small_prime`, converted once, where it starts, with
+  `UniversalScalarConversion<T_small_prime, Tint>`, which is checked (a
+  ConversionError beyond 2^64; the machine-integer conversions are checked
+  too, so `ResToSigned` is a ConversionError beyond 2^63). This holds for the primes of a neighbor search too: the
   lists, the options and the results are in `Tint`, and the enumeration of the
   lines at one prime converts it.
 - **The entries of a Gram matrix or of a change of basis**: `T` or `Tint`. A

@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "ArithmeticFunctions.h"
+#include "MatrixUtilities.h"
 #include "ResidueArithmetic.h"
 #include "FiniteMatrixGroupFund.h"
 #include "GenusEnumeration.h"
@@ -211,22 +212,6 @@ struct EigenspaceData {
   bool is_real;
 };
 
-// sigma = +-I: the centralizer is the whole of O(L)
-template <typename T> bool IsScalarIsometry(MyMatrix<T> const &P) {
-  int n = P.rows();
-  for (int i = 0; i < n; i++) {
-    for (int j = 0; j < n; j++) {
-      if (i != j && P(i, j) != 0) {
-        return false;
-      }
-    }
-    if (P(i, i) != P(0, 0)) {
-      return false;
-    }
-  }
-  return true;
-}
-
 template <typename Tint> size_t FiniteMatrixOrder(MyMatrix<Tint> const &P);
 
 /*
@@ -242,7 +227,7 @@ std::vector<EigenspaceData> ComputeEigenspaces(MyMatrix<Tint> const &P,
   std::vector<EigenspaceData> res;
   int n = P.rows();
   T_residue p2 = ResiduePrimePower(p, 2);
-  if (IsScalarIsometry(P)) {
+  if (IsScalarMatrix(P)) {
     // every vector is an eigenvector, for any p (p = 2 included)
     ModMatrix Id = ModMatrixIdentity(n);
     T_residue c = ResModOf(P(0, 0), p2);
@@ -302,7 +287,7 @@ ComputeJointEigenspaces(std::vector<MyMatrix<Tint>> const &ListP,
   std::vector<EigenspaceData> res = ComputeEigenspaces(ListP[0], p);
   T_residue p2 = ResiduePrimePower(p, 2);
   for (size_t i = 1; i < ListP.size(); i++) {
-    if (IsScalarIsometry(ListP[i])) {
+    if (IsScalarMatrix(ListP[i])) {
       continue;
     }
     std::vector<EigenspaceData> ListEig = ComputeEigenspaces(ListP[i], p);
@@ -624,7 +609,7 @@ std::vector<MyMatrix<T>> PairForms(MyMatrix<T> const &A,
 template <typename T>
 bool AllScalarIsometries(std::vector<MyMatrix<T>> const &ListP) {
   for (auto const &P : ListP) {
-    if (!IsScalarIsometry(P)) {
+    if (!IsScalarMatrix(P)) {
       return false;
     }
   }
@@ -706,7 +691,7 @@ template <typename Tint>
 double EigenNeighborCost(std::vector<MyMatrix<Tint>> const &ListP_int,
                          Tint const &p) {
   double cost = 0;
-  T_small_prime p_u = ResidueModulusOf(p);
+  T_small_prime p_u = UniversalScalarConversion<T_small_prime, Tint>(p);
   double p_d = static_cast<double>(p_u);
   for (auto const &ed : ComputeJointEigenspaces(ListP_int, p_u)) {
     double k = static_cast<double>(ed.space.basis.rows());
@@ -776,7 +761,7 @@ std::vector<Tint> OrderedNeighborPrimes(std::vector<MyMatrix<T>> const &ListP,
         q = NextPrime(q);
         if (ResInt(q, m) == Tint(1) &&
             IsGoodNeighborPrime(q, m, det, scalar) &&
-            !ComputeJointEigenspaces(ListP_int, ResidueModulusOf(q))
+            !ComputeJointEigenspaces(ListP_int, UniversalScalarConversion<T_small_prime, Tint>(q))
                  .empty()) {
           break;
         }
@@ -824,7 +809,7 @@ GroupElementsAndInverses(std::vector<MyMatrix<T>> const &ListP) {
   for (auto const &x : elts) {
     inv.push_back(Inverse(x));
   }
-  return {elts, inv};
+  return {std::move(elts), std::move(inv)};
 }
 
 /*
@@ -919,7 +904,7 @@ template <typename T, typename Tint>
 double ModuleNeighborCost(MyMatrix<T> const &A,
                           std::vector<MyMatrix<T>> const &ListP,
                           Tint const &p) {
-  T_small_prime p_u = ResidueModulusOf(p);
+  T_small_prime p_u = UniversalScalarConversion<T_small_prime, Tint>(p);
   GroupModuleAtPrime gm = ComputeGroupModuleAtPrime(A, ListP, p_u);
   double cost = 0;
   for (auto const &tp : gm.types) {
@@ -1700,7 +1685,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
   bool module_path = !abelian;
   auto expand_at = [&](size_t pos, Tint const &p_T, size_t i_prime) -> void {
     // the residue arithmetic starts here
-    T_small_prime p = ResidueModulusOf(p_T);
+    T_small_prime p = UniversalScalarConversion<T_small_prime, Tint>(p_T);
     i_prime_cur = i_prime;
     if (module_path) {
       expand_at_module(pos, p, i_prime);

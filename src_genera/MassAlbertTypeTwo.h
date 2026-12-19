@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "MassQuaternionic.h"
+#include "MatrixUtilities.h"
 #include "MaximalOrders.h"
 #include "MassCyclotomicHermitian.h"
 #include "ArithmeticFunctions.h"
@@ -72,12 +73,15 @@
   is checked at a few other primes under SANITY_CHECK_ALBERT_TYPE_TWO_MASS.
 
   References:
-  - J. Voight, Quaternion Algebras, GTM 288, Springer, 2021. (quaternion
-    algebras)
+  - J. Voight, Quaternion Algebras, GTM 288, Springer, 2021. (Main Theorem
+    5.4.4: the splitting by norms; Proposition 8.4.7 and Lemma 8.4.12: the
+    involutions mu^{-1} alpha^* mu; Proposition 15.5.2 and Theorem 15.5.5:
+    the division test by the discriminant of a maximal order)
   - W. T. Gan, J. P. Hanke and J.-K. Yu, On an exact mass formula of Shimura,
     Duke Math. J. 107 (2001), 103-133. (masses as volumes of stabilizers)
   - L. C. Washington, Introduction to Cyclotomic Fields, 2nd ed., GTM 83,
-    Springer, 1997. (L-values, generalized Bernoulli numbers)
+    Springer, 1997. (Proposition 4.1 and Theorem 4.2: the generalized
+    Bernoulli numbers and the L-values)
  */
 
 struct AlbertTypeTwoMassBounds {
@@ -555,7 +559,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
       MyMatrix<T> Gt(nE, nE);
       for (int i = 0; i < nE; i++) {
         for (int j = 0; j < nE; j++) {
-          Gt(i, j) = QuatTrace(MyMatrix<T>(OE[i] * OE[j]));
+          Gt(i, j) = TraceOfProduct(OE[i], OE[j]);
         }
       }
       T dE = T_abs(DeterminantMat(Gt));
@@ -1172,12 +1176,12 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
         return {};
       }
       std::optional<std::vector<T_residue>> nrds =
-          ReducedNormsModP(O0, img, k, ResidueModulusOf(p));
+          ReducedNormsModP(O0, img, k, UniversalScalarConversion<T_small_prime, Tint>(p));
       if (!nrds) {
         return {};
       }
       for (T_residue x : *nrds) {
-        if (x == ResidueModulusOf(p) - 1) {
+        if (x == UniversalScalarConversion<T_small_prime, Tint>(p) - 1) {
           idx = 2;
         }
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS

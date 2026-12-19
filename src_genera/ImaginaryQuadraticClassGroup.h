@@ -17,15 +17,16 @@
 /*
   The class group of the maximal order of an imaginary quadratic field of
   discriminant D < 0, by the primitive positive definite binary quadratic
-  forms (a, b, c), b^2 - 4 a c = D: Gauss reduction, Dirichlet composition
-  (Shanks, as in Cohen, A Course in Computational Algebraic Number Theory,
-  Algorithm 5.4.7), the identity (1, D mod 2, ...) and the inverse
+  forms (a, b, c), b^2 - 4 a c = D: Gauss reduction (Cohen, A Course in
+  Computational Algebraic Number Theory, Algorithm 5.4.2), Dirichlet
+  composition (Shanks, as in Cohen, Algorithm 5.4.7), the identity (1, D mod 2, ...) and the inverse
   (a, -b, c). The form (a, b, c) is the class of the ideal a Z + ((-b +
   sqrt D) / 2) Z.
 
   References:
   - H. Cohen, A Course in Computational Algebraic Number Theory, GTM 138,
-    Springer, 1993. (Algorithm 5.4.7: the composition)
+    Springer, 1993. (Algorithm 5.4.2: the reduction of positive definite
+    forms; Algorithm 5.4.7: their composition)
  */
 
 template <typename Tint> struct BinaryForm {

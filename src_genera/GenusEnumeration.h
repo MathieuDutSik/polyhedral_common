@@ -91,13 +91,22 @@
     (1957), 241-250. (the p-neighbors)
   - C. L. Siegel, Über die analytische Theorie der quadratischen Formen, Ann. of
     Math. (2) 36 (1935), 527-606. (the mass)
-  - J. H. Conway and N. J. A. Sloane, Sphere Packings, Lattices and Groups, 3rd
-    ed., Grundlehren 290, Springer, 1999 (Chapter 15: the genus symbol).
+  - J. H. Conway and N. J. A. Sloane, Sphere Packings, Lattices and Groups,
+    3rd ed., Grundlehren 290, Springer, 1999. (Chapter 15, Section 7.8: the
+    genus symbol; Section 9: the spinor genus)
   - W. Plesken and B. Souvignier, Computing isometries of lattices, J. Symbolic
     Comput. 24 (1997), 327-334. (the isometry test)
   - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
     algebra and number theory packages for the Julia programming language, ISSAC
     2017, 157-164. (the isomorphism strategy)
+  - G. Chenevier and O. Taïbi, Unimodular lattices of rank 29 and related even
+    genera of small determinant, arXiv:2601.19780 (2026). (the class recognition
+    by invariants)
+  - S. Brandhorst and T. Hofmann, Finite subgroups of automorphisms of K3
+    surfaces, Forum Math. Sigma 11 (2023), e54. (Prop. 7.6, the Weyl-chamber
+    methods)
+  - S. Muller, DefLatDB: a database of genera of definite integer lattices,
+    https://github.com/StevellM/DefLatDB. (the genus labels)
  */
 
 /*
@@ -1209,7 +1218,7 @@ struct GenusEnumerationState {
       hecke_npoint.resize(i_prime + 1);
     }
     if (!hecke_npoint[i_prime]) {
-      T_small_prime p_u = ResidueModulusOf(p);
+      T_small_prime p_u = UniversalScalarConversion<T_small_prime, Tint>(p);
       MyMatrix<Tint> G_int = UniversalMatrixConversion<Tint, T>(ListGramWork[pos]);
       ProjectiveLineSelection ListRepr = ProjectiveLineOrbitRepresentatives<Tint>(
           n, p_u, ListAutInfo[pos].ListGenMat);
@@ -1284,7 +1293,7 @@ struct GenusEnumerationState {
   template <typename Fnew>
   void expand_at(size_t pos, Tint const &p, size_t i_prime, Fnew f_new) {
     // the lines and the neighbors are in residues modulo p
-    T_small_prime p_u = ResidueModulusOf(p);
+    T_small_prime p_u = UniversalScalarConversion<T_small_prime, Tint>(p);
     MyMatrix<T> GramMat = ListGramWork[pos];
     std::vector<MyMatrix<Tint>> const &ListGenMat = ListAutInfo[pos].ListGenMat;
     MyMatrix<Tint> G_int = UniversalMatrixConversion<Tint, T>(GramMat);
@@ -1623,7 +1632,7 @@ void GenusEnumerationRandomWalk(GenusEnumerationState<T, Tint, Tgroup> &state,
     for (Tint p = NextPrime(p_before); p <= rw.walk_prime_max;
          p = NextPrime(p)) {
       if (ResInt(det, UniversalScalarConversion<T, Tint>(p)) != T(0)) {
-        walk_primes.push_back(ResidueModulusOf(p));
+        walk_primes.push_back(UniversalScalarConversion<T_small_prime, Tint>(p));
       }
     }
   }
@@ -1783,7 +1792,7 @@ void GenusEnumerationTwoPlusJumps(
   }
   std::vector<T_small_prime> jump_draw_primes;
   for (Tint p(3); p <= p_max_jump; p = NextPrime(p)) {
-    jump_draw_primes.push_back(ResidueModulusOf(p));
+    jump_draw_primes.push_back(UniversalScalarConversion<T_small_prime, Tint>(p));
   }
   // the primes of the full expansions, in their order of entry
   std::vector<Tint> ListPrimeOrder{Tint(2)};

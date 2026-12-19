@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "HermitianGenus.h"
+#include "MatrixUtilities.h"
 #include "IsotypicPieces.h"
 #include "GenusSymbol.h"
 #include "MAT_MatrixInt.h"
@@ -51,16 +52,21 @@
   the invariant separates the genera is tested on the pieces of Hecke.jl.
 
   References:
-  - J. H. Conway and N. J. A. Sloane, Sphere Packings, Lattices and Groups, 3rd
-    ed., Grundlehren 290, Springer, 1999 (Chapter 15: the genus symbol). (the
-    genus symbol of L)
+  - J. H. Conway and N. J. A. Sloane, Sphere Packings, Lattices and Groups,
+    3rd ed., Grundlehren 290, Springer, 1999. (Chapter 15, Section 7.8: the
+    symbol for the genus of L)
   - L. C. Washington, Introduction to Cyclotomic Fields, 2nd ed., GTM 83,
-    Springer, 1997. (the primes of Q(zeta_d))
+    Springer, 1997. (Theorem 2.13: the primes over p prime to n; Proposition
+    2.15: the ramification in Q(zeta_n) / Q(zeta_n)^+; Theorem 3.7: e, f and
+    g from the characters)
   - M. Kneser, Klassenzahlen definiter quadratischer Formen, Arch. Math. 8
     (1957), 241-250. (the neighbours)
   - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
     algebra and number theory packages for the Julia programming language, ISSAC
     2017, 157-164. (the test genera)
+  - W. Landherr, Äquivalenz Hermitescher Formen über einem beliebigen
+    algebraischen Zahlkörper, Abh. Math. Sem. Univ. Hamburg 11 (1935), 245-248.
+    (the norm class of the determinant)
  */
 
 // d with d = 2 mod 4 replaced by d / 2, and the matrix of a primitive
@@ -219,7 +225,7 @@ HermitianLocalStructure(MyMatrix<T> const &G, MyMatrix<T> const &P,
     return res;
   }
   for (auto const &[l_i, mult] : FactorsIntMap(detG)) {
-    int64_t l = ResToSigned(ResidueModulusOf(l_i));
+    int64_t l = ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(l_i));
     // the P-adic lengths are at most e v_l(det): a cut of that power kills
     // the parts at the other primes
     int64_t e = EulerPhi(PrimePowerPart(dn, l));
@@ -389,10 +395,7 @@ HermNeighbors(MyMatrix<T> const &G, MyMatrix<T> const &P, int64_t d,
   // keeps the lattice of basis W when even, true when the search may stop
   auto keep_if_even = [&](MyMatrix<T> const &W) -> bool {
     MyMatrix<T> G1 = W * G * W.transpose();
-    bool ok = IsIntegralMatrix(G1);
-    for (int i = 0; ok && i < n; i++) {
-      ok = IsInteger(G1(i, i) / T(2));
-    }
+    bool ok = IsEvenIntegralGram(G1);
     if (ok) {
       res.push_back(HermRestrictPair<T, Tint>(G, P, W));
     }
@@ -542,7 +545,7 @@ HermStandardPair(int64_t d, int b, PolyZ<Tint> const &a) {
   if (d % 4 == 2) {
     Z = -Z;
   }
-  return {G, Z};
+  return {std::move(G), std::move(Z)};
 }
 
 /*
@@ -579,7 +582,7 @@ HermitianPiecesSearch(
   std::vector<int64_t> primes;
   if (N > 1) {
     for (auto const &[l_i, mult] : FactorsIntMap(N)) {
-      primes.push_back(ResToSigned(ResidueModulusOf(l_i)));
+      primes.push_back(ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(l_i)));
     }
   }
   // the greedy descent: one overlattice neighbor at a time at a prime l of
@@ -593,7 +596,7 @@ HermitianPiecesSearch(
       }
       bool moved = false;
       for (auto const &[l_i, mult] : FactorsIntMap(det)) {
-        int64_t l = ResToSigned(ResidueModulusOf(l_i));
+        int64_t l = ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(l_i));
         int vN = HermValuation(N, l);
         if (static_cast<int>(mult) <= vN) {
           continue;
@@ -812,11 +815,7 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
     for (int64_t sv = 1;; sv++) {
       T s2 = UniversalScalarConversion<T, int64_t>(sv * sv);
       MyMatrix<T> Gs = s2 * G;
-      bool ok = IsIntegralMatrix(Gs);
-      for (int k = 0; ok && k < phi; k++) {
-        ok = IsInteger(Gs(k, k) / T(2));
-      }
-      if (ok) {
+      if (IsEvenIntegralGram(Gs)) {
         return Gs;
       }
     }
@@ -831,7 +830,7 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
       bool moved = false;
       if (det > 1) {
         for (auto const &[l_i, mult] : FactorsIntMap(det)) {
-          int64_t l = ResToSigned(ResidueModulusOf(l_i));
+          int64_t l = ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(l_i));
           std::vector<Tpair> nbs = HermNeighbors<T, Tint>(
               pr.first, pr.second, d, l, true, false, true);
           if (!nbs.empty()) {

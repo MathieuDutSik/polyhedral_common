@@ -16,7 +16,10 @@
 
   References:
   - D. E. Taylor, The Geometry of the Classical Groups, Sigma Series in Pure
-    Math. 9, Heldermann, 1992. (the orders of the finite classical groups)
+    Math. 9, Heldermann, 1992. (Chapter 4, Order Formulae, p. 19: GL; Chapter
+    8, Order Formulae, p. 70: Sp; Chapter 10, Order Formulae, Lemma 10.4 and
+    Corollary 10.6, p. 117: U; Chapter 11, Order Formulae I and II, Theorem
+    11.5, pp. 140 and 165: O and SO)
   - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
     algebra and number theory packages for the Julia programming language, ISSAC
     2017, 157-164. (the normalizations of the local factors)

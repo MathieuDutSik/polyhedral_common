@@ -49,10 +49,15 @@
 
   References:
   - M. Kirschmer, Definite quadratic and hermitian forms with small class
-    number, Habilitation thesis, RWTH Aachen, 2016. (the local factors)
+    number, Habilitation thesis, RWTH Aachen, 2016. (Theorem 4.2.4 and
+    Definition 4.2.6: the local factors at the good primes; Section 4.5,
+    Theorems 4.5.2 and 4.5.5: the unimodular lattices at the ramified dyadic
+    prime)
   - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
     algebra and number theory packages for the Julia programming language, ISSAC
     2017, 157-164. (QuadForm/Herm/Mass.jl)
+  - S. Cho, Group schemes and local densities of quadratic lattices in residue
+    characteristic 2, Compos. Math. 151 (2015), 793-827. (the local factors)
  */
 
 /*

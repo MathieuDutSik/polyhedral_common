@@ -6,6 +6,7 @@
 #include "Basic_random.h"
 #include "CheckedArithmetic.h"
 #include "MassComponents.h"
+#include "MatrixUtilities.h"
 #include "MassLocalImage.h"
 #include "MassQuaternionic.h"
 // clang-format on
@@ -169,10 +170,11 @@ PrimaryQuadModule BuildPrimaryQuadModule(IsometryComponent<T> const &comp,
     if (v == 0) {
       continue;
     }
-    int64_t qe = ResiduePrimePower(q, v);
-    // the quadratic form is read modulo 2 N
-    if (qe > ResToSigned(kMaxResidueModulus / 2)) {
-      ResidueModulusTooLarge("2 * " + std::to_string(qe));
+    int64_t qe = ResToSigned(ResiduePrimePower(q, v));
+    // the quadratic form is read modulo 2 N, a signed machine integer
+    if (qe > std::numeric_limits<int64_t>::max() / 2) {
+      std::cerr << "GLUE: the modulus 2 * " << qe << " exceeds 2^63\n";
+      throw TerminalException{1};
     }
     M.index.push_back(static_cast<int>(i));
     M.ord.push_back(qe);
@@ -893,7 +895,7 @@ std::vector<MyMatrix<Tint>> CayleyLocalElements(IsometryComponent<T> const &comp
     MyMatrix<Tint> adj = UniversalMatrixConversion<Tint, T>(
         MyMatrix<T>(IpInv * UniversalScalarConversion<T, Tint>(det)));
     Tint dm = ((det % qc) + qc) % qc;
-    int64_t qc64 = ResidueModulusOf(qc);
+    int64_t qc64 = UniversalScalarConversion<T_small_prime, Tint>(qc);
     int64_t dinv = ResInvI64(ResModOfI64(dm, qc64), qc64);
     MyMatrix<Tint> ImY = Id - Y;
     MyMatrix<Tint> g = ImY * adj;
@@ -968,7 +970,7 @@ LocalImageOnModule(IsometryComponent<T> const &comp, PrimaryQuadModule const &M,
   // the residues modulo q^W, for the certified generators
   int Wq = MultiplicityNewtonPrecision(M.q);
   Tint qW = MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(M.q), Wq);
-  T_residue qW_r = ResidueModulusOf(qW);
+  T_residue qW_r = UniversalScalarConversion<T_small_prime, Tint>(qW);
   auto residues = [&](MyMatrix<Tint> const &X) -> ModRowsI64 {
     return ResidueMatrices<Tint>({X}, qW_r)[0];
   };
@@ -997,7 +999,7 @@ LocalImageOnModule(IsometryComponent<T> const &comp, PrimaryQuadModule const &M,
     MyMatrix<T> Binv = Inverse(comp.gram);
     T pe = MyPow<T>(UniversalScalarConversion<T, int64_t>(q), e);
     ModRowsI64 Be = ResidueRowsOfRational<T, Tint>(
-        MyMatrix<T>(Binv * pe), ResidueModulusOf(pW), false);
+        MyMatrix<T>(Binv * pe), UniversalScalarConversion<T_small_prime, Tint>(pW), false);
     // the group on the columns: the transposes when the matrices act on
     // the rows (sigma A sigma^T = A)
     std::vector<MyMatrix<T>> ListX{comp.sigma};
@@ -1082,12 +1084,7 @@ LocalImageOnModule(IsometryComponent<T> const &comp, PrimaryQuadModule const &M,
         if (lst) {
           std::set<ModuleAut> listed;
           for (auto const &g : *lst) {
-            MyMatrix<Tint> h(k, k);
-            for (int i = 0; i < k; i++) {
-              for (int j = 0; j < k; j++) {
-                h(i, j) = UniversalScalarConversion<Tint, int64_t>(g[i][j]);
-              }
-            }
+            MyMatrix<Tint> h = RowsToMatrix<Tint>(g, k);
             listed.insert(ModuleActionOfIsometry(comp, M, mgens, h));
           }
           if (listed != seen) {
@@ -1114,12 +1111,7 @@ LocalImageOnModule(IsometryComponent<T> const &comp, PrimaryQuadModule const &M,
   std::vector<MyVector<T>> gens = PrimaryModuleGenerators(comp, M);
   std::set<ModuleAut> images;
   for (auto const &g : *opt) {
-    MyMatrix<Tint> h(k, k);
-    for (int i = 0; i < k; i++) {
-      for (int j = 0; j < k; j++) {
-        h(i, j) = UniversalScalarConversion<Tint, int64_t>(g[i][j]);
-      }
-    }
+    MyMatrix<Tint> h = RowsToMatrix<Tint>(g, k);
     images.insert(ModuleActionOfIsometry(comp, M, gens, h));
   }
 #ifdef DEBUG_ISOMETRY_MASS

@@ -26,7 +26,8 @@
 
   References:
   - J. H. Conway and N. J. A. Sloane, Sphere Packings, Lattices and Groups,
-    3rd ed., Grundlehren 290, Springer, 1999 (Chapter 15: the genus symbol).
+    3rd ed., Grundlehren 290, Springer, 1999. (Chapter 15, Sections 7.7-7.8:
+    the existence and the genus symbol; Section 9: the spinor genera)
   - J. H. Conway and N. J. A. Sloane, Low-dimensional lattices. IV. The mass
     formula, Proc. Roy. Soc. London Ser. A 419 (1988), 259-286. (the mass)
   - M. Kneser, Klassenzahlen definiter quadratischer Formen, Arch. Math. 8

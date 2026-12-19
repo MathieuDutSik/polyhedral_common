@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "CheckedArithmetic.h"
+#include "MatrixUtilities.h"
 #include "GenusEnumerationGroup.h"
 #include "GroupNeighborModP.h"
 #include "MAT_MatrixModPrime.h"
@@ -70,18 +71,6 @@ std::vector<Tint> GroupLatticePrimes(GroupLattice<T> const &M) {
     }
   }
   return res;
-}
-
-template <typename T> bool IsEvenIntegralGram(MyMatrix<T> const &A) {
-  if (!IsIntegralMatrix(A)) {
-    return false;
-  }
-  for (int i = 0; i < A.rows(); i++) {
-    if (!IsInteger(A(i, i) / 2)) {
-      return false;
-    }
-  }
-  return true;
 }
 
 /*
@@ -224,23 +213,9 @@ std::vector<GroupLattice<T>> FlipNeighbors(GroupLattice<T> const &L,
 template <typename T>
 GroupLattice<T> TensorWithLattice(GroupLattice<T> const &M,
                                   MyMatrix<T> const &X) {
-  auto kron = [](MyMatrix<T> const &U, MyMatrix<T> const &V) -> MyMatrix<T> {
-    MyMatrix<T> R(U.rows() * V.rows(), U.cols() * V.cols());
-    for (int i = 0; i < U.rows(); i++) {
-      for (int j = 0; j < U.cols(); j++) {
-        for (int k = 0; k < V.rows(); k++) {
-          for (int l = 0; l < V.cols(); l++) {
-            R(i * V.rows() + k, j * V.cols() + l) = U(i, j) * V(k, l);
-          }
-        }
-      }
-    }
-    return R;
-  };
-  GroupLattice<T> res{kron(M.gram, X), {}};
-  MyMatrix<T> I = IdentityMat<T>(X.rows());
+  GroupLattice<T> res{KroneckerProduct(M.gram, X), {}};
   for (auto const &g : M.gens) {
-    res.gens.push_back(kron(g, I));
+    res.gens.push_back(KroneckerWithIdentity(g, X.rows()));
   }
   return res;
 }
@@ -248,15 +223,9 @@ GroupLattice<T> TensorWithLattice(GroupLattice<T> const &M,
 template <typename T>
 GroupLattice<T> DirectSumGroupLattice(GroupLattice<T> const &X,
                                       GroupLattice<T> const &Y) {
-  auto blk = [](MyMatrix<T> const &U, MyMatrix<T> const &V) -> MyMatrix<T> {
-    MyMatrix<T> R = ZeroMatrix<T>(U.rows() + V.rows(), U.cols() + V.cols());
-    R.block(0, 0, U.rows(), U.cols()) = U;
-    R.block(U.rows(), U.cols(), V.rows(), V.cols()) = V;
-    return R;
-  };
-  GroupLattice<T> res{blk(X.gram, Y.gram), {}};
+  GroupLattice<T> res{BlockDiagonal(X.gram, Y.gram), {}};
   for (size_t j = 0; j < X.gens.size(); j++) {
-    res.gens.push_back(blk(X.gens[j], Y.gens[j]));
+    res.gens.push_back(BlockDiagonal(X.gens[j], Y.gens[j]));
   }
   return res;
 }

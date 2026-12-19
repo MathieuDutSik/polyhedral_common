@@ -51,9 +51,11 @@
 
   References:
   - I. Reiner, Maximal Orders, London Math. Soc. Monographs 5, Academic
-    Press, 1975 (orders, maximal orders, existence in separable algebras).
+    Press, 1975. (Section 10, Corollary 10.4: the existence of maximal
+    orders; Section 11, Corollary 11.2: maximality is local)
   - H. Cohen, A Course in Computational Algebraic Number Theory, GTM 138,
-    Springer, 1993, Section 6.1 (the Round 2 algorithm, the p-radical).
+    Springer, 1993. (Section 6.1: Definition 6.1.1, the p-radical and
+    p-maximality; Theorem 6.1.3 (Pohst-Zassenhaus); Algorithm 6.1.8, Round 2)
  */
 
 /*
@@ -318,8 +320,8 @@ std::vector<MyMatrix<T>> CommutativeMaximalOrder(std::vector<MyMatrix<T>> const 
     }
   }
   for (Tint const &p : primes) {
-    // residues modulo p: p is at most 2^62 (ResidueModulusOf)
-    T_small_prime pu = ResidueModulusOf(p);
+    // residues modulo p: p below 2^64, a ConversionError otherwise
+    T_small_prime pu = UniversalScalarConversion<T_small_prime, Tint>(p);
     T pT = UniversalScalarConversion<T, Tint>(p);
     while (true) {
       MyMatrix<T> Boinv = Inverse(Bo);

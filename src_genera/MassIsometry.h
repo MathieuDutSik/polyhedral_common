@@ -60,6 +60,9 @@
   - V. V. Nikulin, Integral symmetric bilinear forms and some of their
     applications, Math. USSR Izv. 14 (1980), 103-167. (discriminant forms,
     Theorem 1.9.5)
+  - S. Brandhorst and T. Hofmann, Finite subgroups of automorphisms of K3
+    surfaces, Forum Math. Sigma 11 (2023), e54. (the centralizer of sigma in
+    O(D(L)))
  */
 
 

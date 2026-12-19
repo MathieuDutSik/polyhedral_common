@@ -45,14 +45,18 @@
 
   References:
   - J. H. Conway and N. J. A. Sloane, Sphere Packings, Lattices and Groups,
-    3rd ed., Grundlehren 290, Springer, 1999 (Chapter 15: the genus symbol).
+    3rd ed., Grundlehren 290, Springer, 1999. (Chapter 15, Sections 9.2-9.4:
+    the spinor genus, the spinor kernel, the spinor operators)
   - M. Kneser, Klassenzahlen indefiniter quadratischer Formen in drei oder
     mehr Veränderlichen, Arch. Math. 7 (1956), 323-332. (the spinor genera of
     rank >= 3)
-  - J. W. S. Cassels, Rational Quadratic Forms, Academic Press, 1978. (spinor
-    norms, spinor genera)
+  - J. W. S. Cassels, Rational Quadratic Forms, Academic Press, 1978.
+    (Chapter 10, Section 3: the spinor norm and the spin group; Chapter 11,
+    Theorem 1.2 and Section 3: the number of spinor genera is a power of 2)
   - M. Kneser, Klassenzahlen definiter quadratischer Formen, Arch. Math. 8
     (1957), 241-250. (the neighbours)
+  - The Sage Developers, SageMath, the Sage Mathematics Software System,
+    https://www.sagemath.org. (automorphous_numbers of genus.py)
  */
 
 // The vector space A: its coordinate primes, 2 first.

@@ -4,6 +4,8 @@
 
 // clang-format off
 #include "PrimeSets.h"
+#include "MatrixUtilities.h"
+#include "SignatureSymmetric.h"
 #include "ResidueArithmeticLegacy.h"
 #include "MassLocalImage.h"
 #include "MassAbelianQuadratic.h"
@@ -85,10 +87,17 @@
   case. Nothing is returned beyond the bounds of the searches.
 
   References:
-  - J. Voight, Quaternion Algebras, GTM 288, Springer, 2021. (quaternion
-    algebras, maximal orders)
+  - J. Voight, Quaternion Algebras, GTM 288, Springer, 2021. (Definition
+    14.5.7: totally definite; Theorem 15.5.5: the maximal orders, discrd O =
+    disc B; Lemma 11.1.2: the Hurwitz order; Theorem 26.5.4: Eichler's mass
+    formula)
   - W. T. Gan, J. P. Hanke and J.-K. Yu, On an exact mass formula of Shimura,
     Duke Math. J. 107 (2001), 103-133. (masses as volumes of stabilizers)
+  - G. Prasad, Volumes of S-arithmetic quotients of semi-simple groups, Publ.
+    Math. IHÉS 69 (1989), 91-117. (the mass formula)
+  - K. Hashimoto and T. Ibukiyama, On class numbers of positive definite binary
+    quaternion hermitian forms, J. Fac. Sci. Univ. Tokyo Sect. IA Math. 27
+    (1980), 549-601. (the mass over Q)
  */
 
 struct QuaternionicMassBounds {
@@ -415,38 +424,13 @@ std::vector<MyMatrix<T>> QuatIntegralCommutant(MyMatrix<T> const &B,
   return res;
 }
 
-// positive definite, by the leading principal minors
-template <typename T> bool QuatIsPositiveDefinite(MyMatrix<T> const &G) {
-  int n = G.rows();
-  for (int s = 1; s <= n; s++) {
-    MyMatrix<T> M(s, s);
-    for (int i = 0; i < s; i++) {
-      for (int j = 0; j < s; j++) {
-        M(i, j) = G(i, j);
-      }
-    }
-    if (DeterminantMat(M) <= T(0)) {
-      return false;
-    }
-  }
-  return true;
-}
-
-template <typename T> T QuatTrace(MyMatrix<T> const &M) {
-  T t(0);
-  for (int i = 0; i < M.rows(); i++) {
-    t += M(i, i);
-  }
-  return t;
-}
-
 // the discriminant of a lattice of matrices for the trace form tr(Y Y')
 template <typename T> T QuatTraceDiscriminant(std::vector<MyMatrix<T>> const &L) {
   int d = static_cast<int>(L.size());
   MyMatrix<T> G(d, d);
   for (int i = 0; i < d; i++) {
     for (int j = 0; j < d; j++) {
-      G(i, j) = QuatTrace(MyMatrix<T>(L[i] * L[j]));
+      G(i, j) = TraceOfProduct(L[i], L[j]);
     }
   }
   return DeterminantMat(G);
@@ -520,7 +504,7 @@ std::tuple<int, int, int> AbelianPrimeDecomposition(int64_t n,
 // Tr_{K/Q}(trd(x y)) for x, y in D acting on F of dimension 4 c r
 template <typename T>
 T QuatTrTrd(MyMatrix<T> const &X, MyMatrix<T> const &Y, int r) {
-  return QuatTrace(MyMatrix<T>(X * Y)) / UniversalScalarConversion<T, int64_t>(2 * r);
+  return TraceOfProduct(X, Y) / UniversalScalarConversion<T, int64_t>(2 * r);
 }
 
 template <typename T>
@@ -638,7 +622,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
           Gt(i, j) = QuatTrTrd(O[i], O[j], r);
         }
       }
-      T_small_prime p_u = ResidueModulusOf(p);
+      T_small_prime p_u = UniversalScalarConversion<T_small_prime, Tint>(p);
       RowSpaceModP rsI = ComputeRowSpaceModP(ModMatrixOfMatrix(Gt, p_u), p_u);
       // the kernel vectors, one per free column in increasing order
       ModMatrix kerI = FreeKernelBasisModP(rsI, d, p_u);
@@ -770,14 +754,14 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
         }
         for (int t1 = 0; t1 < cc; t1++) {
           for (int t2 = 0; t2 < cc; t2++) {
-            Gz(t1, t2) = QuatTrace(MyMatrix<T>(Zs[t1] * Zs[t2])) /
+            Gz(t1, t2) = TraceOfProduct(Zs[t1], Zs[t2]) /
                          UniversalScalarConversion<T, int64_t>(k / cc);
           }
         }
         has_OK = (4 * r * cc == k) && (T_abs(DeterminantMat(Gz)) == dK);
       }
       // the x = sum a_i w_i / p in O^#: sum_i a_i Tr trd(w_i w_j) = 0 mod p
-      T_small_prime p_u = ResidueModulusOf(p);
+      T_small_prime p_u = UniversalScalarConversion<T_small_prime, Tint>(p);
       MyMatrix<T> GmT(d, d);
       for (int i = 0; i < d; i++) {
         for (int j = 0; j < d; j++) {
@@ -1107,7 +1091,7 @@ QuatLocalImageOrdersGenerators(MyMatrix<T> const &B,
                                std::vector<ModRowsI64> *image_gens,
                                [[maybe_unused]] std::ostream &os) {
   // the searches are in the residues modulo the powers of p
-  int64_t p = ResToSigned(ResidueModulusOf(p_T));
+  int64_t p = ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(p_T));
   int m = B.rows();
   int e = 0;
   MyMatrix<T> Binv = Inverse(B);
@@ -1124,7 +1108,7 @@ QuatLocalImageOrdersGenerators(MyMatrix<T> const &B,
   pe *= MyPow<T>(UniversalScalarConversion<T, int64_t>(p), e);
   // the residues modulo p^W in [0, p^W): the searches only use the
   // matrices modulo p^W, and their entries may not fit in 64 bits
-  T_residue pW_r = ResidueModulusOf(pW);
+  T_residue pW_r = UniversalScalarConversion<T_small_prime, Tint>(pW);
   ModRowsI64 A_mod = ResidueRowsOfRational<T, Tint>(B, pW_r, false);
   ModRowsI64 Be =
       ResidueRowsOfRational<T, Tint>(MyMatrix<T>(Binv * pe), pW_r, false);
@@ -1540,7 +1524,7 @@ std::optional<T> QuaternionicComponentMass(
     MyMatrix<T> Gl(nb, nb);
     for (int a = 0; a < nb; a++) {
       for (int b = 0; b < nb; b++) {
-        Gl(a, b) = QuatTrace(MyMatrix<T>(LambdaBasis[a] * LambdaBasis[b]));
+        Gl(a, b) = TraceOfProduct(LambdaBasis[a], LambdaBasis[b]);
       }
     }
     LLLreduction<T, Tint> red = LLLreducedBasis<T, Tint>(Gl, os);
@@ -1612,7 +1596,7 @@ std::optional<T> QuaternionicComponentMass(
     for (size_t ic = 0; ic < cands.size(); ic++) {
       MyMatrix<T> const &lam = cands[ic];
       MyMatrix<T> G = cand_gram[ic];
-      if (!IsZeroMatrix(lam) && QuatIsPositiveDefinite(G)) {
+      if (!IsZeroMatrix(lam) && IsPositiveDefinite_V1(G)) {
         T det = DeterminantMat(G);
         size_t extra = 0;
         for (Tint const &q : PrimesOfRational<T, Tint>(det)) {

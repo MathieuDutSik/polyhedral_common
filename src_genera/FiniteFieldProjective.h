@@ -24,7 +24,8 @@
 
   References:
   - D. E. Taylor, The Geometry of the Classical Groups, Sigma Series in Pure
-    Math. 9, Heldermann, 1992. (projective spaces over finite fields)
+    Math. 9, Heldermann, 1992. (Chapter 3: projective geometry; Exercise 3.6:
+    the number of k-subspaces over F_q)
  */
 
 /*

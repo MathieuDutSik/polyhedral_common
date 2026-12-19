@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "MassAlbertTypeTwo.h"
+#include "MatrixUtilities.h"
 #include <optional>
 #include <set>
 #include <vector>
@@ -47,7 +48,9 @@
 
   References:
   - D. E. Taylor, The Geometry of the Classical Groups, Sigma Series in Pure
-    Math. 9, Heldermann, 1992. (the orders |U(F_v)|)
+    Math. 9, Heldermann, 1992. (Chapter 10, Order Formulae, Lemma 10.4 and
+    Corollary 10.6: |U(n, q)|; Chapter 4, Order Formulae: |GL(n, q)| at the
+    split places)
  */
 template <typename T, typename Tint>
 std::optional<T> UnitaryInnerFormMass(MyMatrix<T> const &B,
@@ -105,7 +108,7 @@ std::optional<T> UnitaryInnerFormMass(MyMatrix<T> const &B,
     MyMatrix<T> Gt(nl, nl);
     for (int i = 0; i < nl; i++) {
       for (int j = 0; j < nl; j++) {
-        Gt(i, j) = QuatTrace(MyMatrix<T>(Lam[i] * Lam[j]));
+        Gt(i, j) = TraceOfProduct(Lam[i], Lam[j]);
       }
     }
     for (Tint const &q : PrimesOfRational<T, Tint>(DeterminantMat(Gt))) {

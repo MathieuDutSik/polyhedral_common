@@ -11,7 +11,8 @@
 
 // The primes of the numerator and of the denominator of the nonzero x. They
 // are of type Tint, as all the primes (see CLAUDE.md): only the residue
-// arithmetic converts them, with ResidueModulusOf.
+// arithmetic converts them, with UniversalScalarConversion<T_small_prime,
+// Tint>.
 template <typename T, typename Tint> std::set<Tint> PrimesOfRational(T const &x) {
   std::set<Tint> primes;
   for (Tint const &y : {Tint(GetNumerator_z(x)), Tint(GetDenominator_z(x))}) {
@@ -28,7 +29,7 @@ template <typename Tint> bool IsSmallPrime(Tint const &x) {
   if (x < Tint(2)) {
     return false;
   }
-  T_small_prime x_u = ResidueModulusOf(x);
+  T_small_prime x_u = UniversalScalarConversion<T_small_prime, Tint>(x);
   for (T_small_prime d = 2; d <= x_u / d; d++) {
     if (x_u % d == 0) {
       return false;
