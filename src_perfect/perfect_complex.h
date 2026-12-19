@@ -1065,7 +1065,8 @@ ResultStepEnumeration<T,Tint,Tgroup> compute_next_level(PerfectComplexTopDimInfo
     using TintGroup = typename Tgroup::Tint;
     Tgroup stab = cone.GRPsub.Stabilizer_OnSets(incd_sma);
     TintGroup size1 = cone.GRPsub.size() / stab.size();
-    TintGroup size2 = orbit.first.size();
+    TintGroup size2 =
+        UniversalScalarConversion<TintGroup, uint64_t>(static_cast<uint64_t>(orbit.first.size()));
     if (size1 != size2) {
       std::cerr << "PERFCOMP: Inconsistent orbit sizes size1=" << size1 << " size2=" << size2 << "\n";
       throw TerminalException{1};

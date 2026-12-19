@@ -605,7 +605,8 @@ f_for_stab_heuristic(size_t nbRow, F1 f1, F2 f2, F1tr f1tr, F2tr f2tr, F3 f3,
     for (auto &eList : ListGenStab)
       LGenStab.emplace_back(Telt(eList));
     Tgroup GRPstab(LGenStab, Telt(static_cast<Tidx>(n_act)));
-    Tint order = Tint(opt_os->orbit_size) * GRPstab.size();
+    Tint order =
+        UniversalScalarConversion<Tint, uint64_t>(static_cast<uint64_t>(opt_os->orbit_size)) * GRPstab.size();
 #ifdef SANITY_CHECK_POLYTOPE_EQUI_STAB
     std::vector<Telt> LGen;
     for (auto &eList : opt_os->ListGen)

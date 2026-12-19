@@ -110,7 +110,9 @@ template <typename Tgroup> struct FiniteGroupWordSolver {
       map_letter.try_emplace(pres.generators[i_gen], i_gen + 1);
     }
     if (n_gen > 0 &&
-        GRP.size() <= TintGroup(PERFECT_PRESENTATION_MAX_ORDER_RESOLUTION)) {
+        GRP.size() <= UniversalScalarConversion<TintGroup, uint64_t>(
+                          static_cast<uint64_t>(
+                              PERFECT_PRESENTATION_MAX_ORDER_RESOLUTION))) {
       Telt id(static_cast<Tidx>(GRP.n_act()));
       permutalib::Presentation<Telt> pres_res =
           permutalib::PresentationByResolution<Telt, TintGroup>(

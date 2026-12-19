@@ -67,7 +67,7 @@ int main(int argc, char *argv[]) {
     }
     std::string strEmpty = "  &  ";
     std::string strSep = " & ";
-    mpq_class nEnt = map.size();
+    mpq_class nEnt = UniversalScalarConversion<mpq_class, uint64_t>(static_cast<uint64_t>(map.size()));
     std::cerr << "nEnt=" << nEnt << "\n";
     mpq_class nCol_mpq = nCol;
     std::cerr << "nCol_mpq=" << nCol_mpq << "\n";

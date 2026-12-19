@@ -291,9 +291,11 @@ void GenusOddOverlattices(MyMatrix<T> const &GramM,
     if (OddTwoAdicKey<T, Tint>(GramN) != key_odd) {
       continue;
     }
-    TintGroup order_n = aut_order / TintGroup(orbit_size);
+    TintGroup orbit_size_grp =
+        UniversalScalarConversion<TintGroup, uint64_t>(static_cast<uint64_t>(orbit_size));
+    TintGroup order_n = aut_order / orbit_size_grp;
 #ifdef SANITY_CHECK_GENUS_ENUMERATION_ODD
-    if (order_n * TintGroup(orbit_size) != aut_order) {
+    if (order_n * orbit_size_grp != aut_order) {
       std::cerr << "GENUS_ODD: an orbit of size " << orbit_size
                 << " does not divide |Aut| = " << aut_order << "\n";
       throw TerminalException{1};

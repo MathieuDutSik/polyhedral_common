@@ -403,7 +403,8 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
     Tmass order_mass =
         UniversalScalarConversion<Tmass, TintGroup>(result.ListAutOrder[pos]);
     Tentry e = make_entry(G, static_cast<int>(i_prime),
-                          Tmass(orbit_size) / order_mass);
+                          UniversalScalarConversion<Tmass, uint64_t>(static_cast<uint64_t>(orbit_size)) /
+                              order_mass);
     int dest = owner(e);
     if (dest == i_rank) {
       return insert_entry(e, false);

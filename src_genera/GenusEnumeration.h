@@ -1237,7 +1237,8 @@ struct GenusEnumerationState {
     }
     Tmass order_mass =
         UniversalScalarConversion<Tmass, TintGroup>(result.ListAutOrder[pos]);
-    return Tmass(n_point) - in * order_mass;
+    return UniversalScalarConversion<Tmass, uint64_t>(static_cast<uint64_t>(n_point)) -
+           in * order_mass;
   }
 
   // The class to expand next among the unexpanded ones at the i-th prime p,
@@ -1331,15 +1332,16 @@ struct GenusEnumerationState {
       }
 #endif
       Tmass accounted = hecke_in[i_prime][pos] * order_mass;
+      Tmass n_point_mass = UniversalScalarConversion<Tmass, uint64_t>(static_cast<uint64_t>(n_point));
 #ifdef SANITY_CHECK_GENUS_ENUMERATION
-      if (accounted > Tmass(n_point)) {
+      if (accounted > n_point_mass) {
         std::cerr << "GENUS: the expanded classes account for " << accounted
                   << " neighbors of lattice " << (pos + 1) << " at p=" << p
                   << " which has only " << n_point << "\n";
         throw TerminalException{1};
       }
 #endif
-      if (accounted == Tmass(n_point)) {
+      if (accounted == n_point_mass) {
 #ifdef DEBUG_GENUS_ENUMERATION
         os << "GENUS: lattice " << (pos + 1) << " skipped at p=" << p
            << ", its " << n_point << " neighbors are all expanded classes\n";
