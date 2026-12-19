@@ -1,6 +1,7 @@
 name: CI(13B) Windows / CMake compile test
 
-# Compile-only check of the CMake build on Windows (MSYS2 / MINGW64). Mirrors
+# Compile-only check of the CMake build on Windows (MSYS2 / UCRT64; MINGW64
+# is deprecated and no longer ships boost). Mirrors
 # basic_common_cpp's Windows job: only cmake configure + build is exercised, the
 # resulting binaries are not run here.
 
@@ -23,22 +24,22 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Set up MSYS2 (MINGW64)
+      - name: Set up MSYS2 (UCRT64)
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
             base-devel
             git
             unzip
             wget
-            mingw-w64-x86_64-toolchain
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-pkg-config
-            mingw-w64-x86_64-gmp
-            mingw-w64-x86_64-boost
-            mingw-w64-x86_64-eigen3
+            mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-pkg-config
+            mingw-w64-ucrt-x86_64-gmp
+            mingw-w64-ucrt-x86_64-boost
+            mingw-w64-ucrt-x86_64-eigen3
 
       - name: Configure with CMake
         run: |
