@@ -510,18 +510,42 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
     MyMatrix<T> G_S = S_T * GramMat * S_T.transpose();
     if (r == i + 1) {
       // Base case: the value along V is det(S)/(4 det(S cap V))
-      // exactly, so the exceptions are the primitive rank i
-      // sublattices of determinant strictly below det(S)/(4 target).
-      T detS = DeterminantMat(G_S);
-      T MaxDet = detS / (T(4) * target);
-      std::vector<MyMatrix<Tint>> l_sub =
-          Rankin_k_level<T, Tint>(G_S, i, MaxDet, os);
-      for (auto &X : l_sub) {
-        MyMatrix<T> X_T = UniversalMatrixConversion<T, Tint>(X);
-        T det_X = DeterminantMat(MyMatrix<T>(X_T * G_S * X_T.transpose()));
-        if (T(4) * target * det_X < detS) {
-          MyMatrix<Tint> Xfull = CanonicalizeSublatticeBasis(
-              MyMatrix<Tint>(X * S));
+      // exactly, so the exceptions are the primitive rank i = r - 1
+      // sublattices X of determinant strictly below det(S)/(4 target).
+      // Such an X is S cap y^perp for a primitive dual vector y of S,
+      // unique up to sign, with det(X) = det(S) |y|^2, so the
+      // condition is |y|^2 < 1/(4 target): a single short vector
+      // enumeration in the dual, instead of the set based enumeration
+      // of the rank i sublattices, which is exponential in i.
+      MyMatrix<T> G_S_inv = Inverse(G_S);
+      T bound = T(1) / (T(4) * target);
+      std::vector<MyVector<Tint>> l_y =
+          computeLevel_GramMat<T, Tint>(G_S_inv, bound, os);
+      std::unordered_set<MyMatrix<Tint>> set_X;
+      for (auto &y : l_y) {
+        if (!IsVectorPrimitive(y)) {
+          continue;
+        }
+        MyVector<T> y_T = UniversalVectorConversion<T, Tint>(y);
+        T norm = y_T.dot(G_S_inv * y_T);
+        if (norm >= bound) {
+          continue;
+        }
+        MyMatrix<Tint> K = NullspaceIntTrMat(MatrixFromVector(y));
+        MyMatrix<Tint> Xfull =
+            CanonicalizeSublatticeBasis(MyMatrix<Tint>(K * S));
+#ifdef SANITY_CHECK_IMINIMUM
+        MyMatrix<T> K_T = UniversalMatrixConversion<T, Tint>(K);
+        T det_X = DeterminantMat(MyMatrix<T>(K_T * G_S * K_T.transpose()));
+        T det_pred = DeterminantMat(G_S) * norm;
+        if (det_X != det_pred) {
+          std::cerr << "compute_entry: det(X)=" << det_X
+                    << " but det(S) |y|^2=" << det_pred << "\n";
+          throw TerminalException{1};
+        }
+#endif
+        if (set_X.count(Xfull) == 0) {
+          set_X.insert(Xfull);
           local_excs.push_back(Xfull);
         }
       }
