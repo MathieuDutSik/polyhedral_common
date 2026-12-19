@@ -17,7 +17,10 @@ on:
 jobs:
   build-wasm:
     timeout-minutes: 90
-    runs-on: ubuntu-latest
+    # Pinned: on the ubuntu-latest image of 2026-12 (Ubuntu 26.04) apt-get
+    # update fetched only the Microsoft repository, and build-essential,
+    # cmake, libboost-dev and libeigen3-dev had no installation candidate.
+    runs-on: ubuntu-24.04
     env:
       # build.sh defaults to macOS Homebrew paths; override with the
       # apt-installed Linux paths.
