@@ -57,9 +57,16 @@
   radii of the projections, runs BOUND(L, i, R^2) and disposes of
   the exceptions: an exceptional determinant at most M is covered by
   the enumeration, and an exception beyond M has its exact value
-  computed directly; if a value exceeds R^2 the bound M is raised to
-  reach that determinant and the process restarts with the improved
-  lower bound. On success mu_i(L)^2 = R^2 with certificate.
+  computed directly; if a value exceeds R^2, R^2 is raised to it and
+  BOUND is run again. If BOUND fails, then R^2 <= mu_{i+1}(L)^2, and
+  R^2 is raised above mu_{i+1}(L)^2 through the recursive computation
+  of mu_{i+1}(L). On success mu_i(L)^2 = R^2 with certificate.
+  ---
+  The exceptions are always finite in number, while a failure stands
+  for infinitely many directions. In exact arithmetic BOUND(L, i, T)
+  succeeds if and only if T > mu_{i+1}(L)^2: for every trap W,
+  mu(pi_W(L))^2 <= mu_{i+1}(L)^2, and every direction V in W^perp
+  has a value strictly above mu(pi_W(L))^2.
   ---
   Compared with the prototype implementation certify_mu1.py
   distributed with the paper, the label losses are computed exactly
@@ -281,6 +288,27 @@ template <typename T, typename Tint>
 MyVector<Tint> PrimitiveIntegralRow(MyVector<T> const &v) {
   MyVector<T> vRed = RemoveFractionVector(v);
   return UniversalVectorConversion<Tint, T>(vRed);
+}
+
+// Rounds down the positive x to n_bits significant binary digits: the
+// result is the largest k 2^e <= x with 2^{n_bits} <= k < 2^{n_bits+1},
+// so it lies in [x (1 - 2^{-n_bits}), x] and is positive.
+template <typename T, typename Tint>
+T RoundDownSignificantBits(T const &x, int const &n_bits) {
+  T p(1);
+  while (p > x) {
+    p /= T(2);
+  }
+  while (T(2) * p <= x) {
+    p *= T(2);
+  }
+  // Now p = 2^e <= x < 2^{e+1}.
+  T unit = p;
+  for (int u = 0; u < n_bits; u++) {
+    unit /= T(2);
+  }
+  Tint k = UniversalFloorScalarInteger<Tint, T>(x / unit);
+  return UniversalScalarConversion<T, Tint>(k) * unit;
 }
 
 template <typename Tint> struct IminimumFailTuple {
@@ -617,17 +645,15 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
         result.fails.push_back({tup});
         continue;
       }
-      // The sub target is rounded down to a fixed grid: certifying a
-      // smaller target is a stronger statement, so the rounding is
-      // conservative, and it collapses the near-identical targets of
-      // the equivalent sections onto common cache entries.
-      T quant(1024);
-      Tint num_q = UniversalFloorScalarInteger<Tint, T>(sub_target * quant);
-      sub_target = UniversalScalarConversion<T, Tint>(num_q) / quant;
-      if (sub_target <= 0) {
-        result.fails.push_back({tup});
-        continue;
-      }
+      // The sub target is rounded down to 10 significant binary
+      // digits: certifying a smaller target is a stronger statement,
+      // so the rounding is conservative, and it collapses the
+      // near-identical targets of the equivalent sections onto common
+      // cache entries. The rounding is relative, so that it does not
+      // depend on the scale of the lattice and never turns a positive
+      // target into zero (an absolute grid did, making the
+      // certification fail on scaled lattices).
+      sub_target = RoundDownSignificantBits<T, Tint>(sub_target, 10);
       MyMatrix<Tint> K = CanonicalizeSublatticeBasis(NullspaceIntTrMat(Ys));
       MyMatrix<Tint> Ssub = CanonicalizeSublatticeBasis(
           MyMatrix<Tint>(K * S));
@@ -683,16 +709,38 @@ template <typename T, typename Tint> struct IminimumResult {
   std::vector<T> exceptional_dets;
   std::vector<IminimumOrbitEntry<T, Tint>> l_orbit;
   std::string failure_reason;
+  // A rank i sublattice attaining IminimumSqr.
+  MyMatrix<Tint> attaining;
 };
 
 // The full computation of mu_i(L)^2 with certificate.
+// ---
+// The certification BOUND(L, i, T) succeeds if and only if
+// T > mu_{i+1}(L)^2 (in exact arithmetic, up to the cap on the number
+// of traps): a failure exhibits a subspace W with
+// mu(pi_W(L))^2 >= T and every direction V in W^perp has a value
+// strictly above it, while for T > mu_{i+1}(L)^2 the only failure
+// mechanism at the top level, T - mu(pi_W(L))^2 <= 0, cannot occur
+// since mu(pi_W(L))^2 <= mu_{i+1}(L)^2 for every trap W.
+// Hence the driver:
+// * enumerates the rank i sublattices up to a determinant bound M,
+//   doubled until the maximum R^2 of their values stabilizes;
+// * runs BOUND(L, i, R^2). If it fails, then R^2 <= mu_{i+1}(L)^2, so
+//   mu_{i+1}(L)^2 is computed (recursively, with its attaining rank
+//   i+1 sublattice U) and R^2 is raised to the best value of the
+//   rank i sublattices of U, which is strictly above mu_{i+1}(L)^2;
+//   BOUND then succeeds;
+// * disposes of the exceptions: those of determinant at most M are
+//   covered by the enumeration, the others have their value computed,
+//   and if one exceeds R^2 then R^2 is raised to it and BOUND is run
+//   again. The set of directions of value above the first R^2 is
+//   finite, so this terminates, with R^2 = mu_i(L)^2.
 template <typename T, typename Tint, typename Tgroup>
 IminimumResult<T, Tint>
 ComputeIminimumCertified(MyMatrix<T> const &GramMat, int const &i,
                          std::ostream &os) {
   int n = GramMat.rows();
-  size_t max_attempt = 20;
-  size_t max_bound_failure = 3;
+  size_t max_attempt = 100;
   size_t max_trap = 1000000;
   // The starting determinant bound: the minimal determinant of a
   // rank i sublattice, so that the enumeration is nonempty.
@@ -715,96 +763,120 @@ ComputeIminimumCertified(MyMatrix<T> const &GramMat, int const &i,
     MyMatrix<T> X_T = UniversalMatrixConversion<T, Tint>(X);
     return DeterminantMat(MyMatrix<T>(X_T * GramMat * X_T.transpose()));
   };
-  auto enumerate_at = [&](T const &M)
-      -> std::pair<std::vector<IminimumOrbitEntry<T, Tint>>, T> {
+  std::vector<IminimumOrbitEntry<T, Tint>> l_entry;
+  T R2(0);
+  MyMatrix<Tint> attaining;
+  auto enumerate_at = [&](T const &M) -> void {
     std::vector<SublatticeOrbit<Tint>> l_orbit =
         Rankin_k_level_orbits<T, Tint, Tgroup>(GramMat, i, M, os);
-    std::vector<IminimumOrbitEntry<T, Tint>> l_ent;
-    T rmax(0);
+    l_entry.clear();
+    R2 = T(0);
     for (auto &eOrbit : l_orbit) {
       T det = get_det(eOrbit.representative);
       T covsqr = get_covsqr(eOrbit.representative);
-      if (covsqr > rmax) {
-        rmax = covsqr;
+      if (l_entry.empty() || covsqr > R2) {
+        R2 = covsqr;
+        attaining = eOrbit.representative;
       }
-      l_ent.push_back(
+      l_entry.push_back(
           {eOrbit.representative, det, covsqr, eOrbit.orbit_size});
     }
-    return {std::move(l_ent), std::move(rmax)};
   };
-  size_t n_bound_failure = 0;
-  T prev_fail_R2(0);
-  std::string failure_reason;
-  std::vector<IminimumOrbitEntry<T, Tint>> l_entry;
-  T R2(0);
-  for (size_t attempt = 0; attempt < max_attempt; attempt++) {
-#ifdef DEBUG_IMINIMUM
-    os << "IMINIMUM: attempt=" << attempt << " MaxDet=" << MaxDet << "\n";
-#endif
-    std::pair<std::vector<IminimumOrbitEntry<T, Tint>>, T> pairEnum =
-        enumerate_at(MaxDet);
-    l_entry = std::move(pairEnum.first);
-    R2 = pairEnum.second;
-    // Stabilization of the candidate value: the determinant bound is
-    // doubled until the maximum stops increasing, so that BOUND does
-    // not run on a value that a slightly deeper enumeration already
-    // improves.
-    while (true) {
-      T MaxDet2 = T(2) * MaxDet;
-      std::pair<std::vector<IminimumOrbitEntry<T, Tint>>, T> pair2 =
-          enumerate_at(MaxDet2);
-      MaxDet = MaxDet2;
-      bool is_stable = (pair2.second == R2);
-      l_entry = std::move(pair2.first);
-      R2 = pair2.second;
-      if (is_stable) {
-        break;
-      }
+  // Stabilization of the candidate value: the determinant bound is
+  // doubled until the maximum stops increasing, so that BOUND does not
+  // run on a value that a slightly deeper enumeration already improves.
+  enumerate_at(MaxDet);
+  while (true) {
+    T R2_prev = R2;
+    MaxDet = T(2) * MaxDet;
+    enumerate_at(MaxDet);
+    if (R2 == R2_prev) {
+      break;
     }
+  }
 #ifdef DEBUG_IMINIMUM
-    os << "IMINIMUM: |l_entry|=" << l_entry.size() << " MaxDet=" << MaxDet
-       << " R2=" << R2 << "\n";
+  os << "IMINIMUM: i=" << i << " |l_entry|=" << l_entry.size()
+     << " MaxDet=" << MaxDet << " R2=" << R2 << "\n";
 #endif
+  auto get_failure = [&](std::string const &reason) -> IminimumResult<T, Tint> {
+    return {n,  i,  false, R2, MaxDet, {}, l_entry,
+            reason, attaining};
+  };
+  bool mu_next_used = false;
+  for (size_t attempt = 0; attempt < max_attempt; attempt++) {
     IminimumBound<T, Tint, Tgroup> bnd(GramMat, i, max_trap, os);
     MyMatrix<Tint> S_top = IdentityMat<Tint>(n);
     IminimumBoundResult<Tint> res = bnd.bound_rec(S_top, R2, nullptr);
 #ifdef DEBUG_IMINIMUM
-    os << "IMINIMUM: BOUND |fails|=" << res.fails.size()
+    os << "IMINIMUM: attempt=" << attempt << " R2=" << R2
+       << " BOUND |fails|=" << res.fails.size()
        << " |exceptions|=" << bnd.exceptions.size()
        << " n_trap=" << bnd.n_trap << " n_compute=" << bnd.n_compute
        << " n_replay=" << bnd.n_replay << "\n";
 #endif
-    if (bnd.aborted || res.fails.size() > 0) {
-      // The certification failed. Raising the determinant bound can
-      // only help through a larger R2, so give up when R2 stalls.
-      if (attempt > 0 && R2 == prev_fail_R2) {
-        n_bound_failure += 1;
-      } else {
-        n_bound_failure = 1;
+    if (bnd.aborted) {
+      return get_failure("the number of trap subspaces exceeded " +
+                         std::to_string(max_trap));
+    }
+    if (res.fails.size() > 0) {
+      // The failure proves R2 <= mu_{i+1}(L)^2.
+      if (mu_next_used || i + 1 >= n) {
+        // R2 is already above mu_{i+1}(L)^2 (for i = n - 1 this is
+        // mu_n = 0), so this contradicts the theory.
+        return get_failure("BOUND failed although R2 > mu_{i+1}^2, which "
+                           "should not happen");
       }
-      prev_fail_R2 = R2;
-      if (n_bound_failure >= max_bound_failure) {
-        if (bnd.aborted) {
-          failure_reason = "the number of trap subspaces exceeded " +
-                           std::to_string(max_trap);
-        } else {
-          failure_reason = std::to_string(res.fails.size()) +
-                           " unresolved trap constraints";
+      IminimumResult<T, Tint> res_next =
+          ComputeIminimumCertified<T, Tint, Tgroup>(GramMat, i + 1, os);
+      if (!res_next.certified) {
+        return get_failure("the certification of mu_{i+1} failed: " +
+                           res_next.failure_reason);
+      }
+      mu_next_used = true;
+      // The rank i sublattices of the attaining U, obtained by dropping
+      // one vector of its basis (a subset of a basis of a saturated
+      // sublattice is saturated), all have a value strictly above
+      // mu_{i+1}(L)^2.
+      MyMatrix<Tint> const &U = res_next.attaining;
+      for (int j = 0; j <= i; j++) {
+        MyMatrix<Tint> V(i, n);
+        int pos = 0;
+        for (int u = 0; u <= i; u++) {
+          if (u != j) {
+            V.row(pos) = U.row(u);
+            pos++;
+          }
         }
-        break;
+        T val = get_covsqr(V);
+#ifdef SANITY_CHECK_IMINIMUM
+        if (val <= res_next.IminimumSqr) {
+          std::cerr << "IMINIMUM: a direction in the attaining U of mu_{i+1} "
+                       "has value " << val << " <= mu_{i+1}^2 = "
+                    << res_next.IminimumSqr << "\n";
+          throw TerminalException{1};
+        }
+#endif
+        if (val > R2) {
+          R2 = val;
+          attaining = CanonicalizeSublatticeBasis(V);
+        }
       }
-      MaxDet = T(2) * MaxDet;
+#ifdef DEBUG_IMINIMUM
+      os << "IMINIMUM: BOUND failed, mu_{i+1}^2=" << res_next.IminimumSqr
+         << " raised R2=" << R2 << "\n";
+#endif
       continue;
     }
     // Disposal of the exceptions. The trap reduction transports the
     // exceptional directions by automorphisms of the full lattice, so
     // the values of the listed representatives settle their whole
-    // classes. R2 is the maximum over the full enumeration up to
-    // MaxDet, so an exceptional determinant at most MaxDet is
+    // classes. R2 is at least the maximum over the full enumeration up
+    // to MaxDet, so an exceptional determinant at most MaxDet is
     // automatically covered; an exception beyond it has its exact
     // value computed directly.
     std::set<T> set_exc_det;
-    T MaxBadDet(0);
+    T BadVal(0);
+    MyMatrix<Tint> BadX;
     size_t n_bad = 0;
     for (auto &X : bnd.exceptions) {
       T det = get_det(X);
@@ -815,43 +887,33 @@ ComputeIminimumCertified(MyMatrix<T> const &GramMat, int const &i,
       T val = get_covsqr(X);
       if (val > R2) {
         n_bad += 1;
-        if (det > MaxBadDet) {
-          MaxBadDet = det;
+        if (val > BadVal) {
+          BadVal = val;
+          BadX = X;
         }
       }
     }
     if (n_bad == 0) {
       std::vector<T> exceptional_dets(set_exc_det.begin(), set_exc_det.end());
 #ifdef SANITY_CHECK_IMINIMUM
-      bool is_attained = false;
-      for (auto &entry : l_entry) {
-        if (entry.covsqr == R2) {
-          is_attained = true;
-        }
-      }
-      if (!is_attained && R2 > 0) {
-        std::cerr << "IMINIMUM: the certified value is not attained in the "
-                     "enumeration\n";
+      if (get_covsqr(attaining) != R2) {
+        std::cerr << "IMINIMUM: the certified value is not attained\n";
         throw TerminalException{1};
       }
 #endif
       return {n,  i,  true, R2, MaxDet, std::move(exceptional_dets),
-              std::move(l_entry), ""};
+              std::move(l_entry), "", attaining};
     }
-    // An exceptional direction beyond the enumeration bound has a
-    // value above the candidate: raise the bound to reach it and
-    // restart with the improved lower bound.
+    // An exceptional direction has a value above the candidate: it is
+    // an actual direction, so R2 is raised to its value. The values
+    // above the first R2 form a finite set, so this terminates.
 #ifdef DEBUG_IMINIMUM
-    os << "IMINIMUM: n_bad=" << n_bad << " MaxBadDet=" << MaxBadDet << "\n";
+    os << "IMINIMUM: n_bad=" << n_bad << " BadVal=" << BadVal << "\n";
 #endif
-    MaxDet = MaxBadDet;
-    n_bound_failure = 0;
+    R2 = BadVal;
+    attaining = BadX;
   }
-  if (failure_reason.size() == 0) {
-    failure_reason = "the maximal number of attempts was reached";
-  }
-  return {n,  i,  false, R2, MaxDet, {}, std::move(l_entry),
-          std::move(failure_reason)};
+  return get_failure("the maximal number of attempts was reached");
 }
 
 // clang-format off

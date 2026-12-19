@@ -47,6 +47,8 @@ void compute_i_minimum_certified(int const &i, std::string const &FileGram,
     }
     os_out << ", IminimumSqr:=" << result.IminimumSqr
            << ", MaxDetEnumerated:=" << result.MaxDetEnumerated
+           << ",\nAttainingLattice:="
+           << StringMatrixGAP_line(result.attaining)
            << ",\nExceptionalDets:=[";
     bool IsFirst = true;
     for (auto &det : result.exceptional_dets) {
@@ -79,6 +81,8 @@ void compute_i_minimum_certified(int const &i, std::string const &FileGram,
              << " (NOT certified: " << result.failure_reason << ")\n";
     }
     os_out << "enumerated up to determinant " << result.MaxDetEnumerated
+           << "\n";
+    os_out << "attained by the sublattice " << StringMatrixGAP_line(result.attaining)
            << "\n";
     os_out << "table of (determinant, squared covering radius, orbit "
               "size):\n";
