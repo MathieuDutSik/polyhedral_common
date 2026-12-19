@@ -62,6 +62,17 @@
   The primes taken are those of K_0 above 2, the ramified ones and those
   where the scale bounds are not trivial; at the others the symbol is
   unimodular.
+
+  References:
+  - R. Jacobowitz, Hermitian forms over local fields, Amer. J. Math. 84 (1962),
+    441-465. (local hermitian invariants)
+  - M. Kirschmer, Definite quadratic and hermitian forms with small class
+    number, Habilitation thesis, RWTH Aachen, 2016. (local genus symbols)
+  - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
+    algebra and number theory packages for the Julia programming language, ISSAC
+    2017, 157-164. (hermitian_genera)
+  - L. C. Washington, Introduction to Cyclotomic Fields, 2nd ed., GTM 83,
+    Springer, 1997. (primes of cyclotomic fields)
  */
 
 struct HermPrimeData {

@@ -13,6 +13,13 @@
   The orders of the finite classical groups (symplectic, orthogonal,
   unitary, general linear) over a residue field of q elements, in the
   normalizations of the local factors of Hecke.jl.
+
+  References:
+  - D. E. Taylor, The Geometry of the Classical Groups, Sigma Series in Pure
+    Math. 9, Heldermann, 1992. (the orders of the finite classical groups)
+  - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
+    algebra and number theory packages for the Julia programming language, ISSAC
+    2017, 157-164. (the normalizations of the local factors)
  */
 
 template <typename T>

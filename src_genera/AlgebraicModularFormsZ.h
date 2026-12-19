@@ -57,6 +57,17 @@
   rather than by a canonical form. The tree only separates the classes of
   the family, so the list must be the whole genus: its mass is checked
   against the mass formula before the rows are computed.
+
+  References:
+  - B. H. Gross, Algebraic modular forms, Israel J. Math. 113 (1999), 61-93.
+    (algebraic modular forms)
+  - M. Greenberg and J. Voight, Lattice methods for algebraic modular forms on
+    classical groups, in: Computations with Modular Forms, Contrib. Math.
+    Comput. Sci. 6, Springer, 2014, 147-179. (Hecke operators by p-neighbors)
+  - M. Kneser, Klassenzahlen definiter quadratischer Formen, Arch. Math. 8
+    (1957), 241-250. (p-neighbors)
+  - C. L. Siegel, Über die analytische Theorie der quadratischen Formen, Ann. of
+    Math. (2) 36 (1935), 527-606. (the mass formula of the check)
  */
 
 // The orbits of Aut(L) on the lines of L / N L: the orbit of every line, -1

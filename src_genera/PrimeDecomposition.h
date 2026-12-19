@@ -3,6 +3,7 @@
 #define SRC_GENERA_PRIMEDECOMPOSITION_H_
 
 // clang-format off
+#include "PolynomialUtilities.h"
 #include "CheckedArithmetic.h"
 #include "ScalarFiniteField.h"
 #include "ScalarNumberField.h"
@@ -35,6 +36,12 @@
     of the maximal order);
   - at a common index divisor q (no theta_q), a generator theta_P for each
     prime P over q, regular at P (PrimeLocalGenerators).
+
+  References:
+  - J. Neukirch, Algebraic Number Theory, Grundlehren 322, Springer, 1999. (the
+    decomposition of primes)
+  - H. Cohen, A Course in Computational Algebraic Number Theory, GTM 138,
+    Springer, 1993. (Dedekind's criterion)
  */
 
 /*
@@ -190,8 +197,7 @@ FindLocalGenerator(MyMatrix<T> const &B,
       continue;
     }
     // disc f = det(Tr(theta^{i+j}))
-    MyMatrix<T> D = PowerTraceMatrix<T>(f);
-    if (RationalValuation(DeterminantMat(D), q) != vdisc) {
+    if (RationalValuation(DeterminantMat(PowerTraceMatrix(f)), q) != vdisc) {
       continue;
     }
     return LocalGenerator<T>{S, f, ConjugateOfGenerator(B, S, kd)};

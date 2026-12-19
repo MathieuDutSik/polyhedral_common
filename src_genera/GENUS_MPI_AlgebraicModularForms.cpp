@@ -9,6 +9,7 @@
 #include "AlgebraicModularFormsHerm.h"
 #include "MPI_functionality.h"
 #include "Arithmetic_dispatch_types.h"
+#include "ScalarNumberField_parsing.h"
 #include <boost/mpi.hpp>
 #include <fstream>
 #include <sstream>

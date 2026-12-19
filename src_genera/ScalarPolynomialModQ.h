@@ -24,6 +24,12 @@
   modulo a polynomial, powers modulo a polynomial, and the factorization by
   distinct and equal degrees. The elements of the residue fields
   F_q[x] / (mu) are another type (FqElt, ScalarFiniteField.h).
+
+  References:
+  - M. O. Rabin, Probabilistic algorithms in finite fields, SIAM J. Comput. 9
+    (1980), 273-280. (irreducibility test)
+  - D. G. Cantor and H. Zassenhaus, A new algorithm for factoring polynomials
+    over finite fields, Math. Comp. 36 (1981), 587-592. (equal degree splitting)
  */
 
 /*
@@ -378,7 +384,8 @@ FactorModQWithMultiplicity(PolyQ const &f_in) {
   return res;
 }
 
-// Rabin's test of irreducibility over F_p.
+// Rabin's test of irreducibility over F_p (M. O. Rabin, Probabilistic
+// algorithms in finite fields, SIAM J. Comput. 9 (1980), 273-280).
 inline bool IsIrreducibleModP(PolyQ const &f) {
   T_small_prime p = f.q;
   int d = f.degree();

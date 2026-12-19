@@ -24,6 +24,12 @@
   totally real center, a quaternion algebra, Albert type II, a unitary
   inner form), with its local factors at the primes dividing |G|
   (FiniteGroupComponents).
+
+  References:
+  - J. Voight, Quaternion Algebras, GTM 288, Springer, 2021. (the quaternion
+    algebras)
+  - W. T. Gan, J. P. Hanke and J.-K. Yu, On an exact mass formula of Shimura,
+    Duke Math. J. 107 (2001), 103-133. (the masses over totally real fields)
  */
 
 /*

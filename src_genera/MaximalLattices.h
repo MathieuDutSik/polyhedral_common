@@ -36,6 +36,14 @@
   isometries commuting with G at the other primes only: by Morita
   equivalence over the maximal order, with E the local division algebra
   of Lambda'_p and K its centre (MaximalLatticesUniqueAt).
+
+  References:
+  - M. Kirschmer, Definite quadratic and hermitian forms with small class
+    number, Habilitation thesis, RWTH Aachen, 2016. (Lemma 3.5.2)
+  - O. T. O'Meara, Introduction to Quadratic Forms, Grundlehren 117, Springer,
+    1963. (91:2)
+  - I. Reiner, Maximal Orders, London Math. Soc. Monographs 5, Academic Press,
+    1975. (maximal orders)
  */
 
 // The commutant End_G(M) cap M_n(Z), on the columns.

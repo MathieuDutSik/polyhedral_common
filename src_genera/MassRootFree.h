@@ -33,6 +33,13 @@
   GenusMass) and from the count of overlattices at the full rank
   (FullRankRepresentationMass). The system r(R, T) does not depend on the
   genus and is built once.
+
+  References:
+  - C. L. Siegel, Über die analytische Theorie der quadratischen Formen, Ann.
+    of Math. (2) 36 (1935), 527-606. (the masses M_R)
+  - J. H. Conway and N. J. A. Sloane, Low-dimensional lattices. IV. The mass
+    formula, Proc. Roy. Soc. London Ser. A 419 (1988), 259-286. (the mass of
+    the genus)
  */
 
 template <typename Tint> struct RootMassSystem {

@@ -6,10 +6,11 @@
 #include "CheckedArithmetic.h"
 #include "SiegelSeries.h"
 #include "ResidueArithmetic.h"
+#include "hash_functions.h"
 #include <algorithm>
 #include <cstdint>
 #include <functional>
-#include <map>
+#include <unordered_map>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -37,6 +38,10 @@
   with Sigma_C a fixed element of the orbit C. H_c is counted once per
   (p, k, j, class of c) by running over x, which costs p^{kj} times the
   number of orbits; beyond a budget the counting declines.
+
+  References:
+  - Y. Kitaoka, Arithmetic of Quadratic Forms, Cambridge Tracts in Math. 106,
+    Cambridge University Press, 1993. (local densities, Jordan invariants)
  */
 
 // The Jordan invariants of a symmetric j x j matrix modulo p^k, p odd, as a
@@ -137,10 +142,12 @@ struct SymmetricOrbits {
   int k;
   int j;
   T_residue mod;
-  std::map<std::vector<int>, int> index;
+  std::unordered_map<std::vector<int>, int> index;
   std::vector<std::vector<T_residue>> rep;
   // H[class of c][C][A], keyed by the class of c: the numbers of vectors
-  std::map<std::pair<int, T_residue>, std::vector<std::vector<int64_t>>> H;
+  std::unordered_map<std::pair<int, T_residue>,
+                     std::vector<std::vector<int64_t>>>
+      H;
   int n_orbit() const { return static_cast<int>(rep.size()); }
 };
 
@@ -244,10 +251,30 @@ SymmetricOrbitTransitions(SymmetricOrbits &so, int e, T_residue u) {
 
 // The orbit tables, one per (p, k, j), filled lazily and shared by all the
 // counts of a computation.
+struct SymmetricOrbitsKey {
+  int64_t p;
+  int k;
+  int j;
+  bool operator==(SymmetricOrbitsKey const &) const = default;
+};
+
+struct SymmetricOrbitsKeyHash {
+  size_t operator()(SymmetricOrbitsKey const &key) const {
+    size_t seed = std::hash<int64_t>()(key.p);
+    hash_utils::hash_combine(seed, std::hash<int>()(key.k));
+    hash_utils::hash_combine(seed, std::hash<int>()(key.j));
+    return seed;
+  }
+};
+
+// The values are looked up, never visited in an order: hash tables. The
+// references returned stay valid when the table grows.
 struct SymmetricOrbitsCache {
-  std::map<std::tuple<int64_t, int, int>, SymmetricOrbits> map;
+  std::unordered_map<SymmetricOrbitsKey, SymmetricOrbits,
+                     SymmetricOrbitsKeyHash>
+      map;
   SymmetricOrbits &get(int64_t p, int k, int j) {
-    auto key = std::make_tuple(p, k, j);
+    SymmetricOrbitsKey key{p, k, j};
     auto iter = map.find(key);
     if (iter != map.end()) {
       return iter->second;

@@ -3,6 +3,7 @@
 #include "NumberTheory.h"
 #include "HermitianIndefinite.h"
 #include "Arithmetic_dispatch_types.h"
+#include "HermitianGenusSymbol_parsing.h"
 #include <string>
 #include <utility>
 // clang-format on

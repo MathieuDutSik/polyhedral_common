@@ -63,6 +63,12 @@
   The strategies out_prime and iterate are supported, and the recognitions
   canonical and invariant (isomorphism needs every class of a bucket on one
   node, which the hash of the key does not give).
+
+  References:
+  - M. Kneser, Klassenzahlen definiter quadratischer Formen, Arch. Math. 8
+    (1957), 241-250. (the neighbors)
+  - C. L. Siegel, Über die analytische Theorie der quadratischen Formen, Ann. of
+    Math. (2) 36 (1935), 527-606. (the mass)
  */
 
 // A neighbor sent to the node owning its class.

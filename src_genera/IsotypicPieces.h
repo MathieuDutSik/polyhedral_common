@@ -30,6 +30,14 @@
   there is no search that could miss pieces, and thus genera, silently.
   The G-lattices and their steps are in GroupLattice.h, the maximal orders
   and maximal lattices in MaximalLattices.h.
+
+  References:
+  - I. Reiner, Maximal Orders, London Math. Soc. Monographs 5, Academic Press,
+    1975. (the maximal orders)
+  - J. Voight, Quaternion Algebras, GTM 288, Springer, 2021. (the definite
+    quaternion algebras)
+  - M. Kneser, Klassenzahlen definiter quadratischer Formen, Arch. Math. 8
+    (1957), 241-250. (the neighbours of the steps)
  */
 /*
   The key of a start X (genus symbol gs, determinant d): its local symbols

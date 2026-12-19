@@ -23,6 +23,11 @@
   .mass, ._standard_mass, ._species_list and GenusSymbol_global_ring
   ._standard_mass); the Gram matrix is the bilinear form, as Sage's
   Genus(M).
+
+  References:
+  - J. H. Conway and N. J. A. Sloane, Low-dimensional lattices. IV. The mass
+    formula, Proc. Roy. Soc. London Ser. A 419 (1988), 259-286. (the mass
+    formula)
  */
 
 // The diagonal factor M_p(species) of Conway-Sloane, Table 2.

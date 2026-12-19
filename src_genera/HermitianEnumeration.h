@@ -11,6 +11,7 @@
 #include "LatticeStabEquiCan.h"
 #include "ClassicLLL.h"
 #include "Namelist.h"
+#include "ScalarNumberField_parsing.h"
 #include <map>
 #include <queue>
 #include <tuple>
@@ -55,6 +56,17 @@
   the relevant quotient of the class group, which the mass certifies: the
   enumeration is complete exactly when the sum of the 1 / |U(L)| reaches
   the mass of the genus.
+
+  References:
+  - M. Kneser, Klassenzahlen definiter quadratischer Formen, Arch. Math. 8
+    (1957), 241-250. (the neighbor method)
+  - A. Schiemann, Classification of Hermitian forms with the neighbour method,
+    J. Symbolic Comput. 26 (1998), 487-508. (the Hermitian neighbors)
+  - A. K. Lenstra, H. W. Lenstra and L. Lovász, Factoring polynomials with
+    rational coefficients, Math. Ann. 261 (1982), 515-534. (the LLL reduction)
+  - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
+    algebra and number theory packages for the Julia programming language, ISSAC
+    2017, 157-164. (the choice of the neighbor primes)
  */
 
 /*

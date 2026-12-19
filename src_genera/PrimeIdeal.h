@@ -47,6 +47,10 @@
 
   When the involution is the identity (quadratic forms over a totally real
   field) there is no K_0 below E and the type is Trivial.
+
+  References:
+  - H. Cohen, A Course in Computational Algebraic Number Theory, GTM 138,
+    Springer, 1993. (the decomposition of primes)
  */
 
 // The algebra O_E / ell O_E on the basis e of the order.

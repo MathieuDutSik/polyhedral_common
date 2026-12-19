@@ -3,6 +3,7 @@
 #define SRC_GENERA_LOCALGRAMOVEROK_H_
 
 // clang-format off
+#include "PolynomialUtilities.h"
 #include "Basic_random.h"
 #include "PrimeDecomposition.h"
 #include <vector>
@@ -36,7 +37,8 @@ LocalOKGramFromVectors(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
   for (int t = 1; t < deg; t++) {
     Spow.push_back(Spow.back() * lg.S);
   }
-  MyMatrix<T> Tm = PowerTraceMatrix<T>(lg.f);
+  using Tint = typename underlying_z_ring<T>::ring_type;
+  MyMatrix<T> Tm = UniversalMatrixConversion<T, Tint>(PowerTraceMatrix(lg.f));
   MyMatrix<T> Tinv = Inverse(Tm);
   std::vector<std::vector<ElemE<T>>> H(m, std::vector<ElemE<T>>(m));
   for (int i = 0; i < m; i++) {

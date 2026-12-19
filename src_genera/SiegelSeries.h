@@ -53,6 +53,12 @@
   All the local invariants of Katsurada's recursion depend only on p-adic
   square classes, carried as (valuation, unit residue), the residue being
   taken modulo 8 at p = 2 and modulo p otherwise.
+
+  References:
+  - H. Katsurada, An explicit formula for Siegel series, Amer. J. Math. 121
+    (1999), 415-452. (the recursion for the Siegel series)
+  - O. T. O'Meara, Introduction to Quadratic Forms, Grundlehren 117, Springer,
+    1963. (the Hasse invariant)
  */
 
 

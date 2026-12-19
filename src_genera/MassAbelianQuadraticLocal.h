@@ -3,6 +3,7 @@
 #define SRC_GENERA_MASSABELIANQUADRATICLOCAL_H_
 
 // clang-format off
+#include "PolynomialUtilities.h"
 #include "CheckedArithmetic.h"
 #include "MAT_MatrixModPrime.h"
 #include "ScalarNumberField.h"
@@ -51,6 +52,15 @@
   Dirichlet characters trivial on H; when E is abelian too, given as the
   subfield of Q(zeta_n) fixed by H_E (of index 2 in H), L(1 - r, chi_{E/K})
   is the product over the characters trivial on H_E but not on H.
+
+  References:
+  - C. L. Siegel, Über die analytische Theorie der quadratischen Formen, Ann. of
+    Math. (2) 36 (1935), 527-606. (the mass formula)
+  - M. Kirschmer, Definite quadratic and hermitian forms with small class
+    number, Habilitation thesis, RWTH Aachen, 2016. (the dyadic local factors)
+  - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
+    algebra and number theory packages for the Julia programming language, ISSAC
+    2017, 157-164. (MassQuad.jl)
  */
 
 template <typename T>
@@ -2007,9 +2017,7 @@ inline std::optional<ElemE<T>> SqrtInK(ElemE<T> const &d, NumberField<T> const &
     Tint prod = dz[i] * den;
     dd[i] = UniversalScalarConversion<T, Tint>(prod);
   }
-  MyMatrix<T> Tm = PowerTraceMatrix<T>(K.Phi);
-  T discf = DeterminantMat(Tm);
-  Tint D = T_abs(GetNumerator_z(discf));
+  Tint D = T_abs(DeterminantMat(PowerTraceMatrix(K.Phi)));
   // the precision, in bits, from the sizes of the data
   size_t bits_c = 1;
   for (auto const &x : dd) {
@@ -2402,47 +2410,6 @@ std::optional<AbelianField> AbelianQuadraticExtensionFieldPrimes(
   bits and gives up otherwise. Arb needs a build with flint.
  */
 enum class QuadLValueMethod { Double, Mpfr, Arb };
-
-inline QuadLValueMethod ParseQuadLValueMethod(std::string const &s) {
-  if (s == "double") {
-    return QuadLValueMethod::Double;
-  }
-  if (s == "mpfr") {
-    return QuadLValueMethod::Mpfr;
-  }
-  if (s == "arb") {
-#ifdef ENABLE_FLINT_SUPPORT
-    return QuadLValueMethod::Arb;
-#else
-    std::cerr << "ABQUAD: lvalue=arb needs flint, this program is built "
-                 "without flint (make ENABLE_FLINT_SUPPORT=1)\n";
-    throw TerminalException{1};
-#endif
-  }
-  std::cerr << "ABQUAD: the L-value method " << s
-            << " is not double, mpfr or arb\n";
-  throw TerminalException{1};
-}
-
-/*
-  The option lvalue=double / lvalue=mpfr / lvalue=arb of the command line
-  programs, found
-  anywhere among the arguments and removed from them; mpfr when absent.
- */
-inline QuadLValueMethod ExtractQuadLValueOption(int &argc, char *argv[]) {
-  QuadLValueMethod res = QuadLValueMethod::Mpfr;
-  int j = 0;
-  for (int i = 0; i < argc; i++) {
-    std::string a = argv[i];
-    if (a.rfind("lvalue=", 0) == 0) {
-      res = ParseQuadLValueMethod(a.substr(7));
-    } else {
-      argv[j++] = argv[i];
-    }
-  }
-  argc = j;
-  return res;
-}
 
 // clang-format off
 #endif  // SRC_GENERA_MASSABELIANQUADRATICLOCAL_H_

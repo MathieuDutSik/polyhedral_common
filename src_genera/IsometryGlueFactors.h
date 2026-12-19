@@ -59,6 +59,11 @@
   Polynomials are the vectors of their coefficients, of increasing degree
   (PolyProductCoeffs, MinimalPolynomialCoeffs and PolyResultant are in
   IsometryGlue.h).
+
+  References:
+  - V. V. Nikulin, Integral symmetric bilinear forms and some of their
+    applications, Math. USSR Izv. 14 (1980), 103-167. (discriminant forms,
+    gluing)
  */
 
 // Phi_d with coefficients in T (CyclotomicPolynomial of
@@ -171,7 +176,6 @@ template <typename T> struct IsometryFactor {
   std::vector<std::pair<MyMatrix<T>, std::vector<MyMatrix<T>>>> pieces;
   std::vector<std::vector<T>> mus;
 };
-
 
 // The factor "orth s_1 ... s_k r": g_j = s_j Id on the even genera of rank r.
 template <typename T>
@@ -306,113 +310,6 @@ IsometryFactor<T> MakeHermFactor(int64_t d, int b,
   }
   f.rank = b * static_cast<int>(EulerPhi(d));
   return f;
-}
-
-/*
-  A factor from one line of a spec file, for a group of n_gen generators:
-      orth s_1 ... s_k r
-      file <path> e_1 ... e_k   (e_1 = 1 by default when k = 1)
-      irrep <path> c
-      herm d b e_1 ... e_k
- */
-template <typename T>
-IsometryFactor<T> ParseIsometryFactor(std::string const &line, int n_gen) {
-  std::istringstream ls(line);
-  std::string kind;
-  ls >> kind;
-  if (kind == "orth") {
-    std::vector<int> signs(n_gen);
-    int rank = 0;
-    for (auto &s : signs) {
-      if (!(ls >> s)) {
-        std::cerr << "ISOM_FACTORS: bad line: " << line << "\n";
-        throw TerminalException{1};
-      }
-    }
-    if (!(ls >> rank)) {
-      std::cerr << "ISOM_FACTORS: bad line: " << line << "\n";
-      throw TerminalException{1};
-    }
-    return MakeOrthFactor<T>(signs, rank);
-  }
-  if (kind == "herm") {
-    int64_t d = 0;
-    int b = 0;
-    std::vector<int64_t> powers(n_gen, 1);
-    if (!(ls >> d >> b)) {
-      std::cerr << "ISOM_FACTORS: bad line: " << line << "\n";
-      throw TerminalException{1};
-    }
-    for (int j = 0; j < n_gen; j++) {
-      if (!(ls >> powers[j])) {
-        std::cerr << "ISOM_FACTORS: bad line: " << line << "\n";
-        throw TerminalException{1};
-      }
-    }
-    return MakeHermFactor<T>(d, b, powers);
-  }
-  if (kind == "irrep") {
-    std::string path;
-    int c = 0;
-    if (!(ls >> path >> c)) {
-      std::cerr << "ISOM_FACTORS: bad line: " << line << "\n";
-      throw TerminalException{1};
-    }
-    return MakeIrrepFactor<T>(path, c, n_gen);
-  }
-  if (kind != "file") {
-    std::cerr << "ISOM_FACTORS: unknown kind " << kind << "\n";
-    throw TerminalException{1};
-  }
-  std::string path;
-  if (!(ls >> path)) {
-    std::cerr << "ISOM_FACTORS: bad line: " << line << "\n";
-    throw TerminalException{1};
-  }
-  std::vector<int64_t> powers(n_gen, 1);
-  for (int j = 0; j < n_gen; j++) {
-    if (!(ls >> powers[j]) && n_gen > 1) {
-      std::cerr << "ISOM_FACTORS: bad line: " << line << "\n";
-      throw TerminalException{1};
-    }
-  }
-  return MakeFileFactor<T>(path, powers);
-}
-
-// One generator unless stated by a first line "group k".
-template <typename T>
-IsometryFactor<T> ParseIsometryFactor(std::string const &line) {
-  return ParseIsometryFactor<T>(line, 1);
-}
-
-// The factors of a spec file, one per line, # for the comments, a first
-// line "group k" for a group of k generators.
-template <typename T>
-std::vector<IsometryFactor<T>> ReadIsometryFactors(std::string const &file) {
-  std::ifstream is(file);
-  if (!is) {
-    std::cerr << "ISOM_FACTORS: cannot open " << file << "\n";
-    throw TerminalException{1};
-  }
-  std::vector<IsometryFactor<T>> res;
-  std::string line;
-  int n_gen = 1;
-  while (std::getline(is, line)) {
-    std::istringstream ls(line);
-    std::string kind;
-    if (!(ls >> kind) || kind[0] == '#') {
-      continue;
-    }
-    if (kind == "group") {
-      if (!res.empty() || !(ls >> n_gen) || n_gen < 1) {
-        std::cerr << "ISOM_FACTORS: bad group line: " << line << "\n";
-        throw TerminalException{1};
-      }
-      continue;
-    }
-    res.push_back(ParseIsometryFactor<T>(line, n_gen));
-  }
-  return res;
 }
 
 /*
@@ -823,7 +720,6 @@ GlueBound<Tint> GlueBounds(std::vector<IsometryFactor<T>> const &factors,
   }
   return {E, MyPow<Tint>(E, std::min(c_X, c_Y))};
 }
-
 
 /*
   The possible determinants of the sublattice of L on the factors in idx,

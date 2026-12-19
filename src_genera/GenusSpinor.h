@@ -42,6 +42,17 @@
   l-neighbour graph of the genus has |Q| / |<Delta(l)>| connected
   components, Q = A / K, and a single seed suffices at l exactly when
   Delta(l) generates Q.
+
+  References:
+  - J. H. Conway and N. J. A. Sloane, Sphere Packings, Lattices and Groups,
+    3rd ed., Grundlehren 290, Springer, 1999 (Chapter 15: the genus symbol).
+  - M. Kneser, Klassenzahlen indefiniter quadratischer Formen in drei oder
+    mehr Veränderlichen, Arch. Math. 7 (1956), 323-332. (the spinor genera of
+    rank >= 3)
+  - J. W. S. Cassels, Rational Quadratic Forms, Academic Press, 1978. (spinor
+    norms, spinor genera)
+  - M. Kneser, Klassenzahlen definiter quadratischer Formen, Arch. Math. 8
+    (1957), 241-250. (the neighbours)
  */
 
 // The vector space A: its coordinate primes, 2 first.

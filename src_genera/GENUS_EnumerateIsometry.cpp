@@ -5,6 +5,8 @@
 #include "Group.h"
 #include "Permutation.h"
 #include "GenusEnumerationGroup.h"
+#include "GenusEnumeration_parsing.h"
+#include "GenusEnumerationGroup_parsing.h"
 #include <string>
 #include <utility>
 #include <vector>

@@ -44,6 +44,10 @@
 
   X is the whole block (G spans the commutant of A): gens are matrices on
   X, columns convention, whose commutant is A.
+
+  References:
+  - D. E. Taylor, The Geometry of the Classical Groups, Sigma Series in Pure
+    Math. 9, Heldermann, 1992. (the orders |U(F_v)|)
  */
 template <typename T, typename Tint>
 std::optional<T> UnitaryInnerFormMass(MyMatrix<T> const &B,

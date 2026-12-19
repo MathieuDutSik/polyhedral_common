@@ -4,6 +4,7 @@
 #include "GenusSpinor.h"
 #include "PrimeSets.h"
 #include "Arithmetic_dispatch_types.h"
+#include "GenusSymbol_parsing.h"
 #include <fstream>
 #include <sstream>
 #include <string>

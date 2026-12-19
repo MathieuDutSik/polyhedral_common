@@ -45,6 +45,15 @@
   output, as in GENUS_HermitianEnumerate's input, the primes over 2 and the
   ramified ones are always written, the others only when the local genus is
   not unimodular.
+
+  References:
+  - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
+    algebra and number theory packages for the Julia programming language, ISSAC
+    2017, 157-164. (hermitian_genera)
+  - M. Kirschmer, Definite quadratic and hermitian forms with small class
+    number, Habilitation thesis, RWTH Aachen, 2016. (the local genus symbols)
+  - R. Jacobowitz, Hermitian forms over local fields, Amer. J. Math. 84 (1962),
+    441-465. (the local Hermitian lattices)
  */
 
 // The bounds at a prime p of K_0: the P-valuation of the determinant and

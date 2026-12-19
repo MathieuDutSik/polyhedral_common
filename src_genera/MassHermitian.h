@@ -46,6 +46,13 @@
 
   Checked against Hecke.jl on O_K^m for m = 2, 3, 4 and D = -3, -4, -7,
   -8, -11.
+
+  References:
+  - M. Kirschmer, Definite quadratic and hermitian forms with small class
+    number, Habilitation thesis, RWTH Aachen, 2016. (the local factors)
+  - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
+    algebra and number theory packages for the Julia programming language, ISSAC
+    2017, 157-164. (QuadForm/Herm/Mass.jl)
  */
 
 /*

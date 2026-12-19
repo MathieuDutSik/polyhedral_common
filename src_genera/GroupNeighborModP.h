@@ -56,6 +56,10 @@
   s~ -> s~ + p phi(s), with phi : S -> T G-equivariant, T a G-stable
   complement of S^perp, b(s', phi(s)) = -beta(s', s)/2, which stays
   G-stable and makes S~ isotropic modulo p^2.
+
+  References:
+  - M. Kneser, Klassenzahlen definiter quadratischer Formen, Arch. Math. 8
+    (1957), 241-250. (the neighbours)
  */
 
 /*

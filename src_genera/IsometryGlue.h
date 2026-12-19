@@ -53,6 +53,11 @@
 
   Conventions as in GenusEnumerationGroup.h: the isometries g act on the
   columns, g^T A g = A, and internally P = g^T acts on the rows.
+
+  References:
+  - V. V. Nikulin, Integral symmetric bilinear forms and some of their
+    applications, Math. USSR Izv. 14 (1980), 103-167. (primitive extensions and
+    discriminant forms)
  */
 
 struct IsometryGlueBounds {

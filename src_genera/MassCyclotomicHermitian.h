@@ -69,6 +69,18 @@
   2^{1-n} |L(0, chi_{E/K})| times 1/2 for a prime power, which is h^- / w
   by the class number formula (h^- the relative class number, w the number
   of roots of unity).
+
+  References:
+  - W. T. Gan, J. P. Hanke and J.-K. Yu, On an exact mass formula of Shimura,
+    Duke Math. J. 107 (2001), 103-133. (the standard mass)
+  - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
+    algebra and number theory packages for the Julia programming language, ISSAC
+    2017, 157-164. (Mass.jl)
+  - M. Kirschmer, Definite quadratic and hermitian forms with small class
+    number, Habilitation thesis, RWTH Aachen, 2016. (the genus symbol)
+  - L. C. Washington, Introduction to Cyclotomic Fields, 2nd ed., GTM 83,
+    Springer, 1997. (Dirichlet L-values, generalized Bernoulli numbers, the
+    class number formula)
  */
 
 

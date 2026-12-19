@@ -3,6 +3,7 @@
 #define SRC_GENERA_MASSABELIANHERMITIAN_H_
 
 // clang-format off
+#include "PolynomialUtilities.h"
 #include "CheckedArithmetic.h"
 #include "LocalGramOverOK.h"
 #include "ScalarAbelianField.h"
@@ -53,6 +54,17 @@
   Jordan splitting, the residue field F_q[x] / g of order q^f for the
   square classes, and the group orders of Hecke at q^{f_K}; for q = 2 the
   chain method with the relative different exponent.
+
+  References:
+  - L. C. Washington, Introduction to Cyclotomic Fields, 2nd ed., GTM 83,
+    Springer, 1997. (Dirichlet characters, decomposition of primes)
+  - J. Neukirch, Algebraic Number Theory, Grundlehren 322, Springer, 1999.
+    (Dedekind's factorization of primes)
+  - R. Jacobowitz, Hermitian forms over local fields, Amer. J. Math. 84 (1962),
+    441-465. (local hermitian lattices)
+  - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
+    algebra and number theory packages for the Julia programming language, ISSAC
+    2017, 157-164. (local group orders)
  */
 
 /*
@@ -69,7 +81,7 @@ AbelianJordanAtPrime(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
   int vdet = RationalValuation(DeterminantMat(B), q);
   PolyZ<Tint> const &f = lg.f;
   // the precision covers the discriminant group and the different
-  int vdiscf = RationalValuation(DeterminantMat(PowerTraceMatrix<T>(f)), q);
+  int vdiscf = RationalValuation(DeterminantMat(PowerTraceMatrix(f)), q);
   int N = vdet + vdiscf + 6;
   MyMatrix<T> Id = IdentityMat<T>(r);
   MyMatrix<T> E = AbelianPrimeIdempotent(lg, ap.g, ap.e, q, N);

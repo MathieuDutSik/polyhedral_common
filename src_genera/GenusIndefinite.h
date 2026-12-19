@@ -42,6 +42,15 @@
   an even L, L(2) (the form doubled) for an odd one, as l is odd. Each new
   lattice is reduced by the indefinite LLL of Indefinite_LLL.h, so that the
   entries do not grow along the search.
+
+  References:
+  - M. Kneser, Klassenzahlen indefiniter quadratischer Formen in drei oder mehr
+    Veränderlichen, Arch. Math. 7 (1956), 323-332. (spinor genera and indefinite
+    classes)
+  - J. W. S. Cassels, Rational Quadratic Forms, Academic Press, 1978. (spinor
+    genera, strong approximation)
+  - D. Simon, Solving quadratic equations using reduced unimodular quadratic
+    forms, Math. Comp. 74 (2005), 1531-1543. (indefinite LLL)
  */
 
 template <typename T> std::pair<int, int> GenusIndefiniteSignature(MyMatrix<T> const &G) {

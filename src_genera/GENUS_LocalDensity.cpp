@@ -9,6 +9,7 @@
 #include "LocalDensityOverlattice.h"
 #include "RootEmbeddings.h"
 #include "Arithmetic_dispatch_types.h"
+#include "RootEmbeddings_parsing.h"
 #include <fstream>
 #include <map>
 #include <optional>

@@ -49,6 +49,18 @@
   prime l of det L, the multiset over the P of the multiplicities r_{P,k}.
   Two pairs of the same hermitian genus have the same invariant; whether
   the invariant separates the genera is tested on the pieces of Hecke.jl.
+
+  References:
+  - J. H. Conway and N. J. A. Sloane, Sphere Packings, Lattices and Groups, 3rd
+    ed., Grundlehren 290, Springer, 1999 (Chapter 15: the genus symbol). (the
+    genus symbol of L)
+  - L. C. Washington, Introduction to Cyclotomic Fields, 2nd ed., GTM 83,
+    Springer, 1997. (the primes of Q(zeta_d))
+  - M. Kneser, Klassenzahlen definiter quadratischer Formen, Arch. Math. 8
+    (1957), 241-250. (the neighbours)
+  - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
+    algebra and number theory packages for the Julia programming language, ISSAC
+    2017, 157-164. (the test genera)
  */
 
 // d with d = 2 mod 4 replaced by d / 2, and the matrix of a primitive

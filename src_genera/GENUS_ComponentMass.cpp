@@ -4,6 +4,7 @@
 #include "Arithmetic_dispatch_types.h"
 #include "Mass.h"
 #include "Namelist.h"
+#include "MassAbelianQuadraticLocal_parsing.h"
 #include <map>
 #include <sstream>
 #include <string>

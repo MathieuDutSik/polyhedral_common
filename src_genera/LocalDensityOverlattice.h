@@ -28,6 +28,25 @@
 # define SANITY_CHECK_LOCAL_DENSITY_OVERLATTICE
 #endif
 
+/*
+  The local densities alpha_p(S, T) of the representations of lattices, by
+  the gluing into a unimodular lattice over the overlattices and the Siegel
+  series at the unimodular targets, the local symbols (with the canonical
+  2-adic symbol), and the representation masses M_S / mass(G) they give.
+
+  References:
+  - J. H. Conway and N. J. A. Sloane, Sphere Packings, Lattices and Groups, 3rd
+    ed., Grundlehren 290, Springer, 1999 (Chapter 15: the genus symbol). (the
+    canonical 2-adic symbol)
+  - C. L. Siegel, Über die analytische Theorie der quadratischen Formen, Ann. of
+    Math. (2) 36 (1935), 527-606. (local densities, representation masses)
+  - Y. Kitaoka, Arithmetic of Quadratic Forms, Cambridge Tracts in Math. 106,
+    Cambridge University Press, 1993. (local densities)
+  - V. V. Nikulin, Integral symmetric bilinear forms and some of their
+    applications, Math. USSR Izv. 14 (1980), 103-167. (discriminant forms,
+    gluing)
+ */
+
 //
 // Local isometry classes
 //

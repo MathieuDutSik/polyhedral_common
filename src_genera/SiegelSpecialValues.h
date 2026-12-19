@@ -38,6 +38,12 @@
   Kronecker symbol (D / .) of a fundamental discriminant D, a primitive
   quadratic character of conductor |D|; D = 1 stands for the trivial
   character, whose L-function is zeta.
+
+  References:
+  - C. L. Siegel, Über die analytische Theorie der quadratischen Formen, Ann. of
+    Math. (2) 36 (1935), 527-606. (the mass formula)
+  - L. C. Washington, Introduction to Cyclotomic Fields, 2nd ed., GTM 83,
+    Springer, 1997. (generalized Bernoulli numbers, L-values)
  */
 
 //

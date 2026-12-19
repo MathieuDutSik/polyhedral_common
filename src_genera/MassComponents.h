@@ -43,6 +43,11 @@
   (IsometryComponent), and the decompositions of an isometry
   (IsometryComponents) and of an abelian group (AbelianGroupComponents).
   The components of a non-abelian group are in MassGroupComponents.h.
+
+  References:
+  - V. V. Nikulin, Integral symmetric bilinear forms and some of their
+    applications, Math. USSR Izv. 14 (1980), 103-167. (the discriminant
+    groups)
  */
 
 /*

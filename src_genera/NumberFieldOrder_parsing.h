@@ -1,0 +1,64 @@
+// Copyright (C) 2026 Mathieu Dutour Sikiric <mathieu.dutour@gmail.com>
+#ifndef SRC_GENERA_NUMBERFIELDORDER_PARSING_H_
+#define SRC_GENERA_NUMBERFIELDORDER_PARSING_H_
+
+// clang-format off
+#include "NumberFieldOrder.h"
+#include "RealifiedRing_parsing.h"
+#include "ScalarNumberField_parsing.h"
+#include <string>
+#include <vector>
+// clang-format on
+
+/*
+  The parsing of the ring of a description file over a number field
+  (NumberFieldOrder.h).
+ */
+
+/*
+  The description of a lattice over a CM field, as read_realified_ring
+  for Z and the quadratic rings:
+
+    ring NumberField deg c_0 ... c_deg conj t_0 ... t_{deg-1}
+    dimension m
+    form [h_0] ... [h_{deg-1}]
+
+  with theta a root of c_0 + c_1 x + ... + c_deg x^deg (c_deg = 1), conj(theta)
+  = t_0 + t_1 theta + ..., and h = sum_k theta^k h_k (m x m matrices).
+  O_E is the maximal order. The other rings are passed to
+  read_realified_ring.
+ */
+template <typename T, typename Tint>
+std::pair<RealifiedRing<T, Tint>, std::optional<NumberFieldOrder<T, Tint>>>
+read_number_field_realified_ring(DescriptionTokenReader<Tint> &tr, std::ostream &os) {
+  size_t pos0 = tr.pos;
+  tr.expect("ring");
+  std::string ring_name = tr.next();
+  if (ring_name != "NumberField") {
+    tr.pos = pos0;
+    return {read_realified_ring<T, Tint>(tr), {}};
+  }
+  int deg = tr.next_int();
+  std::vector<std::string> l_poly, l_conj;
+  for (int k = 0; k <= deg; k++) {
+    l_poly.push_back(tr.next());
+  }
+  tr.expect("conj");
+  for (int k = 0; k < deg; k++) {
+    l_conj.push_back(tr.next());
+  }
+  NumberField<T> K = ParseNumberField<T>(l_poly, l_conj, "the ring NumberField");
+  tr.expect("dimension");
+  int m = tr.next_int();
+  tr.expect("form");
+  std::vector<MyMatrix<T>> h;
+  for (int k = 0; k < K.deg; k++) {
+    h.push_back(UniversalMatrixConversion<T, Tint>(tr.next_matrix()));
+  }
+  NumberFieldOrder<T, Tint> ord = NumberFieldOrderOfField<T, Tint>(K, true, os);
+  return {NumberFieldOrderRealifiedRing<T, Tint>(ord, m, h), ord};
+}
+
+// clang-format off
+#endif  // SRC_GENERA_NUMBERFIELDORDER_PARSING_H_
+// clang-format on

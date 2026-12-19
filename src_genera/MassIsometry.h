@@ -55,6 +55,11 @@
   Conventions: the Gram matrix A of L, the isometry g acting on the column
   vectors, g^T A g = A. Internally the row vectors are acted on by P =
   g^T, as in the rest of the code.
+
+  References:
+  - V. V. Nikulin, Integral symmetric bilinear forms and some of their
+    applications, Math. USSR Izv. 14 (1980), 103-167. (discriminant forms,
+    Theorem 1.9.5)
  */
 
 

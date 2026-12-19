@@ -41,6 +41,10 @@
   into terms (1 - chi_D(p) p^{-s})^e; the product over all p of such terms
   is 1 / L(s, chi_D)^e, and the transcendental parts of the L-values cancel
   against alpha_oo.
+
+  References:
+  - C. L. Siegel, Über die analytische Theorie der quadratischen Formen, Ann. of
+    Math. (2) 36 (1935), 527-606. (Siegel's theorem on representation masses)
  */
 
 /*

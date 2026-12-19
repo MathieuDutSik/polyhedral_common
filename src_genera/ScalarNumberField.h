@@ -29,6 +29,10 @@
   power traces. The primes of E, their valuations and residues are in
   PrimeDecomposition.h, the abelian fields as subfields of Q(zeta_n) in
   ScalarAbelianField.h.
+
+  References:
+  - H. Cohen, A Course in Computational Algebraic Number Theory, GTM 138,
+    Springer, 1993. (the arithmetic of number fields)
  */
 
 /*
@@ -319,53 +323,6 @@ NumberField<T> NumberFieldOfPolynomial(PolyZ<typename NumberField<T>::Tint> cons
   return NumberFieldOfPolynomial<T>(Phi, EZetaPower(1, K));
 }
 
-/*
-  The field read from the strings of the coefficients of Phi (deg + 1 of
-  them, by increasing degree) and of the image of theta (deg of them), as
-  written in the input files. A parsing function: it checks its input
-  completely and throws with a message naming the input.
- */
-template <typename T>
-NumberField<T> ParseNumberField(std::vector<std::string> const &l_poly,
-                                std::vector<std::string> const &l_conj,
-                                std::string const &input) {
-  using Tint = typename NumberField<T>::Tint;
-  PolyZ<Tint> Phi;
-  for (auto const &s : l_poly) {
-    Phi.push_back(ParseScalar<Tint>(s));
-  }
-  int deg = static_cast<int>(Phi.size()) - 1;
-  if (deg < 1 || Phi[deg] != 1) {
-    std::cerr << input << ": the polynomial of theta must be monic of "
-              << "degree at least 1\n";
-    throw TerminalException{1};
-  }
-  if (static_cast<int>(l_conj.size()) != deg) {
-    std::cerr << input << ": the image of theta needs " << deg
-              << " coordinates, " << l_conj.size() << " given\n";
-    throw TerminalException{1};
-  }
-  NumberField<T> K;
-  K.d = 0;
-  K.Phi = Phi;
-  K.deg = deg;
-  K.conj = ElemE<T>(deg, T(0));
-  for (int k = 0; k < deg; k++) {
-    K.conj[k] = ParseScalar<T>(l_conj[k]);
-  }
-  // the checks of NumberFieldOfPolynomial, on the input
-  ElemE<T> val(deg, T(0));
-  for (int i = deg; i >= 0; i--) {
-    val = EMul(val, K.conj, K);
-    val[0] += UniversalScalarConversion<T, Tint>(Phi[i]);
-  }
-  if (!val.is_zero() || !(EConj(K.conj, K) == EZetaPower(1, K))) {
-    std::cerr << input << ": the image of theta does not define an "
-              << "involution of the field\n";
-    throw TerminalException{1};
-  }
-  return K;
-}
 // g(theta) in E = Q(theta), g with integer coefficients.
 template <typename T>
 inline ElemE<T> EPolyOfTheta(PolyQ const &g, NumberField<T> const &K) {
@@ -382,44 +339,6 @@ inline ElemE<T> EPolyOfTheta(PolyQ const &g, NumberField<T> const &K) {
     pw = EMul(pw, theta, K);
   }
   return res;
-}
-
-// Tr(theta^k), k = 0, ..., kmax, theta a root of the monic f (by
-// increasing degree), from the coefficients of f by Newton's identities.
-template <typename T, typename Tint>
-inline std::vector<T> PowerTraces(PolyZ<Tint> const &f, int kmax) {
-  int deg = static_cast<int>(f.size()) - 1;
-  // f = x^deg + c_{deg-1} x^{deg-1} + ... + c_0
-  std::vector<T> p(kmax + 1, T(0));
-  p[0] = deg;
-  for (int k = 1; k <= kmax; k++) {
-    T s(0);
-    // Newton: p_k + c_{deg-1} p_{k-1} + ... = -k c_{deg-k} for k <= deg
-    for (int i = 1; i <= std::min(k - 1, deg); i++) {
-      s += UniversalScalarConversion<T, Tint>(f[deg - i]) * p[k - i];
-    }
-    if (k <= deg) {
-      s += UniversalScalarConversion<T, int64_t>(k) *
-           UniversalScalarConversion<T, Tint>(f[deg - k]);
-    }
-    p[k] = -s;
-  }
-  return p;
-}
-
-// The trace form on the powers of theta: the matrix (Tr(theta^{a + b}))
-// for 0 <= a, b < deg f, of determinant disc(f).
-template <typename T, typename Tint>
-inline MyMatrix<T> PowerTraceMatrix(PolyZ<Tint> const &f) {
-  int deg = static_cast<int>(f.size()) - 1;
-  std::vector<T> pt = PowerTraces<T>(f, 2 * deg);
-  MyMatrix<T> M(deg, deg);
-  for (int a = 0; a < deg; a++) {
-    for (int b = 0; b < deg; b++) {
-      M(a, b) = pt[a + b];
-    }
-  }
-  return M;
 }
 
 // clang-format off

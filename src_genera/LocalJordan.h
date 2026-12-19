@@ -39,6 +39,15 @@
   SiegelSeries.h and GenusSymbol.h; the Jordan data from the lattice with
   its isometry (orders of kernels, at the unramified primes) are in the
   Hermitian masses.
+
+  References:
+  - O. T. O'Meara, Introduction to Quadratic Forms, Grundlehren 117, Springer,
+    1963. (Jordan splittings of quadratic lattices)
+  - R. Jacobowitz, Hermitian forms over local fields, Amer. J. Math. 84 (1962),
+    441-465. (Jordan splittings of Hermitian lattices)
+  - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
+    algebra and number theory packages for the Julia programming language, ISSAC
+    2017, 157-164. (jordan_decomposition)
  */
 
 template <typename T> using SmallGram = std::vector<std::vector<ElemE<T>>>;

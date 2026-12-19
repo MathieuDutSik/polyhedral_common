@@ -7,11 +7,13 @@
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
 #include "SymmetricOrbitCounting.h"
+#include "hash_functions.h"
 #include "ResidueArithmetic.h"
 #include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <unordered_map>
 #include <optional>
 #include <set>
 #include <vector>
@@ -56,6 +58,12 @@ using T_character = int64_t;
   of the Sage prototype (density_oddbad.py), which reproduced 54 of 54
   extracted values and every reference value it accepted; it refuses S
   with two or more non-unit entries at p rather than guess.
+
+  References:
+  - C. L. Siegel, Über die analytische Theorie der quadratischen Formen, Ann. of
+    Math. (2) 36 (1935), 527-606. (the local densities)
+  - H. Katsurada, An explicit formula for Siegel series, Amer. J. Math. 121
+    (1999), 415-452. (the Siegel series)
  */
 
 //
@@ -103,7 +111,7 @@ inline ResidueClasses BuildResidueClasses(T_small_prime p, int k) {
   rc.p = p;
   rc.k = k;
   rc.modulus = CheckedPow<T_residue>(p, k);
-  std::map<std::pair<int, T_character>, int> index;
+  std::unordered_map<std::pair<int, T_character>, int> index;
   rc.class_of.resize(rc.modulus);
   for (T_residue c = 0; c < rc.modulus; c++) {
     auto key = ResidueClassKey(c, p, k, rc.modulus);
@@ -139,22 +147,101 @@ inline ResidueClasses BuildResidueClasses(T_small_prime p, int k) {
   rank one densities come back again and again: T is fixed, and the
   targets take few p-adic classes.
  */
+/*
+  The keys of the caches: the values are looked up, never visited in an
+  order, so the maps are hash tables.
+ */
+template <typename Tint> struct DensityCountingKey {
+  Tint p;
+  // the p-adic classes (valuation, unit) of Sigma and of the diagonal
+  std::vector<std::pair<int, Tint>> sigma;
+  std::vector<std::pair<int, Tint>> cdiag;
+  bool operator==(DensityCountingKey const &) const = default;
+};
+
+struct ResidueClassesKey {
+  T_small_prime p;
+  int k;
+  bool operator==(ResidueClassesKey const &) const = default;
+};
+
+template <typename Tint> struct BlockDistributionKey {
+  T_small_prime p;
+  int k;
+  int e;
+  int kind;
+  Tint unit;
+  bool operator==(BlockDistributionKey const &) const = default;
+};
+
+template <typename Tint> struct RankOneDensityKey {
+  T_SiegelBlocksKey<Tint> blocks;
+  int val;
+  Tint unit;
+  bool operator==(RankOneDensityKey const &) const = default;
+};
+
+struct DensityKeyHash {
+  template <typename X> static void add(size_t &seed, X const &x) {
+    hash_utils::hash_combine(seed, std::hash<X>()(x));
+  }
+  template <typename Tint>
+  size_t operator()(DensityCountingKey<Tint> const &key) const {
+    size_t seed = 0;
+    add(seed, key.p);
+    add(seed, key.sigma);
+    add(seed, key.cdiag);
+    return seed;
+  }
+  size_t operator()(ResidueClassesKey const &key) const {
+    size_t seed = 0;
+    add(seed, key.p);
+    add(seed, key.k);
+    return seed;
+  }
+  template <typename Tint>
+  size_t operator()(BlockDistributionKey<Tint> const &key) const {
+    size_t seed = 0;
+    add(seed, key.p);
+    add(seed, key.k);
+    add(seed, key.e);
+    add(seed, key.kind);
+    add(seed, key.unit);
+    return seed;
+  }
+  template <typename Tint>
+  size_t operator()(RankOneDensityKey<Tint> const &key) const {
+    size_t seed = 0;
+    add(seed, std::get<0>(key.blocks));
+    for (auto const &[a, b, c] : std::get<1>(key.blocks)) {
+      add(seed, a);
+      add(seed, b);
+      add(seed, c);
+    }
+    add(seed, key.val);
+    add(seed, key.unit);
+    return seed;
+  }
+};
+
+using ResidueClassesCache =
+    std::unordered_map<ResidueClassesKey, ResidueClasses, DensityKeyHash>;
+
 template <typename T, typename Tint> struct BadPrimeDensityCache {
   SymmetricOrbitsCache orbits;
-  std::map<std::tuple<Tint, std::vector<std::pair<int, Tint>>,
-                      std::vector<std::pair<int, Tint>>>,
-           std::optional<T>>
+  std::unordered_map<DensityCountingKey<Tint>, std::optional<T>,
+                     DensityKeyHash>
       counting;
-  std::map<std::pair<T_small_prime, int>, ResidueClasses> classes;
-  std::map<std::tuple<T_small_prime, int, int, int, Tint>, std::vector<T>>
+  ResidueClassesCache classes;
+  std::unordered_map<BlockDistributionKey<Tint>, std::vector<T>,
+                     DensityKeyHash>
       block_dist;
-  std::map<std::tuple<T_SiegelBlocksKey<Tint>, int, Tint>, T> rank_one;
+  std::unordered_map<RankOneDensityKey<Tint>, T, DensityKeyHash> rank_one;
 };
 
 inline ResidueClasses const &
-GetResidueClasses(std::map<std::pair<T_small_prime, int>, ResidueClasses> &classes,
-                  T_small_prime p, int k) {
-  auto key = std::make_pair(p, k);
+GetResidueClasses(ResidueClassesCache &classes, T_small_prime p, int k) {
+  ResidueClassesKey key{p, k};
   auto iter = classes.find(key);
   if (iter != classes.end()) {
     return iter->second;
@@ -252,8 +339,8 @@ T CountRepresentationsModPk(ResidueClasses const &rc,
   // the distribution of the empty form: only the value 0
   total[rc.class_of[0]] = T(1);
   for (auto const &b : q.blocks) {
-    auto key = std::make_tuple(rc.p, rc.k, b.e, static_cast<int>(b.kind),
-                               b.unit);
+    BlockDistributionKey<Tint> key{rc.p, rc.k, b.e, static_cast<int>(b.kind),
+                                   b.unit};
     auto iter = cache.block_dist.find(key);
     if (iter == cache.block_dist.end()) {
       iter = cache.block_dist.emplace(key, BlockValueDistribution<T, Tint>(rc, b))
@@ -376,7 +463,7 @@ T RankOneDensityCounting(SiegelJordanBlocks<Tint> const &q, PadicClass<Tint> con
 template <typename T, typename Tint>
 T RankOneDensity(SiegelJordanBlocks<Tint> const &q, PadicClass<Tint> const &a,
                  BadPrimeDensityCache<T, Tint> &cache) {
-  auto cache_key = std::make_tuple(SiegelBlocksKey(q), a.val, a.unit);
+  RankOneDensityKey<Tint> cache_key{SiegelBlocksKey(q), a.val, a.unit};
   auto cache_iter = cache.rank_one.find(cache_key);
   if (cache_iter != cache.rank_one.end()) {
     return cache_iter->second;
@@ -408,7 +495,7 @@ T RankOneDensity(SiegelJordanBlocks<Tint> const &q, PadicClass<Tint> const &a,
 template <typename T, typename Tint>
 T RankOneDensityCounting(SiegelJordanBlocks<Tint> const &q, PadicClass<Tint> const &a,
                          BadPrimeDensityCache<T, Tint> &cache) {
-  auto cache_key = std::make_tuple(SiegelBlocksKey(q), a.val, a.unit);
+  RankOneDensityKey<Tint> cache_key{SiegelBlocksKey(q), a.val, a.unit};
   Tint const &p = q.p;
   int n = q.dim();
   int e_max = 0;
@@ -460,7 +547,7 @@ std::optional<T> CountingDensity(std::vector<PadicClass<Tint>> const &Sigma,
     }
     return v;
   };
-  auto result_key = std::make_tuple(p, class_list(Sigma), class_list(Cdiag));
+  DensityCountingKey<Tint> result_key{p, class_list(Sigma), class_list(Cdiag)};
   auto result_iter = cache.counting.find(result_key);
   if (result_iter != cache.counting.end()) {
     return result_iter->second;

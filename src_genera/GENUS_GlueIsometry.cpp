@@ -8,6 +8,8 @@
 #include "IsometryGlueFactors.h"
 #include "Mass.h"
 #include "GenusSymbol.h"
+#include "IsometryGlueFactors_parsing.h"
+#include "MassAbelianQuadraticLocal_parsing.h"
 #include <optional>
 #include <set>
 #include <string>

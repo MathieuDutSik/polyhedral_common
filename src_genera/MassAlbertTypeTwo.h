@@ -70,6 +70,14 @@
   index of the Lie lattices; elsewhere X_p is unimodular and O_{E,p}-
   stable with an element of the other component in its stabilizer, which
   is checked at a few other primes under SANITY_CHECK_ALBERT_TYPE_TWO_MASS.
+
+  References:
+  - J. Voight, Quaternion Algebras, GTM 288, Springer, 2021. (quaternion
+    algebras)
+  - W. T. Gan, J. P. Hanke and J.-K. Yu, On an exact mass formula of Shimura,
+    Duke Math. J. 107 (2001), 103-133. (masses as volumes of stabilizers)
+  - L. C. Washington, Introduction to Cyclotomic Fields, 2nd ed., GTM 83,
+    Springer, 1997. (L-values, generalized Bernoulli numbers)
  */
 
 struct AlbertTypeTwoMassBounds {

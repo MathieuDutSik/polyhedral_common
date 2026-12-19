@@ -21,6 +21,10 @@
   the group of the characters modulo d and their conductors, elements of
   Q(zeta_e) and their norms, the generalized Bernoulli numbers and the
   products of Dirichlet L-values at negative integers.
+
+  References:
+  - L. C. Washington, Introduction to Cyclotomic Fields, 2nd ed., GTM 83,
+    Springer, 1997. (Dirichlet characters, generalized Bernoulli numbers)
  */
 
 // The polynomials have integer coefficients, by increasing degree.

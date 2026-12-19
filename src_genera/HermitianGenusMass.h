@@ -3,6 +3,7 @@
 #define SRC_GENERA_HERMITIANGENUSMASS_H_
 
 // clang-format off
+#include "PolynomialUtilities.h"
 #include "HermitianGenusSeed.h"
 #include "ClassicalGroupOrders.h"
 #include "MassQuadraticHeckeL.h"
@@ -48,6 +49,15 @@
   (complete invariants), f_max the factor of a maximal lattice: 1/2 for an
   odd m, and when the discriminant of the space is not a norm (q^m - 1) /
   (2 q + 2) (ramified), 1 otherwise.
+
+  References:
+  - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
+    algebra and number theory packages for the Julia programming language,
+    ISSAC 2017, 157-164. (local_factor, the chain method)
+  - W. T. Gan, J. P. Hanke and J.-K. Yu, On an exact mass formula of Shimura,
+    Duke Math. J. 107 (2001), 103-133. (the local factors)
+  - D. W. Hoffmann, On positive definite Hermitian forms, Manuscripta Math. 71
+    (1991), 399-429. (Hermitian masses)
  */
 
 // The norm of the prime of K_0 under P: N(P) when p splits or ramifies,
@@ -636,8 +646,7 @@ T HermMassAnyField(NumberFieldOrder<T, Tint> const &ord, RealifiedRing<T, Tint> 
     throw TerminalException{1};
   }
   auto disc_of = [](PolyZ<Tint> const &f) -> Tint {
-    MyMatrix<T> PT = PowerTraceMatrix<T>(f);
-    return UniversalScalarConversion<Tint, T>(DeterminantMat(PT));
+    return DeterminantMat(PowerTraceMatrix(f));
   };
   std::set<int64_t> bad{2};
   for (Tint D : {disc_of(PhiE), disc_of(*PhiK0)}) {

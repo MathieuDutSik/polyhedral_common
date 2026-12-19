@@ -101,32 +101,6 @@ inline std::string AdeTypeName(AdeType const &t) {
   return s;
 }
 
-inline AdeType ParseAdeType(std::string const &name) {
-  AdeType t;
-  if (name == "0") {
-    return t;
-  }
-  size_t pos = 0;
-  while (pos < name.size()) {
-    size_t next = name.find('+', pos);
-    if (next == std::string::npos) {
-      next = name.size();
-    }
-    std::string comp = name.substr(pos, next - pos);
-    char letter = comp[0];
-    int r = std::stoi(comp.substr(1));
-    bool valid = (letter == 'A' && r >= 1) || (letter == 'D' && r >= 4) ||
-                 (letter == 'E' && r >= 6 && r <= 8);
-    if (!valid) {
-      std::cerr << "ROOT: invalid ADE component " << comp << "\n";
-      throw TerminalException{1};
-    }
-    t.push_back({letter, r});
-    pos = next + 1;
-  }
-  return AdeCanonical(t);
-}
-
 // Every non-zero ADE type of rank at most max_rank.
 inline std::vector<AdeType> AdeTypesUpToRank(int max_rank) {
   std::vector<std::pair<char, int>> comps;

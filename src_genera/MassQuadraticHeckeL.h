@@ -3,6 +3,7 @@
 #define SRC_GENERA_MASSQUADRATICHECKEL_H_
 
 // clang-format off
+#include "PolynomialUtilities.h"
 #include "MassAbelianQuadraticLocal.h"
 #include "RealFunctions.h"
 #include <cmath>
@@ -36,6 +37,12 @@
   delta), unramified inert when delta = 2e and split when u is a square.
   The conductor f of chi is the product of the P^{c_P}, and N(f) = |D_E| /
   D_K^2.
+
+  References:
+  - J. Neukirch, Algebraic Number Theory, Grundlehren 322, Springer, 1999.
+    (Hecke L-functions, conductors)
+  - O. T. O'Meara, Introduction to Quadratic Forms, Grundlehren 117, Springer,
+    1963. (the quadratic defect)
  */
 struct QuadHeckePrime {
   int f;
@@ -332,9 +339,9 @@ MakeQuadHeckeGoodPrimes(AbelianField const &FK,
     G.phi.push_back(K.Phi[i]);
   }
   G.dint = dint;
-  std::vector<T> trT = PowerTraces<T>(K.Phi, n);
+  std::vector<Tint> trT = PowerTraces(K.Phi, n);
   for (int i = 0; i < n; i++) {
-    G.trZ.push_back(GetNumerator_z(trT[i]));
+    G.trZ.push_back(trT[i]);
   }
   G.R.n = n;
   G.R.f.resize(n);
@@ -374,7 +381,8 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
   // the bad primes: 2, those of disc(f) and of N(d)
   std::set<int64_t> bad{2};
   {
-    MyMatrix<T> Tm = PowerTraceMatrix<T>(K.Phi);
+    MyMatrix<T> Tm =
+        UniversalMatrixConversion<T, Tint>(PowerTraceMatrix(K.Phi));
     ElemE<T> dT(n);
     for (int i = 0; i < n; i++) {
       dT[i] = UniversalScalarConversion<T, Tint>(dint[i]);

@@ -4,6 +4,8 @@
 
 // clang-format off
 #include "GenusEnumeration.h"
+#include "GenusEnumeration_parsing.h"
+#include "GenusSymbol_parsing.h"
 #include "LocalDensity.h"
 #include "MassGenus.h"
 #include "GenusEnumerationOdd.h"
@@ -21,6 +23,16 @@
   prime of out_prime and the jump primes of two_plus_jumps. Every step is
   deterministic, so all the processes of the MPI program compute the same
   input.
+
+  References:
+  - J. H. Conway and N. J. A. Sloane, Sphere Packings, Lattices and Groups,
+    3rd ed., Grundlehren 290, Springer, 1999 (Chapter 15: the genus symbol).
+  - J. H. Conway and N. J. A. Sloane, Low-dimensional lattices. IV. The mass
+    formula, Proc. Roy. Soc. London Ser. A 419 (1988), 259-286. (the mass)
+  - M. Kneser, Klassenzahlen definiter quadratischer Formen, Arch. Math. 8
+    (1957), 241-250. (the neighbours)
+  - M. Kneser, Klassenzahlen indefiniter quadratischer Formen in drei oder
+    mehr Veränderlichen, Arch. Math. 7 (1956), 323-332. (the spinor genera)
  */
 template <typename T, typename Tint, typename Tgroup>
 struct GenusEnumerationInput {

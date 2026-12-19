@@ -56,6 +56,15 @@
     relation stays symmetric, so the Hecke operators remain self-adjoint.
   The odd scales at a ramified prime (special in Hecke.jl) are not
   treated.
+
+  References:
+  - M. Kneser, Klassenzahlen definiter quadratischer Formen, Arch. Math. 8
+    (1957), 241-250. (neighbors)
+  - A. Schiemann, Classification of Hermitian forms with the neighbour method,
+    J. Symbolic Comput. 26 (1998), 487-508. (hermitian neighbors)
+  - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
+    algebra and number theory packages for the Julia programming language, ISSAC
+    2017, 157-164. (neighbours in GenusRep.jl)
  */
 
 

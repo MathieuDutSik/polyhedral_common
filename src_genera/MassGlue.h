@@ -20,6 +20,11 @@
   the actions of the isometries on them, the images of the local
   centralizers (integral commutant, Cayley transforms, local
   reflections), and the orbits of the glue subgroups under them.
+
+  References:
+  - V. V. Nikulin, Integral symmetric bilinear forms and some of their
+    applications, Math. USSR Izv. 14 (1980), 103-167. (discriminant forms,
+    gluing)
  */
 
 /*

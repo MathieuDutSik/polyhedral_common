@@ -61,6 +61,17 @@
   Hermitian classes. The adjoint of T_P for the inner product |O| / |U(L)|
   of the states is T_conj(P): T_P is self-adjoint at an inert or ramified
   prime, and T_P, T_conj(P) are both computed at a split one.
+
+  References:
+  - B. H. Gross, Algebraic modular forms, Israel J. Math. 113 (1999), 61-93.
+    (algebraic modular forms)
+  - M. Greenberg and J. Voight, Lattice methods for algebraic modular forms on
+    classical groups, in: Computations with Modular Forms, Contrib. Math.
+    Comput. Sci. 6, Springer, 2014, 147-179. (the lattice method, the levels)
+  - A. Schiemann, Classification of Hermitian forms with the neighbour method,
+    J. Symbolic Comput. 26 (1998), 487-508. (Hermitian neighbours)
+  - R. Jacobowitz, Hermitian forms over local fields, Amer. J. Math. 84 (1962),
+    441-465. (the local Hermitian spaces)
  */
 
 // The pair of HermPairOfBasis in Tint (both are integral).

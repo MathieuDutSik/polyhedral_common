@@ -83,6 +83,12 @@
   e of the span of G, D acting by the e g e (FiniteGroupComponents), and
   the multiplicity factors [U(X_p) : Stab(L_p)] enter as in the split
   case. Nothing is returned beyond the bounds of the searches.
+
+  References:
+  - J. Voight, Quaternion Algebras, GTM 288, Springer, 2021. (quaternion
+    algebras, maximal orders)
+  - W. T. Gan, J. P. Hanke and J.-K. Yu, On an exact mass formula of Shimura,
+    Duke Math. J. 107 (2001), 103-133. (masses as volumes of stabilizers)
  */
 
 struct QuaternionicMassBounds {

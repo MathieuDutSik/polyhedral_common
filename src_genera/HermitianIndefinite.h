@@ -42,6 +42,18 @@
   lattices over Z (GenusIndefinite.h): the P-neighbors of the lattices
   found, for the split primes P by increasing norm, until every element of
   Q has a lattice. W != 0 needs a cocycle (Hecke.jl) and is not done.
+
+  References:
+  - A. Schiemann, Classification of Hermitian forms with the neighbour method,
+    J. Symbolic Comput. 26 (1998), 487-508.
+  - M. Kirschmer, Definite quadratic and hermitian forms with small class
+    number, Habilitation thesis, RWTH Aachen, 2016. (Chapter 5, the special
+    genera)
+  - R. Jacobowitz, Hermitian forms over local fields, Amer. J. Math. 84 (1962),
+    441-465. (the dyadic Jordan blocks)
+  - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
+    algebra and number theory packages for the Julia programming language, ISSAC
+    2017, 157-164. (genus_generators)
  */
 
 template <typename T, typename Tint> struct HermIndefiniteResult {

@@ -49,6 +49,13 @@
   2-adic symbol as L, the other primes being unchanged), with no canonical
   form. The enumeration of G_0 is certified by its own mass, and the masses
   1/|Aut N| must add up to the mass of G, a second certificate.
+
+  References:
+  - M. Kneser, Klassenzahlen definiter quadratischer Formen, Arch. Math. 8
+    (1957), 241-250. (the neighbour enumeration of the even genus)
+  - J. H. Conway and N. J. A. Sloane, Low-dimensional lattices. IV. The mass
+    formula, Proc. Roy. Soc. London Ser. A 419 (1988), 259-286. (the mass
+    certificates)
  */
 
 // A basis (rows) of the even sublattice of the odd integral form GramMat.

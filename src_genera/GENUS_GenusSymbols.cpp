@@ -3,6 +3,7 @@
 #include "NumberTheory.h"
 #include "GenusSymbol.h"
 #include "Arithmetic_dispatch_types.h"
+#include "GenusSymbol_parsing.h"
 #include <chrono>
 #include <fstream>
 #include <sstream>

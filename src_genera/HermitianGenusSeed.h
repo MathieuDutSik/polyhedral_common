@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "HermitianGenusSymbol.h"
+#include "HermitianGenusSeed_parsing.h"
 #include <limits>
 #include <optional>
 #include <deque>
@@ -56,6 +57,13 @@
      the search by that of the genus. The descent at p does not change the
      lattice at the other primes.
   The result is checked against the symbol at every prime.
+
+  References:
+  - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
+    algebra and number theory packages for the Julia programming language, ISSAC
+    2017, 157-164. (representative)
+  - M. Kirschmer, Definite quadratic and hermitian forms with small class
+    number, Habilitation thesis, RWTH Aachen, 2016. (Lemma 3.5.2, Theorem 3.3.6)
  */
 
 // The primes of O_E above each ell, kept so that their indices stay fixed.
@@ -88,88 +96,6 @@ template <typename Tint>
 size_t HermK0Representative(std::vector<PrimeIdeal<Tint>> const &l_prime,
                             size_t j) {
   return std::min(j, l_prime[j].conj_index);
-}
-
-/*
-  The parsed symbol: for each prime, ell, the element named (theta
-  coordinates, empty for ell alone) and the local symbol.
- */
-template <typename T, typename Tint> struct HermSymbolInput {
-  int m;
-  std::vector<Tint> l_ell;
-  std::vector<std::vector<T>> l_elt;
-  std::vector<HermLocalSymbol> l_sym;
-};
-
-inline std::string HermTrim(std::string const &s) {
-  size_t a = s.find_first_not_of(" \t\n");
-  if (a == std::string::npos) {
-    return "";
-  }
-  size_t b = s.find_last_not_of(" \t\n");
-  return s.substr(a, b - a + 1);
-}
-
-template <typename T, typename Tint>
-HermSymbolInput<T, Tint> ParseHermSymbol(std::string const &str) {
-  HermSymbolInput<T, Tint> res;
-  std::vector<std::string> parts = STRING_Split(str, ";");
-  if (parts.empty()) {
-    std::cerr << "HERMSEED: empty symbol\n";
-    throw TerminalException{1};
-  }
-  std::string head = HermTrim(parts[0]);
-  if (head.substr(0, 2) != "m=") {
-    std::cerr << "HERMSEED: the symbol must start with m=<rank>\n";
-    throw TerminalException{1};
-  }
-  res.m = ParseScalar<int>(head.substr(2));
-  for (size_t i = 1; i < parts.size(); i++) {
-    std::string part = HermTrim(parts[i]);
-    if (part.empty()) {
-      continue;
-    }
-    // the prime name ends at the ':' following its closing parenthesis
-    size_t pos_colon = part.find(':', part[0] == '(' ? part.find(')') : 0);
-    std::string name = HermTrim(part.substr(0, pos_colon));
-    std::string blocks = HermTrim(part.substr(pos_colon + 1));
-    std::vector<T> elt;
-    Tint ell;
-    if (name[0] == '(') {
-      size_t pos_comma = name.find(',');
-      ell = ParseScalar<Tint>(name.substr(1, pos_comma - 1));
-      size_t a = name.find('['), b = name.find(']');
-      for (auto &c : STRING_Split(name.substr(a + 1, b - a - 1), ",")) {
-        elt.push_back(ParseScalar<T>(HermTrim(c)));
-      }
-    } else {
-      ell = ParseScalar<Tint>(name);
-    }
-    HermLocalSymbol sym;
-    size_t pos = 0;
-    while ((pos = blocks.find('(', pos)) != std::string::npos) {
-      size_t end = blocks.find(')', pos);
-      std::vector<std::string> f =
-          STRING_Split(blocks.substr(pos + 1, end - pos - 1), ",");
-      if (f.size() != 3 && f.size() != 4) {
-        std::cerr << "HERMSEED: a block is (s,r,+) or (s,r,-), with the "
-                     "norm valuation (s,r,+,n) at a dyadic ramified prime\n";
-        throw TerminalException{1};
-      }
-      std::string sign = HermTrim(f[2]);
-      sym.blocks.push_back({ParseScalar<int>(HermTrim(f[0])),
-                            ParseScalar<int>(HermTrim(f[1])),
-                            sign == "+" ? 1 : -1});
-      if (f.size() == 4) {
-        sym.norms.push_back(ParseScalar<int>(HermTrim(f[3])));
-      }
-      pos = end + 1;
-    }
-    res.l_ell.push_back(ell);
-    res.l_elt.push_back(elt);
-    res.l_sym.push_back(sym);
-  }
-  return res;
 }
 
 // The prime of K_0 named by ell and the element elt (theta coordinates).

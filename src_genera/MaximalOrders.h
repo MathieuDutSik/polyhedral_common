@@ -9,6 +9,7 @@
 #include "MAT_Matrix.h"
 #include "MAT_MatrixInt.h"
 #include "MAT_MatrixModPrime.h"
+#include "MatrixUtilities.h"
 #include <optional>
 #include <vector>
 // clang-format on
@@ -32,37 +33,28 @@
     under SANITY_CHECK_MAXIMAL_ORDERS_EXTENSIVE).
   The maximal orders of the quaternion algebras are in MassQuaternionic.h
   (QuatMaximalOrder, through the dual for the reduced trace).
+
+  Where the semisimplicity is used (it is not simplicity: a product of
+  fields or of matrix algebras is fine):
+  - the existence of maximal orders. A non-semisimple algebra has a
+    nonzero ideal J with J^2 = 0 (the last nonzero power of its radical);
+    then the Lambda + p^{-k} (Lambda cap J) are orders for every k, there
+    is no maximal order, and the search of MaximalOrderOfSpanAt does not
+    end;
+  - the discriminant of Round 2: the trace form of a Q-algebra is
+    nondegenerate iff the algebra is semisimple (characteristic 0), so
+    the discriminant is nonzero and its primes are those to treat. A zero
+    discriminant would give no prime and return the input order; it is
+    checked under SANITY_CHECK_MAXIMAL_ORDERS.
+  The algebras met are semisimple: the number fields, and Q rho(G) for a
+  finite group G (Maschke).
+
+  References:
+  - I. Reiner, Maximal Orders, London Math. Soc. Monographs 5, Academic
+    Press, 1975 (orders, maximal orders, existence in separable algebras).
+  - H. Cohen, A Course in Computational Algebraic Number Theory, GTM 138,
+    Springer, 1993, Section 6.1 (the Round 2 algorithm, the p-radical).
  */
-
-// The flattened matrices (rows of length n^2) and back.
-template <typename T>
-MyMatrix<T> FlattenMatrices(std::vector<MyMatrix<T>> const &mats) {
-  int n = mats[0].rows();
-  MyMatrix<T> R(static_cast<int>(mats.size()), n * n);
-  for (size_t k = 0; k < mats.size(); k++) {
-    for (int i = 0; i < n; i++) {
-      for (int j = 0; j < n; j++) {
-        R(static_cast<int>(k), i * n + j) = mats[k](i, j);
-      }
-    }
-  }
-  return R;
-}
-
-template <typename T>
-std::vector<MyMatrix<T>> UnflattenMatrices(MyMatrix<T> const &R, int n) {
-  std::vector<MyMatrix<T>> res;
-  for (int k = 0; k < R.rows(); k++) {
-    MyMatrix<T> X(n, n);
-    for (int i = 0; i < n; i++) {
-      for (int j = 0; j < n; j++) {
-        X(i, j) = R(k, i * n + j);
-      }
-    }
-    res.push_back(X);
-  }
-  return res;
-}
 
 /*
   A maximal order Lambda'_p of B_p containing Lambda = Z rho(G) (rho on M,
@@ -307,6 +299,13 @@ std::vector<MyMatrix<T>> CommutativeMaximalOrder(std::vector<MyMatrix<T>> const 
     return T_abs(DeterminantMat(G));
   };
   T D = disc();
+#ifdef SANITY_CHECK_MAXIMAL_ORDERS
+  if (D == 0) {
+    std::cerr << "MAX_ORDER: the discriminant is zero, the algebra is not "
+                 "semisimple\n";
+    throw TerminalException{1};
+  }
+#endif
   std::vector<Tint> primes;
   {
     Tint num = GetNumerator_z(D);

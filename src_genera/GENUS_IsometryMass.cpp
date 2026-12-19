@@ -8,6 +8,7 @@
 #include "Mass.h"
 #include "LatticeMethods.h"
 #include "Namelist.h"
+#include "MassAbelianQuadraticLocal_parsing.h"
 #include <fstream>
 #include <map>
 #include <set>

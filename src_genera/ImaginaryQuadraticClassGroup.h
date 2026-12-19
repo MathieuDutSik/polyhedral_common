@@ -22,6 +22,10 @@
   Algorithm 5.4.7), the identity (1, D mod 2, ...) and the inverse
   (a, -b, c). The form (a, b, c) is the class of the ideal a Z + ((-b +
   sqrt D) / 2) Z.
+
+  References:
+  - H. Cohen, A Course in Computational Algebraic Number Theory, GTM 138,
+    Springer, 1993. (Algorithm 5.4.7: the composition)
  */
 
 template <typename Tint> struct BinaryForm {

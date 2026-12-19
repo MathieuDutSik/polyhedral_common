@@ -20,6 +20,14 @@
   lattice, the standard mass when E = K(sqrt disc) is abelian
   (MassAbelianQuadraticLocal.h) or from L(1 - r, chi_{E/K}) otherwise
   (MassQuadraticHeckeL.h), times the local factors.
+
+  References:
+  - G. Shimura, An exact mass formula for orthogonal groups, Duke Math. J. 97
+    (1999), 1-66. (the mass over a totally real field)
+  - W. T. Gan, J. P. Hanke and J.-K. Yu, On an exact mass formula of Shimura,
+    Duke Math. J. 107 (2001), 103-133. (the local factors)
+  - L. C. Washington, Introduction to Cyclotomic Fields, 2nd ed., GTM 83,
+    Springer, 1997. (the characters of abelian fields)
  */
 
 /*
