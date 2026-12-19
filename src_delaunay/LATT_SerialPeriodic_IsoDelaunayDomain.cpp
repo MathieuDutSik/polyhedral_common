@@ -6,7 +6,7 @@
 #ifdef ENABLE_FLINT_SUPPORT
 #include "NumberTheoryFlint.h"
 #endif
-#include "PeriodicDelaunay.h"
+#include "PeriodicDelaunay_namelist.h"
 #include "Permutation.h"
 #include "Group.h"
 #include <boost/archive/text_oarchive.hpp>

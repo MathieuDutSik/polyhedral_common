@@ -10,6 +10,7 @@
 #include "Permutation.h"
 #include "Group.h"
 #include "Arithmetic_dispatch_types.h"
+#include "IsoDelaunayDomains_namelist.h"
 // clang-format on
 
 template <typename T, typename Tint>

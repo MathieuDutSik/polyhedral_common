@@ -3,6 +3,7 @@
 #define SRC_LATT_CLASSICLLL_H_
 // clang-format off
 #include "MAT_Matrix.h"
+#include "MAT_MatrixInt.h"
 #include "SignatureSymmetric.h"
 #include "TypeConversionFinal.h"
 // clang-format on

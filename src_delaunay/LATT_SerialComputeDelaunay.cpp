@@ -6,7 +6,7 @@
 #ifdef ENABLE_FLINT_SUPPORT
 #include "NumberTheoryFlint.h"
 #endif
-#include "LatticeDelaunay.h"
+#include "LatticeDelaunay_namelist.h"
 #include "IsoDelaunayDomains.h"
 #include "Rigidity.h"
 #include "QuantizationIntegral.h"

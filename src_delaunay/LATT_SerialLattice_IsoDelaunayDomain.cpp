@@ -6,7 +6,7 @@
 #ifdef ENABLE_FLINT_SUPPORT
 #include "NumberTheoryFlint.h"
 #endif
-#include "IsoDelaunayDomains.h"
+#include "IsoDelaunayDomains_namelist.h"
 #include "lt_complex.h"
 #include "Permutation.h"
 #include "Group.h"
