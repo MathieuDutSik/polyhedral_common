@@ -3,6 +3,7 @@
 #define SRC_GENERA_LOCALGRAMOVEROK_H_
 
 // clang-format off
+#include "Basic_random.h"
 #include "PrimeDecomposition.h"
 #include <vector>
 // clang-format on
@@ -55,34 +56,29 @@ LocalOKGramFromVectors(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
 }
 
 /*
-  The Gram matrix over K of phi on m vectors of X spanning X (x) Z_q over
-  O_K (x) Z_q: standard vectors first, then small combinations.
+  m vectors of Z^r whose orbits under the d = r / m operators v -> A^T v (A
+  in ListA, a Z-basis of an order O acting on Z^r, or the powers of a
+  generator) span Z^r (x) Z_q: the d m vectors of the orbits are independent
+  modulo q. The standard vectors are taken first, in order, then small
+  combinations drawn from an engine of fixed seed, so that the result
+  depends only on the input. When Z^r (x) Z_q is free over O (x) Z_q and O
+  (x) Z_q is a Frobenius ring (O maximal at q), the free submodule spanned
+  so far is a direct summand and extends to a basis: the search ends.
  */
-template <typename T> struct LocalOKBasisGram {
-  std::vector<MyVector<T>> basis;
-  std::vector<std::vector<ElemE<T>>> H;
-};
-
 template <typename T>
-inline LocalOKBasisGram<T>
-LocalOKGramBasis(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
-                 int64_t q) {
+inline std::vector<MyVector<T>>
+LocalModuleBasis(std::vector<MyMatrix<T>> const &ListA, int m,
+                 T_small_prime q_u) {
   using Tint = typename underlying_z_ring<T>::ring_type;
-  int r = B.rows();
-  int deg = static_cast<int>(lg.f.size()) - 1;
-  int m = r / deg;
-  T_small_prime q_u = ResidueModulusOf(q);
+  int d = static_cast<int>(ListA.size());
+  int r = d * m;
   auto red = [&](T const &x) -> T_residue {
     return ResModOfRational<T, Tint>(x, q_u);
   };
-  std::vector<MyMatrix<T>> Spow{IdentityMat<T>(r)};
-  for (int t = 1; t < deg; t++) {
-    Spow.push_back(Spow.back() * lg.S);
-  }
   auto orbit_rows = [&](MyVector<T> const &v) -> ModMatrix {
-    ModMatrix rows(deg, r);
-    for (int t = 0; t < deg; t++) {
-      MyVector<T> w = Spow[t].transpose() * v;
+    ModMatrix rows(d, r);
+    for (int t = 0; t < d; t++) {
+      MyVector<T> w = ListA[t].transpose() * v;
       for (int j = 0; j < r; j++) {
         rows(t, j) = red(w(j));
       }
@@ -106,26 +102,45 @@ LocalOKGramBasis(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
     v(k) = 1;
     try_add(v);
   }
-  // O_K / q O_K is a Frobenius ring, so that the free submodule spanned so
-  // far is a direct summand and extends to a basis: the random search ends
-  uint64_t seed = 1;
+  std::mt19937_64 engine(1);
+  for (int iter = 0; static_cast<int>(chosen.size()) < m; iter++) {
 #ifdef SANITY_CHECK_LOCAL_GRAM_OVER_OK
-  int n_iter = 0;
-#endif
-  while (static_cast<int>(chosen.size()) < m) {
-#ifdef SANITY_CHECK_LOCAL_GRAM_OVER_OK
-    if (++n_iter > 100000) {
-      std::cerr << "ABQUAD: no local O_K-basis found\n";
+    if (iter == 100000) {
+      std::cerr << "LOCALGRAM: no local basis found at " << q_u << "\n";
       throw TerminalException{1};
     }
 #endif
-    MyVector<T> v = ZeroVector<T>(r);
+    int range = 2 + iter / 1000;
+    MyVector<T> v(r);
     for (int j = 0; j < r; j++) {
-      seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
-      v(j) = static_cast<long>((seed >> 33) % 5) - 2;
+      v(j) = T(random_int(engine, -range, range));
     }
     try_add(v);
   }
+  return chosen;
+}
+
+/*
+  The Gram matrix over K of phi on m vectors of X spanning X (x) Z_q over
+  O_K (x) Z_q (LocalModuleBasis on the powers of theta).
+ */
+template <typename T> struct LocalOKBasisGram {
+  std::vector<MyVector<T>> basis;
+  std::vector<std::vector<ElemE<T>>> H;
+};
+
+template <typename T>
+inline LocalOKBasisGram<T>
+LocalOKGramBasis(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
+                 int64_t q) {
+  int r = B.rows();
+  int deg = static_cast<int>(lg.f.size()) - 1;
+  std::vector<MyMatrix<T>> Spow{IdentityMat<T>(r)};
+  for (int t = 1; t < deg; t++) {
+    Spow.push_back(Spow.back() * lg.S);
+  }
+  std::vector<MyVector<T>> chosen =
+      LocalModuleBasis(Spow, r / deg, ResidueModulusOf(q));
   return {chosen, LocalOKGramFromVectors(B, lg, chosen)};
 }
 

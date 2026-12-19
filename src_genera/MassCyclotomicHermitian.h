@@ -8,6 +8,7 @@
 #include "ScalarAbelianField.h"
 #include "PrimeDecomposition.h"
 #include "CheckedArithmetic.h"
+#include "LocalGramOverOK.h"
 #include "LocalJordan.h"
 #include "ClassicalGroupOrders.h"
 #include "ScalarPolynomialModQ.h"
@@ -408,9 +409,9 @@ inline T HermitianLocalFactorUnramified(HermitianLocalJordan const &hj,
   The ramified prime, d = q^a with q odd: E_P / Q_q is totally ramified, P
   is the only prime over q, its residue field is F_q and v_P(x) =
   v_q(N_{E/Q}(x)). The Hermitian form is computed in E exactly: an
-  O_P-basis x_1, ..., x_m of L (x) Z_q is taken among the vectors
-  independent in L / pi L (pi = 1 - zeta), and h(x, y) = sum_t b(zeta^t x,
-  y) zeta_t^v with (zeta_t^v) the basis dual to (zeta^t) for Tr_{E/Q}. The
+  O_P-basis x_1, ..., x_m of L (x) Z_q is taken by LocalModuleBasis, and
+  h(x, y) = sum_t b(zeta^t x, y) zeta_t^v with (zeta_t^v) the basis dual to
+  (zeta^t) for Tr_{E/Q} (LocalOKGram). The
   Jordan splitting splits off a block of rank one when an entry of minimal
   valuation is on the diagonal and of rank two otherwise; the elimination
   coefficients are integral at P. A block of even scale s has a
@@ -427,105 +428,17 @@ inline T HermitianLocalFactorUnramified(HermitianLocalJordan const &hj,
  */
 template <typename T> struct HermitianLocalGram {
   NumberField<T> K;
-  int m;
   std::vector<std::vector<ElemE<T>>> H;
 };
 
+// The Gram matrix of LocalOKGram, theta = zeta of minimal polynomial Phi_d.
 template <typename T>
 inline HermitianLocalGram<T>
 ComputeHermitianLocalGram(MyMatrix<T> const &B,
                           MyMatrix<T> const &S, int64_t d, int64_t q) {
-  int r = B.rows();
   NumberField<T> K = NumberFieldCyclotomic<T>(d);
-  int m = r / K.deg;
-  // the dual basis of (zeta^t) for the trace: T_{st} = Tr(zeta^{s+t})
-  auto trace = [&](ElemE<T> const &x) -> T {
-    // Tr(zeta^t) for t < deg, then linear
-    T res(0);
-    for (int t = 0; t < K.deg; t++) {
-      if (x[t] == 0) {
-        continue;
-      }
-      // Tr(zeta^t) is the Ramanujan sum c_d(t)
-      T tr(0);
-      int64_t g = std::gcd(t, d);
-      int64_t dd = d / g;
-      // c_d(t) = mu(dd) phi(d) / phi(dd)
-      int64_t mu = 1;
-      {
-        int64_t x2 = dd;
-        for (int64_t p = 2; p <= x2; p++) {
-          if (x2 % p == 0) {
-            x2 /= p;
-            if (x2 % p == 0) {
-              mu = 0;
-              break;
-            }
-            mu = -mu;
-          }
-        }
-      }
-      tr = UniversalScalarConversion<T, int64_t>(mu * EulerPhi(d) / EulerPhi(dd));
-      res += x[t] * tr;
-    }
-    return res;
-  };
-  MyMatrix<T> Tm(K.deg, K.deg);
-  for (int s2 = 0; s2 < K.deg; s2++) {
-    for (int t = 0; t < K.deg; t++) {
-      Tm(s2, t) = trace(EZetaPower(s2 + t, K));
-    }
-  }
-  MyMatrix<T> Tinv = Inverse(Tm);
-  // an O_P-basis among the standard vectors: independent modulo pi L
-  MyMatrix<T> Id = IdentityMat<T>(r);
-  MyMatrix<T> Pi = Id - S;
-  ModMatrix rows = ModMatrixOfMatrix(Pi, q);
-  int base_rank = static_cast<int>(RankModPrime(rows, q));
-  std::vector<int> chosen;
-  for (int k = 0; k < r && static_cast<int>(chosen.size()) < m; k++) {
-    // the rows of Pi and the unit vectors of chosen and of k
-    int n_c = static_cast<int>(chosen.size());
-    ModMatrix test = ZeroMatrix<T_residue>(r + n_c + 1, r);
-    test.topRows(r) = rows;
-    for (int i_c = 0; i_c < n_c; i_c++) {
-      test(r + i_c, chosen[i_c]) = 1;
-    }
-    test(r + n_c, k) = 1;
-    if (static_cast<int>(RankModPrime(test, q)) == base_rank + n_c + 1) {
-      chosen.push_back(k);
-    }
-  }
-#ifdef SANITY_CHECK_CYCLOTOMIC_HERMITIAN_MASS
-  if (static_cast<int>(chosen.size()) != m) {
-    std::cerr << "CYCLO: no O_P-basis found\n";
-    throw TerminalException{1};
-  }
-#endif
-  // h(x_i, x_j) = sum_t b(zeta^t x_i, x_j) zeta_t^v, zeta_t^v = sum_s
-  // Tinv(t, s) zeta^s
-  std::vector<MyMatrix<T>> Spow{Id};
-  for (int t = 1; t < K.deg; t++) {
-    Spow.push_back(Spow.back() * S);
-  }
-  std::vector<std::vector<ElemE<T>>> H(m, std::vector<ElemE<T>>(m));
-  for (int i = 0; i < m; i++) {
-    for (int j = 0; j < m; j++) {
-      ElemE<T> val(K.deg, T(0));
-      for (int t = 0; t < K.deg; t++) {
-        // b(zeta^t x_i, x_j) with x_i the chosen standard vector
-        T bt(0);
-        for (int u = 0; u < r; u++) {
-          bt += Spow[t](chosen[i], u) * B(u, chosen[j]);
-        }
-        for (int s2 = 0; s2 < K.deg; s2++) {
-          val[s2] += bt * Tinv(t, s2);
-        }
-      }
-      H[i][j] = val;
-    }
-  }
-  return {K, m, H};
+  LocalGenerator<T> lg{S, K.Phi, K.conj};
+  return {K, LocalOKGram(B, lg, q)};
 }
 
 /*

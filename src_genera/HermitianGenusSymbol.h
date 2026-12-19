@@ -6,6 +6,7 @@
 #include "CheckedArithmetic.h"
 #include "HermitianNeighbor.h"
 #include "HermitianGenus.h"
+#include "LocalGramOverOK.h"
 #include "LocalJordan.h"
 #include <map>
 #include <sstream>
@@ -293,46 +294,21 @@ int HermLocalNormClass(NumberFieldOrder<T, Tint> const &ord,
 
 /*
   A local basis of L at ell: m vectors whose O_E-span has index prime to
-  ell, by random small combinations of the basis of L. The engine has a
-  fixed seed, so that the basis depends only on L and ell (the same on every
-  run and every MPI process).
+  ell (LocalModuleBasis on the Z-basis Omega of O_E acting on L).
  */
 template <typename T, typename Tint>
 std::vector<MyVector<Tint>> HermLocalBasis(HermLatticeData<T, Tint> const &L,
                                            Tint const &ell) {
-  int n = L.n();
-  int d = L.ord->deg;
-  int m = n / d;
-  std::mt19937_64 engine(1);
-  for (int iter = 0;; iter++) {
-#ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
-    if (iter == 10000) {
-      std::cerr << "HERMSYM: no local basis found at " << ell << "\n";
-      throw TerminalException{1};
-    }
-#endif
-    int range = 1 + iter / 1000;
-    std::vector<MyVector<Tint>> l_v;
-    MyMatrix<Tint> Gen(m * d, n);
-    for (int i = 0; i < m; i++) {
-      MyVector<Tint> v = ZeroVector<Tint>(n);
-      for (int k = 0; k < n; k++) {
-        v(k) = Tint(random_int(engine, -range, range));
-      }
-      l_v.push_back(v);
-      for (int a = 0; a < d; a++) {
-        MyVector<Tint> w = L.Omega[a].transpose() * v;
-        for (int k = 0; k < n; k++) {
-          Gen(i * d + a, k) = w(k);
-        }
-      }
-    }
-    Tint det = DeterminantMat(Gen);
-    if (det == 0 || det % ell == 0) {
-      continue;
-    }
-    return l_v;
+  std::vector<MyMatrix<T>> ListA;
+  for (auto const &Om : L.Omega) {
+    ListA.push_back(UniversalMatrixConversion<T, Tint>(Om));
   }
+  int m = L.n() / L.ord->deg;
+  std::vector<MyVector<Tint>> l_v;
+  for (auto const &v : LocalModuleBasis(ListA, m, ResidueModulusOf(ell))) {
+    l_v.push_back(UniversalVectorConversion<Tint, T>(v));
+  }
+  return l_v;
 }
 
 /*
