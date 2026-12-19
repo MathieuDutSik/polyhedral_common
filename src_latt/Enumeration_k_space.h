@@ -225,6 +225,64 @@ MyMatrix<Tint> CanonicalizeSublatticeBasis(MyMatrix<Tint> const &M) {
   return ComputeRowHermiteNormalForm_second(M);
 }
 
+// Duality of sublattices. For the lattice L of Gram matrix A, the dual
+// L* has Gram matrix A^{-1} in the dual coordinates, the pairing being
+// the standard scalar product of the coordinates. The map
+//   X -> U = L* cap X^perp = {y : X y^T = 0}
+// is a bijection between the saturated sublattices of rank k of L and
+// the saturated sublattices of rank n-k of L*, inverse to itself, with
+//   det_A(X) = det(A) det_{A^{-1}}(U).
+// It is equivariant: g in Aut(A) acting by X -> X g acts on L* by
+// U -> U g^{-T}, which is in Aut(A^{-1}); so the orbits, the orbit
+// sizes and the stabilizer orders correspond. Hence the enumeration of
+// the sublattices of rank k with determinant at most M is equivalent to
+// the one of the sublattices of rank n-k of the dual with determinant
+// at most M/det(A), which is much cheaper when 2k > n: the enumeration
+// builds the sublattices one vector at a time, so its cost grows very
+// fast with the rank. The dual route is only taken for exact
+// arithmetic, since it needs A^{-1} exactly.
+template <typename T> bool UseDualSublatticeEnumeration(int n, int k) {
+  if constexpr (is_exact_arithmetic<T>::value) {
+    return 2 * k > n && k < n;
+  } else {
+    return false;
+  }
+}
+
+template <typename Tint>
+MyMatrix<Tint> DualSublattice(MyMatrix<Tint> const &X) {
+  return CanonicalizeSublatticeBasis(NullspaceIntTrMat(X));
+}
+
+// Maps a list of saturated sublattices U of the dual (Gram AInv) to
+// the corresponding sublattices X of the lattice (Gram A).
+template <typename T, typename Tint>
+std::vector<MyMatrix<Tint>>
+DualSublatticeList(std::vector<MyMatrix<Tint>> const &l_U,
+                   [[maybe_unused]] MyMatrix<T> const &A,
+                   [[maybe_unused]] MyMatrix<T> const &AInv) {
+  std::vector<MyMatrix<Tint>> l_X;
+  for (auto &U : l_U) {
+    MyMatrix<Tint> X = DualSublattice(U);
+#ifdef SANITY_CHECK_ENUMERATION_K_SPACE
+    MyMatrix<T> X_T = UniversalMatrixConversion<T, Tint>(X);
+    MyMatrix<T> U_T = UniversalMatrixConversion<T, Tint>(U);
+    T detX = DeterminantMat(MyMatrix<T>(X_T * A * X_T.transpose()));
+    T detU = DeterminantMat(MyMatrix<T>(U_T * AInv * U_T.transpose()));
+    T detA = DeterminantMat(A);
+    T prod = detA * detU;
+    if (X.rows() + U.rows() != A.rows() || detX != prod ||
+        DualSublattice(X) != CanonicalizeSublatticeBasis(U)) {
+      std::cerr << "DualSublatticeList: the duality of sublattices fails, "
+                << "detX=" << detX << " detA*detU=" << prod << "\n";
+      throw TerminalException{1};
+    }
+#endif
+    l_X.push_back(std::move(X));
+  }
+  return l_X;
+}
+
 template <typename T, typename Tint> struct VectorProjection {
   MyMatrix<T> TheProj;
   MyMatrix<Tint> TheCompl;
@@ -279,6 +337,14 @@ MyMatrix<Tint> ExtendSublattice(VectorProjection<T, Tint> const &vp,
 template <typename T, typename Tint>
 std::vector<MyMatrix<Tint>> Rankin_k_level(MyMatrix<T> const &A, int const &k,
                                            T const &MaxDet, std::ostream &os) {
+  int n = A.rows();
+  if (UseDualSublatticeEnumeration<T>(n, k)) {
+    MyMatrix<T> AInv = Inverse(A);
+    T MaxDetDual = MaxDet / DeterminantMat(A);
+    std::vector<MyMatrix<Tint>> l_U =
+        Rankin_k_level<T, Tint>(AInv, n - k, MaxDetDual, os);
+    return DualSublatticeList<T, Tint>(l_U, A, AInv);
+  }
   if (k == 1) {
     T bound = MaxDet;
     std::vector<MyVector<Tint>> short_vectors =
@@ -338,6 +404,15 @@ template <typename T, typename Tint> struct ResultKRankinMin {
 template <typename T, typename Tint>
 ResultKRankinMin<T, Tint> Rankin_k_minimum(MyMatrix<T> const &A, int const &k,
                                            T const &tol, std::ostream &os) {
+  int n = A.rows();
+  if (UseDualSublatticeEnumeration<T>(n, k)) {
+    MyMatrix<T> AInv = Inverse(A);
+    ResultKRankinMin<T, Tint> res_dual =
+        Rankin_k_minimum<T, Tint>(AInv, n - k, tol, os);
+    T min = res_dual.min * DeterminantMat(A);
+    return {std::move(min),
+            DualSublatticeList<T, Tint>(res_dual.l_spaces, A, AInv)};
+  }
   if (k == 1) {
     T bound = UpperBoundRankinMinimalDeterminant<T, Tint>(A, 1, os);
     T bound_search = bound * (1 + tol);
@@ -905,6 +980,21 @@ std::vector<SublatticeOrbit<Tint>>
 Rankin_k_level_orbits(MyMatrix<T> const &A, int const &k, T const &MaxDet,
                       std::ostream &os) {
   using Tgint = typename Tgroup::Tint;
+  int n = A.rows();
+  if (UseDualSublatticeEnumeration<T>(n, k)) {
+    // The orbits and their sizes correspond through the duality.
+    MyMatrix<T> AInv = Inverse(A);
+    T MaxDetDual = MaxDet / DeterminantMat(A);
+    std::vector<SublatticeOrbit<Tint>> l_orbit_dual =
+        Rankin_k_level_orbits<T, Tint, Tgroup>(AInv, n - k, MaxDetDual, os);
+    std::vector<SublatticeOrbit<Tint>> l_orbit;
+    for (auto &e_orb : l_orbit_dual) {
+      std::vector<MyMatrix<Tint>> l_X =
+          DualSublatticeList<T, Tint>({e_orb.representative}, A, AInv);
+      l_orbit.push_back({std::move(l_X[0]), e_orb.orbit_size});
+    }
+    return l_orbit;
+  }
   SublatticeStabEquiData<T, Tint> data =
       GetSublatticeStabEquiData<T, Tint>(A, os);
   std::vector<MyMatrix<Tint>> l_autgen =
@@ -967,6 +1057,22 @@ template <typename T, typename Tint> struct ResultKRankinMinOrbits {
 template <typename T, typename Tint, typename Tgroup>
 ResultKRankinMinOrbits<T, Tint>
 Rankin_k_minimum_orbits(MyMatrix<T> const &A, int const &k, std::ostream &os) {
+  int n = A.rows();
+  if (UseDualSublatticeEnumeration<T>(n, k)) {
+    // The determinants scale by det(A) through the duality, so the
+    // minimal ones correspond, and so do the orbits.
+    MyMatrix<T> AInv = Inverse(A);
+    ResultKRankinMinOrbits<T, Tint> res_dual =
+        Rankin_k_minimum_orbits<T, Tint, Tgroup>(AInv, n - k, os);
+    T min = res_dual.min * DeterminantMat(A);
+    std::vector<SublatticeOrbit<Tint>> l_orbits;
+    for (auto &e_orb : res_dual.l_orbits) {
+      std::vector<MyMatrix<Tint>> l_X =
+          DualSublatticeList<T, Tint>({e_orb.representative}, A, AInv);
+      l_orbits.push_back({std::move(l_X[0]), e_orb.orbit_size});
+    }
+    return {std::move(min), std::move(l_orbits)};
+  }
   T MaxDet = UpperBoundRankinMinimalDeterminant<T, Tint>(A, k, os);
   std::vector<SublatticeOrbit<Tint>> l_orbit =
       Rankin_k_level_orbits<T, Tint, Tgroup>(A, k, MaxDet, os);
