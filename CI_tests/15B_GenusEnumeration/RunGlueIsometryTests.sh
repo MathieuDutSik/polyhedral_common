@@ -15,6 +15,7 @@
 # - D4+D4 with 1 and with -1, determinant 1: glue (Z/2)^4, one class.
 # In every case all the genera must close their mass: complete = true.
 set -e
+. ./QuickMode.sh
 BIN=../../src_genera/GENUS_GlueIsometry
 
 glue_case() {
@@ -162,6 +163,8 @@ THL=../../src_genera/GENUS_HermitianPieces
 n_cmp=0
 while read -r d b N f; do
     case "$d" in ''|'#'*) continue ;; esac
+    # the quick check compares the first three files only
+    is_slow_case hermitian_pieces_compare all && [ $n_cmp -ge 3 ] && break
     r=$($THL compare "$f" "$d" "$b" "$N" 2>/dev/null | tail -1)
     if [ "${r##*missing=}" != "0" ]; then
         echo "ERROR: the hermitian pieces of $f: $r" >&2

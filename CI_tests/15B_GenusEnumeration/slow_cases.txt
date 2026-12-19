@@ -1,0 +1,25 @@
+# The cases skipped by CI_QUICK=1 (QuickMode.sh): those of more than 10
+# seconds in a full run, as "function arg1 arg2".
+mass_case E8E8_16 swap16
+check_case E6 E6_w01
+check_case E6 E6_g24
+quadmass_case s13s17m2 221
+group_mass_case E8i C4S5
+group_mass_case qD4x4 Q8
+group_mass_case qIcoLam 2I
+group_mass_case qDic7 Dic
+group_mass_case bg1577p576 G
+group_mass_case bg0806p576 G
+group_mass_case bg0840c8 G
+group_mass_case Ico3 2I
+group_mass_case IcoE8w G
+G80_loop G80_15 G80_15_G
+G80_loop G80_15_s3 G80_15_s3_G
+G48_1_loop G48_1_s2 G48_1_s2_G
+G48_15_rank2_loop R2w3w6_G 1/12
+run_case R2w6s5 G48_15R2s5
+run_case qIcoLam qIcoLam2I
+run_case E8E8 S3diag2
+run_case Ico3 Ico3_2I
+opt_case qIcoLam qIcoLam2I
+hermitian_pieces_compare all

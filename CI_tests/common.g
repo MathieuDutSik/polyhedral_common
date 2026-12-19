@@ -139,6 +139,20 @@ GetBinaryFilename:=function(FileName)
 end;
 
 
+# The quick check of a change (a few minutes): with CI_QUICK=1 in the
+# environment, a test takes only the cases marked quick:=true.
+CI_Quick:=function()
+    return IsBound(GAPInfo.SystemEnvironment.CI_QUICK)
+           and GAPInfo.SystemEnvironment.CI_QUICK = "1";
+end;
+
+CI_QuickCases:=function(ListCase)
+    if CI_Quick() then
+        return Filtered(ListCase, x->IsBound(x.quick) and x.quick = true);
+    fi;
+    return ListCase;
+end;
+
 CI_Decision_Reset:=function()
     local FileName;
     FileName:="CI_CONCLUSION";

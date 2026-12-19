@@ -9,7 +9,7 @@ Print("Beginning of TestHermitianGenera\n");
 
 FullTest:=function()
     local ListCase, eCase, R;
-    ListCase:=ReadAsFunction("hermitian_genera_cases.g")();
+    ListCase:=CI_QuickCases(ReadAsFunction("hermitian_genera_cases.g")());
     for eCase in ListCase do
         Print("Case ", eCase.name, "\n");
         R:=get_hermitian_genera(eCase);

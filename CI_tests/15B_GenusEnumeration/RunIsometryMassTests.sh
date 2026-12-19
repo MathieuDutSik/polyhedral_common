@@ -17,6 +17,7 @@
 # 1/6 or 1/4, glued to orthogonal ones.
 set -e
 . ./MassPrograms.sh
+. ./QuickMode.sh
 MAXORD=../../src_genera/GENUS_MaximalOrder
 
 # The maximal orders (MaximalOrders.h) of the orders Z[x] / (f): the
@@ -32,6 +33,7 @@ done
 echo "--- the maximal orders of $(grep -vc '^#' maximal_order_tests.txt) orders have the discriminants of their fields ---"
 
 mass_case() {
+    is_slow_case mass_case "$1" "$2" && return 0
     lat=$1
     isom=$2
     expected=$3
@@ -51,6 +53,7 @@ mass_case() {
 }
 
 check_case() {
+    is_slow_case check_case "$1" "$2" && return 0
     lat=$1
     isom=$2
     echo "--- check of ($lat, $isom) ---"
@@ -256,6 +259,7 @@ quad_case s17s33m3 561 2,25 3645/16
 # The masses of quadratic lattices over totally real abelian fields, as
 # given by Hecke.jl (mass), with E = K(sqrt D) for the even ranks.
 quadmass_case() {
+    is_slow_case quadmass_case "$1" "$2" && return 0
     tag=$1
     n=$2
     H=$3
@@ -371,6 +375,7 @@ herm_case 16 2 standard_mass 5/768
 # reflection, and two orthogonal reflections of the genus of determinant
 # 25. The masses are those closed by GENUS_EnumerateIsometry from one seed.
 group_mass_case() {
+    is_slow_case group_mass_case "$1" "$2" && return 0
     lat=$1
     gens=$2
     expected=$3
@@ -559,6 +564,7 @@ done
 # GENUS_EnumerateIsometry (1 and 5 classes).
 for c in "G80_15 G80_15_G 1/2" "G80_15_s3 G80_15_s3_G 5/2"; do
     set -- $c
+    is_slow_case G80_loop "$1" "$2" && continue
     echo "--- mass of ($1, <G>) over Q(sqrt 5), expecting $3 ---"
     out=$(isometry_mass GramFile=isom_$1.txt GeneratorsFile=isom_$2.txt 2>/dev/null)
     mass=$(echo "$out" | sed -n 's/^  mass:=\(.*\));$/\1/p')
@@ -577,6 +583,7 @@ done
 # primes.
 for c in "G48_1_s2 G48_1_s2_G 1/16"; do
     set -- $c
+    is_slow_case G48_1_loop "$1" "$2" && continue
     echo "--- mass of ($1, <G>), Schur index 2 over a CM center, expecting $3 ---"
     out=$(isometry_mass GramFile=isom_$1.txt GeneratorsFile=isom_$2.txt 2>/dev/null)
     mass=$(echo "$out" | sed -n 's/^  mass:=\(.*\));$/\1/p')
@@ -595,6 +602,7 @@ done
 for c in "G 1/48" "R2w3w6_G 1/12" "R2w6w6_G 1/4" "R2w3w3_G 1/72" \
          "R2w6s5_G 15"; do
     set -- $c
+    is_slow_case G48_15_rank2_loop "$1" "$2" && continue
     lat=isom_G48_15.txt
     if [ "$1" != "G" ]; then
         lat=isom_G48_15_${1%_G}.txt

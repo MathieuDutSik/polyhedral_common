@@ -14,9 +14,11 @@
 # - groups <r, r'> of two orthogonal reflections.
 # In every case the mass must close: complete = true.
 set -e
+. ./QuickMode.sh
 BIN=../../src_genera/GENUS_EnumerateIsometry
 
 run_case() {
+    is_slow_case run_case "$1" "$2" && return 0
     lat=$1
     isom=$2
     expected=$3
@@ -121,6 +123,7 @@ run_case lit_E8x2 lit_i_E8x2 3
 # canonical form of the graph method; a lattice method that reads the first
 # form only is refused for pairs.
 opt_case() {
+    is_slow_case opt_case "$1" "$2" && return 0
     lat=$1
     isom=$2
     expected=$3
