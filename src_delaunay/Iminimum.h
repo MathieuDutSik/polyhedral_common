@@ -257,6 +257,60 @@ T CoveringRadiusSquaredLowDim(MyMatrix<T> const &G, std::ostream &os) {
   return ComputeCoveringRadiusSquared<T, Tint, Tgroup>(G, os);
 }
 
+// An upper bound on the squared covering radius by the nearest plane
+// argument of Babai: for any basis b_1, ..., b_k with Gram-Schmidt
+// vectors b_j^*, every point is within (1/4) sum_j |b_j^*|^2 of the
+// lattice. The basis is LLL reduced first, and |b_j^*|^2 is the ratio
+// of consecutive leading principal minors.
+template <typename T>
+T CoveringRadiusSquaredBabai(MyMatrix<T> const &H) {
+  int k = H.rows();
+  T sum(0);
+  T prev(1);
+  for (int j = 1; j <= k; j++) {
+    T d = DeterminantMat(MyMatrix<T>(H.topLeftCorner(j, j)));
+    sum += d / prev;
+    prev = d;
+  }
+  return sum / T(4);
+}
+
+// A sharper upper bound by the layer inequality: after LLL reduction
+// the basis is split as b_1, ..., b_s and b_{s+1}, ..., b_k, and
+//   mu(Lambda)^2 <= mu(<b_1, ..., b_s>)^2 + mu(pi(Lambda))^2
+// with pi the projection orthogonally to b_1, ..., b_s, whose Gram
+// matrix is the Schur complement. Pieces of rank at most 3 are
+// evaluated exactly by the closed forms, larger ones by Babai. The
+// minimum over the splits and the plain Babai bound is returned; in
+// rank at most 3 the exact value is returned.
+template <typename T, typename Tint, typename Tgroup>
+T CoveringRadiusSquaredUpperBound(MyMatrix<T> const &G, std::ostream &os) {
+  int k = G.rows();
+  if (k <= 3) {
+    return CoveringRadiusSquaredLowDim<T, Tint, Tgroup>(G, os);
+  }
+  LLLreduction<T, Tint> recLLL = LLLreducedBasis<T, Tint>(G, os);
+  MyMatrix<T> const &H = recLLL.GramMatRed;
+  auto piece = [&](MyMatrix<T> const &P) -> T {
+    if (P.rows() <= 3) {
+      return CoveringRadiusSquaredLowDim<T, Tint, Tgroup>(P, os);
+    }
+    return CoveringRadiusSquaredBabai(P);
+  };
+  T best = CoveringRadiusSquaredBabai(H);
+  for (int s = 1; s < k; s++) {
+    MyMatrix<T> H11 = H.topLeftCorner(s, s);
+    MyMatrix<T> H12 = H.topRightCorner(s, k - s);
+    MyMatrix<T> H22 = H.bottomRightCorner(k - s, k - s);
+    MyMatrix<T> Schur = H22 - H12.transpose() * Inverse(H11) * H12;
+    T val = piece(H11) + piece(Schur);
+    if (val < best) {
+      best = val;
+    }
+  }
+  return best;
+}
+
 // The exact squared covering radius of the label lattice pi_W(L) for
 // a subspace W spanned by dual vectors. The input is the Gram matrix
 // of L* cap W, whose dual is the label lattice.
@@ -772,6 +826,8 @@ ComputeIminimumCertified(MyMatrix<T> const &GramMat, int const &i,
       Rankin_k_minimum_orbits<T, Tint, Tgroup>(GramMat, i, os);
   T MaxDet = res_min.min;
   std::unordered_map<MyMatrix<Tint>, T> map_covsqr;
+  // Values of the exceptions by isometry class of the projection.
+  std::unordered_map<MyMatrix<T>, T> map_iso;
   auto get_covsqr = [&](MyMatrix<Tint> const &X) -> T {
     MyMatrix<Tint> Xcan = CanonicalizeSublatticeBasis(X);
     auto iter = map_covsqr.find(Xcan);
@@ -898,17 +954,61 @@ ComputeIminimumCertified(MyMatrix<T> const &GramMat, int const &i,
     // to MaxDet, so an exceptional determinant at most MaxDet is
     // automatically covered; an exception beyond it has its exact
     // value computed directly.
+    // Only the question val > R2 matters, so an exception whose Babai
+    // upper bound is at most R2 is dismissed without the exact value.
+    // The value only depends on the isometry class of the projection
+    // pi_{V^perp}(L), so the remaining ones are evaluated once per
+    // isometry class (keyed by the canonical form of the projected
+    // Gram matrix), which covers in particular the Aut(L) orbits.
     std::set<T> set_exc_det;
     T BadVal(0);
     MyMatrix<Tint> BadX;
     size_t n_bad = 0;
+    [[maybe_unused]] size_t n_filtered = 0;
+    [[maybe_unused]] size_t n_iso_hit = 0;
+    [[maybe_unused]] size_t n_exact = 0;
     for (auto &X : bnd.exceptions) {
       T det = get_det(X);
       set_exc_det.insert(det);
       if (det <= MaxDet) {
         continue;
       }
-      T val = get_covsqr(X);
+      MyMatrix<T> RedGram = LLLreducedBasis<T, Tint>(
+          GetProjectedGramMatrix(GramMat, X), os).GramMatRed;
+      T ub = CoveringRadiusSquaredUpperBound<T, Tint, Tgroup>(RedGram, os);
+      if (ub <= R2) {
+        n_filtered += 1;
+        continue;
+      }
+      T val;
+      if (RedGram.rows() <= 4) {
+        // The closed forms (rank at most 3) and the Delaunay
+        // tessellation in rank 4 of the LLL reduced Gram matrix are
+        // cheaper than a canonical form.
+        val = CoveringRadiusSquaredLowDim<T, Tint, Tgroup>(RedGram, os);
+        n_exact += 1;
+      } else {
+        MyMatrix<Tint> B =
+            ComputeCanonicalForm<T, Tint, Tgroup>(RedGram, os);
+        MyMatrix<T> B_T = UniversalMatrixConversion<T, Tint>(B);
+        MyMatrix<T> key = B_T * RedGram * B_T.transpose();
+        auto iter = map_iso.find(key);
+        if (iter != map_iso.end()) {
+          val = iter->second;
+          n_iso_hit += 1;
+        } else {
+          val = CoveringRadiusSquaredLowDim<T, Tint, Tgroup>(RedGram, os);
+          map_iso[key] = val;
+          n_exact += 1;
+        }
+      }
+#ifdef SANITY_CHECK_IMINIMUM
+      if (val > ub || val != get_covsqr(X)) {
+        std::cerr << "IMINIMUM: exception value " << val
+                  << " inconsistent (bound " << ub << ")\n";
+        throw TerminalException{1};
+      }
+#endif
       if (val > R2) {
         n_bad += 1;
         if (val > BadVal) {
@@ -917,6 +1017,11 @@ ComputeIminimumCertified(MyMatrix<T> const &GramMat, int const &i,
         }
       }
     }
+#ifdef DEBUG_IMINIMUM
+    os << "IMINIMUM: disposal |exceptions|=" << bnd.exceptions.size()
+       << " filtered=" << n_filtered << " iso_hit=" << n_iso_hit
+       << " exact=" << n_exact << " n_bad=" << n_bad << "\n";
+#endif
     if (n_bad == 0) {
       std::vector<T> exceptional_dets(set_exc_det.begin(), set_exc_det.end());
 #ifdef SANITY_CHECK_IMINIMUM
