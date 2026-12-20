@@ -469,9 +469,9 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
   MyMatrix<T> const &P1 = ListP1[0];
   MyMatrix<T> const &P2 = ListP2[0];
   IsometryComponent<T> comp1 = BuildIsometryComponent<T, Tint>(
-      A1, IdentityMat<T>(n1), P1, IsometryOrder(P1));
+      A1, IdentityMat<T>(n1), P1, static_cast<int>(FiniteMatrixOrder(P1)));
   IsometryComponent<T> comp2 = BuildIsometryComponent<T, Tint>(
-      A2, IdentityMat<T>(n2), P2, IsometryOrder(P2));
+      A2, IdentityMat<T>(n2), P2, static_cast<int>(FiniteMatrixOrder(P2)));
   // the further generators (the basis is that of L_i: sigma_k = P_k)
   for (size_t k = 1; k < n_gen; k++) {
     comp1.extra_sigma.push_back(ListP1[k]);

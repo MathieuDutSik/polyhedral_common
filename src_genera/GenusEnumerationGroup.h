@@ -6,7 +6,7 @@
 #include "ArithmeticFunctions.h"
 #include "MatrixUtilities.h"
 #include "ResidueArithmetic.h"
-#include "FiniteMatrixGroupFund.h"
+#include "MatrixFiniteOrder.h"
 #include "GenusEnumeration.h"
 #include "LatticeOrbitSplitCanonical.h"
 #include "GroupNeighborModP.h"
@@ -212,7 +212,6 @@ struct EigenspaceData {
   bool is_real;
 };
 
-template <typename Tint> size_t FiniteMatrixOrder(MyMatrix<Tint> const &P);
 
 /*
   The eigenspaces of P over F_p, with their projectors modulo p^2, for p
@@ -652,19 +651,6 @@ PairCentralizer(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &ListP,
                 LatticeMethodChoice const &choice, std::ostream &os) {
   return LatticeAutomorphismGroup<T, Tint, Tgroup>(PairForms(A, ListP), choice,
                                                    os);
-}
-
-// The order of P, finite (IntegralMatrixFiniteOrder: the crystallographic
-// bound of GL_n(Z)).
-template <typename Tint> size_t FiniteMatrixOrder(MyMatrix<Tint> const &P) {
-  std::optional<size_t> order = IntegralMatrixFiniteOrder(P);
-#ifdef SANITY_CHECK_GENUS_ENUMERATION_GROUP
-  if (!order) {
-    std::cerr << "GENUS_GROUP: the isometry is not of finite order\n";
-    throw TerminalException{1};
-  }
-#endif
-  return *order;
 }
 
 /*

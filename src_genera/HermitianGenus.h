@@ -371,27 +371,29 @@ struct HermPrimeSymbols {
   has p-valuation 2 e0 v_l(N), halved (Hecke's div) when p is not ramified.
   Each of the n_prime primes above l is listed.
  */
-inline std::vector<HermPrimeSymbols> HermitianPrimeSymbols(int64_t d, int n,
-                                                           int64_t N) {
+template <typename Tint>
+std::vector<HermPrimeSymbols> HermitianPrimeSymbols(int64_t d, int n,
+                                                    Tint const &N) {
   int64_t dn = NormalizeCyclotomicIndex(d);
-  std::set<int64_t> primes{2};
+  std::set<Tint> primes{Tint(2)};
   // the prime ramified in Q(zeta_dn) / Q(zeta_dn)^+ when dn = l^k
   if (std::optional<std::pair<int64_t, size_t>> pp =
           PrimePowerDecomposition(dn)) {
-    primes.insert(pp->first);
+    primes.insert(UniversalScalarConversion<Tint, int64_t>(pp->first));
   }
-  {
-    if (N > 1) {
-      for (auto const &[p, mult] : FactorsIntMap(N)) {
-        primes.insert(p);
-      }
+  if (N > 1) {
+    for (auto const &[p, mult] : FactorsIntMap(N)) {
+      primes.insert(p);
     }
   }
   std::vector<HermPrimeSymbols> res;
-  for (int64_t l : primes) {
+  for (Tint const &l_T : primes) {
+    // the decomposition of l in Q(zeta_d) (HermPrimesAbove) is in machine
+    // integers, l converted once, checked
+    int64_t l = UniversalScalarConversion<int64_t, Tint>(l_T);
     HermPrimeData pd = HermPrimesAbove(d, l);
     int64_t vN = 0;
-    for (int64_t x = N; x % l == 0; x /= l) {
+    for (Tint x = N; x % l_T == 0; x /= l_T) {
       vN++;
     }
     int max_scale = static_cast<int>(2 * pd.e0 * vN);

@@ -12,6 +12,10 @@
   Small matrix utilities of src_genera.
  */
 
+#ifdef SANITY_CHECK
+# define SANITY_CHECK_MATRIX_UTILITIES
+#endif
+
 // A list of n x n matrices as the rows (of length n^2) of one matrix, so
 // that the lattice they span is a lattice of rows.
 template <typename T>
@@ -134,6 +138,30 @@ T TraceOfProduct(MyMatrix<T> const &X, MyMatrix<T> const &Y) {
   return t;
 }
 
+// The Gram matrix of the trace form, tr(L[i] L[j]) / scale, of a list of
+// square matrices.
+template <typename T>
+MyMatrix<T> TraceGramMatrix(std::vector<MyMatrix<T>> const &L,
+                            T const &scale = T(1)) {
+  int d = static_cast<int>(L.size());
+  MyMatrix<T> G(d, d);
+  for (int i = 0; i < d; i++) {
+    for (int j = 0; j < d; j++) {
+      G(i, j) = TraceOfProduct(L[i], L[j]);
+      if (scale != T(1)) {
+        G(i, j) /= scale;
+      }
+    }
+  }
+  return G;
+}
+
+// The determinant of TraceGramMatrix(L), the discriminant of the lattice
+// of matrices L for tr(Y Y').
+template <typename T> T TraceGramDeterminant(std::vector<MyMatrix<T>> const &L) {
+  return DeterminantMat(TraceGramMatrix(L));
+}
+
 // Whether P is c I for some c (a scalar isometry sigma = +-I has the whole
 // of O(L) as centralizer).
 template <typename T> bool IsScalarMatrix(MyMatrix<T> const &P) {
@@ -165,6 +193,47 @@ template <typename T> bool IsEvenDiagonal(MyMatrix<T> const &A) {
 // Whether A is the Gram matrix of an even integral lattice.
 template <typename T> bool IsEvenIntegralGram(MyMatrix<T> const &A) {
   return IsIntegralMatrix(A) && IsEvenDiagonal(A);
+}
+
+/*
+  A basis (rows, in the coordinates of A) of the even sublattice of the
+  odd integral lattice of Gram matrix A: b(x, x) = sum_i a_ii x_i mod 2,
+  so with i0 the first i of odd a_ii, the e_i of even a_ii, the e_j + e_i0
+  for the other odd a_jj, and 2 e_i0.
+ */
+template <typename T> MyMatrix<T> EvenSublatticeBasis(MyMatrix<T> const &A) {
+  int n = A.rows();
+  std::vector<int> odd;
+  for (int i = 0; i < n; i++) {
+    if (!IsInteger(A(i, i) / T(2))) {
+      odd.push_back(i);
+    }
+  }
+#ifdef SANITY_CHECK_MATRIX_UTILITIES
+  if (odd.empty()) {
+    std::cerr << "MATRIX_UTILITIES: the lattice is even, it has no even "
+                 "sublattice of index 2\n";
+    throw TerminalException{1};
+  }
+#endif
+  int i0 = odd[0];
+  MyMatrix<T> B = IdentityMat<T>(n);
+  for (int j : odd) {
+    if (j == i0) {
+      B(j, j) = T(2);
+    } else {
+      B(j, i0) = T(1);
+    }
+  }
+#ifdef SANITY_CHECK_MATRIX_UTILITIES
+  if (T_abs(DeterminantMat(B)) != T(2) ||
+      !IsEvenDiagonal(MyMatrix<T>(B * A * B.transpose()))) {
+    std::cerr << "MATRIX_UTILITIES: the even sublattice is not of index 2 "
+                 "with even norms\n";
+    throw TerminalException{1};
+  }
+#endif
+  return B;
 }
 
 // clang-format off

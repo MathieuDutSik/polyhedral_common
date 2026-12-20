@@ -3,6 +3,7 @@
 #define SRC_GENERA_MASSALBERTTYPETWO_H_
 
 // clang-format off
+#include "MatrixCommutant.h"
 #include "MassQuaternionic.h"
 #include "MatrixUtilities.h"
 #include "MaximalOrders.h"
@@ -367,7 +368,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
     return {};
   }
   // the D-linear endomorphisms and the skew-adjoint mu among them
-  std::vector<MyMatrix<T>> uX = QuatIntegralCommutant<T, Tint>(B, O0, true);
+  std::vector<MyMatrix<T>> uX = IntegralCommutant<T, Tint>(O0, B.rows(), B);
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
   if (static_cast<int>(uX.size()) != c) {
     std::cerr << "ALB2_MASS: the skew-adjoint D-linear maps have rank "
@@ -428,7 +429,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
     // O_E by Round 2 from the integral points of E = K(mu) on X
     std::vector<MyMatrix<T>> gE = O0;
     gE.push_back(mu);
-    std::vector<MyMatrix<T>> LamE = QuatIntegralCommutant<T, Tint>(B, gE, false);
+    std::vector<MyMatrix<T>> LamE = IntegralCommutant<T, Tint>(gE, B.rows());
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
     if (static_cast<int>(LamE.size()) != 2 * c) {
       std::cerr << "ALB2_MASS: E has rank " << LamE.size() << ", not "
@@ -502,28 +503,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
 #endif
     std::vector<MyMatrix<T>> CenterK;
     {
-      std::vector<MyMatrix<T>> Zc;
-      int d0 = static_cast<int>(O0.size());
-      int kk = k * k;
-      MyMatrix<T> Eq(d0, kk * d0);
-      for (int i = 0; i < d0; i++) {
-        for (int j = 0; j < d0; j++) {
-          MyMatrix<T> Cm = O0[i] * O0[j] - O0[j] * O0[i];
-          for (int u = 0; u < k; u++) {
-            for (int v = 0; v < k; v++) {
-              Eq(i, j * kk + u * k + v) = Cm(u, v);
-            }
-          }
-        }
-      }
-      MyMatrix<T> ker = NullspaceMat(Eq);
-      for (int t = 0; t < ker.rows(); t++) {
-        MyMatrix<T> Z = ZeroMatrix<T>(k, k);
-        for (int i = 0; i < d0; i++) {
-          Z += ker(t, i) * O0[i];
-        }
-        Zc.push_back(Z);
-      }
+      std::vector<MyMatrix<T>> Zc = CenterOfSpan(O0);
       CenterK = CommutativeMaximalOrder<T, Tint>(
           QuatIntegralPoints<T, Tint>(Zc, k), k);
     }
@@ -556,13 +536,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
     // the primes ramified in E, those of disc(O_E)
     std::set<Tint> ram_E;
     {
-      MyMatrix<T> Gt(nE, nE);
-      for (int i = 0; i < nE; i++) {
-        for (int j = 0; j < nE; j++) {
-          Gt(i, j) = TraceOfProduct(OE[i], OE[j]);
-        }
-      }
-      T dE = T_abs(DeterminantMat(Gt));
+      T dE = T_abs(TraceGramDeterminant(OE));
       Tint dEi = GetNumerator_z(dE);
       // tr_X = (k / 2c) Tr_{E/Q}: only the primes of k / 2c come in besides
       if (dEi > 1) {
@@ -633,22 +607,22 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
     ld.gensN = gens;
     ld.gensT = gens;
     ld.gensT.push_back(muz);
-    ld.LamN = QuatIntegralCommutant<T, Tint>(Bz, ld.gensN, false);
-    ld.LamT = QuatIntegralCommutant<T, Tint>(Bz, ld.gensT, false);
+    ld.LamN = IntegralCommutant<T, Tint>(ld.gensN, Bz.rows());
+    ld.LamT = IntegralCommutant<T, Tint>(ld.gensT, Bz.rows());
     ld.FormsN = forms(Bz, gens);
     std::vector<MyMatrix<T>> WT = gens;
     for (auto const &w : gens) {
       WT.push_back(MyMatrix<T>(w * muz));
     }
     ld.FormsT = forms(Bz, WT);
-    std::vector<MyMatrix<T>> u = QuatIntegralCommutant<T, Tint>(Bz, gens, true);
+    std::vector<MyMatrix<T>> u = IntegralCommutant<T, Tint>(gens, Bz.rows(), Bz);
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
     if (static_cast<int>(u.size()) != c) {
       std::cerr << "ALB2_MASS: a Lie lattice of rank " << u.size() << "\n";
       throw TerminalException{1};
     }
 #endif
-    ld.disc_u = QuatTraceDiscriminant(u);
+    ld.disc_u = TraceGramDeterminant(u);
     return ld;
   };
   LatticeData dX = make_data(B, O0, mu);
@@ -1080,7 +1054,7 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
   if (ram.empty()) {
     return {};
   }
-  std::vector<MyMatrix<T>> u = QuatIntegralCommutant<T, Tint>(B, O0, true);
+  std::vector<MyMatrix<T>> u = IntegralCommutant<T, Tint>(O0, B.rows(), B);
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
   if (static_cast<int>(u.size()) != dim_u) {
     std::cerr << "ALB2_MASS: the Lie lattice has rank " << u.size()
@@ -1088,8 +1062,8 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
     throw TerminalException{1};
   }
 #endif
-  T disc_u = QuatTraceDiscriminant(u);
-  std::vector<MyMatrix<T>> Lam = QuatIntegralCommutant<T, Tint>(B, O0, false);
+  T disc_u = TraceGramDeterminant(u);
+  std::vector<MyMatrix<T>> Lam = IntegralCommutant<T, Tint>(O0, B.rows());
   std::vector<MyMatrix<T>> Forms;
   {
     std::vector<MyMatrix<T>> L;
@@ -1290,12 +1264,12 @@ std::optional<T> TypeThreeRankOneTamagawaMass(MyMatrix<T> const &B,
                                               std::ostream &os) {
   int k = B.rows();
   std::vector<MyMatrix<T>> O0 = QuatIntegralPoints<T, Tint>(Dspan, k);
-  std::vector<MyMatrix<T>> u = QuatIntegralCommutant<T, Tint>(B, O0, true);
+  std::vector<MyMatrix<T>> u = IntegralCommutant<T, Tint>(O0, B.rows(), B);
   if (u.size() != 3) {
     return {};
   }
-  T disc_u = QuatTraceDiscriminant(u);
-  std::vector<MyMatrix<T>> Lam = QuatIntegralCommutant<T, Tint>(B, O0, false);
+  T disc_u = TraceGramDeterminant(u);
+  std::vector<MyMatrix<T>> Lam = IntegralCommutant<T, Tint>(O0, B.rows());
   std::vector<MyMatrix<T>> L;
   for (auto const &w : O0) {
     L.push_back(MyMatrix<T>(w.transpose() * B));

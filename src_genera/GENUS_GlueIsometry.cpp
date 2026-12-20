@@ -161,11 +161,7 @@ void process(std::string const &mode, std::string const &FileGram1,
     // FileGram1 the lattice, FileIsom1 the spec file of the factors (the
     // pieces of the even sublattice when the lattice is odd)
     MyMatrix<T> A = ReadMatrixFile<T>(FileGram1);
-    bool is_even = true;
-    for (int i = 0; i < A.rows(); i++) {
-      is_even = is_even && IsInteger(A(i, i) / T(2));
-    }
-    if (!is_even) {
+    if (!IsEvenDiagonal(A)) {
       odd_gram = A;
       MyMatrix<T> B0 = EvenSublatticeBasis(A);
       A = B0 * A * B0.transpose();

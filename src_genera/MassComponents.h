@@ -5,7 +5,7 @@
 // clang-format off
 #include "ResidueArithmeticLegacy.h"
 #include "MatrixUtilities.h"
-#include "FiniteMatrixGroupFund.h"
+#include "MatrixFiniteOrder.h"
 #include "MAT_MatrixPolynomial.h"
 #include "ResidueArithmetic.h"
 #include "WeightMatrix.h"
@@ -112,19 +112,6 @@ template <typename T> struct IsometryComponent {
   MyMatrix<T> row_inv;
   std::vector<typename underlying_z_ring<T>::ring_type> elem;
 };
-
-// The order of P, finite (IntegralMatrixFiniteOrder: the crystallographic
-// bound of GL_n(Z)).
-template <typename T> int IsometryOrder(MyMatrix<T> const &P) {
-  std::optional<size_t> order = IntegralMatrixFiniteOrder(P);
-#ifdef SANITY_CHECK_ISOMETRY_MASS
-  if (!order) {
-    std::cerr << "ISOM_MASS: the isometry is not of finite order\n";
-    throw TerminalException{1};
-  }
-#endif
-  return static_cast<int>(*order);
-}
 
 /*
   The component of the saturated sublattice with basis E (rows), on which
@@ -272,7 +259,7 @@ AbelianGroupComponents(MyMatrix<T> const &A,
   };
   std::vector<Block> blocks{{IdentityMat<T>(n), {}}};
   for (auto const &h : elts) {
-    int o = IsometryOrder(h);
+    int o = static_cast<int>(FiniteMatrixOrder(h));
     std::vector<Block> next;
     for (auto const &blk : blocks) {
       for (int d = 1; d <= o; d++) {

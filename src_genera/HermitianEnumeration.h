@@ -142,15 +142,19 @@ NumberField<T> NumberFieldOfAbelianCM(AbelianField const &F) {
     PolyZ<typename NumberField<T>::Tint> Phi;
     for (auto const &c : poly) {
       for (int k = 1; k < Z.deg; k++) {
+#ifdef SANITY_CHECK_HERMITIAN_ENUMERATION
         if (c[k] != 0) {
           std::cerr << "HERMENUM: the minimal polynomial is not rational\n";
           throw TerminalException{1};
         }
+#endif
       }
+#ifdef SANITY_CHECK_HERMITIAN_ENUMERATION
       if (!IsInteger(c[0])) {
         std::cerr << "HERMENUM: the minimal polynomial is not integral\n";
         throw TerminalException{1};
       }
+#endif
       Phi.push_back(UniversalScalarConversion<typename NumberField<T>::Tint, T>(c[0]));
     }
     // sigma_{-1}(theta) on the powers of theta
@@ -169,18 +173,23 @@ NumberField<T> NumberFieldOfAbelianCM(AbelianField const &F) {
       v(j) = cth[j];
     }
     std::optional<MyVector<T>> sol = SolutionMat(Pow, v);
+#ifdef SANITY_CHECK_HERMITIAN_ENUMERATION
     if (!sol) {
       std::cerr << "HERMENUM: the conjugate is not in Q(theta)\n";
       throw TerminalException{1};
     }
+#endif
     ElemE<T> conj(deg, T(0));
     for (int k = 0; k < deg; k++) {
       conj[k] = (*sol)(k);
     }
     return NumberFieldOfPolynomial<T>(Phi, conj);
   }
+#ifdef SANITY_CHECK_HERMITIAN_ENUMERATION
   std::cerr << "HERMENUM: no generator of the fixed field found\n";
   throw TerminalException{1};
+#endif
+  __builtin_unreachable();
 }
 
 /*

@@ -58,44 +58,11 @@
     certificates)
  */
 
-// A basis (rows) of the even sublattice of the odd integral form GramMat.
-template <typename T, typename Tint>
-MyMatrix<Tint> EvenSublatticeBasis(MyMatrix<T> const &GramMat) {
-  int n = GramMat.rows();
-  int j_odd = -1;
-  for (int i = 0; i < n; i++) {
-    if (!IsInteger(GramMat(i, i) / T(2))) {
-      j_odd = i;
-      break;
-    }
-  }
-#ifdef SANITY_CHECK_GENUS_ENUMERATION_ODD
-  if (j_odd < 0) {
-    std::cerr << "GENUS_ODD: the form is even, it has no even sublattice of "
-                 "index 2\n";
-    throw TerminalException{1};
-  }
-#endif
-  // b(x, x) = sum_i a_ii x_i mod 2: the e_i with a_ii even, e_i + e_j for
-  // the other i, and 2 e_j, with a_jj odd.
-  MyMatrix<Tint> B = ZeroMatrix<Tint>(n, n);
-  for (int i = 0; i < n; i++) {
-    if (i == j_odd) {
-      B(i, i) = 2;
-    } else if (IsInteger(GramMat(i, i) / T(2))) {
-      B(i, i) = 1;
-    } else {
-      B(i, i) = 1;
-      B(i, j_odd) = 1;
-    }
-  }
-  return B;
-}
 
 template <typename T, typename Tint>
 MyMatrix<T> EvenSublatticeGram(MyMatrix<T> const &GramMat) {
   MyMatrix<T> B = UniversalMatrixConversion<T, Tint>(
-      EvenSublatticeBasis<T, Tint>(GramMat));
+      UniversalMatrixConversion<Tint, T>(EvenSublatticeBasis(GramMat)));
   return B * GramMat * B.transpose();
 }
 

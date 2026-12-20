@@ -3,6 +3,7 @@
 #define SRC_GENERA_MAXIMALLATTICES_H_
 
 // clang-format off
+#include "MatrixCommutant.h"
 #include "GroupLattice.h"
 #include "MaximalOrders.h"
 #include <optional>
@@ -52,71 +53,24 @@
     369-409. (the maximal lattices)
  */
 
-// The commutant End_G(M) cap M_n(Z), on the columns.
+// The commutant End_G(M) cap M_n(Z), on the columns: the saturation of
+// the rational commutant (MatrixCommutant.h).
 template <typename T, typename Tint>
 std::vector<MyMatrix<T>> IntegralCommutantBasis(GroupLattice<T> const &M) {
   int n = M.gram.rows();
-  int N = n * n;
-  std::vector<std::vector<T>> eqs;
-  for (auto const &g : M.gens) {
-    for (int r = 0; r < n; r++) {
-      for (int c = 0; c < n; c++) {
-        std::vector<T> e(N, T(0));
-        for (int t = 0; t < n; t++) {
-          e[r * n + t] += g(t, c);
-          e[t * n + c] -= g(r, t);
-        }
-        eqs.push_back(e);
-      }
-    }
-  }
-  MyMatrix<T> Eq(static_cast<int>(eqs.size()), N);
-  for (size_t i = 0; i < eqs.size(); i++) {
-    for (int j = 0; j < N; j++) {
-      Eq(static_cast<int>(i), j) = eqs[i][j];
-    }
-  }
-  return UnflattenMatrices(IntegralSpaceSaturation(NullspaceTrMat(Eq)), n);
+  MyMatrix<T> Sol = NullspaceMat(CommutantConditions(M.gens, n));
+  return UnflattenMatrices(IntegralSpaceSaturation(Sol), n);
 }
 
+// The self-adjoint elements of End_G(M) cap M_n(Z): X g = g X for the gens
+// and X^T A = A X.
 template <typename T, typename Tint>
 std::vector<MyMatrix<T>> SelfAdjointCommutantBasis(GroupLattice<T> const &M) {
   int n = M.gram.rows();
-  int N = n * n;
-  std::vector<std::vector<T>> eqs;
-  // X g - g X = 0 for the gens, X^T A - A X = 0
-  for (auto const &g : M.gens) {
-    for (int r = 0; r < n; r++) {
-      for (int c = 0; c < n; c++) {
-        std::vector<T> e(N, T(0));
-        for (int t = 0; t < n; t++) {
-          e[r * n + t] += g(t, c);
-          e[t * n + c] -= g(r, t);
-        }
-        eqs.push_back(e);
-      }
-    }
-  }
-  MyMatrix<T> const &A = M.gram;
-  for (int r = 0; r < n; r++) {
-    for (int c = 0; c < n; c++) {
-      std::vector<T> e(N, T(0));
-      for (int t = 0; t < n; t++) {
-        e[t * n + r] += A(t, c);
-        e[t * n + c] -= A(r, t);
-      }
-      eqs.push_back(e);
-    }
-  }
-  MyMatrix<T> Eq(static_cast<int>(eqs.size()), N);
-  for (size_t i = 0; i < eqs.size(); i++) {
-    for (int j = 0; j < N; j++) {
-      Eq(static_cast<int>(i), j) = eqs[i][j];
-    }
-  }
-  MyMatrix<T> Sol = NullspaceTrMat(Eq);
-  MyMatrix<T> SolZ = IntegralSpaceSaturation(Sol);
-  return UnflattenMatrices(SolZ, n);
+  MyMatrix<T> Eq = ConcatenateConditions(CommutantConditions(M.gens, n),
+                                         AdjointConditions(M.gram, -1));
+  MyMatrix<T> Sol = NullspaceMat(Eq);
+  return UnflattenMatrices(IntegralSpaceSaturation(Sol), n);
 }
 
 // The same for the order Z rho(G) spanned by the elements of G on M.
@@ -170,19 +124,7 @@ bool MaximalLatticesUniqueAt(GroupLattice<T> const &M, Tint const &p) {
   T nd = UniversalScalarConversion<T, int>(n / d);
   // Tr_{K/Q}(x y), the trace on M_n divided by n / d
   auto trace_form = [&](std::vector<MyMatrix<T>> const &B) -> MyMatrix<T> {
-    int k = B.size();
-    MyMatrix<T> F(k, k);
-    for (int u = 0; u < k; u++) {
-      for (int v = 0; v < k; v++) {
-        MyMatrix<T> P = B[u] * B[v];
-        T tr(0);
-        for (int w = 0; w < n; w++) {
-          tr += P(w, w);
-        }
-        F(u, v) = tr / nd;
-      }
-    }
-    return F;
+    return TraceGramMatrix(B, nd);
   };
   std::vector<MyMatrix<T>> diffs;
   for (auto const &x : OK) {

@@ -3,6 +3,7 @@
 #define SRC_GENERA_MASSUNITARYINNERFORM_H_
 
 // clang-format off
+#include "MatrixCommutant.h"
 #include "MassAlbertTypeTwo.h"
 #include "MatrixUtilities.h"
 #include <optional>
@@ -66,7 +67,7 @@ std::optional<T> UnitaryInnerFormMass(MyMatrix<T> const &B,
   int c = static_cast<int>(AbelianFieldDegree(FKp));
   int dim_u = n * n * c;
   std::vector<MyMatrix<T>> O0 = QuatIntegralPoints<T, Tint>(gens, k);
-  std::vector<MyMatrix<T>> u = QuatIntegralCommutant<T, Tint>(B, O0, true);
+  std::vector<MyMatrix<T>> u = IntegralCommutant<T, Tint>(O0, B.rows(), B);
 #ifdef SANITY_CHECK_UNITARY_INNER_FORM_MASS
   if (static_cast<int>(u.size()) != dim_u) {
     std::cerr << "UNIT_MASS: the Lie lattice has rank " << u.size()
@@ -74,8 +75,8 @@ std::optional<T> UnitaryInnerFormMass(MyMatrix<T> const &B,
     throw TerminalException{1};
   }
 #endif
-  T disc_u = QuatTraceDiscriminant(u);
-  std::vector<MyMatrix<T>> Lam = QuatIntegralCommutant<T, Tint>(B, O0, false);
+  T disc_u = TraceGramDeterminant(u);
+  std::vector<MyMatrix<T>> Lam = IntegralCommutant<T, Tint>(O0, B.rows());
   std::vector<MyMatrix<T>> Forms;
   {
     std::vector<MyMatrix<T>> L;
@@ -104,14 +105,7 @@ std::optional<T> UnitaryInnerFormMass(MyMatrix<T> const &B,
   }
   {
     // the discriminant of the order of A on X, for its non-maximal primes
-    int nl = static_cast<int>(Lam.size());
-    MyMatrix<T> Gt(nl, nl);
-    for (int i = 0; i < nl; i++) {
-      for (int j = 0; j < nl; j++) {
-        Gt(i, j) = TraceOfProduct(Lam[i], Lam[j]);
-      }
-    }
-    for (Tint const &q : PrimesOfRational<T, Tint>(DeterminantMat(Gt))) {
+    for (Tint const &q : PrimesOfRational<T, Tint>(TraceGramDeterminant(Lam))) {
       primes.insert(q);
     }
   }

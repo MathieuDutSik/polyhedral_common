@@ -670,19 +670,7 @@ IsotypicPiecesTwisted(GroupLattice<T> const &M_in, int c,
   int d = static_cast<int>(C.size());
   T nd = UniversalScalarConversion<T, int>(n / d);
   auto trace_form = [&](std::vector<MyMatrix<T>> const &B) -> MyMatrix<T> {
-    int k = B.size();
-    MyMatrix<T> F(k, k);
-    for (int a = 0; a < k; a++) {
-      for (int b = 0; b < k; b++) {
-        MyMatrix<T> P = B[a] * B[b];
-        T tr(0);
-        for (int u = 0; u < n; u++) {
-          tr += P(u, u);
-        }
-        F(a, b) = tr / nd;
-      }
-    }
-    return F;
+    return TraceGramMatrix(B, nd);
   };
   // the lattice spanned by the images of L by the operators (on the
   // columns, in the coordinates of L)

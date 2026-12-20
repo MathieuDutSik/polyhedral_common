@@ -3,6 +3,7 @@
 #define SRC_GENERA_MASSQUATERNIONIC_H_
 
 // clang-format off
+#include "MatrixCommutant.h"
 #include "PrimeSets.h"
 #include "MatrixUtilities.h"
 #include "SignatureSymmetric.h"
@@ -106,207 +107,6 @@ struct QuaternionicMassBounds {
   MultiplicityFactorBounds image;
 };
 
-/*
-  A Z-basis (rows) of the integer x with x Eq = 0, for the commutant
-  systems: many unknowns (k^2), many more conditions than their rank, and
-  a kernel of small dimension. The integral elimination of the whole
-  system suffers from the growth of the coefficients, so the kernel is
-  found modulo p and lifted:
-  - the reduced echelon form modulo p of the conditions independent
-    modulo p (ColumnRankProfileModPrime), giving the kernel basis K with
-    the identity on the free unknowns;
-  - its entries as fractions by rational reconstruction, and K Eq = 0
-    checked exactly. The rank over Q is at least the rank modulo p, so the
-    rational kernel has dimension at most that of K, and K, of full rank,
-    spans it;
-  - the saturation: the integer points of span_Q(K) are the y K with y
-    integral (the coordinates on the free unknowns) and y K integral, that
-    is y (D K) = 0 modulo the common denominator D of K, one column at a
-    time on a basis of the y found so far.
-  When the reconstruction fails or does not check, the integral
-  elimination of the full system, which is also the comparison under
-  SANITY_CHECK_QUATERNIONIC_MASS for the small systems.
- */
-template <typename Tint>
-MyMatrix<Tint> IntegralKernelOfConditions(MyMatrix<Tint> const &Eq) {
-  int N = Eq.rows();
-  int n_cond = Eq.cols();
-  T_small_prime const p = 2147483629;
-  auto fallback = [&]() -> MyMatrix<Tint> {
-    return NullspaceIntTrMat(MyMatrix<Tint>(Eq.transpose()));
-  };
-  std::vector<int> cols = ColumnRankProfileModPrime(Eq);
-  int r = static_cast<int>(cols.size());
-  // the reduced echelon form modulo p of the selected conditions (rows)
-  ModMatrix A(r, N);
-  for (int j = 0; j < r; j++) {
-    for (int i = 0; i < N; i++) {
-      A(j, i) = ResModOf(Eq(i, cols[j]), p);
-    }
-  }
-  RowSpaceModP rs = ComputeRowSpaceModP(std::move(A), p);
-  ModMatrix const &E = rs.basis;
-  std::vector<int> pivcol(rs.pivots.begin(), rs.pivots.end());
-  std::vector<bool> is_pivot(N, false);
-  for (int col : pivcol) {
-    is_pivot[col] = true;
-  }
-  std::vector<int> freecol;
-  for (int u = 0; u < N; u++) {
-    if (!is_pivot[u]) {
-      freecol.push_back(u);
-    }
-  }
-  int d = static_cast<int>(freecol.size());
-  if (d == 0) {
-    return MyMatrix<Tint>(0, N);
-  }
-  // the fractions n/m with |n|, m below sqrt(p/2) from a residue
-  int64_t const bound = 32767;
-  auto reconstruct = [&](T_residue a)
-      -> std::optional<std::pair<int64_t, int64_t>> {
-    int64_t r0 = ResToSigned(p), r1 = ResToSigned(a), t0 = 0, t1 = 1;
-    while (r1 > bound) {
-      int64_t q = r0 / r1;
-      int64_t r2 = r0 - q * r1;
-      int64_t t2 = t0 - q * t1;
-      r0 = r1;
-      r1 = r2;
-      t0 = t1;
-      t1 = t2;
-    }
-    if (t1 == 0 || t1 > bound || t1 < -bound) {
-      return {};
-    }
-    if (t1 < 0) {
-      return std::pair<int64_t, int64_t>{-r1, -t1};
-    }
-    return std::pair<int64_t, int64_t>{r1, t1};
-  };
-  // K(f, pivcol[i]) = -E[i][freecol[f]], K(f, freecol[f]) = 1
-  std::vector<std::vector<std::pair<int64_t, int64_t>>> Kfrac(
-      d, std::vector<std::pair<int64_t, int64_t>>(pivcol.size()));
-  Tint D(1);
-  for (int f = 0; f < d; f++) {
-    for (size_t i = 0; i < pivcol.size(); i++) {
-      T_residue a = ResNeg(E(static_cast<int>(i), freecol[f]), p);
-      std::optional<std::pair<int64_t, int64_t>> opt = reconstruct(a);
-      if (!opt) {
-        return fallback();
-      }
-      Kfrac[f][i] = *opt;
-      Tint den = UniversalScalarConversion<Tint, int64_t>(opt->second);
-      D = LCMpair(D, den);
-    }
-  }
-  MyMatrix<Tint> KD = ZeroMatrix<Tint>(d, N);
-  for (int f = 0; f < d; f++) {
-    KD(f, freecol[f]) = D;
-    for (size_t i = 0; i < pivcol.size(); i++) {
-      auto const &[num, den] = Kfrac[f][i];
-      if (num != 0) {
-        Tint num_T = UniversalScalarConversion<Tint, int64_t>(num);
-        Tint den_T = UniversalScalarConversion<Tint, int64_t>(den);
-        KD(f, pivcol[i]) = num_T * (D / den_T);
-      }
-    }
-  }
-  // KD Eq = 0, by the nonzero entries of the columns of Eq
-  for (int c = 0; c < n_cond; c++) {
-    std::vector<int> nz;
-    for (int i = 0; i < N; i++) {
-      if (Eq(i, c) != 0) {
-        nz.push_back(i);
-      }
-    }
-    for (int f = 0; f < d; f++) {
-      Tint s(0);
-      for (int i : nz) {
-        s += KD(f, i) * Eq(i, c);
-      }
-      if (s != 0) {
-        return fallback();
-      }
-    }
-  }
-  if (D == 1) {
-    return KD;
-  }
-  // a basis B (rows) of the y in Z^d with y KD = 0 modulo D, one column
-  // at a time: the values v = B c modulo D brought to (g, 0, ..., 0) by
-  // unimodular row operations (Euclid), then the row of g multiplied by
-  // D / g
-  MyMatrix<Tint> B = IdentityMat<Tint>(d);
-  for (int u = 0; u < N; u++) {
-    if (!is_pivot[u]) {
-      // the column of a free unknown is D times a unit vector
-      continue;
-    }
-    std::vector<Tint> v(d);
-    bool all_zero = true;
-    for (int i = 0; i < d; i++) {
-      Tint s(0);
-      for (int f = 0; f < d; f++) {
-        if (B(i, f) != 0 && KD(f, u) != 0) {
-          s += B(i, f) * KD(f, u);
-        }
-      }
-      v[i] = ResInt(s, D);
-      if (v[i] != 0) {
-        all_zero = false;
-      }
-    }
-    if (all_zero) {
-      continue;
-    }
-    int i0 = -1;
-    for (int i = 0; i < d; i++) {
-      if (v[i] == 0) {
-        continue;
-      }
-      if (i0 == -1) {
-        i0 = i;
-        continue;
-      }
-      // Euclid on (v[i0], v[i]), the same operations on the rows
-      while (v[i] != 0) {
-        Tint q = QuoInt(v[i0], v[i]);
-        for (int f = 0; f < d; f++) {
-          B(i0, f) -= q * B(i, f);
-        }
-        v[i0] -= q * v[i];
-        std::swap(v[i0], v[i]);
-        B.row(i0).swap(B.row(i));
-      }
-    }
-    Tint g = GcdPair(v[i0], D);
-    Tint mult = D / g;
-    for (int f = 0; f < d; f++) {
-      B(i0, f) *= mult;
-    }
-  }
-  MyMatrix<Tint> res = B * KD;
-  for (int r2 = 0; r2 < res.rows(); r2++) {
-    for (int u = 0; u < N; u++) {
-      res(r2, u) /= D;
-    }
-  }
-  // the kernel again by the integral elimination: expensive
-#ifdef SANITY_CHECK_QUATERNIONIC_MASS_EXTENSIVE
-  std::cerr << "QUAT_MASS: SANITY_CHECK_QUATERNIONIC_MASS_EXTENSIVE\n";
-  if (N <= 400) {
-    MyMatrix<Tint> ref = fallback();
-    if (ComputeRowHermiteNormalForm(ref).second !=
-        ComputeRowHermiteNormalForm(res).second) {
-      std::cerr << "QUAT_MASS: IntegralKernelOfConditions differs from the "
-                   "integral elimination\n";
-      throw TerminalException{1};
-    }
-  }
-  std::cerr << "QUAT_MASS: SANITY_CHECK_QUATERNIONIC_MASS_EXTENSIVE, done\n";
-#endif
-  return res;
-}
 
 template <typename T>
 std::vector<MyMatrix<T>> QuatZBasis(std::vector<MyMatrix<T>> const &L, int k) {
@@ -369,71 +169,6 @@ std::vector<MyMatrix<T>> QuatIntegralPoints(std::vector<MyMatrix<T>> const &L,
     res.push_back(Y);
   }
   return res;
-}
-
-/*
-  A Z-basis of the integral Y (columns) with Y C = C Y for the C of gens
-  and, when skew, Y^T B + B Y = 0.
- */
-template <typename T, typename Tint>
-std::vector<MyMatrix<T>> QuatIntegralCommutant(MyMatrix<T> const &B,
-                                               std::vector<MyMatrix<T>> const &gens,
-                                               bool skew) {
-  int k = B.rows();
-  int kk = k * k;
-  int n_cond = kk * static_cast<int>(gens.size() + (skew ? 1 : 0));
-  MyMatrix<Tint> Eq = ZeroMatrix<Tint>(kk, n_cond);
-  int col = 0;
-  for (auto const &Cr : gens) {
-    MyMatrix<Tint> C = UniversalMatrixConversion<Tint, T>(Cr);
-    // (Y C - C Y)(u, v) = sum_w Y(u, w) C(w, v) - C(u, w) Y(w, v)
-    for (int u = 0; u < k; u++) {
-      for (int v = 0; v < k; v++) {
-        for (int w = 0; w < k; w++) {
-          Eq(u * k + w, col) += C(w, v);
-          Eq(w * k + v, col) -= C(u, w);
-        }
-        col++;
-      }
-    }
-  }
-  if (skew) {
-    MyMatrix<Tint> Bi = UniversalMatrixConversion<Tint, T>(B);
-    // (Y^T B + B Y)(u, v) = sum_w Y(w, u) B(w, v) + B(u, w) Y(w, v)
-    for (int u = 0; u < k; u++) {
-      for (int v = 0; v < k; v++) {
-        for (int w = 0; w < k; w++) {
-          Eq(w * k + u, col) += Bi(w, v);
-          Eq(w * k + v, col) += Bi(u, w);
-        }
-        col++;
-      }
-    }
-  }
-  MyMatrix<Tint> ker = IntegralKernelOfConditions(Eq);
-  std::vector<MyMatrix<T>> res;
-  for (int r = 0; r < ker.rows(); r++) {
-    MyMatrix<T> Y(k, k);
-    for (int u = 0; u < k; u++) {
-      for (int v = 0; v < k; v++) {
-        Y(u, v) = UniversalScalarConversion<T, Tint>(ker(r, u * k + v));
-      }
-    }
-    res.push_back(Y);
-  }
-  return res;
-}
-
-// the discriminant of a lattice of matrices for the trace form tr(Y Y')
-template <typename T> T QuatTraceDiscriminant(std::vector<MyMatrix<T>> const &L) {
-  int d = static_cast<int>(L.size());
-  MyMatrix<T> G(d, d);
-  for (int i = 0; i < d; i++) {
-    for (int j = 0; j < d; j++) {
-      G(i, j) = TraceOfProduct(L[i], L[j]);
-    }
-  }
-  return DeterminantMat(G);
 }
 
 /*
@@ -727,37 +462,11 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
       // (needed by the filter y^2 = 0 mod p O, x^2 = trd(x) x - nrd(x), and
       // by the restriction to the y with a y in p O below)
       bool has_OK = false;
-      std::vector<MyMatrix<T>> Zs;
+      std::vector<MyMatrix<T>> Zs = IntegralCenterOfSpan<T, Tint>(O);
       {
-        MyMatrix<T> Eq(d, k * k * d);
-        for (int i = 0; i < d; i++) {
-          for (int j = 0; j < d; j++) {
-            MyMatrix<T> C = O[i] * O[j] - O[j] * O[i];
-            for (int u = 0; u < k; u++) {
-              for (int v = 0; v < k; v++) {
-                Eq(i, j * k * k + u * k + v) = C(u, v);
-              }
-            }
-          }
-        }
-        MyMatrix<Tint> Eq_i =
-            UniversalMatrixConversion<Tint, T>(RemoveFractionMatrix(Eq));
-        MyMatrix<Tint> Zc = NullspaceIntMat(Eq_i);
-        int cc = Zc.rows();
-        MyMatrix<T> Gz(cc, cc);
-        for (int t = 0; t < cc; t++) {
-          MyMatrix<T> Z = ZeroMatrix<T>(k, k);
-          for (int i = 0; i < d; i++) {
-            Z += UniversalScalarConversion<T, Tint>(Zc(t, i)) * O[i];
-          }
-          Zs.push_back(Z);
-        }
-        for (int t1 = 0; t1 < cc; t1++) {
-          for (int t2 = 0; t2 < cc; t2++) {
-            Gz(t1, t2) = TraceOfProduct(Zs[t1], Zs[t2]) /
-                         UniversalScalarConversion<T, int64_t>(k / cc);
-          }
-        }
+        int cc = static_cast<int>(Zs.size());
+        MyMatrix<T> Gz = TraceGramMatrix(
+            Zs, UniversalScalarConversion<T, int64_t>(k / cc));
         has_OK = (4 * r * cc == k) && (T_abs(DeterminantMat(Gz)) == dK);
       }
       // the x = sum a_i w_i / p in O^#: sum_i a_i Tr trd(w_i w_j) = 0 mod p
@@ -1243,30 +952,7 @@ std::optional<T> QuaternionicComponentMass(
   std::vector<MyMatrix<T>> O0 = QuatIntegralPoints<T, Tint>(Dspan, k);
   std::vector<MyMatrix<T>> const &gens = O0;
   // the center of D: the elements of the span of O0 commuting with O0
-  std::vector<MyMatrix<T>> Center;
-  {
-    int d0 = static_cast<int>(O0.size());
-    int kk = k * k;
-    MyMatrix<T> Eq(d0, kk * d0);
-    for (int i = 0; i < d0; i++) {
-      for (int j = 0; j < d0; j++) {
-        MyMatrix<T> C = O0[i] * O0[j] - O0[j] * O0[i];
-        for (int u = 0; u < k; u++) {
-          for (int v = 0; v < k; v++) {
-            Eq(i, j * kk + u * k + v) = C(u, v);
-          }
-        }
-      }
-    }
-    MyMatrix<T> ker = NullspaceMat(Eq);
-    for (int t = 0; t < ker.rows(); t++) {
-      MyMatrix<T> Z = ZeroMatrix<T>(k, k);
-      for (int i = 0; i < d0; i++) {
-        Z += ker(t, i) * O0[i];
-      }
-      Center.push_back(Z);
-    }
-  }
+  std::vector<MyMatrix<T>> Center = CenterOfSpan(O0);
   int c = static_cast<int>(Center.size());
   int dimD = 4 * c;
   [[maybe_unused]] int dim_u = c * r * (2 * r + 1);
@@ -1521,12 +1207,7 @@ std::optional<T> QuaternionicComponentMass(
   // totally positive elements
   {
     int nb = static_cast<int>(LambdaBasis.size());
-    MyMatrix<T> Gl(nb, nb);
-    for (int a = 0; a < nb; a++) {
-      for (int b = 0; b < nb; b++) {
-        Gl(a, b) = TraceOfProduct(LambdaBasis[a], LambdaBasis[b]);
-      }
-    }
+    MyMatrix<T> Gl = TraceGramMatrix(LambdaBasis);
     LLLreduction<T, Tint> red = LLLreducedBasis<T, Tint>(Gl, os);
     std::vector<MyMatrix<T>> reduced;
     for (int a = 0; a < nb; a++) {
@@ -1644,8 +1325,8 @@ std::optional<T> QuaternionicComponentMass(
 #endif
   }
   // the Lie lattices and their discriminants
-  std::vector<MyMatrix<T>> uX = QuatIntegralCommutant<T, Tint>(B, gens, true);
-  std::vector<MyMatrix<T>> uS = QuatIntegralCommutant<T, Tint>(BS, gensS, true);
+  std::vector<MyMatrix<T>> uX = IntegralCommutant<T, Tint>(gens, B.rows(), B);
+  std::vector<MyMatrix<T>> uS = IntegralCommutant<T, Tint>(gensS, BS.rows(), BS);
 #ifdef SANITY_CHECK_QUATERNIONIC_MASS
   if (static_cast<int>(uX.size()) != dim_u ||
       static_cast<int>(uS.size()) != dim_u) {
@@ -1657,10 +1338,10 @@ std::optional<T> QuaternionicComponentMass(
 #ifdef DEBUG_QUATERNIONIC_MASS
   os << "QUAT_MASS: ctime Lie lattices " << std::chrono::duration<double>(std::chrono::steady_clock::now() - c_start).count() << "\n";
 #endif
-  T discX = QuatTraceDiscriminant(uX);
-  T discS = QuatTraceDiscriminant(uS);
-  std::vector<MyMatrix<T>> LamX = QuatIntegralCommutant<T, Tint>(B, gens, false);
-  std::vector<MyMatrix<T>> LamS = QuatIntegralCommutant<T, Tint>(BS, gensS, false);
+  T discX = TraceGramDeterminant(uX);
+  T discS = TraceGramDeterminant(uS);
+  std::vector<MyMatrix<T>> LamX = IntegralCommutant<T, Tint>(gens, B.rows());
+  std::vector<MyMatrix<T>> LamS = IntegralCommutant<T, Tint>(gensS, BS.rows());
   // the image searches commute with a Z-basis of the multiplier ring of X
   // and of O on S: modulo p the generators of G may span less (Q8 spans
   // the Lipschitz order, of index 2 in the Hurwitz order)

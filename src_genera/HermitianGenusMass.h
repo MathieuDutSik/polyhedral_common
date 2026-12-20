@@ -15,7 +15,11 @@
 // clang-format on
 
 #ifdef DEBUG
-#define DEBUG_HERMITIAN_GENUS_MASS
+# define DEBUG_HERMITIAN_GENUS_MASS
+#endif
+
+#ifdef SANITY_CHECK
+# define SANITY_CHECK_HERMITIAN_GENUS_MASS
 #endif
 
 /*
@@ -356,10 +360,12 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
   }
   std::vector<Tint> G = mul(Ew, Pinv);
   // T = q^{-N} G: t_{-j} = G[N - j], t_0 = G[N]
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_MASS
   if (G[N] == 0) {
     std::cerr << "HERMMASS: the form of weight 2 - h has no constant term\n";
     throw TerminalException{1};
   }
+#endif
   // O_{K_0}: the fixed points of the conjugation on O_E
   MyMatrix<Tint> B0 = NullspaceIntMat(MyMatrix<Tint>(ord.conj - IdentityMat<Tint>(d)));
   MyMatrix<Tint> Q = ord.trace_norm_form();
@@ -483,18 +489,23 @@ PolyZ<Tint> HermMinimalPolynomial(NumberFieldOrder<T, Tint> const &ord,
       T lead = NSP(0, k);
       for (int i = 0; i <= k; i++) {
         T c = NSP(0, i) / lead;
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_MASS
         if (!IsInteger(c)) {
           std::cerr << "HERMMASS: the minimal polynomial is not integral\n";
           throw TerminalException{1};
         }
+#endif
         res.push_back(UniversalScalarConversion<Tint, T>(c));
       }
       return res;
     }
     pw = ord.product(pw, x);
   }
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_MASS
   std::cerr << "HERMMASS: no minimal polynomial found\n";
   throw TerminalException{1};
+#endif
+  __builtin_unreachable();
 }
 
 // The number of the roots modulo the prime q of the integer polynomial f.
@@ -587,10 +598,12 @@ T HermMassAnyField(NumberFieldOrder<T, Tint> const &ord, RealifiedRing<T, Tint> 
       PhiK0 = f;
     }
   }
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_MASS
   if (!PhiK0) {
     std::cerr << "HERMMASS: no generator of K_0 found\n";
     throw TerminalException{1};
   }
+#endif
   auto disc_of = [](PolyZ<Tint> const &f) -> Tint {
     return DeterminantMat(PowerTraceMatrix(f));
   };
@@ -628,10 +641,12 @@ T HermMassAnyField(NumberFieldOrder<T, Tint> const &ord, RealifiedRing<T, Tint> 
   T dK = T_abs(DeterminantMat(MyMatrix<T>(
       UniversalMatrixConversion<T, Tint>(MyMatrix<Tint>(B0 * Q * B0.transpose())) / T(2))));
   T A2_T = dE / dK;
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_MASS
   if (!IsInteger(A2_T)) {
     std::cerr << "HERMMASS: |d_E| / |d_K0| is not an integer\n";
     throw TerminalException{1};
   }
+#endif
   Tint A2 = UniversalScalarConversion<Tint, T>(A2_T);
   std::vector<QuadHeckeLData<T>> l_data;
   for (int i = 1; i <= m; i += 2) {

@@ -222,14 +222,15 @@ void ProcessCheckConjugates(MyMatrix<T> const &A, MyMatrix<T> const &g,
                             IsometryMassBounds const &bounds,
                             std::ostream &os) {
   MyMatrix<T> P0 = g.transpose();
-  int m = IsometryOrder(P0);
+  int m = static_cast<int>(FiniteMatrixOrder(P0));
   std::vector<int> ranks0 = KernelRanks<T, Tint>(P0, m);
   T order_T;
   std::vector<MyMatrix<T>> elts =
       OrthogonalGroupElements<T, Tint, Tgroup>(A, order_T);
   std::map<std::string, std::pair<int64_t, T>> groups;
   for (auto const &P : elts) {
-    if (IsometryOrder(P) != m || KernelRanks<T, Tint>(P, m) != ranks0) {
+    if (FiniteMatrixOrder(P) != static_cast<size_t>(m) ||
+        KernelRanks<T, Tint>(P, m) != ranks0) {
       continue;
     }
     IsometryMassResult<T> res = GroupGenusMass<T, Tint>(

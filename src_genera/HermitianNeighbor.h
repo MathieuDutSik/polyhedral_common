@@ -342,10 +342,12 @@ HermLineSpace HermGetLineSpace(HermLatticeData<T, Tint> const &L,
   }
   ls.n_sub = static_cast<int>(rows.size());
   int f = C.f;
+#ifdef SANITY_CHECK_HERMITIAN_NEIGHBOR
   if ((n - ls.n_sub) % f != 0) {
     std::cerr << "HERMNB: L / C L has no F_q-structure\n";
     throw TerminalException{1};
   }
+#endif
   ls.m = (n - ls.n_sub) / f;
   MyMatrix<Tint> Mz = L.mult_of(C.z);
   for (int k = 0; k < n && static_cast<int>(rows.size()) < n; k++) {
@@ -364,10 +366,12 @@ HermLineSpace HermGetLineSpace(HermLatticeData<T, Tint> const &L,
       rows = cand;
     }
   }
+#ifdef SANITY_CHECK_HERMITIAN_NEIGHBOR
   if (static_cast<int>(rows.size()) != n) {
     std::cerr << "HERMNB: no F_q-basis of L / C L\n";
     throw TerminalException{1};
   }
+#endif
   ls.basis.resize(n * n);
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < n; j++) {

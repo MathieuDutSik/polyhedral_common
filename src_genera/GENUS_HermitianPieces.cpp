@@ -78,7 +78,7 @@ void PrintPrimes(int64_t dmax, int64_t lmax) {
   }
 }
 
-void PrintGenera(int64_t d, int b, int64_t N) {
+template <typename Tint> void PrintGenera(int64_t d, int b, Tint const &N) {
   std::vector<HermPrimeSymbols> ps = HermitianPrimeSymbols(d, b, N);
   std::cout << d << " " << b << " " << N << " "
             << HermitianGlobalGenera(ps).size() << "\n";
@@ -150,6 +150,11 @@ template <typename T, typename Tint> int process(int argc, char *argv[]) {
     PrintInvariants<T, Tint>(argv[2], std::stoll(argv[3]));
     return 0;
   }
+  if (mode == "genera" && argc == 5) {
+    PrintGenera<Tint>(std::stoll(argv[2]), std::stoi(argv[3]),
+                      ParseScalar<Tint>(argv[4]));
+    return 0;
+  }
   if (argc == 3 && mode == "--jobs") {
     std::ifstream is(argv[2]);
     std::string line;
@@ -180,10 +185,6 @@ int main(int argc, char *argv[]) {
     std::string arith = ExtractArithmeticOption(
         argc, argv, default_rational_integer_arithmetic_by_library());
     std::string mode = (argc > 1) ? argv[1] : "";
-    if (mode == "genera" && argc == 5) {
-      PrintGenera(std::stoll(argv[2]), std::stoi(argv[3]), std::stoll(argv[4]));
-      return 0;
-    }
     if (mode == "primes" && argc == 4) {
       PrintPrimes(std::stoll(argv[2]), std::stoll(argv[3]));
       return 0;

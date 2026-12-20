@@ -468,7 +468,7 @@ IsometryMassResult<T> GroupGenusMass(MyMatrix<T> const &A,
     ListP.push_back(g.transpose());
   }
   if (ListP.size() == 1) {
-    int order = IsometryOrder(ListP[0]);
+    int order = static_cast<int>(FiniteMatrixOrder(ListP[0]));
     return IsometryGenusMassComponents<T, Tint>(
         A, order, IsometryComponents<T, Tint>(A, ListP[0], order), bounds, os);
   }

@@ -287,6 +287,14 @@ int HermLocalNormClass(NumberFieldOrder<T, Tint> const &ord,
   MyMatrix<T> Mt = M.transpose();
   // v is even (a is in K_0); a negative valuation is that of a lattice
   // of negative scale
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
+  if (v % 2 != 0) {
+    std::cerr << "HERMSYM: an odd valuation v_P=" << v
+              << " of an element of K_0 at a ramified prime above " << P.ell
+              << "\n";
+    throw TerminalException{1};
+  }
+#endif
   MyVector<T> u = a;
   for (int k = 0; k < v / 2; k++) {
     u = Minv * u;
@@ -295,12 +303,14 @@ int HermLocalNormClass(NumberFieldOrder<T, Tint> const &ord,
     u = Mt * u;
   }
   FqElt r = HermResidueAtP(ord, l_prime, i_P, u);
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
   if (r.is_zero()) {
     std::cerr << "HERMSYM: the unit part has a zero residue at a prime above "
               << P.ell << " (e=" << P.e << ", f=" << P.f << "), v_P=" << v
               << "\n";
     throw TerminalException{1};
   }
+#endif
   return FqQuadraticCharacter(P.F, r);
 }
 

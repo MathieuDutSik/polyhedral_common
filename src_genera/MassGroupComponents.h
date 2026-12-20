@@ -3,6 +3,7 @@
 #define SRC_GENERA_MASSGROUPCOMPONENTS_H_
 
 // clang-format off
+#include "MatrixCommutant.h"
 #include "CheckedArithmetic.h"
 #include "MatrixUtilities.h"
 #include "MassMultiplicityLocalFactor.h"
@@ -244,7 +245,7 @@ CyclotomicKernelSubmodule(std::vector<MyMatrix<T>> const &elts,
                           int dim) {
   std::vector<std::pair<size_t, MyMatrix<T>>> cand;
   for (size_t i = 0; i < elts.size(); i++) {
-    int o = IsometryOrder(elts[i]);
+    int o = static_cast<int>(FiniteMatrixOrder(elts[i]));
     for (int dd = 1; dd <= o; dd++) {
       if (o % dd == 0) {
         cand.push_back({i, EvaluatePolynomialMatrix(CyclotomicPolynomial<Tint>(dd),
@@ -476,7 +477,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
       size_t i_best = 0;
       int o_best = 0;
       for (size_t i = 0; i < n_elt; i++) {
-        int o = IsometryOrder(action(elts[i]));
+        int o = static_cast<int>(FiniteMatrixOrder(action(elts[i])));
         if (o > o_best) {
           o_best = o;
           i_best = i;
@@ -495,41 +496,6 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
     for (size_t i = 1; i < ListP.size(); i++) {
       comp.extra_sigma.push_back(action(ListP[i]));
     }
-    // End_G of the block and its center
-    auto commutant = [&](std::vector<MyMatrix<T>> const &ListX)
-        -> std::vector<MyMatrix<T>> {
-      // the Y with X Y = Y X for all X, by the nullspace
-      int kk = k * k;
-      MyMatrix<T> Eq(kk, kk * static_cast<int>(ListX.size()));
-      for (size_t ix = 0; ix < ListX.size(); ix++) {
-        MyMatrix<T> const &X = ListX[ix];
-        for (int u = 0; u < k; u++) {
-          for (int v = 0; v < k; v++) {
-            int col = static_cast<int>(ix) * kk + u * k + v;
-            for (int w = 0; w < kk; w++) {
-              Eq(w, col) = 0;
-            }
-            // (X Y - Y X)(u, v) = sum_w X(u,w) Y(w,v) - Y(u,w) X(w,v)
-            for (int w = 0; w < k; w++) {
-              Eq(w * k + v, col) += X(u, w);
-              Eq(u * k + w, col) -= X(w, v);
-            }
-          }
-        }
-      }
-      MyMatrix<T> ker = NullspaceMat(Eq);
-      std::vector<MyMatrix<T>> res_c;
-      for (int r = 0; r < ker.rows(); r++) {
-        MyMatrix<T> Y(k, k);
-        for (int u = 0; u < k; u++) {
-          for (int v = 0; v < k; v++) {
-            Y(u, v) = ker(r, u * k + v);
-          }
-        }
-        res_c.push_back(Y);
-      }
-      return res_c;
-    };
     // the class sums, the exponent N of G and the a with sigma_a fixing
     // the center K of End_G (the subfield of Q(zeta_N) it is)
     auto center_field = [&]()
@@ -578,7 +544,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
       }
       return {std::move(ClassSum), Nexp, std::move(Hgens)};
     };
-    std::vector<MyMatrix<T>> End = commutant(ListAct);
+    std::vector<MyMatrix<T>> End = RationalCommutant(ListAct, k);
     /*
       The center of End_G. End_G is the commutant of the image A of Q[G] on
       the block, A is semisimple, so the center of End_G is that of A'' = A:
@@ -623,7 +589,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
     {
       std::vector<MyMatrix<T>> ListBoth = ListAct;
       ListBoth.insert(ListBoth.end(), End.begin(), End.end());
-      if (commutant(ListBoth).size() != CenterBasis.size()) {
+      if (RationalCommutant(ListBoth, k).size() != CenterBasis.size()) {
         std::cerr << "ISOM_MASS: the class sums do not span the center\n";
         throw TerminalException{1};
       }
@@ -1169,14 +1135,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
           }
           T tr_scale = UniversalScalarConversion<T, int64_t>(mX / c);
           auto disc_of = [&](std::vector<MyMatrix<T>> const &L) -> T {
-            int d0 = static_cast<int>(L.size());
-            MyMatrix<T> G(d0, d0);
-            for (int i = 0; i < d0; i++) {
-              for (int j = 0; j < d0; j++) {
-                G(i, j) = TraceOfProduct(L[i], L[j]) / tr_scale;
-              }
-            }
-            return T_abs(DeterminantMat(G));
+            return T_abs(DeterminantMat(TraceGramMatrix(L, tr_scale)));
           };
           // x integral over Z: the elementary symmetric functions of its
           // eigenvalues, from the traces of its powers, are integers
@@ -1307,15 +1266,15 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
                 gS.push_back(MyMatrix<T>(w.transpose()));
               }
               std::vector<MyMatrix<T>> uX =
-                  QuatIntegralCommutant<T, Tint>(GramX, gX, true);
+                  IntegralCommutant<T, Tint>(gX, GramX.rows(), GramX);
               std::vector<MyMatrix<T>> uS =
-                  QuatIntegralCommutant<T, Tint>(GramS, gS, true);
+                  IntegralCommutant<T, Tint>(gS, GramS.rows(), GramS);
               std::vector<MyMatrix<T>> LamX =
-                  QuatIntegralCommutant<T, Tint>(GramX, gX, false);
+                  IntegralCommutant<T, Tint>(gX, GramX.rows());
               std::vector<MyMatrix<T>> LamS =
-                  QuatIntegralCommutant<T, Tint>(GramS, gS, false);
-              T discX = QuatTraceDiscriminant(uX);
-              T discS = QuatTraceDiscriminant(uS);
+                  IntegralCommutant<T, Tint>(gS, GramS.rows());
+              T discX = TraceGramDeterminant(uX);
+              T discS = TraceGramDeterminant(uS);
               // the integral forms B(w x, y), w in the order
               auto forms = [&](MyMatrix<T> const &Bz,
                                std::vector<MyMatrix<T>> const &W)

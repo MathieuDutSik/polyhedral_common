@@ -1120,44 +1120,6 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
   |orbit| / |C|.
  */
 
-// A basis (rows, in the coordinates of A) of the even sublattice of the
-// odd lattice of Gram matrix A.
-template <typename T> MyMatrix<T> EvenSublatticeBasis(MyMatrix<T> const &A) {
-  int n = A.rows();
-  std::vector<int> odd;
-  for (int i = 0; i < n; i++) {
-    if (!IsInteger(A(i, i) / T(2))) {
-      odd.push_back(i);
-    }
-  }
-  if (odd.empty()) {
-    std::cerr << "ISOM_FACTORS: the lattice is even\n";
-    throw TerminalException{1};
-  }
-  int i0 = odd[0];
-  MyMatrix<T> B = IdentityMat<T>(n);
-  for (int j : odd) {
-    if (j == i0) {
-      B(j, j) = T(2);
-    } else {
-      B(j, i0) = T(1);
-    }
-  }
-#ifdef SANITY_CHECK_ISOMETRY_GLUE_FACTORS
-  // of index 2, with even norms
-  MyMatrix<T> A0 = B * A * B.transpose();
-  bool even = (T_abs(DeterminantMat(B)) == 2);
-  for (int i = 0; even && i < n; i++) {
-    even = IsInteger(A0(i, i) / T(2));
-  }
-  if (!even) {
-    std::cerr << "ISOM_FACTORS: the even sublattice is not of index 2 with "
-                 "even norms\n";
-    throw TerminalException{1};
-  }
-#endif
-  return B;
-}
 
 template <typename T> struct OddOverlattice {
   // a basis of L_0 + w, rows in the coordinates of L_0

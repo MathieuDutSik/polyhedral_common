@@ -3,6 +3,7 @@
 #define SRC_GENERA_MASSGLUE_H_
 
 // clang-format off
+#include "MatrixCommutant.h"
 #include "Basic_random.h"
 #include "CheckedArithmetic.h"
 #include "MassComponents.h"
@@ -796,34 +797,12 @@ GlueOrbit(int64_t q, std::vector<PrimaryQuadModule> const &mods,
 // The commutant of comp.sigma and comp.extra_sigma in M_k(Z), saturated.
 template <typename T, typename Tint>
 std::vector<MyMatrix<Tint>> IntegralCommutant(IsometryComponent<T> const &comp) {
-  int k = comp.gram.rows();
   std::vector<MyMatrix<T>> ListX{comp.sigma};
   ListX.insert(ListX.end(), comp.extra_sigma.begin(), comp.extra_sigma.end());
-  // the integral commutant: Y X = X Y, saturated
-  int kk = k * k;
-  MyMatrix<Tint> Eq = ZeroMatrix<Tint>(kk, kk * static_cast<int>(ListX.size()));
-  for (size_t ix = 0; ix < ListX.size(); ix++) {
-    MyMatrix<Tint> X = UniversalMatrixConversion<Tint, T>(ListX[ix]);
-    for (int u = 0; u < k; u++) {
-      for (int v = 0; v < k; v++) {
-        int col = static_cast<int>(ix) * kk + u * k + v;
-        for (int w = 0; w < k; w++) {
-          Eq(u * k + w, col) += X(w, v);
-          Eq(w * k + v, col) -= X(u, w);
-        }
-      }
-    }
-  }
-  MyMatrix<Tint> ker = IntegralKernelOfConditions(Eq);
   std::vector<MyMatrix<Tint>> res;
-  for (int r = 0; r < ker.rows(); r++) {
-    MyMatrix<Tint> Y(k, k);
-    for (int u = 0; u < k; u++) {
-      for (int v = 0; v < k; v++) {
-        Y(u, v) = ker(r, u * k + v);
-      }
-    }
-    res.push_back(Y);
+  for (auto const &Y :
+       IntegralCommutant<T, Tint>(ListX, static_cast<int>(comp.gram.rows()))) {
+    res.push_back(UniversalMatrixConversion<Tint, T>(Y));
   }
   return res;
 }

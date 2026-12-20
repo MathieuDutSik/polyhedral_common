@@ -532,8 +532,11 @@ TransJordanDec2(std::vector<TwoAdicItem> const &us) {
   2^e u and binary blocks h or y of level e, the latter meaning 2^e times
   [[0, 1/2], [1/2, 0]] (determinant -1/4) or [[1, 1/2], [1/2, 1]] (3/4) up
   to 2-adic isometry. It is an isometric decomposition, so it carries the
-  2-adic symbol; JordanBlocks2 then trades triples of units for Katsurada's
-  recursion, which preserves the Siegel series but not the isometry class.
+  2-adic symbol; JordanBlocks2 then trades triples of units of one level
+  for a unit and an h or y (TransJordanDec2), as Katsurada's recursion
+  needs. This is also an isometry: the determinants agree modulo 8 and the
+  oddities agree, which determine a unimodular 2-adic lattice of odd type
+  (its symbol 1^{+-n}_t).
  */
 template <typename T, typename Tint>
 std::vector<SiegelJordanBlock<Tint>> JordanSplitting2(MyMatrix<T> S) {
