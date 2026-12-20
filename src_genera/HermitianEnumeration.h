@@ -398,7 +398,11 @@ HermitianEnumeration(NumberFieldOrder<T, Tint> const &ord, HermSeed<T, Tint> con
         // one prime of each conjugate pair: the neighbors at conj(P) are
         // the reversed edges of those at P (Hecke.jl uses a single prime
         // too)
-        if (l_p[ip].conj_index >= ip) {
+        // the neighbors of a quadratic lattice at a dyadic prime are not
+        // done (HermitianNeighbor.h)
+        bool dyadic_trivial =
+            l_p[ip].type == PrimeIdealType::Trivial && ell == 2;
+        if (l_p[ip].conj_index >= ip && !dyadic_trivial) {
           pending.push({MyPow<Tint>(ell, l_p[ip].f), ell, ip});
         }
       }
@@ -438,10 +442,16 @@ HermitianEnumeration(NumberFieldOrder<T, Tint> const &ord, HermSeed<T, Tint> con
           (void)size;
           for (auto const &Bn : HermNeighbors(L, np, ls.line_vector(idx))) {
 #ifdef SANITY_CHECK_HERMITIAN_ENUMERATION
-            // the neighbor has the local symbols of L at the primes above ell
+            // the neighbor has the local symbols of L at the primes above
+            // ell; for a quadratic lattice (P odd) it is unimodular there,
+            // of the covolume of L
             HermLatticeData<T, Tint> Ln =
                 HermLatticeOfBasis(ord, ring, MyMatrix<T>(Bn * A));
-            if (!HermSameLocalSymbolsAbove(L, Ln, l_prime)) {
+            bool same = l_prime[ip].type == PrimeIdealType::Trivial
+                            ? HermIsUnimodularAt(Ln, ell) &&
+                                  T_abs(DeterminantMat(Bn)) == 1
+                            : HermSameLocalSymbolsAbove(L, Ln, l_prime);
+            if (!same) {
               std::cerr << "HERMENUM: a neighbor at " << l_prime[ip].name
                         << " is not in the genus\n";
               throw TerminalException{1};

@@ -33,5 +33,7 @@ rm -f CI_CONCLUSION
 echo "--- the isometry masses, with the checks ---"
 bash RunCharPolyTests.sh sanity_tests.txt | tail -1
 rm -f CI_CONCLUSION
+bash RunQuadraticEnumeration.sh > /dev/null
+echo "--- the quadratic enumerations, with the checks ---"
 echo "All sanity checks passed"
 touch CI_CONCLUSION

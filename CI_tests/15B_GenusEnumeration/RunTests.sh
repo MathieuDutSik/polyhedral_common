@@ -180,6 +180,10 @@ while IFS='|' read -r poly conj message; do
     echo "$poly: $message"
 done < invalid_fields.txt
 
+# The quadratic lattices over a totally real field (RunQuadraticEnumeration.sh)
+echo "--- quadratic_enumeration ---"
+bash RunQuadraticEnumeration.sh
+
 # A lattice in each genus of a determinant with a prime above 2^32, whose
 # symbol must be the given one (3 * 4294967311).
 echo "--- large_primes ---"

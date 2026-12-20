@@ -54,6 +54,12 @@
     with a determinant of the class of det(L), but n(L') can be smaller
     than n(L): such an L' is in another genus and is not kept. The
     relation stays symmetric, so the Hecke operators remain self-adjoint.
+  - the involution the identity (type Trivial: a quadratic lattice over a
+    totally real field, h = B symmetric), P odd: w isotropic, B(w, w) in P,
+    and x = w + pi s e_k, pi a uniformizer of P and B(e_k, w) not in P, for
+    the one s of O_E / P with B(x, x) in P^2, that is 2 s B(e_k, w) =
+    -B(w, w) / pi modulo P: Kneser's neighbor of the line of w. The dyadic
+    primes are not done.
   The odd scales at a ramified prime (special in Hecke.jl) are not
   treated.
 
@@ -520,6 +526,12 @@ HermNeighbors(HermLatticeData<T, Tint> const &L,
   MyMatrix<Tint> Mpi = L.mult_of(np.pi);
   // the vectors x of the neighbors
   std::vector<MyVector<Tint>> l_x;
+  bool trivial = P.type == PrimeIdealType::Trivial;
+  if (trivial && ell == 2) {
+    std::cerr << "HERMNB: the neighbors of a quadratic lattice at a dyadic "
+                 "prime are not done\n";
+    throw TerminalException{1};
+  }
   if (P.type == PrimeIdealType::Split) {
     l_x.push_back(Mpi.transpose() * w);
   } else {
@@ -547,8 +559,9 @@ HermNeighbors(HermLatticeData<T, Tint> const &L,
     uint64_t q = P.F.q;
     std::optional<FqElt> target;
     int half = P.f / 2;
-    if (P.type == PrimeIdealType::Inert) {
-      // Tr(s lambda) = -h(w, w) / pi modulo P
+    if (P.type == PrimeIdealType::Inert || trivial) {
+      // Tr(s lambda) = -h(w, w) / pi modulo P, and 2 s lambda = -h(w, w) /
+      // pi for a quadratic lattice
       MyMatrix<T> Mpi_e = UniversalMatrixConversion<T, Tint>(ord.mult_matrix(np.pi));
       MyVector<T> hww_pi = Inverse(Mpi_e).transpose() * hww;
       target = FqNeg(P.F, PrimeIdealResidueRat(P, hww_pi));
@@ -560,7 +573,7 @@ HermNeighbors(HermLatticeData<T, Tint> const &L,
       FqElt s = FqDecode(P.F, code);
       if (target) {
         FqElt sl = FqMul(P.F, s, lambda);
-        FqElt tr = FqAdd(P.F, sl, FqFrobenius(P.F, sl, half));
+        FqElt tr = FqAdd(P.F, sl, trivial ? sl : FqFrobenius(P.F, sl, half));
         if (!(tr == *target)) {
           continue;
         }
