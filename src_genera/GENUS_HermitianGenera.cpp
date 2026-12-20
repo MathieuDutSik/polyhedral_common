@@ -133,9 +133,9 @@ bool process(FullNamelist const &eFull) {
   }
   // the ideals: factors (ell, k, v)
   auto parse = [&](std::string const &name, std::string const &str)
-      -> std::vector<HermIdealFactor<Tint>> {
-    std::optional<std::vector<HermIdealFactor<Tint>>> opt =
-        HermParseIdealFactors<Tint>(str, error);
+      -> std::vector<IdealFactor<Tint>> {
+    std::optional<std::vector<IdealFactor<Tint>>> opt =
+        ParseIdealFactors<Tint>(str, error);
     if (!opt) {
       std::cerr << "GENUS_HermitianGenera: " << name << ": " << error << "\n";
       throw TerminalException{1};
@@ -144,7 +144,7 @@ bool process(FullNamelist const &eFull) {
   };
   // an integer n: the ideal n O_E, v_P(n O_E) = e(P) v_ell(n)
   std::string str_det = BlockDATA.get_string("Determinant");
-  std::vector<HermIdealFactor<Tint>> l_det;
+  std::vector<IdealFactor<Tint>> l_det;
   if (str_det.find('(') == std::string::npos) {
     Tint n_det = ParseScalar<Tint>(str_det);
     if (n_det < 1) {
@@ -162,12 +162,12 @@ bool process(FullNamelist const &eFull) {
   } else {
     l_det = parse("Determinant", str_det);
   }
-  std::vector<HermIdealFactor<Tint>> l_min =
+  std::vector<IdealFactor<Tint>> l_min =
       parse("MinScale", BlockDATA.get_string("MinScale"));
   std::string str_max = BlockDATA.get_string("MaxScale");
   bool max_given = str_max != "unset";
-  std::vector<HermIdealFactor<Tint>> l_max =
-      max_given ? parse("MaxScale", str_max) : std::vector<HermIdealFactor<Tint>>{};
+  std::vector<IdealFactor<Tint>> l_max =
+      max_given ? parse("MaxScale", str_max) : std::vector<IdealFactor<Tint>>{};
   std::vector<int> sig = BlockDATA.get_list_int("Signatures");
   int n_real = ord.deg / 2;
   if (sig.size() == 1 && sig[0] == 0) {
@@ -206,7 +206,7 @@ bool process(FullNamelist const &eFull) {
   std::vector<std::pair<Tint, std::map<size_t, HermGeneraBounds>>> l_bound;
   for (Tint const &ell : l_ell) {
     std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, ell);
-    auto val_of = [&](std::vector<HermIdealFactor<Tint>> const &l, size_t i_P,
+    auto val_of = [&](std::vector<IdealFactor<Tint>> const &l, size_t i_P,
                       int def) -> int {
       std::optional<int> v;
       for (auto const &f : l) {

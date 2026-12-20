@@ -4,7 +4,7 @@
 
 // clang-format off
 #include "CheckedArithmetic.h"
-#include "HermitianNeighbor.h"
+#include "OrderLatticeNeighbor.h"
 #include "HermitianGenus.h"
 #include "LocalGramOverOK.h"
 #include "LocalJordan.h"
@@ -340,7 +340,7 @@ int HermLocalNormClass(NumberFieldOrder<T, Tint> const &ord,
   ell (LocalModuleBasis on the Z-basis Omega of O_E acting on L).
  */
 template <typename T, typename Tint>
-std::vector<MyVector<Tint>> HermLocalBasis(HermLatticeData<T, Tint> const &L,
+std::vector<MyVector<Tint>> HermLocalBasis(OrderLattice<T, Tint> const &L,
                                            Tint const &ell) {
   std::vector<MyMatrix<T>> ListA;
   for (auto const &Om : L.Omega) {
@@ -359,7 +359,7 @@ std::vector<MyVector<Tint>> HermLocalBasis(HermLatticeData<T, Tint> const &L,
  */
 template <typename T, typename Tint>
 HermLocalSymbol HermLocalSymbolOfLattice(
-    HermLatticeData<T, Tint> const &L,
+    OrderLattice<T, Tint> const &L,
     std::vector<PrimeIdeal<Tint>> const &l_prime, size_t i_P) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
   NumberField<T> const &K = ord.field;
@@ -376,7 +376,7 @@ HermLocalSymbol HermLocalSymbolOfLattice(
   SmallGram<T> H(m, std::vector<ElemE<T>>(m));
   for (int i = 0; i < m; i++) {
     for (int j = 0; j < m; j++) {
-      H[i][j] = ord.to_theta(L.herm(l_v[i], l_v[j]));
+      H[i][j] = ord.to_theta(L.form(l_v[i], l_v[j]));
     }
   }
   auto val = [&](ElemE<T> const &x) -> int {
@@ -532,7 +532,7 @@ std::string HermGlobalSymbolString(HermGlobalSymbol<Tint> const &G) {
   when dyadic, ramified in E / K_0 or with a symbol that is not unimodular.
  */
 template <typename T, typename Tint>
-HermGlobalSymbol<Tint> HermGenusSymbolOfLattice(HermLatticeData<T, Tint> const &L) {
+HermGlobalSymbol<Tint> HermGenusSymbolOfLattice(OrderLattice<T, Tint> const &L) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
   int m = L.n() / ord.deg;
   Tint det = T_abs(DeterminantMat(L.G));

@@ -1,15 +1,21 @@
 // Copyright (C) 2026 Mathieu Dutour Sikiric <mathieu.dutour@gmail.com>
-#ifndef SRC_GENERA_HERMITIANNEIGHBOR_H_
-#define SRC_GENERA_HERMITIANNEIGHBOR_H_
+#ifndef SRC_GENERA_ORDERLATTICENEIGHBOR_H_
+#define SRC_GENERA_ORDERLATTICENEIGHBOR_H_
 
 // clang-format off
+#include "OrderLattice.h"
+#include "LineSpaceOrbits.h"
 #include "PrimeIdeal.h"
 #include "ResidueModInteger.h"
 #include "ScalarFiniteField.h"
 #include "ScalarPolynomialModQ.h"
 #include "FiniteFieldProjective.h"
 #include "Basic_random.h"
+#include "PrimeSets.h"
+#include <functional>
 #include <map>
+#include <queue>
+#include <tuple>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -18,13 +24,19 @@
 // clang-format on
 
 #ifdef SANITY_CHECK
-# define SANITY_CHECK_HERMITIAN_NEIGHBOR
+# define SANITY_CHECK_ORDER_LATTICE_NEIGHBOR
 #endif
 
 /*
-  The Kneser neighbors of a Hermitian lattice over the order O_E of a CM
-  field (NumberFieldOrder.h) at any prime P of O_E, as neighbours of Hecke.jl
-  (QuadForm/Herm/GenusRep.jl).
+  The Kneser neighbors of a lattice over the order O_E of a number field
+  with an involution (OrderLattice.h) at a prime P of O_E: a Hermitian
+  lattice over a CM field at any P, as the neighbours of Hecke.jl
+  (QuadForm/Herm/GenusRep.jl), and a quadratic lattice over a totally real
+  field at an odd P. The Z-lattices have their own code at every p, the
+  dyadic one included (GenusNeighbor of GenusEnumeration.h); it is the
+  case O_E = Z of the type Trivial below at an odd p, which
+  SANITY_CHECK_GENUS_ENUMERATION_EXTENSIVE checks. The lines of L / C L
+  are those of LineSpaceOrbits.h.
 
   The primes of O_E and their arithmetic are those of PrimeIdeal.h.
 
@@ -73,23 +85,22 @@
     2017, 157-164. (neighbours in GenusRep.jl)
  */
 
-
 /*
   An ideal of O_E written as a product of prime powers (ell,k)^v, (ell,k) the
   k-th prime above ell as PrimeIdealsAbove lists them (their names),
   separated by spaces; "1" is the unit ideal and v may be negative. The
   factors, or nothing with the reason in error (an input to report).
  */
-template <typename Tint> struct HermIdealFactor {
+template <typename Tint> struct IdealFactor {
   Tint ell;
   size_t k;
   int v;
 };
 
 template <typename Tint>
-std::optional<std::vector<HermIdealFactor<Tint>>>
-HermParseIdealFactors(std::string const &str, std::string &error) {
-  std::vector<HermIdealFactor<Tint>> res;
+std::optional<std::vector<IdealFactor<Tint>>>
+ParseIdealFactors(std::string const &str, std::string &error) {
+  std::vector<IdealFactor<Tint>> res;
   if (str == "1") {
     return res;
   }
@@ -116,304 +127,11 @@ HermParseIdealFactors(std::string const &str, std::string &error) {
 }
 
 /*
-  A Hermitian lattice L in the coordinates of a Z-basis: the trace form G
-  and the multiplication matrices Omega_a of the basis e of O_E (y -> y
-  Omega_a). h(y, x) on e is the solution z of Tr(e_a z) = y Omega_a G x^T.
- */
-template <typename T, typename Tint> struct HermLatticeData {
-  NumberFieldOrder<T, Tint> const *ord;
-  MyMatrix<Tint> G;
-  std::vector<MyMatrix<Tint>> Omega;
-  MyMatrix<T> tr_inv;
-  int n() const { return G.rows(); }
-  MyMatrix<Tint> mult_of(MyVector<Tint> const &a) const {
-    MyMatrix<Tint> M = ZeroMatrix<Tint>(n(), n());
-    for (int k = 0; k < a.size(); k++) {
-      if (a(k) != 0) {
-        M += a(k) * Omega[k];
-      }
-    }
-    return M;
-  }
-  MyVector<T> herm(MyVector<Tint> const &y, MyVector<Tint> const &x) const {
-    int d = ord->deg;
-    MyVector<Tint> Gx = G * x;
-    MyVector<T> t(d);
-    for (int a = 0; a < d; a++) {
-      MyVector<Tint> yO = Omega[a].transpose() * y;
-      t(a) = UniversalScalarConversion<T, Tint>(yO.dot(Gx));
-    }
-    return tr_inv * t;
-  }
-};
-
-template <typename T, typename Tint>
-HermLatticeData<T, Tint>
-HermLatticeOfBasis(NumberFieldOrder<T, Tint> const &ord, RealifiedRing<T, Tint> const &ring,
-                   MyMatrix<T> const &A) {
-  HermLatticeData<T, Tint> L;
-  L.ord = &ord;
-  MyMatrix<T> B_T = UniversalMatrixConversion<T, Tint>(ring.B);
-  MyMatrix<T> G_T = A * B_T * A.transpose();
-  L.G = UniversalMatrixConversion<Tint, T>(G_T);
-  MyMatrix<T> Ainv = Inverse(A);
-  for (auto &R : ring.l_ring_basis) {
-    MyMatrix<T> O = A * UniversalMatrixConversion<T, Tint>(R) * Ainv;
-    if (!IsIntegralMatrix(O)) {
-      std::cerr << "HERMNB: the lattice is not an O_E-module\n";
-      throw TerminalException{1};
-    }
-    L.Omega.push_back(UniversalMatrixConversion<Tint, T>(O));
-  }
-  int d = ord.deg;
-  MyMatrix<T> Tr(d, d);
-  for (int a = 0; a < d; a++) {
-    for (int b = 0; b < d; b++) {
-      MyVector<Tint> ea = ZeroVector<Tint>(d), eb = ZeroVector<Tint>(d);
-      ea(a) = 1;
-      eb(b) = 1;
-      Tr(a, b) = UniversalScalarConversion<T, Tint>(
-          ord.trace_of(ord.product(ea, eb)));
-    }
-  }
-  L.tr_inv = Inverse(Tr);
-  return L;
-}
-
-/*
-  Whether L is unimodular at every prime above ell: the volume of L is a unit
-  at ell and h(L, L) is in O_E at ell. The volume alone is not enough, the
-  scales of the Jordan blocks may cancel: (-1,2)(1,2) at a ramified prime, or
-  -1 and 1 at two primes above ell.
- */
-template <typename T, typename Tint>
-bool HermIsUnimodularAt(HermLatticeData<T, Tint> const &L, Tint const &ell) {
-  int d = L.ord->deg;
-  int m = L.n() / d;
-  Tint det = DeterminantMat(L.G);
-  Tint disc = DeterminantMat(L.ord->trace_norm_form());
-  int v_det = 0, v_disc = 0;
-  while (det != 0 && det % ell == 0) {
-    det /= ell;
-    v_det++;
-  }
-  while (disc % ell == 0) {
-    disc /= ell;
-    v_disc++;
-  }
-  if (v_det != m * v_disc) {
-    return false;
-  }
-  // The row i of Omega_a G is (Tr(e_a h(y_i, x_j)))_j, see herm: the
-  // coordinates of the h(y_i, x_j) on e have no ell in their denominators.
-  std::vector<MyMatrix<Tint>> l_tr;
-  for (auto const &O : L.Omega) {
-    l_tr.push_back(O * L.G);
-  }
-  T ell_frac = UniversalScalarConversion<T, Tint>(ell);
-  for (int c = 0; c < d; c++) {
-    MyMatrix<T> H = ZeroMatrix<T>(L.n(), L.n());
-    for (int a = 0; a < d; a++) {
-      H += L.tr_inv(c, a) * UniversalMatrixConversion<T, Tint>(l_tr[a]);
-    }
-    for (int i = 0; i < L.n(); i++) {
-      for (int j = 0; j < L.n(); j++) {
-        // x is integral at ell iff ell does not divide its denominator
-        T den = GetDenominator(H(i, j));
-        if (IsInteger(T(den / ell_frac))) {
-          return false;
-        }
-      }
-    }
-  }
-  return true;
-}
-
-/*
-  The lines of L / C L over F_q = O_E / C: the rows of C L / ell L, then an
-  F_q-basis v_j given as the z^t v_j over F_ell, inverted modulo ell. The
-  interface is that of a projective space over F_q: codes of F_q, the
-  lines of P^{m-1}(F_q) by ProjectiveLineOfIndex.
- */
-struct HermLineSpace {
-  int n = 0;
-  int m = 0;
-  int n_sub = 0;
-  FiniteField F;
-  std::vector<int64_t> basis;
-  std::vector<int64_t> basis_inv;
-  int64_t ell() const { return ResToSigned(F.p); }
-  size_t n_line() const {
-    FqCheckCodes(F);
-    return NumberProjectiveLines(m, F.q);
-  }
-  std::vector<uint64_t> coordinates(std::vector<int64_t> const &z) const {
-    int64_t p = ell();
-    std::vector<int64_t> y(n);
-    ResidueRowTimesMatrix(z, basis_inv, n, p, y);
-    std::vector<uint64_t> c(m, 0);
-    for (int j = 0; j < m; j++) {
-      uint64_t code = 0, pw = 1;
-      for (int t = 0; t < F.f; t++) {
-        code += static_cast<uint64_t>(y[n_sub + j * F.f + t]) * pw;
-        pw *= static_cast<uint64_t>(p);
-      }
-      c[j] = code;
-    }
-    return c;
-  }
-  std::optional<size_t> line_index(std::vector<int64_t> const &z) const {
-    std::vector<uint64_t> c = coordinates(z);
-    int ipos = 0;
-    while (ipos < m && c[ipos] == 0) {
-      ipos++;
-    }
-    if (ipos == m) {
-      return {};
-    }
-    uint64_t scal = FqCodeInv(F, c[ipos]);
-    ModVector v(m);
-    for (int j = 0; j < m; j++) {
-      v[j] = FqCodeMul(F, c[j], scal);
-    }
-    return IndexOfProjectiveLine(v, F.q);
-  }
-  std::vector<int64_t> line_vector(size_t const &idx) const {
-    return vector_of_codes(ProjectiveLineOfIndex(m, F.q, idx));
-  }
-  // the vector of coordinates c (codes of F_q) on the F_q-basis
-  std::vector<int64_t> vector_of_codes(ModVector const &c) const {
-    int64_t p = ell();
-    std::vector<int64_t> y(n, 0);
-    for (int j = 0; j < m; j++) {
-      uint64_t code = c[j];
-      for (int t = 0; t < F.f; t++) {
-        y[n_sub + j * F.f + t] =
-            static_cast<int64_t>(code % static_cast<uint64_t>(p));
-        code /= static_cast<uint64_t>(p);
-      }
-    }
-    std::vector<int64_t> z(n);
-    ResidueRowTimesMatrix(y, basis, n, p, z);
-    return z;
-  }
-};
-
-// The Z-basis (rows, in the coordinates of L) of I L, I given by a Z-basis.
-template <typename T, typename Tint>
-MyMatrix<Tint> HermIdealTimesLattice(HermLatticeData<T, Tint> const &L,
-                                     MyMatrix<Tint> const &I) {
-  int n = L.n();
-  MyMatrix<Tint> Gen(I.rows() * n, n);
-  for (int r = 0; r < I.rows(); r++) {
-    MyMatrix<Tint> M = L.mult_of(GetMatrixRow(I, r));
-    for (int i = 0; i < n; i++) {
-      for (int j = 0; j < n; j++) {
-        Gen(r * n + i, j) = M(i, j);
-      }
-    }
-  }
-  return GetZbasis(Gen);
-}
-
-template <typename T, typename Tint>
-HermLineSpace HermGetLineSpace(HermLatticeData<T, Tint> const &L,
-                               PrimeIdeal<Tint> const &C) {
-  int n = L.n();
-  int64_t ell = ResToSigned(C.F.p);
-  Tint const &ell_T = C.ell;
-  HermLineSpace ls;
-  ls.n = n;
-  ls.F = C.F;
-  MyMatrix<Tint> CL = HermIdealTimesLattice(L, C.ideal);
-  // the rows of C L independent modulo ell
-  std::vector<std::vector<int64_t>> rows;
-  auto rank_of = [&](std::vector<std::vector<int64_t>> const &R) -> int {
-    if (R.empty()) {
-      return 0;
-    }
-    return static_cast<int>(R.size()) -
-           static_cast<int>(
-               NullspaceMatMod(RowsToMatrix<Tint>(R, n), ell_T).rows());
-  };
-  for (int i = 0; i < CL.rows(); i++) {
-    std::vector<int64_t> r(n);
-    for (int k = 0; k < n; k++) {
-      r[k] = order_residue(CL(i, k), ell);
-    }
-    rows.push_back(r);
-    if (rank_of(rows) < static_cast<int>(rows.size())) {
-      rows.pop_back();
-    }
-  }
-  ls.n_sub = static_cast<int>(rows.size());
-  int f = C.f;
-#ifdef SANITY_CHECK_HERMITIAN_NEIGHBOR
-  if ((n - ls.n_sub) % f != 0) {
-    std::cerr << "HERMNB: L / C L has no F_q-structure\n";
-    throw TerminalException{1};
-  }
-#endif
-  ls.m = (n - ls.n_sub) / f;
-  MyMatrix<Tint> Mz = L.mult_of(C.z);
-  for (int k = 0; k < n && static_cast<int>(rows.size()) < n; k++) {
-    std::vector<std::vector<int64_t>> cand = rows;
-    MyVector<Tint> v = ZeroVector<Tint>(n);
-    v(k) = 1;
-    for (int t = 0; t < f; t++) {
-      std::vector<int64_t> r(n);
-      for (int j = 0; j < n; j++) {
-        r[j] = order_residue(v(j), ell);
-      }
-      cand.push_back(r);
-      v = Mz.transpose() * v;
-    }
-    if (rank_of(cand) == static_cast<int>(cand.size())) {
-      rows = cand;
-    }
-  }
-#ifdef SANITY_CHECK_HERMITIAN_NEIGHBOR
-  if (static_cast<int>(rows.size()) != n) {
-    std::cerr << "HERMNB: no F_q-basis of L / C L\n";
-    throw TerminalException{1};
-  }
-#endif
-  ls.basis.resize(n * n);
-  for (int i = 0; i < n; i++) {
-    for (int j = 0; j < n; j++) {
-      ls.basis[i * n + j] = rows[i][j];
-    }
-  }
-  // the inverse modulo ell, from the echelon form of (basis | Id)
-  ModMatrix Ext = ZeroMatrix<T_residue>(n, 2 * n);
-  for (int i = 0; i < n; i++) {
-    for (int j = 0; j < n; j++) {
-      Ext(i, j) = static_cast<T_residue>(rows[i][j]);
-    }
-    Ext(i, n + i) = 1;
-  }
-  RowSpaceModP rs = ComputeRowSpaceModP(Ext, C.F.p);
-#ifdef SANITY_CHECK_HERMITIAN_NEIGHBOR
-  if (rs.pivots[n - 1] != static_cast<size_t>(n - 1)) {
-    std::cerr << "HERMNB: the adapted basis is not invertible\n";
-    throw TerminalException{1};
-  }
-#endif
-  ls.basis_inv.resize(n * n);
-  for (int i = 0; i < n; i++) {
-    for (int j = 0; j < n; j++) {
-      ls.basis_inv[i * n + j] = ResToSigned(rs.basis(i, n + j));
-    }
-  }
-  return ls;
-}
-
-/*
   The fractional ideal C^{-1} = ell^{-1} { b in O_E : b C in ell O_E }, as
   the rows of a Z-basis on e.
  */
 template <typename T, typename Tint>
-MyMatrix<T> HermIdealInverse(NumberFieldOrder<T, Tint> const &ord,
+MyMatrix<T> PrimeIdealInverse(NumberFieldOrder<T, Tint> const &ord,
                              PrimeIdeal<Tint> const &C) {
   int d = ord.deg;
   Tint const &ell = C.ell;
@@ -449,7 +167,7 @@ MyMatrix<T> HermIdealInverse(NumberFieldOrder<T, Tint> const &ord,
   The data of the neighbors at P: the prime C of the line space, the
   uniformizer, the Z-basis of C^{-1} (rows on e, rational).
  */
-template <typename T, typename Tint> struct HermNeighborPrime {
+template <typename T, typename Tint> struct NeighborPrime {
   PrimeIdeal<Tint> P;
   PrimeIdeal<Tint> C;
   MyVector<Tint> pi;
@@ -457,10 +175,10 @@ template <typename T, typename Tint> struct HermNeighborPrime {
 };
 
 template <typename T, typename Tint>
-HermNeighborPrime<T, Tint>
-HermGetNeighborPrime(NumberFieldOrder<T, Tint> const &ord,
+NeighborPrime<T, Tint>
+GetNeighborPrime(NumberFieldOrder<T, Tint> const &ord,
                      std::vector<PrimeIdeal<Tint>> const &l_prime, size_t i) {
-  HermNeighborPrime<T, Tint> np;
+  NeighborPrime<T, Tint> np;
   np.P = l_prime[i];
   np.C = l_prime[np.P.conj_index];
   std::vector<PrimeIdeal<Tint>> l_other;
@@ -476,32 +194,8 @@ HermGetNeighborPrime(NumberFieldOrder<T, Tint> const &ord,
   } else {
     np.pi = PrimeIdealUniformizer<T, Tint>(l_prime, i);
   }
-  np.C_inv = HermIdealInverse(ord, np.C);
+  np.C_inv = PrimeIdealInverse(ord, np.C);
   return np;
-}
-
-// The P-valuation of the norm ideal n(L) at a prime P: the values of the
-// quadratic form x -> h(x, x) on the Z-span of a Z-basis z are spanned by
-// the h(z_k, z_k) and the Tr_{E/K_0} h(z_k, z_l).
-template <typename T, typename Tint>
-int HermNormValAt(HermLatticeData<T, Tint> const &L,
-                  PrimeIdeal<Tint> const &P) {
-  NumberFieldOrder<T, Tint> const &ord = *L.ord;
-  int n = L.n();
-  MyMatrix<T> C = UniversalMatrixConversion<T, Tint>(ord.conj).transpose();
-  int best = 1 << 28;
-  for (int k = 0; k < n; k++) {
-    MyVector<Tint> ek = ZeroVector<Tint>(n);
-    ek(k) = 1;
-    best = std::min(best, PrimeIdealVal(ord, P, L.herm(ek, ek)));
-    for (int l = k + 1; l < n; l++) {
-      MyVector<Tint> el = ZeroVector<Tint>(n);
-      el(l) = 1;
-      MyVector<T> h = L.herm(ek, el);
-      best = std::min(best, PrimeIdealVal(ord, P, MyVector<T>(h + C * h)));
-    }
-  }
-  return best;
 }
 
 /*
@@ -510,8 +204,8 @@ int HermNormValAt(HermLatticeData<T, Tint> const &L,
  */
 template <typename T, typename Tint>
 std::vector<MyMatrix<T>>
-HermNeighbors(HermLatticeData<T, Tint> const &L,
-              HermNeighborPrime<T, Tint> const &np,
+OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
+              NeighborPrime<T, Tint> const &np,
               std::vector<int64_t> const &z) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
   int n = L.n();
@@ -528,14 +222,14 @@ HermNeighbors(HermLatticeData<T, Tint> const &L,
   std::vector<MyVector<Tint>> l_x;
   bool trivial = P.type == PrimeIdealType::Trivial;
   if (trivial && ell == 2) {
-    std::cerr << "HERMNB: the neighbors of a quadratic lattice at a dyadic "
+    std::cerr << "ORDNB: the neighbors of a quadratic lattice at a dyadic "
                  "prime are not done\n";
     throw TerminalException{1};
   }
   if (P.type == PrimeIdealType::Split) {
     l_x.push_back(Mpi.transpose() * w);
   } else {
-    MyVector<T> hww = L.herm(w, w);
+    MyVector<T> hww = L.form(w, w);
     if (!PrimeIdealResidueRat(P, hww).is_zero()) {
       return {};
     }
@@ -545,14 +239,14 @@ HermNeighbors(HermLatticeData<T, Tint> const &L,
     for (int k = 0; k < n && !opt_k; k++) {
       MyVector<Tint> ek = ZeroVector<Tint>(n);
       ek(k) = 1;
-      FqElt r = PrimeIdealResidueRat(P, L.herm(ek, w));
+      FqElt r = PrimeIdealResidueRat(P, L.form(ek, w));
       if (!r.is_zero()) {
         opt_k = k;
         lambda = r;
       }
     }
     if (!opt_k) {
-      std::cerr << "HERMNB: w is in the radical, L is not unimodular\n";
+      std::cerr << "ORDNB: w is in the radical, L is not unimodular\n";
       throw TerminalException{1};
     }
     // the elements s of O_E / P, as polynomials in z
@@ -568,7 +262,7 @@ HermNeighbors(HermLatticeData<T, Tint> const &L,
     }
     MyMatrix<Tint> Mz = L.mult_of(P.z);
     bool dyadic = P.type == PrimeIdealType::Ramified && ell == 2;
-    int norm_val = dyadic ? HermNormValAt(L, P) : 0;
+    int norm_val = dyadic ? OrderLatticeNormValAt(L, P) : 0;
     for (uint64_t code = 0; code < q; code++) {
       FqElt s = FqDecode(P.F, code);
       if (target) {
@@ -590,7 +284,7 @@ HermNeighbors(HermLatticeData<T, Tint> const &L,
         v = Mz.transpose() * v;
       }
       MyVector<Tint> x = w + Mpi.transpose() * sv;
-      if (dyadic && PrimeIdealVal(ord, P, L.herm(x, x)) < norm_val + 2) {
+      if (dyadic && PrimeIdealVal(ord, P, L.form(x, x)) < norm_val + 2) {
         continue;
       }
       l_x.push_back(x);
@@ -620,16 +314,16 @@ HermNeighbors(HermLatticeData<T, Tint> const &L,
     }
     int best = 1 << 28;
     for (size_t k = 0; k < l_b.size(); k++) {
-      MyVector<T> hkk = L.herm(l_b[k], l_b[k]) / D2;
+      MyVector<T> hkk = L.form(l_b[k], l_b[k]) / D2;
       best = std::min(best, PrimeIdealVal(ord, P, hkk));
       for (size_t l = k + 1; l < l_b.size(); l++) {
-        MyVector<T> h = L.herm(l_b[k], l_b[l]);
+        MyVector<T> h = L.form(l_b[k], l_b[l]);
         best = std::min(best, PrimeIdealVal(ord, P, MyVector<T>((h + C * h) / D2)));
       }
     }
     return best;
   };
-  int norm_val_L = dyadic_ram ? HermNormValAt(L, P) : 0;
+  int norm_val_L = dyadic_ram ? OrderLatticeNormValAt(L, P) : 0;
   std::vector<MyMatrix<T>> l_basis;
   for (auto const &x : l_x) {
     // M: the kernel of y -> h(x, y) = conj(h(y, x)) modulo C
@@ -637,7 +331,7 @@ HermNeighbors(HermLatticeData<T, Tint> const &L,
     for (int k = 0; k < n; k++) {
       MyVector<Tint> ek = ZeroVector<Tint>(n);
       ek(k) = 1;
-      MyVector<T> hyx = L.herm(ek, x);
+      MyVector<T> hyx = L.form(ek, x);
       MyVector<T> hxy =
           UniversalMatrixConversion<T, Tint>(ord.conj).transpose() * hyx;
       FqElt r = PrimeIdealResidueRat(C, hxy);
@@ -677,23 +371,23 @@ HermNeighbors(HermLatticeData<T, Tint> const &L,
       pos++;
     }
     MyMatrix<T> Basis = GetZbasis(Gens);
-#ifdef SANITY_CHECK_HERMITIAN_NEIGHBOR
+#ifdef SANITY_CHECK_ORDER_LATTICE_NEIGHBOR
     if (Basis.rows() != n || T_abs(DeterminantMat(Basis)) != 1) {
-      std::cerr << "HERMNB: the neighbor does not have the covolume of L\n";
+      std::cerr << "ORDNB: the neighbor does not have the covolume of L\n";
       throw TerminalException{1};
     }
     MyMatrix<T> Binv = Inverse(Basis);
     for (auto &O : L.Omega) {
       if (!IsIntegralMatrix(MyMatrix<T>(
               Basis * UniversalMatrixConversion<T, Tint>(O) * Binv))) {
-        std::cerr << "HERMNB: the neighbor is not an O_E-module\n";
+        std::cerr << "ORDNB: the neighbor is not an O_E-module\n";
         throw TerminalException{1};
       }
     }
     if (!IsIntegralMatrix(MyMatrix<T>(
             Basis * UniversalMatrixConversion<T, Tint>(L.G) *
             Basis.transpose()))) {
-      std::cerr << "HERMNB: the neighbor is not integral\n";
+      std::cerr << "ORDNB: the neighbor is not integral\n";
       throw TerminalException{1};
     }
 #endif
@@ -705,6 +399,81 @@ HermNeighbors(HermLatticeData<T, Tint> const &L,
   return l_basis;
 }
 
+/*
+  The neighbor primes of a genus, in the order they are brought in: the
+  primes P of O_E above the rational primes ell <= max_prime where the
+  genus is unimodular (L0 any of its lattices), by increasing norm N(P).
+  The cost of the neighbors at P grows with N(P) (the lines of L / P L),
+  and an inert prime of norm ell^2 never changes the special genus, so a
+  split prime of small norm comes before it. As N(P) >= ell, the primes
+  above every ell <= N(P) are known before P is taken. One prime of each
+  conjugate pair is taken: the neighbors at conj(P) are the reversed edges
+  of those at P (Hecke.jl uses a single prime too). The dyadic primes of a
+  quadratic lattice are not taken (OrderLatticeNeighbors does not do them).
+ */
+template <typename T, typename Tint> struct NeighborPrimeSchedule {
+  NumberFieldOrder<T, Tint> const *ord;
+  OrderLattice<T, Tint> L0;
+  Tint max_prime;
+  // the primes brought in, with all the primes above their ell
+  std::vector<NeighborPrime<T, Tint>> l_np;
+  std::vector<std::vector<PrimeIdeal<Tint>>> l_above;
+  std::map<Tint, std::vector<PrimeIdeal<Tint>>> primes_above;
+  // (N(P), ell, index of P above ell), smallest first
+  using Tpending = std::tuple<Tint, Tint, size_t>;
+  std::priority_queue<Tpending, std::vector<Tpending>, std::greater<Tpending>>
+      pending;
+  Tint next_ell = Tint(2);
+  NeighborPrimeSchedule(NumberFieldOrder<T, Tint> const &_ord,
+                        OrderLattice<T, Tint> const &_L0,
+                        Tint const &_max_prime)
+      : ord(&_ord), L0(_L0), max_prime(_max_prime) {}
+  void decompose_up_to(Tint const &bound) {
+    while (next_ell <= max_prime && next_ell <= bound) {
+      Tint ell = next_ell;
+      next_ell = NextPrime(ell);
+      if (!OrderLatticeIsUnimodularAt(L0, ell)) {
+        continue;
+      }
+      std::vector<PrimeIdeal<Tint>> l_p = PrimeIdealsAbove(*ord, ell);
+      for (size_t ip = 0; ip < l_p.size(); ip++) {
+        bool dyadic_trivial =
+            l_p[ip].type == PrimeIdealType::Trivial && ell == 2;
+        if (l_p[ip].conj_index >= ip && !dyadic_trivial) {
+          pending.push({MyPow<Tint>(ell, l_p[ip].f), ell, ip});
+        }
+      }
+      primes_above[ell] = l_p;
+    }
+  }
+  // The rational prime under the i-th neighbor prime, computed if needed;
+  // nothing when there are fewer than i + 1 primes above the ell <=
+  // max_prime.
+  std::optional<Tint> ell_of(size_t i) {
+    while (l_np.size() <= i) {
+      if (pending.empty()) {
+        if (next_ell > max_prime) {
+          return {};
+        }
+        decompose_up_to(next_ell);
+        continue;
+      }
+      // every ell <= N(P) must be decomposed before the smallest P is taken
+      Tint top_norm = std::get<0>(pending.top());
+      if (next_ell <= max_prime && next_ell <= top_norm) {
+        decompose_up_to(top_norm);
+        continue;
+      }
+      auto [norm, ell, ip] = pending.top();
+      pending.pop();
+      std::vector<PrimeIdeal<Tint>> const &l_prime = primes_above[ell];
+      l_np.push_back(GetNeighborPrime(*ord, l_prime, ip));
+      l_above.push_back(l_prime);
+    }
+    return l_np[i].P.ell;
+  }
+};
+
 // clang-format off
-#endif  // SRC_GENERA_HERMITIANNEIGHBOR_H_
+#endif  // SRC_GENERA_ORDERLATTICENEIGHBOR_H_
 // clang-format on

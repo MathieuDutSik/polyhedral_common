@@ -401,9 +401,9 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
     throw TerminalException{1};
   }
   RealifiedRing<T, Tint> ring = NumberFieldOrderRealifiedRing<T, Tint>(ord, cls.m, cls.h);
-  HermLatticeData<T, Tint> L0 = HermLatticeOfBasis(ord, ring, cls.l_basis[0]);
+  OrderLattice<T, Tint> L0 = OrderLatticeOfBasis(ord, ring, cls.l_basis[0]);
   auto check_prime = [&](Tint const &p, std::string const &what) -> void {
-    if (!IsSmallPrime(p) || !HermIsUnimodularAt(L0, p)) {
+    if (!IsSmallPrime(p) || !OrderLatticeIsUnimodularAt(L0, p)) {
       std::cerr << "AMFH: the " << what << " " << p << " must be a prime "
                 << "where the genus is unimodular\n";
       throw TerminalException{1};
@@ -419,8 +419,8 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
     std::vector<PrimeIdeal<Tint>> l_fact;
     std::vector<int> l_exp;
     std::string error;
-    std::optional<std::vector<HermIdealFactor<Tint>>> opt_fact =
-        HermParseIdealFactors<Tint>(LevelIdeal, error);
+    std::optional<std::vector<IdealFactor<Tint>>> opt_fact =
+        ParseIdealFactors<Tint>(LevelIdeal, error);
     if (!opt_fact) {
       std::cerr << "AMFH: LevelIdeal: " << error << "\n";
       throw TerminalException{1};
@@ -460,7 +460,7 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
     N = HermLevelOfLattice(L0, *N_trace);
   }
   // The Hecke operators: every prime of E above the primes of ListPrime.
-  std::vector<HermNeighborPrime<T, Tint>> l_np;
+  std::vector<NeighborPrime<T, Tint>> l_np;
   std::vector<Tint> ListPrimeOp;
   std::vector<std::string> ListPrimeName;
   std::vector<size_t> ListAdjoint;
@@ -475,7 +475,7 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
     std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, p);
     size_t first = l_np.size();
     for (size_t k = 0; k < l_prime.size(); k++) {
-      l_np.push_back(HermGetNeighborPrime(ord, l_prime, k));
+      l_np.push_back(GetNeighborPrime(ord, l_prime, k));
       ListPrimeOp.push_back(p);
       ListPrimeName.push_back(l_prime[k].name);
       ListAdjoint.push_back(first + l_prime[k].conj_index);
@@ -489,10 +489,10 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
               << (N ? N->name : std::string("1")) << "\n";
   }
   // The line spaces of the level, for every class (needed for the columns).
-  std::vector<HermLatticeData<T, Tint>> l_lat;
+  std::vector<OrderLattice<T, Tint>> l_lat;
   std::vector<HermLevelSpace> level_ls;
   for (auto const &A : cls.l_basis) {
-    l_lat.push_back(HermLatticeOfBasis(ord, ring, A));
+    l_lat.push_back(OrderLatticeOfBasis(ord, ring, A));
     if (N) {
 #ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_HERM
       if (HermLevelOfLattice(l_lat.back(), *N_trace).l_tau != N->l_tau) {
@@ -518,7 +518,7 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
        i += static_cast<size_t>(n_proc)) {
     IntAutomorphismGroup<Tint, Tgroup> aut =
         ArithmeticAutomorphismGroupMultiple<T, Tint, Tgroup>(
-            HermPairOfBasis(ring, cls.l_basis[i]), os);
+            OrderPairOfBasis(ring, cls.l_basis[i]), os);
     ph.my_index.push_back(i);
     my_order.push_back(aut.order);
     if (N) {
@@ -552,7 +552,7 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
   // classes are separated by the pairs (G, G Omega^T).
   std::vector<MyMatrix<Tint>> ListGram, ListSecond;
   for (auto const &A : cls.l_basis) {
-    std::pair<MyMatrix<Tint>, MyMatrix<Tint>> GS = HermPairOfBasisInt(ring, A);
+    std::pair<MyMatrix<Tint>, MyMatrix<Tint>> GS = OrderPairOfBasisInt(ring, A);
     ListGram.push_back(GS.first);
     ListSecond.push_back(GS.second);
   }

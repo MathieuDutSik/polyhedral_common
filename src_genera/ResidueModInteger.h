@@ -3,11 +3,9 @@
 #define SRC_GENERA_RESIDUEMODINTEGER_H_
 
 // clang-format off
-#include "RealifiedRing.h"
-#include "GenusEnumeration.h"
+#include "ResidueArithmetic.h"
 #include "MAT_MatrixMod.h"
 #include "MAT_MatrixModInt64.h"
-#include "SiegelSpecialValues.h"
 #include <numeric>
 #include <vector>
 // clang-format on
@@ -19,7 +17,7 @@
 /*
   Residues modulo an integer M, a prime or not, for the algebraic modular
   forms (AlgebraicModularFormsZ.h, AlgebraicModularFormsHerm.h) and the
-  neighbors (HermitianNeighbor.h): of an integer, of a rational whose
+  neighbors (OrderLatticeNeighbor.h): of an integer, of a rational whose
   denominator is prime to M, and the key of a submodule of (Z / M)^n.
  */
 

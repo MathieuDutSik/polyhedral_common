@@ -361,7 +361,7 @@ std::string HermitianPairInvariant(MyMatrix<T> const &G, MyMatrix<T> const &P,
  */
 template <typename T, typename Tint>
 std::vector<std::pair<MyMatrix<T>, MyMatrix<T>>>
-HermNeighbors(MyMatrix<T> const &G, MyMatrix<T> const &P, int64_t d,
+OrderLatticeNeighbors(MyMatrix<T> const &G, MyMatrix<T> const &P, int64_t d,
               int64_t l, bool over, bool under, bool first_only) {
   int n = G.rows();
   int64_t dn = NormalizeCyclotomicIndex(d);
@@ -601,7 +601,7 @@ HermitianPiecesSearch(
         if (static_cast<int>(mult) <= vN) {
           continue;
         }
-        std::vector<Tpair> nbs = HermNeighbors<T, Tint>(
+        std::vector<Tpair> nbs = OrderLatticeNeighbors<T, Tint>(
             pr.first, pr.second, d, l, true, false, true);
         if (!nbs.empty()) {
           pr = nbs[0];
@@ -645,7 +645,7 @@ HermitianPiecesSearch(
     queue.pop_front();
     for (int64_t l : primes) {
       for (auto const &nb :
-           HermNeighbors<T, Tint>(pr.first, pr.second, d, l, true, true,
+           OrderLatticeNeighbors<T, Tint>(pr.first, pr.second, d, l, true, true,
                                   false)) {
         if (ResInt(N, det_of(nb.first)) != 0) {
           continue;
@@ -831,7 +831,7 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
       if (det > 1) {
         for (auto const &[l_i, mult] : FactorsIntMap(det)) {
           int64_t l = ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(l_i));
-          std::vector<Tpair> nbs = HermNeighbors<T, Tint>(
+          std::vector<Tpair> nbs = OrderLatticeNeighbors<T, Tint>(
               pr.first, pr.second, d, l, true, false, true);
           if (!nbs.empty()) {
             pr = nbs[0];

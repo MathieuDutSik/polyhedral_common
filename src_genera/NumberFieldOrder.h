@@ -273,6 +273,18 @@ NumberFieldOrder<T, Tint> NumberFieldOrderOfField(NumberField<T> const &K, bool 
 }
 
 /*
+  The order Z of Q = Q(theta), theta = 1 (the polynomial x - 1) with the
+  identity: the Z-lattices are the lattices over it (OrderLattice.h).
+ */
+template <typename T, typename Tint>
+NumberFieldOrder<T, Tint> NumberFieldOrderRationals(std::ostream &os) {
+  PolyZ<typename NumberField<T>::Tint> Phi{-1, 1};
+  ElemE<T> conj(1, T(1));
+  return NumberFieldOrderOfField<T, Tint>(NumberFieldOfPolynomial<T>(Phi, conj),
+                                          true, os);
+}
+
+/*
   The maximal order of a field given as input, or the reason why the input
   is not a field that NumberFieldOrderOfField handles, for the program to
   report:

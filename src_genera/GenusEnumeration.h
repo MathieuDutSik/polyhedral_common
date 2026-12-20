@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "FiniteFieldProjective.h"
+#include "OrderLatticeNeighbor.h"
 #include "ArithmeticFunctions.h"
 #include "PrimeSets.h"
 #include "ResidueArithmetic.h"
@@ -56,7 +57,14 @@
 
 /*
   Enumeration of the isometry classes of a genus of even positive definite
-  lattices, by Kneser p-neighbors.
+  lattices, by Kneser p-neighbors. The same engine enumerates the lattices
+  over an order of a number field with an involution, Hermitian or
+  quadratic (OrderLattice.h): see GenusOrderData, the driver being
+  HermitianEnumeration.h. The Z-lattices keep their own data (Gram
+  matrices, the p-neighbors below, the recognition of GenusMethods); the
+  lattices over Z are also the case O_E = Z of OrderLattice.h, which
+  SANITY_CHECK_GENUS_ENUMERATION_EXTENSIVE uses to check the p-neighbors
+  at the odd primes against OrderLatticeNeighbors.
 
   The scheme is NOT the adjacency-decomposition scheme of src_perfect and
   src_delaunay, and deliberately does not use their DataFunc machinery. There
@@ -244,6 +252,9 @@ struct GenusEnumerationResult {
   using Tmass = typename overlying_field<TintGroup>::field_type;
   std::vector<MyMatrix<T>> ListGram;
   std::vector<TintGroup> ListAutOrder;
+  // For lattices over an order (GenusOrderData): the bases of the classes,
+  // rows in the realified space; ListGram holds their trace forms.
+  std::vector<MyMatrix<T>> ListBasis;
   Tmass accumulated_mass;
   Tmass target_mass;
   // Whether the enumeration is certified complete: by the mass, or without
@@ -454,6 +465,38 @@ GenusNeighborKernel(MyMatrix<Tint> const &G, ModVector const &v_line,
     throw TerminalException{1};
   }
 #endif
+#ifdef SANITY_CHECK_GENUS_ENUMERATION_EXTENSIVE
+  if (p != 2) {
+    // The Z-lattice over the order Z: the neighbor of the type Trivial of
+    // OrderLatticeNeighbors at the odd prime p is that of the line of v.
+    std::cerr << "GENUS: SANITY_CHECK_GENUS_ENUMERATION_EXTENSIVE, the "
+                 "neighbor against OrderLatticeNeighbors over Z\n";
+    static NumberFieldOrder<T, Tint> const ord_Z =
+        NumberFieldOrderRationals<T, Tint>(os);
+    OrderLattice<T, Tint> L_Z = OrderLatticeOfGram(ord_Z, G);
+    std::vector<PrimeIdeal<Tint>> l_p = PrimeIdealsAbove(ord_Z, p_T);
+    NeighborPrime<T, Tint> np = GetNeighborPrime(ord_Z, l_p, 0);
+    std::vector<int64_t> z(n);
+    for (int i = 0; i < n; i++) {
+      z[i] = ResToSigned(ResModOf(opt_line->v(i), p));
+    }
+    std::vector<MyMatrix<T>> l_N = OrderLatticeNeighbors(L_Z, np, z);
+    MyMatrix<T> N1 = UniversalMatrixConversion<T, Tint>(Bp) /
+                     UniversalScalarConversion<T, Tint>(p_T);
+    if (l_N.size() != 1) {
+      std::cerr << "GENUS: OrderLatticeNeighbors gives " << l_N.size()
+                << " neighbors of a line at p=" << p << " instead of 1\n";
+      throw TerminalException{1};
+    }
+    MyMatrix<T> U = N1 * Inverse(l_N[0]);
+    if (!IsIntegralMatrix(U) || T_abs(DeterminantMat(U)) != 1) {
+      std::cerr << "GENUS: the neighbor at p=" << p
+                << " differs from that of OrderLatticeNeighbors\n";
+      throw TerminalException{1};
+    }
+    std::cerr << "GENUS: SANITY_CHECK_GENUS_ENUMERATION_EXTENSIVE, done\n";
+  }
+#endif
   return GenusNeighborBasis<T, Tint>{std::move(Bp), std::move(GramN)};
 }
 
@@ -588,311 +631,6 @@ MyMatrix<T> GenusCanonicalGram(MyMatrix<T> const &GramMat,
 }
 
 /*
-  The projective points to visit, one per orbit of the automorphism group,
-  as INDICES in the order of ProjectiveLineOfIndex. Without the orbits the
-  rank-14 enumeration would canonicalize 16383 neighbors per lattice at
-  p = 2; the orbits cut that by the order of the group acting.
-
-  Nothing of the size of the projective space is materialized: the images
-  under the generators are computed point by point through the index
-  bijection, and the visited set is one bit per point (190 MB at p = 5,
-  n = 14, where the point count is 1.5 x 10^9 and the earlier
-  materialization of the lines, the index map and one permutation table
-  per generator was the memory explosion of 2026-10-25).
-
-  Generators acting trivially on the projective space -- the scalar
-  matrices mod p, in particular -Id, which is a generator of every
-  automorphism group here -- are discarded first. When nothing remains the
-  group acts trivially, every point is its own representative, and the
-  selection says so through all = true rather than materializing
-  0, ..., n_line - 1.
- */
-struct ProjectiveLineSelection {
-  // true: every index in [0, n_line) is a representative; ListRepr empty.
-  bool all;
-  size_t n_line;
-  std::vector<size_t> ListRepr;
-  // the number of points of the orbit of ListRepr[i]
-  std::vector<size_t> ListOrbitSize;
-  size_t size() const { return all ? n_line : ListRepr.size(); }
-  size_t at(size_t i) const { return all ? i : ListRepr[i]; }
-  size_t orbit_size(size_t i) const { return all ? 1 : ListOrbitSize[i]; }
-};
-
-template <typename Tint>
-bool IsScalarModP(MyMatrix<Tint> const &eGen, T_small_prime p) {
-  int n = eGen.rows();
-  T_residue diag = ResModOf(eGen(0, 0), p);
-  for (int i = 0; i < n; i++) {
-    for (int j = 0; j < n; j++) {
-      T_residue res = ResModOf(eGen(i, j), p);
-      if (i == j && res != diag) {
-        return false;
-      }
-      if (i != j && res != 0) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
-template <typename Tint>
-ProjectiveLineSelection
-ProjectiveLineOrbitRepresentativesGeneric(
-    int n, T_small_prime p, std::vector<MyMatrix<Tint>> const &ListGen) {
-  size_t n_line = NumberProjectiveLines(n, p);
-  ProjectiveLineCoder coder(n, p);
-  // the generators reduced mod p, scalars dropped
-  std::vector<std::vector<ProjectiveLineCoder::T_coord>> ListGenRed;
-  for (auto &eGen : ListGen) {
-    if (!IsScalarModP(eGen, p)) {
-      ListGenRed.push_back(
-          coder.coords(FlattenModMatrix(ModMatrixOfMatrix(eGen, p))));
-    }
-  }
-  if (ListGenRed.empty()) {
-    return {true, n_line, {}, {}};
-  }
-  std::vector<ProjectiveLineCoder::T_coord> v(n), w(n);
-  Face status(n_line);
-  std::vector<size_t> ListRepr;
-  std::vector<size_t> ListOrbitSize;
-  std::vector<size_t> ListActive;
-  for (size_t i_line = 0; i_line < n_line; i_line++) {
-    if (status[i_line]) {
-      continue;
-    }
-    ListRepr.push_back(i_line);
-    status[i_line] = 1;
-    ListActive.push_back(i_line);
-    size_t orbit_size = 0;
-    while (!ListActive.empty()) {
-      size_t pos = ListActive.back();
-      ListActive.pop_back();
-      orbit_size++;
-      coder.decode(pos, v);
-      for (auto const &gred : ListGenRed) {
-        size_t img = coder.image(v, gred, w);
-        if (!status[img]) {
-          status[img] = 1;
-          ListActive.push_back(img);
-        }
-      }
-    }
-    ListOrbitSize.push_back(orbit_size);
-  }
-  return {false, n_line, std::move(ListRepr), std::move(ListOrbitSize)};
-}
-
-/*
-  The same at p = 2, for n <= 31, with the points as bitmasks. A point of
-  P^{n-1}(F_2) is a nonzero vector of F_2^n, the bit i of the mask being its
-  coordinate i, and the generator g acts on it as the row vector v -> v g.
-  The image is the XOR of the rows of g mod 2 over the bits of v, read with
-  one table of 256 entries per byte of the mask and per generator: ceil(n/8)
-  lookups per image, no allocation and no conversion. The generic code
-  builds the vector of every point and multiplies it in n^2 operations; at
-  rank 19 the orbits took 82% of the full expansions of a genus of 28 528
-  classes. Only the representatives are converted to the indices of
-  ProjectiveLineOfIndex. The orbits are those of the generic code, possibly
-  with other representatives and in another order.
-
-  With n_random > 0 the generators are replaced by n_random random products
-  of 20 of them, formed on the rows mod 2. They generate a subgroup H of the
-  image of the group, so an orbit of H lies in an orbit of the group and the
-  expansion over the orbits of H is still exact: an unlucky draw only splits
-  orbits, at the cost of more neighbors. On two genera of rank 16 and 19,
-  2 to 4 random products gave the orbits of the 8 to 20 generators in most
-  classes, and the orbits 3 times faster; the orbits are a negligible part of
-  an expansion, so this is disabled by default.
- */
-template <typename Tint>
-ProjectiveLineSelection
-ProjectiveLineOrbitRepresentativesP2(int n,
-                                     std::vector<MyMatrix<Tint>> const &ListGen,
-                                     int n_random, std::mt19937_64 *rng) {
-  size_t n_line = NumberProjectiveLines(n, 2);
-  int n_byte = (n + 7) / 8;
-  // the generators as the masks of their rows mod 2, the identity dropped
-  std::vector<std::vector<uint32_t>> ListRows;
-  for (auto &eGen : ListGen) {
-    if (IsScalarModP(eGen, 2)) {
-      continue;
-    }
-    std::vector<uint32_t> rows(n, 0);
-    for (int i = 0; i < n; i++) {
-      for (int j = 0; j < n; j++) {
-        if (ResModOf(eGen(i, j), static_cast<T_residue>(2)) != 0) {
-          rows[i] |= uint32_t(1) << j;
-        }
-      }
-    }
-    ListRows.push_back(std::move(rows));
-  }
-  // v (g1 g2) = (v g1) g2: the rows of g1 g2 are the images of the rows of g1
-  auto apply = [&](uint32_t mask, std::vector<uint32_t> const &rows)
-      -> uint32_t {
-    uint32_t w = 0;
-    for (int i = 0; i < n; i++) {
-      if ((mask >> i) & 1) {
-        w ^= rows[i];
-      }
-    }
-    return w;
-  };
-  if (n_random > 0 && !ListRows.empty()) {
-    std::vector<std::vector<uint32_t>> ListProd;
-    for (int k = 0; k < n_random; k++) {
-      std::vector<uint32_t> prod(n);
-      for (int i = 0; i < n; i++) {
-        prod[i] = uint32_t(1) << i;
-      }
-      for (int step = 0; step < 20; step++) {
-        std::vector<uint32_t> const &g =
-            ListRows[random_index(*rng, ListRows.size())];
-        for (int i = 0; i < n; i++) {
-          prod[i] = apply(prod[i], g);
-        }
-      }
-      bool is_identity = true;
-      for (int i = 0; i < n; i++) {
-        if (prod[i] != (uint32_t(1) << i)) {
-          is_identity = false;
-        }
-      }
-      if (!is_identity) {
-        ListProd.push_back(std::move(prod));
-      }
-    }
-    // all the products trivial: keep the generators, rather than the action
-    // of the trivial group
-    if (!ListProd.empty()) {
-      ListRows = std::move(ListProd);
-    }
-  }
-  // per generator, per byte of the mask, the XOR of the rows of the bits
-  std::vector<std::vector<uint32_t>> ListTable;
-  for (auto &rows : ListRows) {
-    std::vector<uint32_t> table(n_byte * 256, 0);
-    for (int b = 0; b < n_byte; b++) {
-      for (int x = 1; x < 256; x++) {
-        // x with its lowest set bit removed, plus the row of that bit
-        int low = __builtin_ctz(static_cast<unsigned>(x));
-        int i = 8 * b + low;
-        uint32_t row = (i < n) ? rows[i] : 0;
-        table[b * 256 + x] = table[b * 256 + (x & (x - 1))] ^ row;
-      }
-    }
-    ListTable.push_back(std::move(table));
-  }
-  if (ListTable.empty()) {
-    return {true, n_line, {}, {}};
-  }
-  auto image = [&](uint32_t mask, std::vector<uint32_t> const &table)
-      -> uint32_t {
-    uint32_t w = 0;
-    for (int b = 0; b < n_byte; b++) {
-      w ^= table[b * 256 + ((mask >> (8 * b)) & 0xff)];
-    }
-    return w;
-  };
-  // visited[mask], for the masks 1 .. 2^n - 1
-  uint32_t n_mask = static_cast<uint32_t>((uint64_t(1) << n) - 1);
-  std::vector<uint64_t> visited((uint64_t(n_mask) >> 6) + 1, 0);
-  auto is_visited = [&](uint32_t m) -> bool {
-    return (visited[m >> 6] >> (m & 63)) & 1;
-  };
-  auto set_visited = [&](uint32_t m) -> void {
-    visited[m >> 6] |= uint64_t(1) << (m & 63);
-  };
-  std::vector<size_t> ListRepr;
-  std::vector<size_t> ListOrbitSize;
-  std::vector<uint32_t> ListActive;
-  ModVector v(n);
-  for (uint32_t m0 = 1; m0 <= n_mask; m0++) {
-    if (is_visited(m0)) {
-      continue;
-    }
-    for (int i = 0; i < n; i++) {
-      v[i] = (m0 >> i) & 1;
-    }
-    ListRepr.push_back(IndexOfProjectiveLine(v, 2));
-    set_visited(m0);
-    ListActive.push_back(m0);
-    size_t orbit_size = 0;
-    while (!ListActive.empty()) {
-      uint32_t m = ListActive.back();
-      ListActive.pop_back();
-      orbit_size++;
-      for (auto &table : ListTable) {
-        uint32_t img = image(m, table);
-        if (!is_visited(img)) {
-          set_visited(img);
-          ListActive.push_back(img);
-        }
-      }
-    }
-    ListOrbitSize.push_back(orbit_size);
-  }
-  return {false, n_line, std::move(ListRepr), std::move(ListOrbitSize)};
-}
-
-// n_random and rng: see ProjectiveLineOrbitRepresentativesP2 (p = 2 only).
-template <typename Tint>
-ProjectiveLineSelection
-ProjectiveLineOrbitRepresentatives(int n, T_small_prime p,
-                                   std::vector<MyMatrix<Tint>> const &ListGen,
-                                   int n_random = 0,
-                                   std::mt19937_64 *rng = nullptr) {
-#ifdef SANITY_CHECK_GENUS_ENUMERATION
-  CheckProjectiveLineIndexing(n, p);
-#endif
-  if (p != 2 || n > 31) {
-    return ProjectiveLineOrbitRepresentativesGeneric<Tint>(n, p, ListGen);
-  }
-  ProjectiveLineSelection sel =
-      ProjectiveLineOrbitRepresentativesP2<Tint>(n, ListGen, n_random, rng);
-#ifdef SANITY_CHECK_GENUS_ENUMERATION_EXTENSIVE
-  std::cerr << "GENUS: SANITY_CHECK_GENUS_ENUMERATION_EXTENSIVE, the orbits "
-               "at p=2 against the generic code\n";
-  ProjectiveLineSelection gen =
-      ProjectiveLineOrbitRepresentativesGeneric<Tint>(n, p, ListGen);
-  std::vector<size_t> sz1, sz2;
-  for (size_t i = 0; i < sel.size(); i++) {
-    sz1.push_back(sel.orbit_size(i));
-  }
-  for (size_t i = 0; i < gen.size(); i++) {
-    sz2.push_back(gen.orbit_size(i));
-  }
-  std::sort(sz1.begin(), sz1.end());
-  std::sort(sz2.begin(), sz2.end());
-  if (n_random == 0) {
-    if (sel.all != gen.all || sz1 != sz2) {
-      std::cerr << "GENUS: the orbits at p=2 differ from the generic ones: "
-                << sz1.size() << " against " << sz2.size() << " orbits\n";
-      throw TerminalException{1};
-    }
-  } else {
-    // the orbits of a subgroup: a partition of all the points, at least as
-    // fine as that of the group
-    size_t total = 0;
-    for (size_t i = 0; i < sel.size(); i++) {
-      total += sel.orbit_size(i);
-    }
-    if (total != NumberProjectiveLines(n, 2) || sel.size() < gen.size()) {
-      std::cerr << "GENUS: the orbits of the random products at p=2 are not "
-                << "a refinement: " << sel.size() << " orbits of total "
-                << total << " against " << gen.size() << " orbits\n";
-      throw TerminalException{1};
-    }
-  }
-  std::cerr << "GENUS: SANITY_CHECK_GENUS_ENUMERATION_EXTENSIVE, done\n";
-#endif
-  return sel;
-}
-
-/*
   The smallest prime not dividing the determinant. Taking 2 whenever the
   determinant is odd matters a great deal: the number of projective points is
   (p^n - 1)/(p - 1), so in rank 16 the choice p = 2 gives 65535 of them while
@@ -938,6 +676,51 @@ std::map<T, int> GenusIsoInvariant(MyMatrix<T> const &GramMat,
 }
 
 /*
+  The lattices over an order in the enumeration (OrderLattice.h): Hermitian
+  lattices over a CM field, quadratic lattices over a totally real field.
+  The schedules, the mass, the Hecke bookkeeping and the time limit are
+  those of the Z-lattices; what differs is held here:
+  - a class is held by its basis A in the realified space of ring, and is
+    recognized by the canonical form of the pair (G, G W^T) of
+    OrderPairOfBasis on the LLL-reduced lattice (an E-linear map preserving
+    the trace form preserves h); its automorphism group is that of the
+    pair, the unitary or orthogonal group of the lattice, whose order enters
+    the mass. The recognition of GenusMethods is not used.
+  - the neighbor primes are the prime ideals of schedule, the i-th of
+    ListPrimeUsed being the i-th of schedule (ListPrimeUsed holds the
+    rational prime under it), and the points of an expansion are the lines
+    of L / C L (LineSpaceOrbits.h) with their neighbors
+    (OrderLatticeNeighbors), several for a line at an inert or ramified
+    prime: the counts of the Hecke bookkeeping are those of the pairs (line,
+    neighbor), the neighbors of L at P being in bijection with those pairs.
+    The bookkeeping needs the neighbor relation to be symmetric: at a split
+    prime the neighbors at P are the reversed edges of those at conj(P), so
+    it is not done there (hecke_at).
+  - f_check_class and f_check_neighbor, when set, check a new class and a
+    neighbor (the local symbols, HermitianEnumeration.h): the symbols are
+    not known to the enumeration.
+ */
+template <typename T, typename Tint> struct GenusOrderData {
+  NumberFieldOrder<T, Tint> const *ord;
+  RealifiedRing<T, Tint> const *ring;
+  MyMatrix<T> B_T;
+  MyMatrix<T> W_T;
+  NeighborPrimeSchedule<T, Tint> schedule;
+  std::function<void(OrderLattice<T, Tint> const &)> f_check_class;
+  std::function<void(OrderLattice<T, Tint> const &,
+                     OrderLattice<T, Tint> const &,
+                     std::vector<PrimeIdeal<Tint>> const &)>
+      f_check_neighbor;
+  GenusOrderData(NumberFieldOrder<T, Tint> const &_ord,
+                 RealifiedRing<T, Tint> const &_ring, MyMatrix<T> const &A_seed,
+                 Tint const &max_prime)
+      : ord(&_ord), ring(&_ring),
+        B_T(UniversalMatrixConversion<T, Tint>(_ring.B)),
+        W_T(UniversalMatrixConversion<T, Tint>(_ring.W)),
+        schedule(_ord, OrderLatticeOfBasis(_ord, _ring, A_seed), max_prime) {}
+};
+
+/*
   The state of an enumeration, shared by the two neighbor schedules: the
   classes found so far with their automorphism data, the structure that
   recognizes a known class, and the accumulated mass. The two operations on
@@ -971,6 +754,12 @@ struct GenusEnumerationState {
   // classes by their BV invariant (Invariant)
   std::map<LatticeBVInvariant<T>, std::vector<size_t>> MapBucketBV;
   std::map<LatticeBVInvariant<T>, size_t> MapBV;
+  // Lattices over an order (see GenusOrderData): its data, nullptr for the
+  // Z-lattices, the bases of the classes, and the classes by the canonical
+  // pair (G, W) of their basis.
+  GenusOrderData<T, Tint> *order_data = nullptr;
+  std::vector<MyMatrix<T>> ListBasisWork;
+  std::map<std::pair<MyMatrix<T>, MyMatrix<T>>, size_t> MapCanonicPair;
   std::vector<MyMatrix<T>> ListGramWork;
   // The automorphism data is kept alongside: it is the expensive part, it is
   // needed twice (the order for the mass, the generators for the orbits of
@@ -1101,9 +890,14 @@ struct GenusEnumerationState {
 
   // Records a new class and its automorphism data; returns its index.
   size_t add(MyMatrix<T> const &StoreGram,
-             LatticeAutInfo<T, Tint, Tgroup> const &info) {
+             LatticeAutInfo<T, Tint, Tgroup> const &info,
+             MyMatrix<T> const *basis = nullptr) {
     size_t idx = result.ListGram.size();
     result.ListGram.push_back(StoreGram);
+    if (basis) {
+      result.ListBasis.push_back(*basis);
+      ListBasisWork.push_back(*basis);
+    }
     result.ListAutOrder.push_back(info.order);
     result.accumulated_mass +=
         Tmass(1) / UniversalScalarConversion<Tmass, TintGroup>(info.order);
@@ -1197,16 +991,160 @@ struct GenusEnumerationState {
     return {true, idx_new};
   }
 
-  // The number of points of the class pos giving a neighbor at p, from the
-  // orbits ListRepr of its automorphism group.
-  size_t count_points(T_small_prime p, ProjectiveLineSelection const &ListRepr,
-                      MyMatrix<Tint> const &G_int) const {
-    size_t n_point = 0;
-    for (size_t i_orbit = 0; i_orbit < ListRepr.size(); i_orbit++) {
-      ModVector eLine = ProjectiveLineOfIndex(n, p, ListRepr.at(i_orbit));
-      if (GenusNeighborLineData(G_int, eLine, p)) {
-        n_point += ListRepr.orbit_size(i_orbit);
+  // The class of the lattice of basis A_in over an order (see
+  // GenusOrderData), known or added.
+  std::pair<bool, size_t> insert_basis(MyMatrix<T> const &A_in) {
+    GenusOrderData<T, Tint> const &od = *order_data;
+    LLLreduction<T, Tint> rec = LLLreducedBasis<T, Tint>(
+        MyMatrix<T>(A_in * od.B_T * A_in.transpose()), os);
+    MyMatrix<T> A = UniversalMatrixConversion<T, Tint>(rec.Pmat) * A_in;
+    std::vector<MyMatrix<T>> l_mat = OrderPairOfBasis(*od.ring, A);
+    MyMatrix<Tint> Pc = ComputeCanonicalFormMultiple<T, Tint, Tgroup>(l_mat, os);
+    MyMatrix<T> Pc_T = UniversalMatrixConversion<T, Tint>(Pc);
+    MyMatrix<T> Ac = Pc_T * A;
+    MyMatrix<T> GramC = Ac * od.B_T * Ac.transpose();
+    auto [iter, is_new] = MapCanonicPair.try_emplace(
+        std::make_pair(GramC, MyMatrix<T>(Ac * od.W_T * Inverse(Ac))), 0);
+    if (!is_new) {
+      return {false, iter->second};
+    }
+    IntAutomorphismGroup<Tint, Tgroup> aut =
+        ArithmeticAutomorphismGroupMultiple<T, Tint, Tgroup>(l_mat, os);
+    LatticeAutInfo<T, Tint, Tgroup> info;
+    info.order = aut.order;
+    // the generators on the coordinates of Ac
+    MyMatrix<T> Pc_inv = Inverse(Pc_T);
+    for (auto const &g : aut.ListGen) {
+      MyMatrix<T> gc = Pc_T * UniversalMatrixConversion<T, Tint>(g) * Pc_inv;
+      info.ListGenMat.push_back(UniversalMatrixConversion<Tint, T>(gc));
+    }
+    if (od.f_check_class) {
+      od.f_check_class(OrderLatticeOfBasis(*od.ord, *od.ring, Ac));
+    }
+    iter->second = add(GramC, info, &Ac);
+    return {true, iter->second};
+  }
+
+  // The next prime of the iterate and random_walk schedules: the prime
+  // after the last one for the Z-lattices; over an order the next neighbor
+  // prime (its rational prime is returned), nothing when there is none.
+  std::optional<Tint> next_prime() {
+    std::vector<Tint> const &l_used = result.ListPrimeUsed;
+    if (order_data) {
+      return order_data->schedule.ell_of(l_used.size());
+    }
+    return l_used.empty() ? Tint(2) : NextPrime(l_used.back());
+  }
+
+  // Whether the Hecke bookkeeping is done at the i-th prime: not at a split
+  // prime of an order (see GenusOrderData).
+  bool hecke_at(size_t i_prime) const {
+    if (!hecke) {
+      return false;
+    }
+    return !order_data || order_data->schedule.l_np[i_prime].P.type !=
+                              PrimeIdealType::Split;
+  }
+
+  // The class of the lattice of basis A_in over an order, with a random
+  // line at the first neighbor prime: the insertions of its neighbors, none
+  // when the line has none.
+  template <typename Tengine>
+  std::vector<std::pair<bool, size_t>> random_order_neighbors(size_t pos,
+                                                              Tengine &engine) {
+    GenusOrderData<T, Tint> const &od = *order_data;
+    ExpansionSite site;
+    site.A = ListBasisWork[pos];
+    site.L = OrderLatticeOfBasis(*od.ord, *od.ring, site.A);
+    site.ls = OrderLineSpaceOf(*site.L, od.schedule.l_np[0].C);
+    size_t idx = random_index(engine, site.ls->n_line());
+    std::vector<std::pair<bool, size_t>> l_ins;
+    for (auto const &A_n : site_neighbors(site, 0, idx)) {
+      l_ins.push_back(insert_basis(A_n));
+      if (is_finished()) {
+        break;
       }
+    }
+    return l_ins;
+  }
+
+  /*
+    The lines of the class pos at the i-th prime p, one per orbit of its
+    automorphism group (with the random generators of
+    orbit_random_generators when random_gens), and what their neighbors
+    need: for a Z-lattice its Gram matrix and p, for a lattice over an
+    order the lattice, its basis and its line space at the i-th neighbor
+    prime.
+   */
+  struct ExpansionSite {
+    ProjectiveLineSelection sel;
+    T_small_prime p_u = 0;
+    MyMatrix<Tint> G_int;
+    MyMatrix<T> A;
+    std::optional<OrderLattice<T, Tint>> L;
+    std::optional<OrderLineSpace> ls;
+  };
+
+  ExpansionSite get_site(size_t pos, Tint const &p, size_t i_prime,
+                         bool random_gens) {
+    ExpansionSite site;
+    std::vector<MyMatrix<Tint>> const &ListGenMat = ListAutInfo[pos].ListGenMat;
+    if (order_data) {
+      site.A = ListBasisWork[pos];
+      site.L = OrderLatticeOfBasis(*order_data->ord, *order_data->ring, site.A);
+      site.ls = OrderLineSpaceOf(*site.L, order_data->schedule.l_np[i_prime].C);
+      site.sel = LineSpaceOrbitRepresentatives(*site.ls, ListGenMat);
+      return site;
+    }
+    site.p_u = UniversalScalarConversion<T_small_prime, Tint>(p);
+    site.G_int = UniversalMatrixConversion<Tint, T>(ListGramWork[pos]);
+    site.sel = random_gens
+                   ? ProjectiveLineOrbitRepresentatives<Tint>(
+                         n, site.p_u, ListGenMat,
+                         methods.orbit_random_generators, &orbit_rng)
+                   : ProjectiveLineOrbitRepresentatives<Tint>(n, site.p_u,
+                                                              ListGenMat);
+    return site;
+  }
+
+  // The neighbors of the line idx of a site over an order, as bases in the
+  // realified space, checked by f_check_neighbor when it is set.
+  std::vector<MyMatrix<T>> site_neighbors(ExpansionSite const &site,
+                                          size_t i_prime, size_t idx) {
+    GenusOrderData<T, Tint> const &od = *order_data;
+    std::vector<MyMatrix<T>> l_A;
+    for (auto const &Bn :
+         OrderLatticeNeighbors(*site.L, od.schedule.l_np[i_prime],
+                               site.ls->line_vector(idx))) {
+      MyMatrix<T> A_n = Bn * site.A;
+      if (od.f_check_neighbor) {
+        od.f_check_neighbor(*site.L, OrderLatticeOfBasis(*od.ord, *od.ring, A_n),
+                            od.schedule.l_above[i_prime]);
+      }
+      l_A.push_back(std::move(A_n));
+    }
+    return l_A;
+  }
+
+  // The number of points of a site giving a neighbor, from the orbits of
+  // its automorphism group: the lines with a neighbor for a Z-lattice, the
+  // pairs (line, neighbor) over an order (see GenusOrderData).
+  size_t count_points(ExpansionSite const &site, size_t i_prime) {
+    size_t n_point = 0;
+    for (size_t i_orbit = 0; i_orbit < site.sel.size(); i_orbit++) {
+      size_t n_here = 0;
+      if (order_data) {
+        n_here = OrderLatticeNeighbors(*site.L,
+                                       order_data->schedule.l_np[i_prime],
+                                       site.ls->line_vector(site.sel.at(i_orbit)))
+                     .size();
+      } else {
+        ModVector eLine = ProjectiveLineOfIndex(n, site.p_u, site.sel.at(i_orbit));
+        if (GenusNeighborLineData(site.G_int, eLine, site.p_u)) {
+          n_here = 1;
+        }
+      }
+      n_point += n_here * site.sel.orbit_size(i_orbit);
     }
     return n_point;
   }
@@ -1218,11 +1156,8 @@ struct GenusEnumerationState {
       hecke_npoint.resize(i_prime + 1);
     }
     if (!hecke_npoint[i_prime]) {
-      T_small_prime p_u = UniversalScalarConversion<T_small_prime, Tint>(p);
-      MyMatrix<Tint> G_int = UniversalMatrixConversion<Tint, T>(ListGramWork[pos]);
-      ProjectiveLineSelection ListRepr = ProjectiveLineOrbitRepresentatives<Tint>(
-          n, p_u, ListAutInfo[pos].ListGenMat);
-      hecke_npoint[i_prime] = count_points(p_u, ListRepr, G_int);
+      ExpansionSite site = get_site(pos, p, i_prime, false);
+      hecke_npoint[i_prime] = count_points(site, i_prime);
     }
     return *hecke_npoint[i_prime];
   }
@@ -1255,6 +1190,9 @@ struct GenusEnumerationState {
                  : GenusExpansionOrder::Aut;
     }
     n_pick++;
+    if (kind == GenusExpansionOrder::Deficit && !hecke_at(i_prime)) {
+      kind = GenusExpansionOrder::Aut;
+    }
     if (kind == GenusExpansionOrder::Creation) {
       return unexpanded[0];
     }
@@ -1293,17 +1231,15 @@ struct GenusEnumerationState {
 
   template <typename Fnew>
   void expand_at(size_t pos, Tint const &p, size_t i_prime, Fnew f_new) {
-    // the lines and the neighbors are in residues modulo p
-    T_small_prime p_u = UniversalScalarConversion<T_small_prime, Tint>(p);
-    MyMatrix<T> GramMat = ListGramWork[pos];
-    std::vector<MyMatrix<Tint>> const &ListGenMat = ListAutInfo[pos].ListGenMat;
-    MyMatrix<Tint> G_int = UniversalMatrixConversion<Tint, T>(GramMat);
 #ifdef TIMINGS_GENUS_ENUMERATION
     MicrosecondTime time_orb;
 #endif
-    ProjectiveLineSelection ListRepr =
-        ProjectiveLineOrbitRepresentatives<Tint>(
-            n, p_u, ListGenMat, methods.orbit_random_generators, &orbit_rng);
+    ExpansionSite site = get_site(pos, p, i_prime, true);
+    // the lines and the neighbors are in residues modulo p
+    T_small_prime p_u = site.p_u;
+    MyMatrix<Tint> const &G_int = site.G_int;
+    ProjectiveLineSelection const &ListRepr = site.sel;
+    bool hecke_p = hecke_at(i_prime);
 #ifdef TIMINGS_GENUS_ENUMERATION
     os << "|GENUS: ProjectiveLineOrbits|=" << time_orb << "\n";
 #endif
@@ -1315,7 +1251,7 @@ struct GenusEnumerationState {
     Tmass order_mass =
         UniversalScalarConversion<Tmass, TintGroup>(result.ListAutOrder[pos]);
     [[maybe_unused]] bool would_skip = false;
-    if (hecke) {
+    if (hecke_p) {
       if (hecke_in.size() <= i_prime) {
         hecke_in.resize(i_prime + 1);
       }
@@ -1323,7 +1259,7 @@ struct GenusEnumerationState {
       // the points of the lattice that give a neighbor
       size_t n_point = n_point_genus(pos, p, i_prime);
 #ifdef SANITY_CHECK_GENUS_ENUMERATION
-      size_t n_point_here = count_points(p_u, ListRepr, G_int);
+      size_t n_point_here = count_points(site, i_prime);
       if (n_point_here != n_point) {
         std::cerr << "GENUS: lattice " << (pos + 1) << " has " << n_point_here
                   << " points giving a neighbor at p=" << p
@@ -1360,11 +1296,32 @@ struct GenusEnumerationState {
     std::map<size_t, size_t> row;
     // the representatives are indices; the line vectors are instantiated
     // one at a time, so nothing of the size of the projective space exists
+    auto record = [&](std::pair<bool, size_t> const &pair,
+                      size_t i_orbit) -> void {
+      if (hecke_p) {
+        row[pair.second] += ListRepr.orbit_size(i_orbit);
+      }
+      if (pair.first) {
+        result.ListNewClassPerPrime[i_prime]++;
+        f_new(pair.second);
+      }
+    };
     for (size_t i_orbit = 0; i_orbit < ListRepr.size(); i_orbit++) {
 #ifdef DEBUG_GENUS_ENUMERATION
       os << "GENUS: lattice " << (pos + 1) << " orbit " << (i_orbit + 1)
          << " / " << ListRepr.size() << "\n";
 #endif
+      if (order_data) {
+        for (auto const &A_n :
+             site_neighbors(site, i_prime, ListRepr.at(i_orbit))) {
+          result.n_neighbor_full++;
+          record(insert_basis(A_n), i_orbit);
+          if (is_finished()) {
+            return;
+          }
+        }
+        continue;
+      }
       ModVector eLine = ProjectiveLineOfIndex(n, p_u, ListRepr.at(i_orbit));
       std::optional<MyMatrix<T>> opt =
           GenusNeighbor<T, Tint>(G_int, eLine, p_u, os);
@@ -1391,20 +1348,14 @@ struct GenusEnumerationState {
             f_route ? f_route(*opt, pos, i_prime, ListRepr.orbit_size(i_orbit))
                     : std::optional<std::pair<bool, size_t>>(insert_index(*opt));
         if (opt_pair) {
-          if (hecke) {
-            row[opt_pair->second] += ListRepr.orbit_size(i_orbit);
-          }
-          if (opt_pair->first) {
-            result.ListNewClassPerPrime[i_prime]++;
-            f_new(opt_pair->second);
-          }
+          record(*opt_pair, i_orbit);
         }
         if (is_finished()) {
           return;
         }
       }
     }
-    if (hecke) {
+    if (hecke_p) {
       std::vector<Tmass> &vin = hecke_in[i_prime];
       vin.resize(ListGramWork.size(), Tmass(0));
       for (auto &kv : row) {
@@ -1525,8 +1476,11 @@ void GenusEnumerationIterate(GenusEnumerationState<T, Tint, Tgroup> &state) {
       }
     }
     if (i_work == ListPrimeUsed.size()) {
-      Tint p_new =
-          ListPrimeUsed.empty() ? Tint(2) : NextPrime(ListPrimeUsed.back());
+      std::optional<Tint> opt_p = state.next_prime();
+      if (!opt_p) {
+        break;
+      }
+      Tint p_new = *opt_p;
       ListPrimeUsed.push_back(p_new);
       result.ListNewClassPerPrime.push_back(0);
       is_expanded.push_back(std::vector<bool>(n_class, false));
@@ -1623,8 +1577,14 @@ void GenusEnumerationRandomWalk(GenusEnumerationState<T, Tint, Tgroup> &state,
   // The primes of the walk. At p = 2 the lines are drawn uniformly and most
   // of them give a neighbor; at an odd prime only about one line in p is
   // isotropic, so the isotropic ones are drawn directly.
+  // Over an order the walk is at the first neighbor prime
+  // (random_order_neighbors), and walk_primes is not used.
   std::vector<T_small_prime> walk_primes;
-  if (rw.walk_prime_max <= Tint(2)) {
+  if (state.order_data) {
+    if (!state.order_data->schedule.ell_of(0)) {
+      return;
+    }
+  } else if (rw.walk_prime_max <= Tint(2)) {
     walk_primes.push_back(2);
   } else {
     T det = DeterminantMat(state.ListGramWork[0]);
@@ -1638,7 +1598,7 @@ void GenusEnumerationRandomWalk(GenusEnumerationState<T, Tint, Tgroup> &state,
       }
     }
   }
-  if (walk_primes.empty()) {
+  if (walk_primes.empty() && !state.order_data) {
     std::cerr << "GENUS: no prime of [" << rw.walk_prime_min << ", "
               << rw.walk_prime_max << "] for the random walk does not divide "
               << "2 det\n";
@@ -1663,7 +1623,9 @@ void GenusEnumerationRandomWalk(GenusEnumerationState<T, Tint, Tgroup> &state,
   auto random_walk = [&](size_t pos) -> void {
     result.n_walk++;
     MyMatrix<Tint> G_int =
-        UniversalMatrixConversion<Tint, T>(state.ListGramWork[pos]);
+        state.order_data
+            ? MyMatrix<Tint>()
+            : UniversalMatrixConversion<Tint, T>(state.ListGramWork[pos]);
     size_t log_order = GenusRandomWalkLogOrder(result.ListAutOrder[pos]);
     size_t bound = std::max(
         size_t(1), static_cast<size_t>(std::ceil(rw.hits_factor *
@@ -1672,6 +1634,27 @@ void GenusEnumerationRandomWalk(GenusEnumerationState<T, Tint, Tgroup> &state,
     size_t n_hit = 0;
     size_t n_failed = 0;
     while (n_hit < bound && n_failed < max_failed) {
+      if (state.order_data) {
+        std::vector<std::pair<bool, size_t>> l_ins =
+            state.random_order_neighbors(pos, engine);
+        if (l_ins.empty()) {
+          n_failed++;
+          continue;
+        }
+        for (auto const &pair : l_ins) {
+          result.n_neighbor_random++;
+          if (pair.first) {
+            result.n_new_random++;
+            pending.push_back(pair.second);
+          } else {
+            n_hit++;
+          }
+        }
+        if (state.is_finished()) {
+          return;
+        }
+        continue;
+      }
       // with one prime no draw, so that the p = 2 walk keeps its sequence
       T_small_prime p =
           (walk_primes.size() == 1)
@@ -1750,8 +1733,11 @@ void GenusEnumerationRandomWalk(GenusEnumerationState<T, Tint, Tgroup> &state,
       }
     }
     if (i_work == ListPrimeUsed.size()) {
-      Tint p_new =
-          ListPrimeUsed.empty() ? Tint(2) : NextPrime(ListPrimeUsed.back());
+      std::optional<Tint> opt_p = state.next_prime();
+      if (!opt_p) {
+        break;
+      }
+      Tint p_new = *opt_p;
       ListPrimeUsed.push_back(p_new);
       result.ListNewClassPerPrime.push_back(0);
       is_expanded.push_back(std::vector<bool>(n_class, false));

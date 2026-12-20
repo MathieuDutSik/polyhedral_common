@@ -46,18 +46,18 @@
   are then a union of orbits of the local unitary group. At a split prime
   the condition is empty (all the lines), at an inert or odd ramified
   prime it is h(x, x) in P. At a prime level the lines are those of the projective space of
-  L / P L (HermLineSpace); otherwise they are enumerated in L / n L and
+  L / P L (OrderLineSpace); otherwise they are enumerated in L / n L and
   keyed by the Hermite normal form of O x + n L.
 
   The Hecke operator T_P at a prime P of E where the genus is unimodular:
   the entry (L_i, O) -> (L_j, O') counts the pairs (x, l), x a line of
-  L_i / C L_i and M one of its neighbors (HermitianNeighbor.h: one for a
+  L_i / C L_i and M one of its neighbors (OrderLatticeNeighbor.h: one for a
   split prime, several for an inert or ramified one) with M ~ L_j, l a line
   of O carried into O' by the isometry M -> L_j (M and L_i agree away from
   P, so M / N M = L_i / N L_i). Summed over the orbits X of U(L_i) on the
   lines, it is |X| / |O| times the number of l in O sent to O'. The
   neighbors are recognized by the decision tree of LatticeInvariantFamily.h
-  on the pairs (G, G Omega^T) of HermPairOfBasis, which separates the
+  on the pairs (G, G Omega^T) of OrderPairOfBasis, which separates the
   Hermitian classes. The adjoint of T_P for the inner product |O| / |U(L)|
   of the states is T_conj(P): T_P is self-adjoint at an inert or ramified
   prime, and T_P, T_conj(P) are both computed at a split one.
@@ -83,11 +83,11 @@
     (the classification of Hermitian spaces)
  */
 
-// The pair of HermPairOfBasis in Tint (both are integral).
+// The pair of OrderPairOfBasis in Tint (both are integral).
 template <typename T, typename Tint>
 std::pair<MyMatrix<Tint>, MyMatrix<Tint>>
-HermPairOfBasisInt(RealifiedRing<T, Tint> const &ring, MyMatrix<T> const &A) {
-  std::vector<MyMatrix<T>> l_mat = HermPairOfBasis(ring, A);
+OrderPairOfBasisInt(RealifiedRing<T, Tint> const &ring, MyMatrix<T> const &A) {
+  std::vector<MyMatrix<T>> l_mat = OrderPairOfBasis(ring, A);
   return {UniversalMatrixConversion<Tint, T>(l_mat[0]),
           UniversalMatrixConversion<Tint, T>(l_mat[1])};
 }
@@ -156,14 +156,14 @@ HermLevel<Tint> HermGetLevel(NumberFieldOrder<T, Tint> const &ord,
 // Whether h(x, x) is in the ideal of l_tau at the primes of n (Tr(n), or I
 // after HermLevelOfLattice): x is isotropic mod n.
 template <typename T, typename Tint>
-bool HermLevelIsotropic(HermLatticeData<T, Tint> const &L,
+bool HermLevelIsotropic(OrderLattice<T, Tint> const &L,
                         HermLevel<Tint> const &lev, std::vector<int64_t> const &z) {
   int n = L.n();
   MyVector<Tint> x(n);
   for (int k = 0; k < n; k++) {
     x(k) = UniversalScalarConversion<Tint, int64_t>(z[k]);
   }
-  MyVector<T> hxx = L.herm(x, x);
+  MyVector<T> hxx = L.form(x, x);
   for (size_t i = 0; i < lev.l_prime.size(); i++) {
     if (PrimeIdealVal<T, Tint>(*L.ord, lev.l_prime[i], hxx) < lev.l_tau[i]) {
       return false;
@@ -192,11 +192,11 @@ bool HermLevelIsotropic(HermLatticeData<T, Tint> const &L,
   The function replaces the valuations l_tau of Tr(n) by those of I.
  */
 template <typename T, typename Tint>
-HermLevel<Tint> HermLevelOfLattice(HermLatticeData<T, Tint> const &L,
+HermLevel<Tint> HermLevelOfLattice(OrderLattice<T, Tint> const &L,
                                    HermLevel<Tint> const &lev) {
   HermLevel<Tint> res = lev;
   int n = L.n();
-  MyMatrix<Tint> nL = HermIdealTimesLattice(L, lev.ideal);
+  MyMatrix<Tint> nL = OrderIdealTimesLattice(L, lev.ideal);
   auto lower = [&](MyVector<T> const &x) -> void {
     for (size_t i = 0; i < res.l_prime.size(); i++) {
       res.l_tau[i] = std::min(res.l_tau[i],
@@ -205,11 +205,11 @@ HermLevel<Tint> HermLevelOfLattice(HermLatticeData<T, Tint> const &L,
   };
   // Tr h(u, v) = h(u, v) + h(v, u), as elements of E
   auto tr_h = [&](MyVector<Tint> const &u, MyVector<Tint> const &v) -> MyVector<T> {
-    return L.herm(u, v) + L.herm(v, u);
+    return L.form(u, v) + L.form(v, u);
   };
   for (int a = 0; a < nL.rows(); a++) {
     MyVector<Tint> ya = GetMatrixRow(nL, a);
-    lower(L.herm(ya, ya));
+    lower(L.form(ya, ya));
     for (int b = a + 1; b < nL.rows(); b++) {
       lower(tr_h(ya, GetMatrixRow(nL, b)));
     }
@@ -230,7 +230,7 @@ HermLevel<Tint> HermLevelOfLattice(HermLatticeData<T, Tint> const &L,
  */
 struct HermLevelSpace {
   bool general = false;
-  HermLineSpace ls;
+  OrderLineSpace ls;
   int n = 0;
   int64_t M = 1;
   // n L in the coordinates of L, the multiplications by the basis of O_E,
@@ -272,13 +272,13 @@ struct HermLevelSpace {
 };
 
 template <typename T, typename Tint>
-HermLevelSpace HermGetLevelSpace(HermLatticeData<T, Tint> const &L,
+HermLevelSpace HermGetLevelSpace(OrderLattice<T, Tint> const &L,
                                  HermLevel<Tint> const &lev) {
   HermLevelSpace res;
   int n = L.n();
   res.n = n;
   if (lev.is_prime()) {
-    res.ls = HermGetLineSpace(L, lev.l_prime[0]);
+    res.ls = OrderLineSpaceOf(L, lev.l_prime[0]);
     return res;
   }
   res.general = true;
@@ -291,7 +291,7 @@ HermLevelSpace HermGetLevelSpace(HermLatticeData<T, Tint> const &L,
   }
   int64_t M = UniversalScalarConversion<int64_t, Tint>(lev.norm);
   res.M = M;
-  MyMatrix<Tint> nL = HermIdealTimesLattice(L, lev.ideal);
+  MyMatrix<Tint> nL = OrderIdealTimesLattice(L, lev.ideal);
   for (int i = 0; i < nL.rows(); i++) {
     std::vector<int64_t> r(n);
     for (int j = 0; j < n; j++) {
@@ -357,7 +357,7 @@ HermLevelSpace HermGetLevelSpace(HermLatticeData<T, Tint> const &L,
   line (the caller reports it).
  */
 template <typename T, typename Tint>
-AmfZLevelData HermAmfLevelOrbits(HermLatticeData<T, Tint> const &L,
+AmfZLevelData HermAmfLevelOrbits(OrderLattice<T, Tint> const &L,
                                  HermLevelSpace const &ls,
                                  HermLevel<Tint> const &lev,
                                  std::vector<MyMatrix<Tint>> const &l_gen) {
@@ -444,7 +444,7 @@ AmfZLevelData HermAmfLevelOrbits(HermLatticeData<T, Tint> const &L,
   The other cases are not done. max_vectors bounds the transversal.
  */
 template <typename T, typename Tint>
-void HermLevelLocalMerges(HermLatticeData<T, Tint> const &L, size_t j,
+void HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
                           HermLevelSpace const &ls, HermLevel<Tint> const &lev,
                           AmfZLevelData const &data, size_t max_vectors,
                           std::vector<std::array<size_t, 3>> &merges) {
@@ -458,7 +458,7 @@ void HermLevelLocalMerges(HermLatticeData<T, Tint> const &L, size_t j,
   }
   size_t n_prime = lev.l_prime.size();
   for (size_t i = 0; i < n_prime; i++) {
-    if (!HermIsUnimodularAt(L, lev.l_prime[i].ell)) {
+    if (!OrderLatticeIsUnimodularAt(L, lev.l_prime[i].ell)) {
       std::cerr << "AMFH: LevelBlocks needs the lattice unimodular at the "
                    "level prime " << lev.l_prime[i].name << "\n";
       throw TerminalException{1};
@@ -541,7 +541,7 @@ void HermLevelLocalMerges(HermLatticeData<T, Tint> const &L, size_t j,
       throw TerminalException{1};
     }
     int64_t modM = UniversalScalarConversion<int64_t, Tint>(levM.norm);
-    MyMatrix<Tint> PML = HermIdealTimesLattice(L, levM.ideal);
+    MyMatrix<Tint> PML = OrderIdealTimesLattice(L, levM.ideal);
     std::vector<std::vector<int64_t>> rows;
     for (int r = 0; r < PML.rows(); r++) {
       std::vector<int64_t> row(n);
@@ -602,14 +602,14 @@ void HermLevelLocalMerges(HermLatticeData<T, Tint> const &L, size_t j,
       for (int b = 0; b < n; b++) {
         MyVector<Tint> eb = ZeroVector<Tint>(n);
         eb(b) = 1;
-        ws = std::min(ws, PrimeIdealVal<T, Tint>(ord, P, L.herm(eb, s0)));
+        ws = std::min(ws, PrimeIdealVal<T, Tint>(ord, P, L.form(eb, s0)));
       }
       if (ws != 0) {
         continue;
       }
       MyVector<Tint> s = a * s0;
       MyVector<T> s_T = UniversalVectorConversion<T, Tint>(s);
-      MyVector<T> sigma0 = L.herm(s, s) / T(2);
+      MyVector<T> sigma0 = L.form(s, s) / T(2);
       int vsig0 = PrimeIdealVal<T, Tint>(ord, P, sigma0);
       for (int w = 0; w > -k; w--) {
         int prec = k + 2 * w;
@@ -651,7 +651,7 @@ void HermLevelLocalMerges(HermLatticeData<T, Tint> const &L, size_t j,
           for (int b = 0; b < n; b++) {
             MyVector<Tint> eb = ZeroVector<Tint>(n);
             eb(b) = 1;
-            MyVector<T> cb = divide(L.herm(eb, s), sigma);
+            MyVector<T> cb = divide(L.form(eb, s), sigma);
             MyVector<T> img = mult_T(cb).transpose() * s_T;
             for (int c3 = 0; c3 < n; c3++) {
               S(b, c3) -= img(c3);
@@ -720,7 +720,7 @@ void HermLevelLocalMerges(HermLatticeData<T, Tint> const &L, size_t j,
   prime every space of rank >= 2 is isotropic.
  */
 template <typename T, typename Tint>
-bool HermLocalIsotropic(HermLatticeData<T, Tint> const &L,
+bool HermLocalIsotropic(OrderLattice<T, Tint> const &L,
                         PrimeIdeal<Tint> const &P) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
   int m = L.n() / ord.deg;
@@ -775,7 +775,7 @@ bool HermLocalIsotropic(HermLatticeData<T, Tint> const &L,
   is run under the sanity check, which then requires it to find nothing.
  */
 template <typename T, typename Tint>
-std::vector<uint8_t> HermLevelOrbitIsotropic(HermLatticeData<T, Tint> const &L,
+std::vector<uint8_t> HermLevelOrbitIsotropic(OrderLattice<T, Tint> const &L,
                                              HermLevelSpace const &ls,
                                              HermLevel<Tint> const &lev,
                                              AmfZLevelData const &data,
@@ -812,8 +812,8 @@ std::vector<uint8_t> HermLevelOrbitIsotropic(HermLatticeData<T, Tint> const &L,
     // a transversal of P^k L / P^T L: the box of the diagonal of the key of
     // P^T L in the coordinates of P^k L, the quotient being killed by
     // N(P^(T - k))
-    MyMatrix<Tint> Bk = HermIdealTimesLattice(L, HermGetLevel<T, Tint>(ord, {P}, {k}).ideal);
-    MyMatrix<Tint> BT = HermIdealTimesLattice(L, HermGetLevel<T, Tint>(ord, {P}, {T_val}).ideal);
+    MyMatrix<Tint> Bk = OrderIdealTimesLattice(L, HermGetLevel<T, Tint>(ord, {P}, {k}).ideal);
+    MyMatrix<Tint> BT = OrderIdealTimesLattice(L, HermGetLevel<T, Tint>(ord, {P}, {T_val}).ideal);
     Tint mod_q = HermGetLevel<T, Tint>(ord, {P}, {T_val - k}).norm;
     if (mod_q >= Tint(1L << 31)) {
       std::cerr << "AMFH: LevelBlocks, the norm " << mod_q << " of P^"
@@ -865,7 +865,7 @@ std::vector<uint8_t> HermLevelOrbitIsotropic(HermLatticeData<T, Tint> const &L,
             }
           }
         }
-        if (PrimeIdealVal<T, Tint>(ord, P, L.herm(x, x)) >= T_val) {
+        if (PrimeIdealVal<T, Tint>(ord, P, L.form(x, x)) >= T_val) {
           found = true;
         }
         more = false;
@@ -901,7 +901,7 @@ template <typename T, typename Tint, typename Tgroup>
 AmfZRow<Tint> HermAmfComputeRow(NumberFieldOrder<T, Tint> const &ord,
                           RealifiedRing<T, Tint> const &ring,
                           std::vector<MyMatrix<T>> const &l_basis, size_t i,
-                          HermNeighborPrime<T, Tint> const &np,
+                          NeighborPrime<T, Tint> const &np,
                           InvariantFamily<Tint> const &family,
                           std::vector<MyMatrix<Tint>> const &l_gen_i,
                           std::optional<HermLevel<Tint>> const &N,
@@ -909,13 +909,13 @@ AmfZRow<Tint> HermAmfComputeRow(NumberFieldOrder<T, Tint> const &ord,
                           std::vector<AmfZLevelData> const &level,
                           std::ostream &os) {
   MyMatrix<T> const &A_i = l_basis[i];
-  HermLatticeData<T, Tint> L = HermLatticeOfBasis(ord, ring, A_i);
+  OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, A_i);
   int n = L.n();
 #ifdef TIMINGS_ALGEBRAIC_MODULAR_FORMS_HERM
   MicrosecondTime time;
 #endif
-  HermLineSpace ls = HermGetLineSpace(L, np.C);
-  std::vector<std::pair<size_t, size_t>> l_orbit = HermLineOrbits(ls, l_gen_i);
+  OrderLineSpace ls = OrderLineSpaceOf(L, np.C);
+  ProjectiveLineSelection l_orbit = LineSpaceOrbitRepresentatives(ls, l_gen_i);
 #ifdef TIMINGS_ALGEBRAIC_MODULAR_FORMS_HERM
   os << "|AMFH: class " << i << " " << np.P.name << " line orbits|=" << time
      << "\n";
@@ -924,12 +924,14 @@ AmfZRow<Tint> HermAmfComputeRow(NumberFieldOrder<T, Tint> const &ord,
   // |O| at the end
   std::map<std::tuple<size_t, size_t, size_t>, Tint> sums;
   AmfZRow<Tint> row;
-  for (auto const &[idx, size] : l_orbit) {
+  for (size_t i_orbit = 0; i_orbit < l_orbit.size(); i_orbit++) {
+    size_t idx = l_orbit.at(i_orbit);
+    size_t size = l_orbit.orbit_size(i_orbit);
     Tint size_X = UniversalScalarConversion<Tint, size_t>(size);
-    for (auto const &Bn : HermNeighbors(L, np, ls.line_vector(idx))) {
+    for (auto const &Bn : OrderLatticeNeighbors(L, np, ls.line_vector(idx))) {
       row.n_neighbor += size;
       MyMatrix<T> A_M = Bn * A_i;
-      std::pair<MyMatrix<Tint>, MyMatrix<Tint>> GS = HermPairOfBasisInt(ring, A_M);
+      std::pair<MyMatrix<Tint>, MyMatrix<Tint>> GS = OrderPairOfBasisInt(ring, A_M);
       size_t j =
           family_invariant_index<Tint, Tgroup>(family, GS.first, os, GS.second);
       if (!N) {
@@ -939,8 +941,8 @@ AmfZRow<Tint> HermAmfComputeRow(NumberFieldOrder<T, Tint> const &ord,
       // An isometry Q: M -> L_j, Q {G_j, S_j} Q^T = {G_M, S_M}, then the
       // level lines of L_i in the coordinates of L_j: z -> z Bn^{-1} Q, the
       // denominators of Bn^{-1} being prime to N.
-      std::vector<MyMatrix<T>> l_j = HermPairOfBasis(ring, l_basis[j]);
-      std::vector<MyMatrix<T>> l_M = HermPairOfBasis(ring, A_M);
+      std::vector<MyMatrix<T>> l_j = OrderPairOfBasis(ring, l_basis[j]);
+      std::vector<MyMatrix<T>> l_M = OrderPairOfBasis(ring, A_M);
       std::optional<MyMatrix<Tint>> opt_iso =
           ArithmeticEquivalenceMultiple<T, Tint, Tgroup>(l_j, l_M, os);
 #ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_HERM

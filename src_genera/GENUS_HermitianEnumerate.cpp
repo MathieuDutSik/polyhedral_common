@@ -17,7 +17,9 @@
 /*
   GENUS_HermitianEnumerate: the classes of a genus of positive definite
   Hermitian lattices over a CM field, from its genus symbol
-  (HermitianGenusSymbol.h), by HermitianEnumeration.h. The field is given
+  (HermitianGenusSymbol.h), by HermitianEnumeration.h (the engine of the
+  Z-lattices, GenusEnumeration.h, with the methods of the METHOD block).
+  The field is given
   by the minimal polynomial of theta and the conjugate of theta; the mass
   of the genus is given, and the enumeration is complete when the classes
   found reach it.
@@ -63,14 +65,7 @@ The generators of H (1 for H trivial, E = Q(zeta_n))";
     BlockDATA.setListListStringValues_doc(ListListStringValues_doc);
     ListBlock["DATA"] = BlockDATA;
   }
-  {
-    std::map<std::string, std::string> ListIntValues_doc;
-    ListIntValues_doc["max_prime"] = "Default: 100\n\
-The largest rational prime under the neighbor primes";
-    SingleBlock BlockMETHOD;
-    BlockMETHOD.setListIntValues_doc(ListIntValues_doc);
-    ListBlock["METHOD"] = BlockMETHOD;
-  }
+  ListBlock["METHOD"] = OrderEnumMethodBlock();
   {
     std::map<std::string, std::string> ListStringValues_doc;
     ListStringValues_doc["OutFormat"] = "Default: GAP\n\
@@ -170,7 +165,12 @@ void process(FullNamelist const &eFull) {
   if (str_mass != "unset") {
     mass_input = ParseScalar<T>(str_mass);
   }
-  Tint max_prime(BlockMETHOD.get_int("max_prime"));
+  std::optional<OrderEnumOptions<Tint>> opt_method =
+      ReadOrderEnumOptions<Tint>(BlockMETHOD, error);
+  if (!opt_method) {
+    std::cerr << "GENUS_HermitianEnumerate: " << error << "\n";
+    throw TerminalException{1};
+  }
   std::optional<NumberFieldOrder<T, Tint>> opt_ord =
       NumberFieldOrderOfInput<T, Tint>(K, std::cerr, error);
   if (!opt_ord) {
@@ -187,7 +187,7 @@ void process(FullNamelist const &eFull) {
   std::cerr << "GENUS_HermitianEnumerate: seed of " << symbol << " built\n";
   std::optional<T> mass = mass_input;
   if (opt_F) {
-    HermLatticeData<T, Tint> L0 = HermLatticeOfBasis(ord, seed.ring, seed.basis);
+    OrderLattice<T, Tint> L0 = OrderLatticeOfBasis(ord, seed.ring, seed.basis);
     std::vector<MyMatrix<T>> Omega;
     for (auto const &O : L0.Omega) {
       Omega.push_back(UniversalMatrixConversion<T, Tint>(O));
@@ -214,7 +214,7 @@ void process(FullNamelist const &eFull) {
               << " (standard mass from numerical L-values)\n";
   }
   HermEnumResult<T, Tint> res = HermitianEnumeration<T, Tint, Tgroup>(
-      ord, seed, *mass, max_prime, std::cerr);
+      ord, seed, *mass, *opt_method, std::cerr);
   std::cerr << "GENUS_HermitianEnumerate: " << res.l_class.size()
             << " classes, mass " << res.mass << " of " << *mass
             << (res.complete ? ", complete" : ", NOT complete") << "\n";

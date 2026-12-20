@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "PrimeSets.h"
+#include "GenusEnumeration.h"
 #include "HermitianGenusSeed.h"
 #include "MassAbelianHermitian.h"
 #include "CyclotomicArithmetic.h"
@@ -22,36 +23,35 @@
 // clang-format on
 
 #ifdef DEBUG
-#define DEBUG_HERMITIAN_ENUMERATION
+# define DEBUG_HERMITIAN_ENUMERATION
 #endif
 
 #ifdef SANITY_CHECK
 # define SANITY_CHECK_HERMITIAN_ENUMERATION
 #endif
 
-#ifdef TIMINGS
-#define TIMINGS_HERMITIAN_ENUMERATION
-#endif
-
 /*
-  The enumeration of a genus of positive definite Hermitian lattices over
-  the order O_E of a CM field (NumberFieldOrder.h) by Kneser neighbors
-  (HermitianNeighbor.h), from a seed (HermitianGenusSeed.h).
+  The enumeration of a genus of positive definite lattices over the order
+  O_E of a number field with an involution (NumberFieldOrder.h): Hermitian
+  lattices over a CM field, quadratic lattices over a totally real field.
+  The seed is that of HermitianGenusSeed.h or a lattice given as input, the
+  neighbors are those of OrderLatticeNeighbor.h, and the enumeration is the
+  engine of the Z-lattices, GenusEnumeration.h, on the lattices over O_E
+  (GenusOrderData there), with its schedules, its Hecke bookkeeping and
+  its random walk (OrderEnumOptions).
 
   A class is kept by a canonical basis: the canonical form of the pair
   (G, G Omega^T) of the trace form and the multiplication by theta (an
   E-linear map preserving Tr h preserves h), on the LLL-reduced lattice. Its
-  automorphism group is that of the same pair, the unitary group U(L), whose
-  order enters the mass sum 1 / |U(L)|.
+  automorphism group is that of the same pair, the unitary group U(L) (the
+  orthogonal group for the identity), whose order enters the mass sum
+  1 / |U(L)|.
 
-  A class is expanded at a prime P of O_E where it is unimodular (the
-  neighbors of HermitianNeighbor.h: split, inert and ramified, the dyadic
-  ramified ones included): one neighbor computation per orbit of U(L) on the lines of
-  L / C L, the automorphisms being O_E-linear so that they preserve C L.
-  The neighbor primes are the primes of E above the rational primes where
-  the seed is unimodular, by increasing norm N(P); all the classes are
-  expanded at the first one, and while the mass is not reached the next
-  one is brought in and all the classes are expanded at it. The neighbor
+  A class is expanded at a prime P of O_E where it is unimodular: one
+  neighbor computation per orbit of U(L) on the lines of L / C L, the
+  automorphisms being O_E-linear so that they preserve C L. The neighbor
+  primes are the primes of E above the rational primes where the seed is
+  unimodular, by increasing norm N(P) (NeighborPrimeSchedule). The neighbor
   graphs of several primes connect the genus when their classes generate
   the relevant quotient of the class group, which the mass certifies: the
   enumeration is complete exactly when the sum of the 1 / |U(L)| reaches
@@ -193,25 +193,6 @@ NumberField<T> NumberFieldOfAbelianCM(AbelianField const &F) {
 }
 
 /*
-  The pair (G, G Omega^T) of the lattice of basis A (rows in the ambient
-  space): G its trace form, Omega the multiplication by theta on the basis.
-  The integral matrices preserving both are the unitary isometries, so the
-  automorphism group, the canonical form and the isometries of the pair are
-  those of the Hermitian lattice.
- */
-template <typename T, typename Tint>
-std::vector<MyMatrix<T>> HermPairOfBasis(RealifiedRing<T, Tint> const &ring,
-                                         MyMatrix<T> const &A) {
-  MyMatrix<T> G = A * UniversalMatrixConversion<T, Tint>(ring.B) * A.transpose();
-  MyMatrix<T> Om = A * UniversalMatrixConversion<T, Tint>(ring.W) * Inverse(A);
-  MyMatrix<T> GOm = G * Om.transpose();
-  std::vector<MyMatrix<T>> pair;
-  pair.push_back(std::move(G));
-  pair.push_back(std::move(GOm));
-  return pair;
-}
-
-/*
   The field of a namelist block (GENUS_HermitianEnumerate,
   GENUS_HermitianGenera): AbelianConductor and AbelianGenerators, or
   FieldPolynomial and FieldConjugate. The error message, for the program to
@@ -252,6 +233,99 @@ std::optional<HermFieldInput<T>> HermFieldFromBlock(SingleBlock const &B,
   return res;
 }
 
+/*
+  The method of an enumeration over an order (GENUS_HermitianEnumerate,
+  GENUS_QuadraticEnumerate): the schedule (iterate, random_walk or
+  out_prime at the first neighbor prime), the order of the expansions, the
+  Hecke bookkeeping, the random walk and the time limit of
+  GenusEnumeration.h, and the largest rational prime under the neighbor
+  primes. The defaults are the former enumeration of this header: every
+  class expanded at each prime in turn, by increasing norm.
+ */
+template <typename Tint> struct OrderEnumOptions {
+  Tint max_prime = Tint(100);
+  NeighborStrategy strategy = NeighborStrategy::Iterate;
+  GenusOrderOptions order{GenusExpansionOrder::Creation, 1, 1};
+  bool hecke = false;
+  GenusRandomWalkOptions<Tint> rw;
+  int max_runtime_second = 0;
+};
+
+// The METHOD block of the programs enumerating over an order, read by
+// ReadOrderEnumOptions.
+inline SingleBlock OrderEnumMethodBlock() {
+  std::map<std::string, std::string> ListIntValues_doc;
+  std::map<std::string, std::string> ListStringValues_doc;
+  std::map<std::string, std::string> ListBoolValues_doc;
+  ListIntValues_doc["max_prime"] = "Default: 100\n\
+The largest rational prime under the neighbor primes";
+  ListStringValues_doc["strategy"] = "Default: iterate\n\
+iterate: every class expanded at each neighbor prime in turn, by\n\
+increasing norm; random_walk: random neighbors at the first neighbor prime\n\
+before the full expansions (GenusEnumeration.h); out_prime: the first\n\
+neighbor prime only";
+  ListStringValues_doc["order"] = "Default: creation\n\
+The order of the expansions at a prime: creation, deficit, aut or mixed\n\
+(GenusExpansionOrder of GenusEnumeration.h); deficit and mixed switch the\n\
+Hecke bookkeeping on, which is not done at a split prime";
+  ListBoolValues_doc["hecke"] = "Default: F\n\
+The Hecke bookkeeping: the expansions whose neighbors are all known are\n\
+skipped (not at a split prime)";
+  ListIntValues_doc["seed"] = "Default: 1\n\
+The seed of the random walk";
+  ListIntValues_doc["max_runtime_second"] = "Default: 0\n\
+The time limit in seconds, 0 for none: the classes found then are the\n\
+result, not complete";
+  SingleBlock BlockMETHOD;
+  BlockMETHOD.setListIntValues_doc(ListIntValues_doc);
+  BlockMETHOD.setListStringValues_doc(ListStringValues_doc);
+  BlockMETHOD.setListBoolValues_doc(ListBoolValues_doc);
+  return BlockMETHOD;
+}
+
+// The options of OrderEnumMethodBlock, or nothing with the reason in error
+// (an input to report).
+template <typename Tint>
+std::optional<OrderEnumOptions<Tint>>
+ReadOrderEnumOptions(SingleBlock const &B, std::string &error) {
+  OrderEnumOptions<Tint> opt;
+  opt.max_prime = Tint(B.get_int("max_prime"));
+  std::string strat = B.get_string("strategy");
+  if (strat == "iterate") {
+    opt.strategy = NeighborStrategy::Iterate;
+  } else if (strat == "random_walk") {
+    opt.strategy = NeighborStrategy::RandomWalk;
+  } else if (strat == "out_prime") {
+    opt.strategy = NeighborStrategy::OutPrime;
+  } else {
+    error = "the strategy " + strat + " is not iterate, random_walk or out_prime";
+    return {};
+  }
+  std::string order = B.get_string("order");
+  if (order == "creation") {
+    opt.order.order = GenusExpansionOrder::Creation;
+  } else if (order == "deficit") {
+    opt.order.order = GenusExpansionOrder::Deficit;
+  } else if (order == "aut") {
+    opt.order.order = GenusExpansionOrder::Aut;
+  } else if (order == "mixed") {
+    opt.order.order = GenusExpansionOrder::Mixed;
+  } else {
+    error = "the order " + order + " is not creation, deficit, aut or mixed";
+    return {};
+  }
+  opt.hecke = B.get_bool("hecke");
+  int seed = B.get_int("seed");
+  int max_runtime = B.get_int("max_runtime_second");
+  if (seed < 0 || max_runtime < 0) {
+    error = "seed and max_runtime_second must be nonnegative";
+    return {};
+  }
+  opt.rw.seed = static_cast<uint64_t>(seed);
+  opt.max_runtime_second = max_runtime;
+  return opt;
+}
+
 template <typename T, typename Tint> struct HermEnumClass {
   // the canonical basis, rows in the coordinates of the ambient space
   MyMatrix<T> basis;
@@ -266,110 +340,37 @@ template <typename T, typename Tint> struct HermEnumResult {
   std::optional<T> target_mass;
   bool complete = false;
   std::vector<Tint> primes_used;
+  bool stopped_by_runtime = false;
 };
 
 /*
-  The orbits of the group generated by l_gen (on the coordinates of L) on
-  the lines of the line space: a representative and the size of each.
+  The enumeration of the genus of the seed by the engine of
+  GenusEnumeration.h on the lattices over ord (GenusOrderData). Without a
+  target mass the enumeration is not complete: it goes on to the last
+  neighbor prime under max_prime.
  */
-template <typename Tint>
-std::vector<std::pair<size_t, size_t>>
-HermLineOrbits(HermLineSpace const &ls, std::vector<MyMatrix<Tint>> const &l_gen) {
-  int n = ls.n;
-  int64_t ell = ls.ell();
-  size_t n_line = ls.n_line();
-  std::vector<std::vector<int64_t>> gen_red;
-  for (auto const &g : l_gen) {
-    std::vector<int64_t> gr(n * n);
-    for (int i = 0; i < n; i++) {
-      for (int j = 0; j < n; j++) {
-        gr[i * n + j] = order_residue(g(i, j), ell);
-      }
-    }
-    gen_red.push_back(gr);
-  }
-  std::vector<char> seen(n_line, 0);
-  std::vector<std::pair<size_t, size_t>> res;
-  std::vector<size_t> stack;
-  std::vector<int64_t> w(n);
-  for (size_t idx = 0; idx < n_line; idx++) {
-    if (seen[idx]) {
-      continue;
-    }
-    seen[idx] = 1;
-    stack.push_back(idx);
-    size_t size = 0;
-    while (!stack.empty()) {
-      size_t cur = stack.back();
-      stack.pop_back();
-      size++;
-      std::vector<int64_t> z = ls.line_vector(cur);
-      for (auto const &gr : gen_red) {
-        ResidueRowTimesMatrix(z, gr, n, ell, w);
-        std::optional<size_t> opt = ls.line_index(w);
-        if (opt && !seen[*opt]) {
-          seen[*opt] = 1;
-          stack.push_back(*opt);
-        }
-      }
-    }
-    res.push_back({idx, size});
-  }
-  return res;
-}
-
 template <typename T, typename Tint, typename Tgroup>
 HermEnumResult<T, Tint>
-HermitianEnumeration(NumberFieldOrder<T, Tint> const &ord, HermSeed<T, Tint> const &seed,
+HermitianEnumeration(NumberFieldOrder<T, Tint> const &ord,
+                     HermSeed<T, Tint> const &seed,
                      std::optional<T> const &target_mass,
-                     Tint const &max_prime,
-                     std::ostream &os) {
+                     OrderEnumOptions<Tint> const &opt, std::ostream &os) {
+  using TintGroup = typename Tgroup::Tint;
+  using Tmass = typename GenusEnumerationResult<T, Tint, Tgroup>::Tmass;
   RealifiedRing<T, Tint> const &ring = seed.ring;
-  MyMatrix<T> B_T = UniversalMatrixConversion<T, Tint>(ring.B);
-  MyMatrix<T> W_T = UniversalMatrixConversion<T, Tint>(ring.W);
-  HermEnumResult<T, Tint> res;
-  res.mass = T(0);
-  res.target_mass = target_mass;
-  std::map<std::pair<MyMatrix<T>, MyMatrix<T>>, size_t> known;
-  auto closed = [&]() -> bool {
-    return target_mass && res.mass == *target_mass;
-  };
+  GenusOrderData<T, Tint> od(ord, ring, seed.basis, opt.max_prime);
 #ifdef SANITY_CHECK_HERMITIAN_ENUMERATION
   // The primes of the determinant, where the neighbors at the other primes
   // do not change the lattice: every class has the local symbols of the
-  // seed there (the dyadic primes of a quadratic lattice are not done).
-  HermLatticeData<T, Tint> L_seed = HermLatticeOfBasis(ord, ring, seed.basis);
+  // seed there (the dyadic primes of a quadratic lattice are not done). A
+  // neighbor has the local symbols of its lattice at the primes above its
+  // ell.
+  OrderLattice<T, Tint> L_seed = OrderLatticeOfBasis(ord, ring, seed.basis);
   std::vector<std::vector<PrimeIdeal<Tint>>> l_bad_prime;
   for (Tint const &ell : OddPrimeDivisors(Tint(T_abs(DeterminantMat(L_seed.G))))) {
     l_bad_prime.push_back(PrimeIdealsAbove(ord, ell));
   }
-#endif
-  auto insert = [&](MyMatrix<T> const &A_in) -> void {
-    LLLreduction<T, Tint> rec = LLLreducedBasis<T, Tint>(
-        MyMatrix<T>(A_in * B_T * A_in.transpose()), os);
-    MyMatrix<T> A = UniversalMatrixConversion<T, Tint>(rec.Pmat) * A_in;
-    std::vector<MyMatrix<T>> l_mat = HermPairOfBasis(ring, A);
-    MyMatrix<Tint> Pc =
-        ComputeCanonicalFormMultiple<T, Tint, Tgroup>(l_mat, os);
-    MyMatrix<T> Pc_T = UniversalMatrixConversion<T, Tint>(Pc);
-    MyMatrix<T> Ac = Pc_T * A;
-    std::pair<MyMatrix<T>, MyMatrix<T>> key{Ac * B_T * Ac.transpose(),
-                                            Ac * W_T * Inverse(Ac)};
-    if (known.count(key)) {
-      return;
-    }
-    IntAutomorphismGroup<Tint, Tgroup> aut =
-        ArithmeticAutomorphismGroupMultiple<T, Tint, Tgroup>(l_mat, os);
-    HermEnumClass<T, Tint> cl;
-    cl.basis = Ac;
-    cl.aut_order = aut.order;
-    MyMatrix<T> Pc_inv = Inverse(Pc_T);
-    for (auto const &g : aut.ListGen) {
-      MyMatrix<T> gc = Pc_T * UniversalMatrixConversion<T, Tint>(g) * Pc_inv;
-      cl.l_gen.push_back(UniversalMatrixConversion<Tint, T>(gc));
-    }
-#ifdef SANITY_CHECK_HERMITIAN_ENUMERATION
-    HermLatticeData<T, Tint> L_new = HermLatticeOfBasis(ord, ring, Ac);
+  od.f_check_class = [&](OrderLattice<T, Tint> const &L_new) -> void {
     for (auto const &l_prime : l_bad_prime) {
       if (!HermSameLocalSymbolsAbove(L_seed, L_new, l_prime)) {
         std::cerr << "HERMENUM: a class has not the local symbols of the "
@@ -378,114 +379,66 @@ HermitianEnumeration(NumberFieldOrder<T, Tint> const &ord, HermSeed<T, Tint> con
         throw TerminalException{1};
       }
     }
-#endif
-    known[key] = res.l_class.size();
-    res.l_class.push_back(cl);
-    res.mass += T(1) / UniversalScalarConversion<T, mpz_class>(aut.order);
-#ifdef DEBUG_HERMITIAN_ENUMERATION
-    os << "HERMENUM: class " << res.l_class.size() << " |U(L)|=" << aut.order
-       << " mass " << res.mass << "\n";
-#endif
   };
-  insert(seed.basis);
-  HermLatticeData<T, Tint> L0 = HermLatticeOfBasis(ord, ring, seed.basis);
-  // The primes P of E above ell <= max_prime, ell where the genus is
-  // unimodular, by increasing norm N(P): the cost of the neighbors at P
-  // grows with N(P) (the lines of L / P L), and an inert prime of norm ell^2
-  // never changes the special genus, so a split prime of small norm comes
-  // before it. As N(P) >= ell, the primes above every ell <= N(P) are known
-  // before P is taken.
-  std::map<Tint, std::vector<PrimeIdeal<Tint>>> primes_above;
-  // (N(P), ell, index of P above ell), smallest first
-  using Tpending = std::tuple<Tint, Tint, size_t>;
-  std::priority_queue<Tpending, std::vector<Tpending>, std::greater<Tpending>>
-      pending;
-  Tint next_ell(2);
-  auto decompose_up_to = [&](Tint const &bound) -> void {
-    while (next_ell <= max_prime && next_ell <= bound) {
-      Tint ell = next_ell;
-      next_ell = NextPrime(ell);
-      if (!HermIsUnimodularAt(L0, ell)) {
-        continue;
-      }
-      std::vector<PrimeIdeal<Tint>> l_p = PrimeIdealsAbove(ord, ell);
-#ifdef DEBUG_HERMITIAN_ENUMERATION
-      for (auto const &P : l_p) {
-        os << "HERMENUM: above " << ell << " the prime " << P.name
-           << " of norm " << P.q() << "\n";
-      }
-#endif
-      for (size_t ip = 0; ip < l_p.size(); ip++) {
-        // one prime of each conjugate pair: the neighbors at conj(P) are
-        // the reversed edges of those at P (Hecke.jl uses a single prime
-        // too)
-        // the neighbors of a quadratic lattice at a dyadic prime are not
-        // done (HermitianNeighbor.h)
-        bool dyadic_trivial =
-            l_p[ip].type == PrimeIdealType::Trivial && ell == 2;
-        if (l_p[ip].conj_index >= ip && !dyadic_trivial) {
-          pending.push({MyPow<Tint>(ell, l_p[ip].f), ell, ip});
-        }
-      }
-      primes_above[ell] = l_p;
+  od.f_check_neighbor = [&](OrderLattice<T, Tint> const &L,
+                            OrderLattice<T, Tint> const &Ln,
+                            std::vector<PrimeIdeal<Tint>> const &l_prime) -> void {
+    if (!HermSameLocalSymbolsAbove(L, Ln, l_prime)) {
+      std::cerr << "HERMENUM: a neighbor at a prime above " << l_prime[0].ell
+                << " is not in the genus\n";
+      throw TerminalException{1};
     }
   };
-  while (!closed()) {
-    if (pending.empty()) {
-      if (next_ell > max_prime) {
-        break;
-      }
-      decompose_up_to(next_ell);
-      continue;
-    }
-    // every ell <= N(P) must be decomposed before the smallest P is taken
-    Tint top_norm = std::get<0>(pending.top());
-    if (next_ell <= max_prime && next_ell <= top_norm) {
-      decompose_up_to(top_norm);
-      continue;
-    }
-    auto [norm, ell, ip] = pending.top();
-    pending.pop();
-    std::vector<PrimeIdeal<Tint>> const &l_prime = primes_above[ell];
-    {
-      HermNeighborPrime<T, Tint> np = HermGetNeighborPrime(ord, l_prime, ip);
-      res.primes_used.push_back(ell);
-#ifdef DEBUG_HERMITIAN_ENUMERATION
-      os << "HERMENUM: the neighbors at a prime above " << ell << ", of norm "
-         << norm << "\n";
 #endif
-      for (size_t i = 0; i < res.l_class.size() && !closed(); i++) {
-        MyMatrix<T> A = res.l_class[i].basis;
-        std::vector<MyMatrix<Tint>> l_gen = res.l_class[i].l_gen;
-        HermLatticeData<T, Tint> L = HermLatticeOfBasis(ord, ring, A);
-        HermLineSpace ls = HermGetLineSpace(L, np.C);
-        for (auto const &[idx, size] : HermLineOrbits(ls, l_gen)) {
-          (void)size;
-          for (auto const &Bn : HermNeighbors(L, np, ls.line_vector(idx))) {
-#ifdef SANITY_CHECK_HERMITIAN_ENUMERATION
-            // the neighbor has the local symbols of L at the primes above
-            // ell
-            HermLatticeData<T, Tint> Ln =
-                HermLatticeOfBasis(ord, ring, MyMatrix<T>(Bn * A));
-            if (!HermSameLocalSymbolsAbove(L, Ln, l_prime)) {
-              std::cerr << "HERMENUM: a neighbor at " << l_prime[ip].name
-                        << " is not in the genus\n";
-              throw TerminalException{1};
-            }
-#endif
-            insert(MyMatrix<T>(Bn * A));
-            if (closed()) {
-              break;
-            }
-          }
-          if (closed()) {
-            break;
-          }
-        }
-      }
-    }
+  Tmass total_mass(0);
+  if (target_mass) {
+    total_mass = UniversalScalarConversion<Tmass, T>(*target_mass);
   }
-  res.complete = closed();
+  GenusMethods methods;
+  int n = seed.basis.rows();
+  GenusEnumerationState<T, Tint, Tgroup> state(n, methods, total_mass,
+                                               opt.hecke, opt.order, os);
+  state.order_data = &od;
+  state.max_runtime_second = opt.max_runtime_second;
+  state.stop.use_mass = target_mass.has_value();
+  state.result.use_mass = target_mass.has_value();
+  (void)state.insert_basis(seed.basis);
+  if (opt.strategy == NeighborStrategy::OutPrime) {
+    std::optional<Tint> opt_ell = od.schedule.ell_of(0);
+    if (opt_ell) {
+      GenusEnumerationOutPrime(state, *opt_ell);
+    }
+  } else if (opt.strategy == NeighborStrategy::RandomWalk) {
+    GenusEnumerationRandomWalk(state, opt.rw);
+  } else {
+#ifdef SANITY_CHECK_HERMITIAN_ENUMERATION
+    if (opt.strategy != NeighborStrategy::Iterate) {
+      std::cerr << "HERMENUM: the strategy is not out_prime, iterate or "
+                   "random_walk\n";
+      throw TerminalException{1};
+    }
+#endif
+    GenusEnumerationIterate(state);
+  }
+  GenusEnumerationResult<T, Tint, Tgroup> const &gres = state.result;
+  HermEnumResult<T, Tint> res;
+  for (size_t i = 0; i < gres.ListBasis.size(); i++) {
+    HermEnumClass<T, Tint> cl;
+    cl.basis = gres.ListBasis[i];
+    cl.aut_order = UniversalScalarConversion<mpz_class, TintGroup>(gres.ListAutOrder[i]);
+    cl.l_gen = state.ListAutInfo[i].ListGenMat;
+    res.l_class.push_back(std::move(cl));
+  }
+  res.mass = UniversalScalarConversion<T, Tmass>(gres.accumulated_mass);
+  res.target_mass = target_mass;
+  res.complete = target_mass.has_value() && state.is_mass_closed();
+  res.primes_used = gres.ListPrimeUsed;
+  res.stopped_by_runtime = gres.stopped_by_runtime;
+#ifdef DEBUG_HERMITIAN_ENUMERATION
+  os << "HERMENUM: " << res.l_class.size() << " classes, mass " << res.mass
+     << ", " << gres.n_neighbor_full << " neighbors, "
+     << gres.n_expansion_skipped << " expansions skipped\n";
+#endif
   return res;
 }
 

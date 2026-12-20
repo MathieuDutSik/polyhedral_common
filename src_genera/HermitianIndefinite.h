@@ -116,7 +116,7 @@ HermIndefiniteRepresentatives(NumberFieldOrder<T, Tint> const &ord,
                               MyMatrix<T> const &A, Tint const &max_prime,
                               [[maybe_unused]] std::ostream &os) {
   HermIndefiniteResult<T, Tint> res;
-  HermLatticeData<T, Tint> L0 = HermLatticeOfBasis(ord, ring, A);
+  OrderLattice<T, Tint> L0 = OrderLatticeOfBasis(ord, ring, A);
   int m = L0.n() / ord.deg;
   // D = -det Tr(e_a conj(e_b)), and sqrt(D) = delta / f for delta = theta -
   // conj(theta), f the index of Z[theta] in O_E (e_0 = 1)
@@ -222,7 +222,7 @@ HermIndefiniteRepresentatives(NumberFieldOrder<T, Tint> const &ord,
   res.l_basis.push_back(A);
   for (Tint ell(2); res.l_basis.size() < res.n_class && ell <= max_prime;
        ell = NextPrime(ell)) {
-    if (!HermIsUnimodularAt(L0, ell)) {
+    if (!OrderLatticeIsUnimodularAt(L0, ell)) {
       continue;
     }
     std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, ell);
@@ -233,7 +233,7 @@ HermIndefiniteRepresentatives(NumberFieldOrder<T, Tint> const &ord,
     if (Q.canonical(c) == l_elt[0]) {
       continue;
     }
-    HermNeighborPrime<T, Tint> np = HermGetNeighborPrime(ord, l_prime, 0);
+    NeighborPrime<T, Tint> np = GetNeighborPrime(ord, l_prime, 0);
     bool used = false;
     size_t n_now = res.l_basis.size();
     for (size_t i = 0; i < n_now; i++) {
@@ -241,9 +241,9 @@ HermIndefiniteRepresentatives(NumberFieldOrder<T, Tint> const &ord,
       if (std::find(l_elt.begin(), l_elt.end(), x) != l_elt.end()) {
         continue;
       }
-      HermLatticeData<T, Tint> L = HermLatticeOfBasis(ord, ring, res.l_basis[i]);
-      HermLineSpace ls = HermGetLineSpace(L, np.C);
-      std::vector<MyMatrix<T>> l_n = HermNeighbors(L, np, ls.line_vector(0));
+      OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, res.l_basis[i]);
+      OrderLineSpace ls = OrderLineSpaceOf(L, np.C);
+      std::vector<MyMatrix<T>> l_n = OrderLatticeNeighbors(L, np, ls.line_vector(0));
 #ifdef SANITY_CHECK_HERMITIAN_INDEFINITE
       if (l_n.size() != 1) {
         std::cerr << "HERMINDEF: a split prime gives one neighbor per line\n";
@@ -252,7 +252,7 @@ HermIndefiniteRepresentatives(NumberFieldOrder<T, Tint> const &ord,
 #endif
       MyMatrix<T> A_n = l_n[0] * res.l_basis[i];
 #ifdef SANITY_CHECK_HERMITIAN_INDEFINITE
-      if (!HermSameLocalSymbolsAbove(L, HermLatticeOfBasis(ord, ring, A_n),
+      if (!HermSameLocalSymbolsAbove(L, OrderLatticeOfBasis(ord, ring, A_n),
                                      l_prime)) {
         std::cerr << "HERMINDEF: a neighbor at " << l_prime[0].name
                   << " is not in the genus\n";

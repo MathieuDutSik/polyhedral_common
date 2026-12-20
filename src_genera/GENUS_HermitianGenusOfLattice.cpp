@@ -34,7 +34,7 @@ void process(std::string const &FileDesc, std::string const &out) {
   }
   NumberFieldOrder<T, Tint> const &ord = *opt_ord;
   MyMatrix<T> A = read_herm_lattice_basis<T, Tint>(tr, ord, ring);
-  HermLatticeData<T, Tint> L = HermLatticeOfBasis(ord, ring, A);
+  OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, A);
   std::string sym = HermGlobalSymbolString(HermGenusSymbolOfLattice(L));
   auto f = [&](std::ostream &os) -> void { os << sym << "\n"; };
   FILE_PrintStderrStdoutFile(out, f);

@@ -21,8 +21,10 @@
   GENUS_QuadraticEnumerate: the classes of the genus of a positive definite
   quadratic lattice L = O_K^m over a totally real field K = Q(theta), with
   the form B = sum_k theta^k B_k on K^m, by Kneser neighbors at the odd
-  primes of K where L is unimodular (HermitianEnumeration.h with the
-  identity involution). The enumeration stops when the sum of the 1/|O(L)|
+  primes of K where L is unimodular (OrderLatticeNeighbor.h with the
+  identity involution), by the engine of the Z-lattices
+  (GenusEnumeration.h, through HermitianEnumeration.h) with the methods of
+  the METHOD block. The enumeration stops when the sum of the 1/|O(L)|
   reaches the mass of the genus: computed exactly when K is given as abelian
   (the real subfield of Q(zeta_n) given by AbelianConductor and
   AbelianGenerators, MassAbelianQuadratic.h), otherwise from the zeta
@@ -67,14 +69,7 @@ The L-values of the mass of an even rank: double, mpfr or arb";
     BlockDATA.setListListIntValues_doc(ListListIntValues_doc);
     ListBlock["DATA"] = BlockDATA;
   }
-  {
-    std::map<std::string, std::string> ListIntValues_doc;
-    ListIntValues_doc["max_prime"] = "Default: 100\n\
-The largest rational prime under the neighbor primes";
-    SingleBlock BlockMETHOD;
-    BlockMETHOD.setListIntValues_doc(ListIntValues_doc);
-    ListBlock["METHOD"] = BlockMETHOD;
-  }
+  ListBlock["METHOD"] = OrderEnumMethodBlock();
   {
     std::map<std::string, std::string> ListStringValues_doc;
     ListStringValues_doc["OutFile"] = "Default: stdout\n\
@@ -195,7 +190,7 @@ void process(FullNamelist const &eFull) {
     mass = ParseScalar<T>(str_mass);
   }
   int64_t conductor = BlockDATA.get_int("AbelianConductor");
-  HermLatticeData<T, Tint> L0 = HermLatticeOfBasis(ord, ring, seed.basis);
+  OrderLattice<T, Tint> L0 = OrderLatticeOfBasis(ord, ring, seed.basis);
   std::vector<MyMatrix<T>> Omega;
   for (auto const &O : L0.Omega) {
     Omega.push_back(UniversalMatrixConversion<T, Tint>(O));
@@ -251,9 +246,14 @@ void process(FullNamelist const &eFull) {
               << "TotalMass\n";
     throw TerminalException{1};
   }
-  Tint max_prime(BlockMETHOD.get_int("max_prime"));
+  std::optional<OrderEnumOptions<Tint>> opt_method =
+      ReadOrderEnumOptions<Tint>(BlockMETHOD, error);
+  if (!opt_method) {
+    std::cerr << prog << ": " << error << "\n";
+    throw TerminalException{1};
+  }
   HermEnumResult<T, Tint> res = HermitianEnumeration<T, Tint, Tgroup>(
-      ord, seed, *mass, max_prime, std::cerr);
+      ord, seed, *mass, *opt_method, std::cerr);
   std::cerr << prog << ": " << res.l_class.size() << " classes, mass "
             << res.mass << " of " << *mass
             << (res.complete ? ", complete" : ", NOT complete") << "\n";

@@ -87,7 +87,7 @@ void process(std::string const &FileDesc, std::string const &OutFormat,
     }
     os << "],\nListSymbol:=[";
     for (size_t i = 0; i < res.l_basis.size(); i++) {
-      HermLatticeData<T, Tint> L = HermLatticeOfBasis(ord, ring, res.l_basis[i]);
+      OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, res.l_basis[i]);
       os << (i > 0 ? ",\n" : "") << "\""
          << HermGlobalSymbolString(HermGenusSymbolOfLattice(L)) << "\"";
     }

@@ -193,19 +193,19 @@ inline int HermLocalSymbolVolume(HermLocalSymbol const &a) {
 
 // Whether the lattice of basis A has its norm in O_{K_0}.
 template <typename T, typename Tint>
-bool HermIsNormIntegral(HermLatticeData<T, Tint> const &L) {
+bool HermIsNormIntegral(OrderLattice<T, Tint> const &L) {
   int n = L.n();
   MyMatrix<T> C = UniversalMatrixConversion<T, Tint>(L.ord->conj).transpose();
   for (int k = 0; k < n; k++) {
     MyVector<Tint> ek = ZeroVector<Tint>(n);
     ek(k) = 1;
-    if (!IsIntegralVector(L.herm(ek, ek))) {
+    if (!IsIntegralVector(L.form(ek, ek))) {
       return false;
     }
     for (int l = k + 1; l < n; l++) {
       MyVector<Tint> el = ZeroVector<Tint>(n);
       el(l) = 1;
-      MyVector<T> h = L.herm(ek, el);
+      MyVector<T> h = L.form(ek, el);
       if (!IsIntegralVector(MyVector<T>(h + C * h))) {
         return false;
       }
@@ -217,7 +217,7 @@ bool HermIsNormIntegral(HermLatticeData<T, Tint> const &L) {
 // The lattice M + I x for x in M and I a fractional ideal (rows on e), in
 // the coordinates of M.
 template <typename T, typename Tint>
-MyMatrix<T> HermAddIdealTimes(HermLatticeData<T, Tint> const &L,
+MyMatrix<T> HermAddIdealTimes(OrderLattice<T, Tint> const &L,
                               MyMatrix<T> const &I, MyVector<Tint> const &x) {
   int n = L.n();
   int d = L.ord->deg;
@@ -248,8 +248,8 @@ MyMatrix<T> HermAddIdealTimes(HermLatticeData<T, Tint> const &L,
   F_q-basis of the line space are c (codes), in the coordinates of M.
  */
 template <typename T, typename Tint>
-MyMatrix<T> HermHyperplaneSublattice(HermLatticeData<T, Tint> const &L,
-                                     HermLineSpace const &ls,
+MyMatrix<T> HermHyperplaneSublattice(OrderLattice<T, Tint> const &L,
+                                     OrderLineSpace const &ls,
                                      ModVector const &c) {
   int n = L.n();
   int64_t ell = ls.ell();
@@ -294,14 +294,14 @@ MyMatrix<T> HermHyperplaneSublattice(HermLatticeData<T, Tint> const &L,
   above ell.
  */
 template <typename T, typename Tint> struct HermScaledResidue {
-  HermLatticeData<T, Tint> const *L;
+  OrderLattice<T, Tint> const *L;
   std::vector<PrimeIdeal<Tint>> const *l_prime;
   size_t i_P;
   // y -> y pi^{-1} (s > 0) or y pi (s <= 0), n_mul = |s| times
   MyMatrix<T> Mul;
   int n_mul;
   uint64_t operator()(MyVector<Tint> const &x, MyVector<Tint> const &y) const {
-    MyVector<T> u = L->herm(x, y);
+    MyVector<T> u = L->form(x, y);
     for (int t = 0; t < n_mul; t++) {
       u = Mul * u;
     }
@@ -312,7 +312,7 @@ template <typename T, typename Tint> struct HermScaledResidue {
 
 template <typename T, typename Tint>
 HermScaledResidue<T, Tint>
-MakeHermScaledResidue(HermLatticeData<T, Tint> const &L,
+MakeHermScaledResidue(OrderLattice<T, Tint> const &L,
                       std::vector<PrimeIdeal<Tint>> const &l_prime,
                       size_t i_P, int scale) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
@@ -339,9 +339,9 @@ MakeHermScaledResidue(HermLatticeData<T, Tint> const &L,
  */
 template <typename T, typename Tint>
 std::vector<std::vector<uint64_t>>
-HermResidueFormMatrix(HermLatticeData<T, Tint> const &L,
+HermResidueFormMatrix(OrderLattice<T, Tint> const &L,
                       std::vector<PrimeIdeal<Tint>> const &l_prime,
-                      size_t i_P, HermLineSpace const &ls, int scale,
+                      size_t i_P, OrderLineSpace const &ls, int scale,
                       bool right_all = false) {
   int n = L.n();
   int m = ls.m;
@@ -515,9 +515,9 @@ HermFqLeftKernel(FiniteField const &F,
  */
 template <typename T, typename Tint>
 std::vector<ModVector>
-HermFormHyperplanes(HermLatticeData<T, Tint> const &L,
+HermFormHyperplanes(OrderLattice<T, Tint> const &L,
                     std::vector<PrimeIdeal<Tint>> const &l_prime,
-                    size_t i_P, HermLineSpace const &ls, int scale,
+                    size_t i_P, OrderLineSpace const &ls, int scale,
                     size_t max_forms) {
   std::vector<std::vector<uint64_t>> R =
       HermResidueFormMatrix(L, l_prime, i_P, ls, scale,
@@ -554,10 +554,10 @@ HermFormHyperplanes(HermLatticeData<T, Tint> const &L,
  */
 template <typename T, typename Tint, typename Flattice>
 std::vector<ModVector>
-HermBlockHyperplanes(HermLatticeData<T, Tint> const &L, MyMatrix<T> const &A,
+HermBlockHyperplanes(OrderLattice<T, Tint> const &L, MyMatrix<T> const &A,
                      Flattice const &lattice_of,
                      std::vector<PrimeIdeal<Tint>> const &l_prime,
-                     size_t i_P, HermLineSpace const &ls,
+                     size_t i_P, OrderLineSpace const &ls,
                      HermLocalSymbol const &sym) {
   PrimeIdeal<Tint> const &P = l_prime[i_P];
   FiniteField const &F = ls.F;
@@ -613,8 +613,8 @@ HermBlockHyperplanes(HermLatticeData<T, Tint> const &L, MyMatrix<T> const &A,
       s++;
     }
     // the residue form B_t on W_t, on the F_q-basis of W_t / P W_t
-    HermLatticeData<T, Tint> LW = lattice_of(MyMatrix<T>(W * A));
-    HermLineSpace lsW = HermGetLineSpace(LW, P);
+    OrderLattice<T, Tint> LW = lattice_of(MyMatrix<T>(W * A));
+    OrderLineSpace lsW = OrderLineSpaceOf(LW, P);
     HermScaledResidue<T, Tint> resW = MakeHermScaledResidue(LW, l_prime, i_P, t);
     int mW = lsW.m;
     auto vec_of = [&](ModVector const &c) -> MyVector<Tint> {
@@ -911,8 +911,8 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
   os << "HERMSEED: the space diag(1, ..., 1, a), a = " << StringVector(a_th)
      << "\n";
 #endif
-  auto lattice_of = [&](MyMatrix<T> const &A) -> HermLatticeData<T, Tint> {
-    return HermLatticeOfBasis(ord, seed.ring, A);
+  auto lattice_of = [&](MyMatrix<T> const &A) -> OrderLattice<T, Tint> {
+    return OrderLatticeOfBasis(ord, seed.ring, A);
   };
   // the primes to treat: those of the symbol and those above 2 det
   std::set<Tint> l_ell_all;
@@ -931,7 +931,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
   // the genus of O_E^m.
   auto has_target_at = [&](Tint const &ell) -> bool {
     std::vector<PrimeIdeal<Tint>> const &l_prime = cache.at(ell);
-    HermLatticeData<T, Tint> L = lattice_of(seed.basis);
+    OrderLattice<T, Tint> L = lattice_of(seed.basis);
     for (size_t j = 0; j < l_prime.size(); j++) {
       if (HermK0Representative(l_prime, j) != j) {
         continue;
@@ -968,7 +968,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
     }
     std::vector<PrimeIdeal<Tint>> const &l_prime = cache.at(ell);
     for (size_t j = 0; j < l_prime.size(); j++) {
-      MyMatrix<T> P_inv = HermIdealInverse(ord, l_prime[j]);
+      MyMatrix<T> P_inv = PrimeIdealInverse(ord, l_prime[j]);
       PrimeIdeal<Tint> const &P = l_prime[j];
       // L + P^{-1} x is norm integral only if its trace terms Tr h(y,
       // P^{-1} x), y in L, are integral, that is h(x, L) in P D^{-1}, D the
@@ -988,8 +988,8 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
       bool progress = true;
       while (progress) {
         progress = false;
-        HermLatticeData<T, Tint> L = lattice_of(seed.basis);
-        HermLineSpace ls = HermGetLineSpace(L, l_prime[j]);
+        OrderLattice<T, Tint> L = lattice_of(seed.basis);
+        OrderLineSpace ls = OrderLineSpaceOf(L, l_prime[j]);
         std::optional<std::vector<ModVector>> l_radical;
         bool split = P.type == PrimeIdealType::Split;
         {
@@ -1002,7 +1002,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
             for (int l = split ? 0 : k; l < n; l++) {
               MyVector<Tint> el = ZeroVector<Tint>(n);
               el(l) = 1;
-              sc = std::min(sc, PrimeIdealVal(ord, P, L.herm(ek, el)));
+              sc = std::min(sc, PrimeIdealVal(ord, P, L.form(ek, el)));
             }
           }
           if (sc == t_min - 1) {
@@ -1105,12 +1105,12 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
         while (!queue.empty() && !found) {
           MyMatrix<T> A = queue.front();
           queue.pop_front();
-          HermLatticeData<T, Tint> L = lattice_of(A);
+          OrderLattice<T, Tint> L = lattice_of(A);
           for (size_t side : l_side) {
             if (found) {
               break;
             }
-            HermLineSpace ls = HermGetLineSpace(L, l_prime[side]);
+            OrderLineSpace ls = OrderLineSpaceOf(L, l_prime[side]);
             size_t const max_try = 3000;
             size_t n_line = NumberProjectiveLinesCapped(ls.m, ls.F.q, max_try + 1);
             size_t n_try = (pass == 0) ? 0 : std::min(n_line, max_try);
@@ -1182,7 +1182,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
     }
   }
   // 4. the check
-  HermLatticeData<T, Tint> L = lattice_of(seed.basis);
+  OrderLattice<T, Tint> L = lattice_of(seed.basis);
   for (Tint const &ell : l_ell_all) {
     std::vector<PrimeIdeal<Tint>> const &l_prime = cache.at(ell);
     for (size_t j = 0; j < l_prime.size(); j++) {
@@ -1209,8 +1209,8 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
 // Whether L and L2 have the same local symbols at the primes l_prime above
 // ell (one per prime of K_0), as a neighbor at a prime above ell must.
 template <typename T, typename Tint>
-bool HermSameLocalSymbolsAbove(HermLatticeData<T, Tint> const &L,
-                               HermLatticeData<T, Tint> const &L2,
+bool HermSameLocalSymbolsAbove(OrderLattice<T, Tint> const &L,
+                               OrderLattice<T, Tint> const &L2,
                                std::vector<PrimeIdeal<Tint>> const &l_prime) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
   for (size_t jp = 0; jp < l_prime.size(); jp++) {
