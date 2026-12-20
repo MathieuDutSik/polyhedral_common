@@ -54,20 +54,6 @@ template <typename T, typename Tint> struct RealifiedRing {
     return ImagQuadRing<T>{UniversalScalarConversion<T, Tint>(s),
                            UniversalScalarConversion<T, Tint>(p)};
   }
-  // Whether g is in G: integral, R-linear and preserving B.
-  template <typename Tf> bool in_group(MyMatrix<Tf> const &g) const {
-    if (!IsIntegralMatrix(g)) {
-      return false;
-    }
-    MyMatrix<Tf> B_f = UniversalMatrixConversion<Tf, Tint>(B);
-    if (d == 2) {
-      MyMatrix<Tf> W_f = UniversalMatrixConversion<Tf, Tint>(W);
-      if (g * W_f != W_f * g) {
-        return false;
-      }
-    }
-    return g * B_f * g.transpose() == B_f;
-  }
   // The element a + b omega of O_K for the coordinate j of v.
   std::pair<T, T> entry(MyVector<Tint> const &v, int const &j) const {
     return {T(v(j)), T(v(m + j))};

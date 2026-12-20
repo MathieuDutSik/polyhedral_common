@@ -387,7 +387,19 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
     throw TerminalException{1};
   }
   // every node builds the same order (the computation is deterministic)
-  NumberFieldOrder<T, Tint> ord = NumberFieldOrderOfField<T, Tint>(cls.K, true, os);
+  std::string field_error;
+  std::optional<NumberFieldOrder<T, Tint>> opt_ord =
+      NumberFieldOrderOfInput<T, Tint>(cls.K, os, field_error);
+  if (!opt_ord) {
+    std::cerr << "AMFH: " << field_error << "\n";
+    throw TerminalException{1};
+  }
+  NumberFieldOrder<T, Tint> ord = *opt_ord;
+  if (ord.conj == IdentityMat<Tint>(ord.deg)) {
+    std::cerr << "AMFH: the involution is the identity; a Hermitian "
+                 "lattice needs a CM field with its complex conjugation\n";
+    throw TerminalException{1};
+  }
   RealifiedRing<T, Tint> ring = NumberFieldOrderRealifiedRing<T, Tint>(ord, cls.m, cls.h);
   HermLatticeData<T, Tint> L0 = HermLatticeOfBasis(ord, ring, cls.l_basis[0]);
   auto check_prime = [&](Tint const &p, std::string const &what) -> void {

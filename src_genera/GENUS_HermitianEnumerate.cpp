@@ -171,7 +171,18 @@ void process(FullNamelist const &eFull) {
     mass_input = ParseScalar<T>(str_mass);
   }
   Tint max_prime(BlockMETHOD.get_int("max_prime"));
-  NumberFieldOrder<T, Tint> ord = NumberFieldOrderOfField<T, Tint>(K, true, std::cerr);
+  std::optional<NumberFieldOrder<T, Tint>> opt_ord =
+      NumberFieldOrderOfInput<T, Tint>(K, std::cerr, error);
+  if (!opt_ord) {
+    std::cerr << "GENUS_HermitianEnumerate: " << error << "\n";
+    throw TerminalException{1};
+  }
+  NumberFieldOrder<T, Tint> ord = *opt_ord;
+  if (ord.conj == IdentityMat<Tint>(ord.deg)) {
+    std::cerr << "GENUS_HermitianEnumerate: the involution is the identity; a Hermitian "
+                 "lattice needs a CM field with its complex conjugation\n";
+    throw TerminalException{1};
+  }
   HermSeed<T, Tint> seed = HermSeedFromSymbol<T, Tint>(ord, symbol, std::cerr);
   std::cerr << "GENUS_HermitianEnumerate: seed of " << symbol << " built\n";
   std::optional<T> mass = mass_input;

@@ -8,6 +8,7 @@
 #include "ScalarNumberField.h"
 #include "MaximalOrders.h"
 #include "Shvec_exact.h"
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -268,6 +269,57 @@ NumberFieldOrder<T, Tint> NumberFieldOrderOfField(NumberField<T> const &K, bool 
     throw TerminalException{1};
   }
 #endif
+  return ord;
+}
+
+/*
+  The maximal order of a field given as input, or the reason why the input
+  is not a field that NumberFieldOrderOfField handles, for the program to
+  report:
+  - Tr(x conj(y)) must be positive definite on Z[theta]. Then Q[x] / (Phi)
+    is reduced (a nilpotent x has Tr(x conj(x)) = 0), and each of its
+    factor fields is CM with the involution acting as the complex
+    conjugation, or totally real with the identity. A field with a complex
+    place and the identity, or a CM field with another involution, has an
+    indefinite form. This is checked first, the order needing the form to
+    be definite (the roots of unity are its vectors of norm d).
+  - Phi must be irreducible. In a field Tr(x conj(x)) >= d for every
+    nonzero x of O_E (the arithmetic-geometric mean of the |sigma(x)|^2,
+    with |N(x)| >= 1), while a product of fields has a nontrivial
+    idempotent e in its maximal order, with Tr(e conj(e)) = Tr(e) < d.
+ */
+template <typename T, typename Tint>
+std::optional<NumberFieldOrder<T, Tint>>
+NumberFieldOrderOfInput(NumberField<T> const &K, std::ostream &os,
+                        std::string &error) {
+  int d = K.deg;
+  MyMatrix<T> Q0(d, d);
+  for (int i = 0; i < d; i++) {
+    for (int j = 0; j < d; j++) {
+      ElemE<T> x = EMul(EZetaPower(i, K), EConj(EZetaPower(j, K), K), K);
+      MyMatrix<T> M = EMulMatrix(x, K);
+      T tr(0);
+      for (int k = 0; k < d; k++) {
+        tr += M(k, k);
+      }
+      Q0(i, j) = tr;
+    }
+  }
+  if (!IsPositiveDefinite(Q0, os)) {
+    error = "Tr(x conj(x)) is not positive definite: the field is not CM "
+            "with its complex conjugation or totally real with the "
+            "identity, or the polynomial is not squarefree";
+    return {};
+  }
+  NumberFieldOrder<T, Tint> ord = NumberFieldOrderOfField<T, Tint>(K, true, os);
+  MyMatrix<T> Q_T = UniversalMatrixConversion<T, Tint>(ord.trace_norm_form());
+  CVPSolver<T, Tint> solver(Q_T, os);
+  for (auto const &v : solver.at_most_norm_vectors(T(d - 1))) {
+    if (!IsZeroVector(v)) {
+      error = "the polynomial of theta is not irreducible";
+      return {};
+    }
+  }
   return ord;
 }
 

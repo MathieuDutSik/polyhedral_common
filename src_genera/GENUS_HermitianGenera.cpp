@@ -114,7 +114,18 @@ bool process(FullNamelist const &eFull) {
     std::cerr << "GENUS_HermitianGenera: " << error << "\n";
     throw TerminalException{1};
   }
-  NumberFieldOrder<T, Tint> ord = NumberFieldOrderOfField<T, Tint>(opt_field->K, true, std::cerr);
+  std::optional<NumberFieldOrder<T, Tint>> opt_ord =
+      NumberFieldOrderOfInput<T, Tint>(opt_field->K, std::cerr, error);
+  if (!opt_ord) {
+    std::cerr << "GENUS_HermitianGenera: " << error << "\n";
+    throw TerminalException{1};
+  }
+  NumberFieldOrder<T, Tint> ord = *opt_ord;
+  if (ord.conj == IdentityMat<Tint>(ord.deg)) {
+    std::cerr << "GENUS_HermitianGenera: the involution is the identity; a Hermitian "
+                 "lattice needs a CM field with its complex conjugation\n";
+    throw TerminalException{1};
+  }
   int m = BlockDATA.get_int("Rank");
   if (m < 1) {
     std::cerr << "GENUS_HermitianGenera: the rank must be positive\n";

@@ -55,7 +55,14 @@ read_number_field_realified_ring(DescriptionTokenReader<Tint> &tr, std::ostream 
   for (int k = 0; k < K.deg; k++) {
     h.push_back(UniversalMatrixConversion<T, Tint>(tr.next_matrix()));
   }
-  NumberFieldOrder<T, Tint> ord = NumberFieldOrderOfField<T, Tint>(K, true, os);
+  std::string error;
+  std::optional<NumberFieldOrder<T, Tint>> opt_ord =
+      NumberFieldOrderOfInput<T, Tint>(K, os, error);
+  if (!opt_ord) {
+    std::cerr << "the ring NumberField: " << error << "\n";
+    throw TerminalException{1};
+  }
+  NumberFieldOrder<T, Tint> ord = *opt_ord;
   return {NumberFieldOrderRealifiedRing<T, Tint>(ord, m, h), ord};
 }
 

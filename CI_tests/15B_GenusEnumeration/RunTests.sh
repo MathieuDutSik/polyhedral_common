@@ -159,6 +159,27 @@ while read -r symbol; do
     echo "$out" | grep "^GSYM:"
 done < invalid_symbols.txt
 
+# The fields that GENUS_HermitianEnumerate must refuse, one per line of
+# invalid_fields.txt: the polynomial of theta, the image of theta by the
+# involution and the expected message (Q(sqrt 5) with the identity, x^3 - 2
+# with the identity, the product (x^2 + 1)(x^2 + 4) with theta -> -theta).
+# The exit status must be 1, a crash or a run that does not end giving
+# another one.
+echo "--- invalid_fields ---"
+while IFS='|' read -r poly conj message; do
+    printf '&DATA\n FieldPolynomial = %s\n FieldConjugate = %s\n GenusSymbol = "m=2"\n/\n\n&SYSTEM\n OutFile = "stderr"\n/\n' \
+        "$poly" "$conj" > $TMPD/field.nml
+    status=0
+    out=$(../../src_genera/GENUS_HermitianEnumerate $TMPD/field.nml 2>&1) || status=$?
+    if [ "$status" != 1 ] || ! echo "$out" | grep -qF "$message"; then
+        echo "ERROR: the field $poly / $conj is not refused with" \
+             "\"$message\", status $status:" >&2
+        echo "$out" >&2
+        exit 1
+    fi
+    echo "$poly: $message"
+done < invalid_fields.txt
+
 # A lattice in each genus of a determinant with a prime above 2^32, whose
 # symbol must be the given one (3 * 4294967311).
 echo "--- large_primes ---"
