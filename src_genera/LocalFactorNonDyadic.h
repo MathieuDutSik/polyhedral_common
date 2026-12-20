@@ -119,8 +119,12 @@ inline T HermitianLocalFactorNonDyadic(PrimeIdealType type,
 
 /*
   The quadratic factor at an odd prime, the residue field having qf
-  elements. A block of odd s_i m_i has det 1 (its class is not read but
-  enters the product of the classes, as in Hecke.jl).
+  elements. The det of every block is the square class of its determinant
+  divided by pi^{s_i m_i}: when m and v_p(disc) are even, the group of the
+  whole space is O+ or O- as the discriminant (-1)^{m (m - 1) / 2} prod_i
+  det_i is a square or not (Hecke.jl reads the discriminant of the space),
+  and the blocks of odd s_i m_i enter this product. Their own group orders
+  do not depend on it, their rank being odd.
  */
 template <typename T>
 inline T QuadLocalFactorOdd(std::vector<LocalJordanBlock> blocks,
@@ -159,7 +163,7 @@ inline T QuadLocalFactorOdd(std::vector<LocalJordanBlock> blocks,
     int64_t s = bl.scale, mi = bl.rank;
     after -= bl.rank;
     int64_t ri = after;
-    int sq = ((s * mi) % 2 != 0) ? -1 : sign_class(bl.rank * (bl.rank - 1) / 2) * bl.det;
+    int sq = sign_class(bl.rank * (bl.rank - 1) / 2) * bl.det;
     f /= HeckeGroupOrderO<T>(bl.rank, sq, qf);
     N2 -= s * mi * (mi + 1) + 2 * s * mi * ri;
     N2 += s * mi * (m + 1);

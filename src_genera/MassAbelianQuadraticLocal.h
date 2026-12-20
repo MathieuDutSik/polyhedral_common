@@ -164,11 +164,8 @@ inline T LocalFactorOddGram(std::vector<std::vector<ElemE<T>>> const &H,
   std::vector<LocalJordanBlock> blocks;
   for (auto const &C : LocalJordanSplit(H, P, JordanForm::Quadratic)) {
     int mi = C.rank();
-    int chi = 1;
-    if ((C.s * mi) % 2 == 0) {
-      ElemE<T> u = LocalShift(LocalComponentDet(C, P.K), C.s * mi, P);
-      chi = ResidueSquareClass(LocalResidue(u, P), P);
-    }
+    ElemE<T> u = LocalShift(LocalComponentDet(C, P.K), C.s * mi, P);
+    int chi = ResidueSquareClass(LocalResidue(u, P), P);
     blocks.push_back({C.s, mi, chi});
   }
   return QuadLocalFactorOdd<T>(

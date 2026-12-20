@@ -291,6 +291,13 @@ quadmass_case s5abm2 5 1 1/4
 quadmass_case s5abm4 5 1 205/32
 quadmass_case s2abm2 8 7 1/4
 quadmass_case s2abm4 8 7 205/192
+# Over Q (the real subfield of Q(zeta_5) fixed by <2, -1>): diag(3, 54) and
+# diag(5, 250), two Jordan blocks of odd scale at 3 and at 5, whose unit
+# parts enter the discriminant class of the space. The masses are those of
+# the class counts, sum 1/|O(L)| over the binary forms of the genus up to
+# GL_2(Z): {diag(1, 18)} and {diag(1, 50), [[6, 2], [2, 9]]}, scaled.
+quadmass_case q3x54 5 2 1/4
+quadmass_case q5x250 5 2 3/4
 # E not abelian: L(1 - r, chi_{E/K}) numerically (MassQuadraticHeckeL.h), the
 # mass made exact by the Minkowski multiple, as Hecke.jl does
 quadmass_case s13nabm2 13 4 99/4

@@ -23,7 +23,7 @@
     is not computed and not read: in the Jordan data of an idempotent at a
     ramified prime (JordanFromIdempotent), and for a block of odd scale of
     a Jordan splitting at a ramified prime (HermitianRamifiedOddFactor).
-    A quadratic block of odd s m has det 1 (QuadLocalFactorOdd).
+    A quadratic block has its class whatever s m (QuadLocalFactorOdd).
   The blocks of a lattice are listed in increasing scales.
  */
 struct LocalJordanBlock {
