@@ -1217,6 +1217,15 @@ bool HermSameLocalSymbolsAbove(HermLatticeData<T, Tint> const &L,
     if (HermK0Representative(l_prime, jp) != jp) {
       continue;
     }
+    if (l_prime[jp].type == PrimeIdealType::Trivial) {
+      // a quadratic lattice at an odd prime: the symbols are equal
+      // (HermLocalNormClass)
+      if (!(HermLocalSymbolOfLattice(L2, l_prime, jp) ==
+            HermLocalSymbolOfLattice(L, l_prime, jp))) {
+        return false;
+      }
+      continue;
+    }
     bool ram = l_prime[jp].type == PrimeIdealType::Ramified;
     bool dy = ram && l_prime[jp].ell == 2;
     int dv = dy ? HermDifferentVal(ord, l_prime, jp) : 0;

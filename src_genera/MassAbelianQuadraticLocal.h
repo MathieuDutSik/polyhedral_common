@@ -1682,10 +1682,14 @@ inline std::pair<T, int> LocalDensityDyadic(KMat<T> const &G, PrimeIdealLocal<T>
   discriminant of K_p(sqrt Delta), Delta = (-1)^r det, and chi = 1, -1, 0 as
   that algebra is split, unramified or ramified; for n = 2 r + 1,
 
-    lambda(L) beta_L = q^{(n + 1) D_L / 2 + 2 r e} P_r(q),
+    lambda(L) beta_L = q^{(n + 1) D_L / 2 + (r + 1) e} P_r(q).
 
-  the exponent 2 r e in both cases (checked against the former methods:
-  Cho's formula and the chain of overlattices).
+  Remark 8.4 of Cho, Lee and Lee recalls only the even case. The odd
+  exponent (r + 1) e was fitted on the former methods (Cho's formula for e
+  = 1, the chain of overlattices otherwise) for n = 3, 5, 7, 9 and e = 1,
+  2, 4, the identity lattices giving the masses 1 / (2^n n!) of I_n over Z
+  for n <= 7; it agrees with 2 r e only for n = 3, the exponent used
+  before, which made the factor q^{(r - 1) e} too large for n >= 5.
 
   The factor does not change when the form is scaled, so D_L is taken on
   the lattice shifted to the scale o.
@@ -1706,7 +1710,9 @@ inline T LocalFactorDyadic(KMat<T> const &H, PrimeIdealLocal<T> &P) {
   for (int j = 1; j <= (n % 2 == 0 ? r - 1 : r); j++) {
     Pr *= T(1) - QPowRat(q, -2 * j);
   }
-  int64_t exp2 = static_cast<int64_t>(n + 1) * D + 4 * static_cast<int64_t>(r) * e;
+  int64_t exp2 = static_cast<int64_t>(n + 1) * D +
+                 (n % 2 == 0 ? 4 * static_cast<int64_t>(r) * e
+                             : 2 * static_cast<int64_t>(r + 1) * e);
   T res = Pr;
   if (n % 2 == 0) {
     ElemE<T> Delta = DetK(H, K);
@@ -1859,20 +1865,25 @@ QuadLocalFactorsByPrimeGenerators(MyMatrix<T> const &B,
 /*
   The product of the local factors at the primes of K over q, or nothing
   when not computed: the odd primes, and the dyadic primes unramified over
-  2 (Cho) and those ramified over 2.
+  2 (Cho) and those ramified over 2. dK is the decomposition of q in K, the
+  same at every prime over q (K Galois), used when K has no local generator
+  at q; nothing when it is not uniform.
  */
 template <typename T>
 inline std::optional<T>
 QuadLocalFactorAtPrime(MyMatrix<T> const &B,
                        std::vector<MyMatrix<T>> const &Omega,
                        typename underlying_z_ring<T>::ring_type const &q,
-                       PrimeDecompositionData const &dK) {
+                       std::optional<PrimeDecompositionData> const &dK) {
   std::optional<LocalGenerator<T>> lg = FindLocalGenerator(B, Omega, q);
   if (!lg) {
-    if (dK.e == 1 && dK.f == 1) {
-      return QuadLocalFactorsByIdempotents(B, Omega, q, dK);
+    if (!dK) {
+      return {};
     }
-    return QuadLocalFactorsByPrimeGenerators(B, Omega, q, dK);
+    if (dK->e == 1 && dK->f == 1) {
+      return QuadLocalFactorsByIdempotents(B, Omega, q, *dK);
+    }
+    return QuadLocalFactorsByPrimeGenerators(B, Omega, q, *dK);
   }
   using Tint = typename underlying_z_ring<T>::ring_type;
   std::vector<std::pair<PolyQ, int>> fac =
@@ -1897,18 +1908,19 @@ QuadLocalFactorAtPrime(MyMatrix<T> const &B,
 /*
   The local factors: q -> the factor, or nothing for q not computed. The
   odd primes where phi is unimodular up to scaling at every prime of K
-  over q are left out (their factor is 1); 2 is always listed.
+  over q are left out (their factor is 1); 2 is always listed. K is given
+  by its discriminant dK and the decomposition of the primes (Fdecomp, q ->
+  the decomposition when uniform, QuadLocalFactorAtPrime).
  */
-template <typename T>
+template <typename T, typename Fdecomp>
 std::map<typename underlying_z_ring<T>::ring_type, std::optional<T>>
-QuadraticLocalFactors(MyMatrix<T> const &B,
-                      std::vector<MyMatrix<T>> const &Omega,
-                      AbelianField const &F) {
+QuadraticLocalFactorsField(MyMatrix<T> const &B,
+                           std::vector<MyMatrix<T>> const &Omega,
+                           typename underlying_z_ring<T>::ring_type const &dK,
+                           Fdecomp const &decomp) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   int deg = static_cast<int>(Omega.size());
   int m = B.rows() / deg;
-  DirichletGroup G = ComputeDirichletGroup(F.n);
-  std::vector<std::vector<int64_t>> XK = FieldCharacters(G, F.H, true);
   // a rescaling with phi integral: b(X, X) in Z gives phi in the inverse
   // different
   Tint den(1);
@@ -1916,11 +1928,6 @@ QuadraticLocalFactors(MyMatrix<T> const &B,
     for (int j = 0; j < B.cols(); j++) {
       den = LCMpair(den, GetDenominator_z(B(i, j)));
     }
-  }
-  Tint dK(1);
-  for (int64_t p : PrimeDivisors(F.n)) {
-    int v = DiscriminantValuationCharacters(G, XK, p);
-    dK *= MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(p), v);
   }
   T detB = DeterminantMat(B) * T(den * dK);
   for (int i = 1; i < B.rows(); i++) {
@@ -1930,25 +1937,41 @@ QuadraticLocalFactors(MyMatrix<T> const &B,
   for (Tint const &p : PrimeDivisors(Tint(GetNumerator_z(detB)))) {
     primes.insert(p);
   }
-  Tint n_T = UniversalScalarConversion<Tint, int64_t>(F.n);
   std::map<Tint, std::optional<T>> res;
   for (Tint const &q_T : primes) {
     if (q_T != 2) {
       // the sum over the primes p of K over q of f_p v_p(det phi)
-      int c = rational_prime_valuation(detB, q_T);
-      if (q_T <= n_T) {
-        c -= m * DiscriminantValuationCharacters(G, XK, q_T);
-      }
+      int c = rational_prime_valuation(detB, q_T) -
+              m * rational_prime_valuation(T(dK), q_T);
       if (c == 0) {
         continue;
       }
     }
     // the residue arithmetic at the primes over q converts q_T where it
     // starts (q below 2^64, a ConversionError otherwise)
-    res[q_T] = QuadLocalFactorAtPrime(B, Omega, q_T,
-                                      PrimeDecompositionCharacters(G, XK, q_T));
+    res[q_T] = QuadLocalFactorAtPrime(B, Omega, q_T, decomp(q_T));
   }
   return res;
+}
+
+// The local factors over the abelian field F.
+template <typename T>
+std::map<typename underlying_z_ring<T>::ring_type, std::optional<T>>
+QuadraticLocalFactors(MyMatrix<T> const &B,
+                      std::vector<MyMatrix<T>> const &Omega,
+                      AbelianField const &F) {
+  using Tint = typename underlying_z_ring<T>::ring_type;
+  DirichletGroup G = ComputeDirichletGroup(F.n);
+  std::vector<std::vector<int64_t>> XK = FieldCharacters(G, F.H, true);
+  Tint dK(1);
+  for (int64_t p : PrimeDivisors(F.n)) {
+    int v = DiscriminantValuationCharacters(G, XK, p);
+    dK *= MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(p), v);
+  }
+  auto decomp = [&](Tint const &q) -> std::optional<PrimeDecompositionData> {
+    return PrimeDecompositionCharacters(G, XK, q);
+  };
+  return QuadraticLocalFactorsField(B, Omega, dK, decomp);
 }
 
 template <typename T>

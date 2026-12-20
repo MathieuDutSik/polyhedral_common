@@ -248,7 +248,8 @@ T HermLocalMass(NumberFieldOrder<T, Tint> const &ord, RealifiedRing<T, Tint> con
 
 /*
   The value zeta_{K_0}(1 - 2k) of the Dedekind zeta function of the real
-  subfield K_0 of E (degree n >= 2), exactly, by Siegel's formula
+  subfield K_0 of E, of degree n, exactly; for an order with the identity
+  involution, K_0 = E is totally real. For n >= 2, by Siegel's formula
   (Berechnung von Zetafunktionen an ganzzahligen Stellen, 1969). The
   restriction to the diagonal of the Hilbert Eisenstein series of parallel
   weight 2k,
@@ -269,7 +270,9 @@ template <typename T, typename Tint>
 T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
                                std::ostream &os) {
   int d = ord.deg;
-  int n = d / 2;
+  // the degree [E : K_0]
+  int rel = (ord.conj == IdentityMat<Tint>(d)) ? 1 : 2;
+  int n = d / rel;
   if (n == 1) {
     // K_0 = Q: zeta(1 - 2k) = -B_{2k} / (2k), the Bernoulli numbers by
     // sum_{j <= m} binom(m + 1, j) B_j = 0
@@ -369,8 +372,8 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
   // O_{K_0}: the fixed points of the conjugation on O_E
   MyMatrix<Tint> B0 = NullspaceIntMat(MyMatrix<Tint>(ord.conj - IdentityMat<Tint>(d)));
   MyMatrix<Tint> Q = ord.trace_norm_form();
-  // Tr_{K_0}(x y) = Tr_E(x y) / 2 on K_0
-  MyMatrix<T> TK = UniversalMatrixConversion<T, Tint>(MyMatrix<Tint>(B0 * Q * B0.transpose())) / T(2);
+  // Tr_{K_0}(x y) = Tr_E(x y) / [E : K_0] on K_0
+  MyMatrix<T> TK = UniversalMatrixConversion<T, Tint>(MyMatrix<Tint>(B0 * Q * B0.transpose())) / T(rel);
   MyMatrix<T> TKinv = Inverse(TK);
   MyMatrix<T> B0_T = UniversalMatrixConversion<T, Tint>(B0);
   // the dual basis, on e
@@ -402,7 +405,7 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
         for (int a = 0; a < d; a++) {
           tr += nu(a) * UniversalScalarConversion<T, Tint>(ord.trace[a]);
         }
-        tr /= T(2);
+        tr /= T(rel);
         if (tr <= 0 || tr > T(N) || !IsInteger(tr)) {
           continue;
         }
@@ -522,40 +525,9 @@ int HermRootCountModQ(PolyZ<Tint> const &f, int64_t q) {
   return std::max(0, g.degree());
 }
 
-/*
-  The mass of the genus of the lattice of basis A over any CM field: the
-  standard mass 2^{1 - n m} prod_{i even <= m} zeta_{K_0}(1 - i) prod_{i odd
-  <= m} L(1 - i, chi_{E/K_0}) times the local factors (HermLocalMass). The
-  zeta values are exact (DedekindZetaTotallyRealExact); the L-values are
-  computed numerically (QuadHeckeLNegative of MassQuadraticHeckeL.h, by
-  Dokchitser's method, gamma factor Gamma_R(s + 1)^n, conductor A^2 =
-  |d_E| / |d_{K_0}|) from the primes of PrimeIdealsAbove, the
-  coefficient c_1(q) at a good prime being #roots(Phi_E mod q) -
-  #roots(Phi_{K_0} mod q) (a degree one prime of K_0 splits into two of
-  degree one, or stays inert with one of degree two). The mass is made
-  exact as in Hecke.jl: every U(L) is a finite subgroup of GL_{d m}(Z), so
-  its order divides Minkowski's bound M(d m) and b = M(d m) mass is an
-  integer; the product is evaluated in Arb balls (with flint) until one
-  integer only is in the ball, or else rounded at two precisions that must
-  agree.
- */
-template <typename T, typename Tint, typename Tgroup>
-T HermMassAnyField(NumberFieldOrder<T, Tint> const &ord, RealifiedRing<T, Tint> const &ring,
-                   MyMatrix<T> const &A, std::ostream &os) {
-  int d = ord.deg;
-  int n = d / 2;
-  int m = ring.m;
-  T local = HermLocalMass<T, Tint, Tgroup>(ord, ring, A, os);
-  // the exact part
-  T exact(1);
-  for (int i = 0; i < n * m - 1; i++) {
-    exact /= T(2);
-  }
-  for (int i = 2; i <= m; i += 2) {
-    exact *= DedekindZetaTotallyRealExact<T, Tint>(ord, i / 2, os);
-  }
-  // Minkowski's bound for the finite subgroups of GL_N(Z)
-  int Nmink = d * m;
+// Minkowski's bound M(N): every finite subgroup of GL_N(Z) has an order
+// dividing it.
+template <typename Tint> Tint MinkowskiBoundGL(int Nmink) {
   Tint M(1);
   for (int64_t p = 2; p <= Nmink + 1; p++) {
     bool is_prime = true;
@@ -575,11 +547,29 @@ T HermMassAnyField(NumberFieldOrder<T, Tint> const &ord, RealifiedRing<T, Tint> 
       M *= UniversalScalarConversion<Tint, int64_t>(p);
     }
   }
-  T factor = exact * local * UniversalScalarConversion<T, Tint>(M);
-  // the character
+  return M;
+}
+
+/*
+  The data of L(s, chi_{E/K_0}) (MakeQuadHeckeLDataGeneric) for the CM
+  order ord over its real subfield K_0, the value being L(1 - r, chi):
+  the primes from PrimeIdealsAbove, the coefficient c_1(q) at a good prime
+  #roots(Phi_E mod q) - #roots(Phi_{K_0} mod q) (a degree one prime of K_0
+  splits into two of degree one, or stays inert with one of degree two),
+  the conductor A^2 = |d_E| / |d_{K_0}|. PhiK0_in is the minimal polynomial
+  of a generator of K_0 when known, otherwise one is searched. The order
+  must outlive the data, whose primes are computed from it.
+ */
+template <typename T, typename Tint>
+std::vector<QuadHeckeLData<T>>
+CMQuadHeckeLData(NumberFieldOrder<T, Tint> const &ord,
+                 std::optional<PolyZ<Tint>> const &PhiK0_in,
+                 std::vector<int> const &l_r) {
+  int d = ord.deg;
+  int n = d / 2;
   MyVector<Tint> theta = ord.theta;
   PolyZ<Tint> PhiE = ord.field.Phi;
-  std::optional<PolyZ<Tint>> PhiK0;
+  std::optional<PolyZ<Tint>> PhiK0 = PhiK0_in;
   for (int t = 0; t < 4 && !PhiK0; t++) {
     MyVector<Tint> x;
     if (t == 0) {
@@ -613,9 +603,11 @@ T HermMassAnyField(NumberFieldOrder<T, Tint> const &ord, RealifiedRing<T, Tint> 
       bad.insert(ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(p)));
     }
   }
-  auto primes_fn = [&](int64_t p) -> std::vector<QuadHeckePrime> {
+  // kept in the data: the order by its address, not this frame
+  NumberFieldOrder<T, Tint> const *ord_ptr = &ord;
+  auto primes_fn = [ord_ptr](int64_t p) -> std::vector<QuadHeckePrime> {
     std::vector<PrimeIdeal<Tint>> lp = PrimeIdealsAbove(
-        ord, UniversalScalarConversion<Tint, int64_t>(p));
+        *ord_ptr, UniversalScalarConversion<Tint, int64_t>(p));
     std::vector<QuadHeckePrime> res;
     for (size_t i = 0; i < lp.size(); i++) {
       if (HermK0Representative(lp, i) != i) {
@@ -649,9 +641,23 @@ T HermMassAnyField(NumberFieldOrder<T, Tint> const &ord, RealifiedRing<T, Tint> 
 #endif
   Tint A2 = UniversalScalarConversion<Tint, T>(A2_T);
   std::vector<QuadHeckeLData<T>> l_data;
-  for (int i = 1; i <= m; i += 2) {
-    l_data.push_back(MakeQuadHeckeLDataGeneric<T>(n, 1, A2, bad, primes_fn, c1_fn, i));
+  for (int r : l_r) {
+    l_data.push_back(MakeQuadHeckeLDataGeneric<T>(n, 1, A2, bad, primes_fn, c1_fn, r));
   }
+  return l_data;
+}
+
+/*
+  The rational number b / M for the integer b = factor prod L, the
+  L-values of l_data (QuadHeckeLNegative): as in Hecke.jl, b is known to be
+  an integer (M a multiple of the orders of the groups of the classes), and
+  the product is evaluated in Arb balls (with flint) until one integer only
+  is in the ball, or else rounded at two precisions that must agree. A
+  numerical failure ends with a plain exception.
+ */
+template <typename T, typename Tint>
+T ExactMassFromLValues(T const &factor, std::vector<QuadHeckeLData<T>> &l_data,
+                       Tint const &M, std::ostream &os) {
   using mpfr::mpreal;
   // the size of b
   mpreal::set_default_prec(256);
@@ -712,13 +718,56 @@ T HermMassAnyField(NumberFieldOrder<T, Tint> const &ord, RealifiedRing<T, Tint> 
     T mass = T_abs(UniversalScalarConversion<T, Tint>(*b)) /
              UniversalScalarConversion<T, Tint>(M);
 #ifdef DEBUG_HERMITIAN_GENUS_MASS
-    os << "HERMMASS: mass " << mass << " (local " << local << ", b = " << *b
-       << ")\n";
+    os << "HERMMASS: mass " << mass << " (b = " << *b << ")\n";
 #endif
+    (void)os;
     return mass;
   }
   std::cerr << "HERMMASS: the mass could not be made exact\n";
   throw TerminalException{1};
+}
+
+/*
+  The mass of the genus of the lattice of basis A over any CM field: the
+  standard mass 2^{1 - n m} prod_{i even <= m} zeta_{K_0}(1 - i) prod_{i odd
+  <= m} L(1 - i, chi_{E/K_0}) times the local factors (HermLocalMass). The
+  zeta values are exact (DedekindZetaTotallyRealExact); the L-values are
+  computed numerically (QuadHeckeLNegative of MassQuadraticHeckeL.h, by
+  Dokchitser's method, gamma factor Gamma_R(s + 1)^n, conductor A^2 =
+  |d_E| / |d_{K_0}|) from the primes of PrimeIdealsAbove, the
+  coefficient c_1(q) at a good prime being #roots(Phi_E mod q) -
+  #roots(Phi_{K_0} mod q) (a degree one prime of K_0 splits into two of
+  degree one, or stays inert with one of degree two). The mass is made
+  exact as in Hecke.jl: every U(L) is a finite subgroup of GL_{d m}(Z), so
+  its order divides Minkowski's bound M(d m) and b = M(d m) mass is an
+  integer (ExactMassFromLValues).
+ */
+template <typename T, typename Tint, typename Tgroup>
+T HermMassAnyField(NumberFieldOrder<T, Tint> const &ord, RealifiedRing<T, Tint> const &ring,
+                   MyMatrix<T> const &A, std::ostream &os) {
+  int d = ord.deg;
+  int n = d / 2;
+  int m = ring.m;
+  T local = HermLocalMass<T, Tint, Tgroup>(ord, ring, A, os);
+  // the exact part
+  T exact(1);
+  for (int i = 0; i < n * m - 1; i++) {
+    exact /= T(2);
+  }
+  for (int i = 2; i <= m; i += 2) {
+    exact *= DedekindZetaTotallyRealExact<T, Tint>(ord, i / 2, os);
+  }
+  Tint M = MinkowskiBoundGL<Tint>(d * m);
+  T factor = exact * local * UniversalScalarConversion<T, Tint>(M);
+  std::vector<int> l_r;
+  for (int i = 1; i <= m; i += 2) {
+    l_r.push_back(i);
+  }
+  std::vector<QuadHeckeLData<T>> l_data = CMQuadHeckeLData<T, Tint>(ord, {}, l_r);
+#ifdef DEBUG_HERMITIAN_GENUS_MASS
+  os << "HERMMASS: local mass " << local << "\n";
+#endif
+  return ExactMassFromLValues<T, Tint>(factor, l_data, M, os);
 }
 
 // clang-format off

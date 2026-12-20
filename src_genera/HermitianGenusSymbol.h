@@ -262,8 +262,45 @@ FqElt HermResidueAtP(NumberFieldOrder<T, Tint> const &ord,
 }
 
 /*
+  The quadratic character of the residue at P of the unit a / y^k, y of
+  valuation v_P(a) / k at P and a unit at the other primes above ell.
+ */
+template <typename T, typename Tint>
+int HermUnitPartCharacter(NumberFieldOrder<T, Tint> const &ord,
+                          std::vector<PrimeIdeal<Tint>> const &l_prime,
+                          size_t i_P, MyVector<T> const &a,
+                          MyVector<Tint> const &y, int k) {
+  PrimeIdeal<Tint> const &P = l_prime[i_P];
+  MyMatrix<T> M = UniversalMatrixConversion<T, Tint>(ord.mult_matrix(y));
+  MyMatrix<T> Minv = Inverse(M).transpose();
+  MyMatrix<T> Mt = M.transpose();
+  MyVector<T> u = a;
+  for (int t = 0; t < k; t++) {
+    u = Minv * u;
+  }
+  for (int t = 0; t < -k; t++) {
+    u = Mt * u;
+  }
+  FqElt r = HermResidueAtP(ord, l_prime, i_P, u);
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
+  if (r.is_zero()) {
+    std::cerr << "HERMSYM: the unit part has a zero residue at a prime above "
+              << P.ell << " (e=" << P.e << ", f=" << P.f << ")\n";
+    throw TerminalException{1};
+  }
+#endif
+  return FqQuadraticCharacter(P.F, r);
+}
+
+/*
   Whether a, an element of K_0 (coordinates on e), is a local norm from E
-  at the prime of K_0 under P: 1 or -1.
+  at the prime of K_0 under P: 1 or -1. At a prime of type Trivial (the
+  identity involution, E = K_0, an odd prime), the class of a quadratic
+  Jordan block instead: whether a / Pi^v is a square at P, Pi the
+  uniformizer of PrimeIdealUniformizer and v = v_P(a). Over a non-dyadic
+  local field two lattices are isometric iff their Jordan splittings have
+  the same scales, ranks and these classes (O'Meara, Introduction to
+  quadratic forms, Theorem 92:2).
  */
 template <typename T, typename Tint>
 int HermLocalNormClass(NumberFieldOrder<T, Tint> const &ord,
@@ -277,14 +314,13 @@ int HermLocalNormClass(NumberFieldOrder<T, Tint> const &ord,
   if (P.type == PrimeIdealType::Inert) {
     return (v % 2 == 0) ? 1 : -1;
   }
+  MyVector<Tint> Pi = PrimeIdealUniformizer<T, Tint>(l_prime, i_P);
+  if (P.type == PrimeIdealType::Trivial) {
+    return HermUnitPartCharacter(ord, l_prime, i_P, a, Pi, v);
+  }
   if (P.ell == 2) {
     return HermDyadicNormClass(ord, l_prime, i_P, a);
   }
-  MyVector<Tint> Pi = PrimeIdealUniformizer<T, Tint>(l_prime, i_P);
-  MyVector<Tint> NPi = ord.product(Pi, ord.conjugate(Pi));
-  MyMatrix<T> M = UniversalMatrixConversion<T, Tint>(ord.mult_matrix(NPi));
-  MyMatrix<T> Minv = Inverse(M).transpose();
-  MyMatrix<T> Mt = M.transpose();
   // v is even (a is in K_0); a negative valuation is that of a lattice
   // of negative scale
 #ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
@@ -295,23 +331,8 @@ int HermLocalNormClass(NumberFieldOrder<T, Tint> const &ord,
     throw TerminalException{1};
   }
 #endif
-  MyVector<T> u = a;
-  for (int k = 0; k < v / 2; k++) {
-    u = Minv * u;
-  }
-  for (int k = 0; k < -v / 2; k++) {
-    u = Mt * u;
-  }
-  FqElt r = HermResidueAtP(ord, l_prime, i_P, u);
-#ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
-  if (r.is_zero()) {
-    std::cerr << "HERMSYM: the unit part has a zero residue at a prime above "
-              << P.ell << " (e=" << P.e << ", f=" << P.f << "), v_P=" << v
-              << "\n";
-    throw TerminalException{1};
-  }
-#endif
-  return FqQuadraticCharacter(P.F, r);
+  return HermUnitPartCharacter(ord, l_prime, i_P, a,
+                               ord.product(Pi, ord.conjugate(Pi)), v / 2);
 }
 
 /*
@@ -344,6 +365,12 @@ HermLocalSymbol HermLocalSymbolOfLattice(
   NumberField<T> const &K = ord.field;
   PrimeIdeal<Tint> const &P = l_prime[i_P];
   bool dyadic_ram = P.type == PrimeIdealType::Ramified && P.ell == 2;
+  bool trivial = P.type == PrimeIdealType::Trivial;
+  if (trivial && P.ell == 2) {
+    std::cerr << "HERMSYM: the local symbol of a quadratic lattice at a "
+                 "dyadic prime is not done\n";
+    throw TerminalException{1};
+  }
   std::vector<MyVector<Tint>> l_v = HermLocalBasis(L, P.ell);
   int m = static_cast<int>(l_v.size());
   SmallGram<T> H(m, std::vector<ElemE<T>>(m));
@@ -418,7 +445,8 @@ HermLocalSymbol HermLocalSymbolOfLattice(
     return sym;
   }
   std::vector<LocalJordanComponent<T>> comps = LocalJordanSplitVal<T>(
-      H, K, val, P.ell == 2, JordanForm::Hermitian, nullptr);
+      H, K, val, P.ell == 2,
+      trivial ? JordanForm::Quadratic : JordanForm::Hermitian, nullptr);
   HermLocalSymbol sym;
   for (auto const &C : comps) {
     MyVector<T> det_e = ord.to_e(LocalComponentDet(C, K));

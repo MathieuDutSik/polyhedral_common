@@ -334,6 +334,16 @@ HermitianEnumeration(NumberFieldOrder<T, Tint> const &ord, HermSeed<T, Tint> con
   auto closed = [&]() -> bool {
     return target_mass && res.mass == *target_mass;
   };
+#ifdef SANITY_CHECK_HERMITIAN_ENUMERATION
+  // The primes of the determinant, where the neighbors at the other primes
+  // do not change the lattice: every class has the local symbols of the
+  // seed there (the dyadic primes of a quadratic lattice are not done).
+  HermLatticeData<T, Tint> L_seed = HermLatticeOfBasis(ord, ring, seed.basis);
+  std::vector<std::vector<PrimeIdeal<Tint>>> l_bad_prime;
+  for (Tint const &ell : OddPrimeDivisors(Tint(T_abs(DeterminantMat(L_seed.G))))) {
+    l_bad_prime.push_back(PrimeIdealsAbove(ord, ell));
+  }
+#endif
   auto insert = [&](MyMatrix<T> const &A_in) -> void {
     LLLreduction<T, Tint> rec = LLLreducedBasis<T, Tint>(
         MyMatrix<T>(A_in * B_T * A_in.transpose()), os);
@@ -358,6 +368,17 @@ HermitianEnumeration(NumberFieldOrder<T, Tint> const &ord, HermSeed<T, Tint> con
       MyMatrix<T> gc = Pc_T * UniversalMatrixConversion<T, Tint>(g) * Pc_inv;
       cl.l_gen.push_back(UniversalMatrixConversion<Tint, T>(gc));
     }
+#ifdef SANITY_CHECK_HERMITIAN_ENUMERATION
+    HermLatticeData<T, Tint> L_new = HermLatticeOfBasis(ord, ring, Ac);
+    for (auto const &l_prime : l_bad_prime) {
+      if (!HermSameLocalSymbolsAbove(L_seed, L_new, l_prime)) {
+        std::cerr << "HERMENUM: a class has not the local symbols of the "
+                     "seed at the primes above "
+                  << l_prime[0].ell << "\n";
+        throw TerminalException{1};
+      }
+    }
+#endif
     known[key] = res.l_class.size();
     res.l_class.push_back(cl);
     res.mass += T(1) / UniversalScalarConversion<T, mpz_class>(aut.order);
@@ -443,15 +464,10 @@ HermitianEnumeration(NumberFieldOrder<T, Tint> const &ord, HermSeed<T, Tint> con
           for (auto const &Bn : HermNeighbors(L, np, ls.line_vector(idx))) {
 #ifdef SANITY_CHECK_HERMITIAN_ENUMERATION
             // the neighbor has the local symbols of L at the primes above
-            // ell; for a quadratic lattice (P odd) it is unimodular there,
-            // of the covolume of L
+            // ell
             HermLatticeData<T, Tint> Ln =
                 HermLatticeOfBasis(ord, ring, MyMatrix<T>(Bn * A));
-            bool same = l_prime[ip].type == PrimeIdealType::Trivial
-                            ? HermIsUnimodularAt(Ln, ell) &&
-                                  T_abs(DeterminantMat(Bn)) == 1
-                            : HermSameLocalSymbolsAbove(L, Ln, l_prime);
-            if (!same) {
+            if (!HermSameLocalSymbolsAbove(L, Ln, l_prime)) {
               std::cerr << "HERMENUM: a neighbor at " << l_prime[ip].name
                         << " is not in the genus\n";
               throw TerminalException{1};

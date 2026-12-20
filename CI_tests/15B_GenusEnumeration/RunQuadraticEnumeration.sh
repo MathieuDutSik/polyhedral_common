@@ -4,9 +4,10 @@
 # of quade_tag.form, B = sum_k theta^k B_k), the minimal polynomial of
 # theta, K as the real subfield of Q(zeta_n) fixed by <H, -1> (n and the
 # generators of H), the expected class number and mass. These are the
-# lattices quadm_tag of RunIsometryMassTests.sh, whose masses are those of
-# Hecke.jl; the enumeration must be complete, the sum of the 1/|O(L)|
-# reaching the mass.
+# lattices quadm_tag of RunIsometryMassTests.sh, whose masses agree with
+# those of Hecke.jl (an independent code, not a reference); the
+# enumeration, independent of the mass formula, must be complete, the sum
+# of the 1/|O(L)| reaching the mass.
 set -e
 TMPD=$(mktemp -d)
 trap 'rm -rf "$TMPD"' EXIT
@@ -29,6 +30,30 @@ quadenum_case() {
         exit 1
     fi
 }
+# The mass alone, for a genus too large to enumerate: the neighbors at the
+# primes up to 2 only (none, 2 being dyadic), the mass printed before.
+# With n = 0 the field is not given as abelian and the mass comes from the
+# zeta values of K (MassTotallyRealQuadratic.h).
+quadmass_case() {
+    tag=$1
+    poly=$2
+    n=$3
+    H=$4
+    mass=$5
+    printf '&DATA\n FieldPolynomial = %s\n FormFile = "quade_%s.form"\n AbelianConductor = %s\n AbelianGenerators = %s\n/\n\n&METHOD\n max_prime = 2\n/\n\n&SYSTEM\n OutFile = "/dev/null"\n/\n' \
+        "$poly" "$tag" "$n" "$H" > $TMPD/quadm.nml
+    out=$(../../src_genera/GENUS_QuadraticEnumerate $TMPD/quadm.nml 2>&1)
+    line=$(echo "$out" | grep "^GENUS_QuadraticEnumerate: mass ")
+    echo "$tag ($n): $line"
+    case "$line" in
+        "GENUS_QuadraticEnumerate: mass $mass ("*) ;;
+        *)
+            echo "ERROR: the quadratic lattice $tag ($n), expected the mass $mass" >&2
+            echo "$out" | tail -20 >&2
+            exit 1
+            ;;
+    esac
+}
 # Q(sqrt 5), theta = (1 + sqrt 5) / 2
 quadenum_case s5m2 "-1, -1, 1" 5 1 3 1
 quadenum_case s5abm2 "-1, -1, 1" 5 1 1 1/4
@@ -39,3 +64,58 @@ quadenum_case s3m2 "-3, 0, 1" 12 11 73 36
 # the cubic fields Q(zeta_7)^+ and Q(zeta_9)^+, theta = zeta + zeta^{-1}
 quadenum_case z7pm2 "-1, -2, 1, 1" 7 1 4 7/4
 quadenum_case z9pm2 "1, -3, 0, 1" 9 1 11 21/4
+# Lattices that are not unimodular at an odd prime (checked by the SANITY
+# build: every class has the local symbols of the first one there), the
+# mass of MassAbelianQuadratic.h, which the enumeration closes:
+# <1> + <3>, <1> + <11>, <1> + <9> and <1> + <1> + <3> over Z[theta], and
+# diag(3, 54) over Z (q3x54 of RunIsometryMassTests.sh)
+quadenum_case s5d13 "-1, -1, 1" 5 1 1 1/4
+quadenum_case s5d111 "-1, -1, 1" 5 1 2 3/4
+quadenum_case s5d19 "-1, -1, 1" 5 1 2 1/2
+quadenum_case s5d113 "-1, -1, 1" 5 1 2 5/48
+quadenum_case z354 "-1, 1" 5 2 1 1/4
+# Over the non-Galois cubic fields of discriminants 229 (theta^3 - 4 theta
+# + 1) and 148 (theta^3 - theta^2 - 3 theta + 1), the identity of rank 3
+# and 4 (a square discriminant), the mass from the zeta values of K
+quadenum_case d3I3 "1, -4, 0, 1" 0 1 2 5/48
+quadenum_case d3I4 "1, -4, 0, 1" 0 1 9 25/64
+quadenum_case d3I3 "1, -3, -1, 1" 0 1 1 1/48
+quadenum_case d3I4 "1, -3, -1, 1" 0 1 3 1/48
+# and the binary <1> + <1> and <1> + <3>, the mass with the L-value of
+# K(sqrt disc) / K, a CM field of degree 6 that is not Galois
+quadenum_case d3I2 "1, -4, 0, 1" 0 1 1 1/8
+quadenum_case d3I2 "1, -3, -1, 1" 0 1 1 1/8
+quadenum_case d3d13 "1, -4, 0, 1" 0 1 4 3/2
+quadenum_case d3d13 "1, -3, -1, 1" 0 1 2 1/2
+# The masses from the zeta values of K and from the characters of the
+# abelian field agree: the lattices quadm_s5m3, quadm_z7pm3 and quadm_z16pm3
+# of RunIsometryMassTests.sh (as Hecke.jl gives them), the identity of rank 4 over
+# Q(sqrt 5) and Q(zeta_7)^+ and of rank 5 over Q(sqrt 2)
+quadmass_case s5m3 "-1, -1, 1" 0 1 15925/4
+quadmass_case z7pm3 "-1, -2, 1, 1" 0 1 245245/12
+quadmass_case z16pm3 "2, 0, -4, 0, 1" 0 1 5197365/16
+quadmass_case d2I4 "-1, -1, 1" 5 1 1/384
+quadmass_case d2I4 "-1, -1, 1" 0 1 1/384
+quadmass_case d3I4 "-1, -2, 1, 1" 7 1 1/128
+quadmass_case d3I4 "-1, -2, 1, 1" 0 1 1/128
+quadmass_case d2I5 "-2, 0, 1" 8 7 11/23040
+quadmass_case d2I5 "-2, 0, 1" 0 1 11/23040
+# An even rank m = 2 mod 4 with K not given as abelian: L(1 - r,
+# chi_{E/K}) from the maximal order of the CM field E = K(sqrt disc),
+# for the lattices quadm_* of RunIsometryMassTests.sh (as Hecke.jl gives
+# them), E not
+# abelian for s13nabm2 and z15pnabm2, dyadic factors for s2dy3bm6 (rank 6)
+# and z16pdy17m2
+quadmass_case s13nabm2 "-3, -1, 1" 0 1 99/4
+quadmass_case z15pnabm2 "1, 4, -4, -1, 1" 0 1 1/2
+quadmass_case s2dy3bm6 "-2, 0, 1" 0 1 253/768
+quadmass_case z16pdy17m2 "2, 0, -4, 0, 1" 0 1 1
+quadmass_case s2m2 "-2, 0, 1" 0 1 45/4
+quadmass_case z7pm2 "-1, -2, 1, 1" 0 1 7/4
+# The identity over Z, of known masses: one class of order 2^n n! for
+# n <= 8, and I_9 + E_8 + I_1 for n = 9 (17 / 2786918400); n >= 5 tests
+# the dyadic factor of an odd rank (LocalFactorDyadic, exponent (r + 1) e)
+quadmass_case d1I5 "-1, 1" 0 1 1/3840
+quadmass_case d1I7 "-1, 1" 0 1 1/645120
+quadmass_case d1I9 "-1, 1" 0 1 17/2786918400
+quadenum_case d1I9 "-1, 1" 0 1 2 17/2786918400
