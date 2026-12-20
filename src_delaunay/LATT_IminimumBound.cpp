@@ -51,7 +51,8 @@ void compute_i_minimum_bound(int const &i, std::string const &FileGram,
   os_out << "i=" << i << " target=" << target << " status=" << status
          << " n_fail=" << res.fails.size()
          << " n_exception=" << bnd.exceptions.size()
-         << " n_trap=" << bnd.n_trap << "\n";
+         << " n_trap=" << bnd.n_trap
+         << " n_early=" << bnd.n_early_success << "\n";
 }
 
 int main(int argc, char *argv[]) {

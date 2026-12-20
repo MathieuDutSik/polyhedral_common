@@ -363,6 +363,8 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
   std::unordered_map<MyMatrix<T>, T> map_loss;
   // Safety bound on the total number of traps processed.
   size_t n_trap = 0;
+  // Number of sections closed by the successive minima bound.
+  size_t n_early_success = 0;
   size_t max_trap;
   bool aborted = false;
 #ifdef DEBUG_IMINIMUM
@@ -578,6 +580,28 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
         }
       }
       return {target, std::move(result), std::move(local_excs)};
+    }
+    // Early success: projecting along V of dimension i kills at most
+    // i of the first j + i successive minima, so
+    // lambda_j(pi_{V^perp} S) <= lambda_{j+i}(S), and with
+    // mu(Lambda)^2 <= (1/4) sum_j lambda_j(Lambda)^2 every direction
+    // has mu_S(V)^2 <= (1/4) sum_{j > i} lambda_j(S)^2. The successive
+    // minima are bounded above by the sorted norms of an LLL basis.
+    {
+      LLLreduction<T, Tint> recLLL = LLLreducedBasis<T, Tint>(G_S, os);
+      std::vector<T> l_norm;
+      for (int u = 0; u < r; u++) {
+        l_norm.push_back(recLLL.GramMatRed(u, u));
+      }
+      std::sort(l_norm.begin(), l_norm.end());
+      T sum(0);
+      for (int u = i; u < r; u++) {
+        sum += l_norm[u];
+      }
+      if (sum <= T(4) * target) {
+        n_early_success += 1;
+        return {target, std::move(result), std::move(local_excs)};
+      }
     }
     int m = r - i;
     T s2 = T(m * m) / (T(4) * target);
