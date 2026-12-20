@@ -483,11 +483,35 @@ void WriteCopositivityEnumResult(std::ostream &os_out,
   throw TerminalException{1};
 }
 
+/*
+  A node of the subdivision tree: the simplicial cone spanned by the rows of
+  TheBasis, together with its Gram matrix
+    eSymmMatB = TheBasis * eSymmMat * TheBasis^T.
+  The Gram matrix is carried along the tree rather than recomputed: a split
+  replaces a single row of the basis, so the Gram matrices of the two children
+  are obtained from the one of the parent by changing one row and one column,
+  which costs O(n) arithmetic operations instead of the O(n^3) of the product.
+ */
+template <typename T, typename Tint> struct CopositivityConeNode {
+  MyMatrix<Tint> TheBasis;
+  MyMatrix<T> eSymmMatB;
+};
+
+template <typename T, typename Tint>
+CopositivityConeNode<T, Tint>
+GetCopositivityConeNode(MyMatrix<T> const &eSymmMat,
+                        MyMatrix<Tint> const &TheBasis) {
+  MyMatrix<T> TheBasis_T = UniversalMatrixConversion<T, Tint>(TheBasis);
+  MyMatrix<T> eSymmMatB = TheBasis_T * eSymmMat * TheBasis_T.transpose();
+  return {TheBasis, std::move(eSymmMatB)};
+}
+
 // eSymmMatB is TheBasis * eSymmMat * TheBasis^T. Every caller has it already,
 // so it is passed in rather than recomputed: that product is the dominant cost
-// of a node of the tree.
+// of a node of the tree. The two children are returned with their Gram
+// matrices, obtained by the rank one update described above.
 template <typename T, typename Tint>
-std::vector<MyMatrix<Tint>>
+std::vector<CopositivityConeNode<T, Tint>>
 PairDecomposition([[maybe_unused]] MyMatrix<T> const &eSymmMat,
                   MyMatrix<T> const &eSymmMatB,
                   MyMatrix<Tint> const &TheBasis) {
@@ -612,22 +636,54 @@ PairDecomposition([[maybe_unused]] MyMatrix<T> const &eSymmMat,
     TheBasis1.row(i) = eVect1;
     TheBasis2.row(i) = eVect2;
   }
+  //
+  // The Gram matrices of the children. With w = x v_i + y v_j we have
+  //   w A v_k = x (v_i A v_k) + y (v_j A v_k)
+  //   w A w   = x^2 a + 2 x y b + y^2 c
+  // The first child has w in place of v_i, the second one in place of v_j.
+  //
+  T x = UniversalScalarConversion<T, Tint>(PairXY_found.first);
+  T y = UniversalScalarConversion<T, Tint>(PairXY_found.second);
+  T a = eSymmMatB(iFound, iFound);
+  T b = eSymmMatB(iFound, jFound);
+  T c = eSymmMatB(jFound, jFound);
+  T wNorm = x * x * a + 2 * x * y * b + y * y * c;
+  MyMatrix<T> eSymmMatB1 = eSymmMatB;
+  MyMatrix<T> eSymmMatB2 = eSymmMatB;
+  for (int k = 0; k < n; k++) {
+    T eScal = x * eSymmMatB(iFound, k) + y * eSymmMatB(jFound, k);
+    if (k != iFound) {
+      eSymmMatB1(iFound, k) = eScal;
+      eSymmMatB1(k, iFound) = eScal;
+    }
+    if (k != jFound) {
+      eSymmMatB2(jFound, k) = eScal;
+      eSymmMatB2(k, jFound) = eScal;
+    }
+  }
+  eSymmMatB1(iFound, iFound) = wNorm;
+  eSymmMatB2(jFound, jFound) = wNorm;
 #ifdef SANITY_CHECK_COPOSITIVITY
-  // The two products of the children are needed by this check only. They used
-  // to be computed unconditionally, which cost two matrix products per node of
-  // the tree for nothing.
+  // The updated Gram matrices have to agree with the full products.
+  MyMatrix<T> TheBasis1_T = UniversalMatrixConversion<T, Tint>(TheBasis1);
+  MyMatrix<T> TheBasis2_T = UniversalMatrixConversion<T, Tint>(TheBasis2);
+  MyMatrix<T> eProdB1 = TheBasis1_T * eSymmMat * TheBasis1_T.transpose();
+  MyMatrix<T> eProdB2 = TheBasis2_T * eSymmMat * TheBasis2_T.transpose();
+  if (eProdB1 != eSymmMatB1 || eProdB2 != eSymmMatB2) {
+    std::cerr << "COP: The updated Gram matrices differ from the products\n";
+    throw TerminalException{1};
+  }
   if (OptMinimum == 2) {
-    MyMatrix<T> TheBasis1_T = UniversalMatrixConversion<T, Tint>(TheBasis1);
-    MyMatrix<T> TheBasis2_T = UniversalMatrixConversion<T, Tint>(TheBasis2);
-    MyMatrix<T> eSymmMatB1 = TheBasis1_T * eSymmMat * TheBasis1_T.transpose();
-    MyMatrix<T> eSymmMatB2 = TheBasis2_T * eSymmMat * TheBasis2_T.transpose();
     if (eSymmMatB1(iFound, jFound) < 0 || eSymmMatB2(iFound, jFound) < 0) {
       std::cerr << "COP: We clearly have a bug in our computation\n";
       throw TerminalException{1};
     }
   }
 #endif
-  return {std::move(TheBasis1), std::move(TheBasis2)};
+  std::vector<CopositivityConeNode<T, Tint>> ListNode;
+  ListNode.push_back({std::move(TheBasis1), std::move(eSymmMatB1)});
+  ListNode.push_back({std::move(TheBasis2), std::move(eSymmMatB2)});
+  return ListNode;
 }
 
 template <typename T, typename Tint>
@@ -764,15 +820,15 @@ CopositivityTestResult<Tint> SearchByZeroInKernel(MyMatrix<T> const &eSymmMat,
 
 template <typename T, typename Tint>
 CopositivityEnumResult<Tint>
-KernelEnumerateShortVectorInCone(MyMatrix<T> const &eSymmMat,
-                                 MyMatrix<Tint> const &TheBasis,
-                                 T const &MaxNorm, std::ostream &os) {
+KernelEnumerateShortVectorInCone_Node(MyMatrix<T> const &eSymmMat,
+                                      CopositivityConeNode<T, Tint> const &eNode,
+                                      T const &MaxNorm, std::ostream &os) {
   std::vector<MyVector<Tint>> TotalList;
+  MyMatrix<Tint> const &TheBasis = eNode.TheBasis;
+  MyMatrix<T> const &eSymmMatB = eNode.eSymmMatB;
   //
   // First clear up with all signs being positive case
   //
-  MyMatrix<T> TheBasis_T = UniversalMatrixConversion<T, Tint>(TheBasis);
-  MyMatrix<T> eSymmMatB = TheBasis_T * eSymmMat * TheBasis_T.transpose();
   bool test = TestCopositivityByPositivityCoeff(eSymmMatB);
   if (test) {
     TotalList = EnumerateShortVectorInCone_UnderPositivityCond<T, Tint>(
@@ -789,18 +845,27 @@ KernelEnumerateShortVectorInCone(MyMatrix<T> const &eSymmMat,
   //
   // Third, split the domain.
   //
-  std::vector<MyMatrix<Tint>> ListBasis =
+  std::vector<CopositivityConeNode<T, Tint>> ListNode =
       PairDecomposition(eSymmMat, eSymmMatB, TheBasis);
-  std::vector<MyMatrix<Tint>> ListBasisInt;
-  for (auto &eBasis : ListBasis) {
+  for (auto &fNode : ListNode) {
     CopositivityEnumResult<Tint> fEnumResult =
-        KernelEnumerateShortVectorInCone(eSymmMat, eBasis, MaxNorm, os);
+        KernelEnumerateShortVectorInCone_Node(eSymmMat, fNode, MaxNorm, os);
     if (!fEnumResult.test)
       return {false, {}, fEnumResult.eResult};
     TotalList.insert(TotalList.end(), fEnumResult.TotalListVect.begin(),
                      fEnumResult.TotalListVect.end());
   }
   return {true, std::move(TotalList), {}};
+}
+
+template <typename T, typename Tint>
+CopositivityEnumResult<Tint>
+KernelEnumerateShortVectorInCone(MyMatrix<T> const &eSymmMat,
+                                 MyMatrix<Tint> const &TheBasis,
+                                 T const &MaxNorm, std::ostream &os) {
+  CopositivityConeNode<T, Tint> eNode =
+      GetCopositivityConeNode(eSymmMat, TheBasis);
+  return KernelEnumerateShortVectorInCone_Node(eSymmMat, eNode, MaxNorm, os);
 }
 
 // This is supposed to be a tree version and so faster than
@@ -816,31 +881,34 @@ template <typename T, typename Tint, typename Finsert, typename Ftest>
 CopositivityTestResult<Tint> EnumerateCopositiveShortVector_Kernel(
     MyMatrix<T> const &eSymmMat, MyMatrix<Tint> const &InitialBasis,
     Finsert f_insert, Ftest f_test, [[maybe_unused]] std::ostream &os) {
+  using Tnode = CopositivityConeNode<T, Tint>;
   struct DataPair {
     int idx;
-    MyMatrix<Tint> TheBasis0;
-    MyMatrix<Tint> TheBasis1;
+    Tnode Node0;
+    Tnode Node1;
   };
   std::vector<DataPair> ListPair;
-  auto SetValue = [&](int const &pos, DataPair const &ePair) -> void {
+  auto SetValue = [&](int const &pos, DataPair &&ePair) -> void {
     int siz = ListPair.size();
     if (pos == siz) {
-      ListPair.push_back(ePair);
+      ListPair.push_back(std::move(ePair));
     } else {
-      ListPair[pos] = ePair;
+      ListPair[pos] = std::move(ePair);
     }
   };
   //
   CopositivityTestResult<Tint> eResult{true, "all ok", {}};
   //
+  // The Gram matrix of the root is the only full product of the whole tree.
+  Tnode RootNode = GetCopositivityConeNode(eSymmMat, InitialBasis);
   int position = -1;
-  auto GetBasis = [&]() -> MyMatrix<Tint> {
+  auto GetNode = [&]() -> Tnode const & {
     if (position == -1)
-      return InitialBasis;
+      return RootNode;
     int idx = ListPair[position].idx;
     if (idx == 0)
-      return ListPair[position].TheBasis0;
-    return ListPair[position].TheBasis1;
+      return ListPair[position].Node0;
+    return ListPair[position].Node1;
   };
   auto GoUpNextInTree = [&]() -> bool {
     while (true) {
@@ -854,14 +922,12 @@ CopositivityTestResult<Tint> EnumerateCopositiveShortVector_Kernel(
       position--;
     }
   };
-  auto GetDataPair =
-      [&](std::vector<MyMatrix<Tint>> const &ListBasis) -> DataPair {
-    return {0, ListBasis[0], ListBasis[1]};
-  };
   auto NextInTree = [&]() -> bool {
-    MyMatrix<Tint> TheBasis = GetBasis();
-    MyMatrix<T> TheBasis_T = UniversalMatrixConversion<T, Tint>(TheBasis);
-    MyMatrix<T> eSymmMatB = TheBasis_T * eSymmMat * TheBasis_T.transpose();
+    // A reference into ListPair: it stays valid until SetValue below, which
+    // is the last use.
+    Tnode const &eNode = GetNode();
+    MyMatrix<Tint> const &TheBasis = eNode.TheBasis;
+    MyMatrix<T> const &eSymmMatB = eNode.eSymmMatB;
     //
     // If we can conclude the computation then we do so.
     //
@@ -886,10 +952,11 @@ CopositivityTestResult<Tint> EnumerateCopositiveShortVector_Kernel(
     //
     // Now doing the split
     //
-    std::vector<MyMatrix<Tint>> ListBasis =
+    std::vector<Tnode> ListNode =
         PairDecomposition(eSymmMat, eSymmMatB, TheBasis);
     position++;
-    SetValue(position, GetDataPair(ListBasis));
+    SetValue(position,
+             DataPair{0, std::move(ListNode[0]), std::move(ListNode[1])});
     return true;
   };
   while (true) {

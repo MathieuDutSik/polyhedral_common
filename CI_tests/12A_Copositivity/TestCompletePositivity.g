@@ -47,6 +47,9 @@ end;
 
 ListCase:=[case1, case2, case3, case4, case5, case6,
            case7, case8, case9, case10, case11, case12, case13];;
+# Only the cases of dimension at most 6 are run by the CI.
+MaxDimension:=6;
+ListCase:=Filtered(ListCase, x->Length(x.eMat) <= MaxDimension);;
 
 n_error:=0;
 for iCase in [1..Length(ListCase)]

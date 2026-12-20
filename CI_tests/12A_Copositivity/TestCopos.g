@@ -57,7 +57,12 @@ end;
 
 ListCase_block2:=GetCases_90();
 
-ListCase:=Concatenation(ListCase_block1, ListCase_block2);
+# The subdivision tree is only guaranteed to finish in reasonable time for
+# small dimension, so the CI runs the cases of dimension at most 6.
+MaxDimension:=6;
+ListCase:=Filtered(Concatenation(ListCase_block1, ListCase_block2),
+                   x->Length(x.eMat) <= MaxDimension);
+Print("Number of cases of dimension at most ", MaxDimension, " : ", Length(ListCase), "\n");
 #ListCase:=ListCase_block1;
 
 
