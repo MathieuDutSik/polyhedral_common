@@ -385,12 +385,16 @@ template <typename Tint> struct IminimumBoundResult {
 // the full lattice, which are Aut(L)-invariant. A subtree is
 // therefore computed once per orbit of sections and replayed, with
 // the mapping, everywhere else.
+//
+// The orbits are never enumerated. A section is identified up to
+// Aut(L) by a canonical form of its configuration, which also gives
+// the transport matrix. On the representative, the traps are
+// processed up to its stabilizer in Aut(L) and the failures expanded
+// back to the full stabilizer orbits.
 template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
   MyMatrix<T> GramMat;
   int i;
   std::ostream &os;
-  // The generators of the automorphism group of the full lattice.
-  std::vector<MyMatrix<Tint>> l_autgen;
   // The exceptions, as canonicalized sublattices of the full lattice.
   std::unordered_set<MyMatrix<Tint>> exceptions;
   // The orbit classes of the sections. Every section met by the
@@ -405,11 +409,25 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
   };
   struct SectionClass {
     MyMatrix<Tint> rep;
+    // The canonical basis B of the configuration of the
+    // representative, used to obtain the transport matrices.
+    MyMatrix<T> Bcan;
+    // The configuration of the representative and, once computed,
+    // the stabilizer of the representative in Aut(L), acting on the
+    // dual coordinates of the representative.
+    SublatticeConfiguration<T, Tint> sc;
+    bool has_stab = false;
+    std::vector<MyMatrix<Tint>> l_dual_gen;
     std::vector<SectionEntry> entries;
   };
   std::vector<SectionClass> classes;
+  // The sections already met, keyed by their canonical basis, with
+  // their class and the automorphism sigma with rep sigma = S.
   std::unordered_map<MyMatrix<Tint>, std::pair<size_t, MyMatrix<Tint>>>
       map_section;
+  // The classes keyed by the canonical form of the configuration.
+  SublatticeStabEquiData<T, Tint> stab_data;
+  std::unordered_map<MyMatrix<T>, size_t> map_canon;
   // Cache of the label losses in dimension at least 4, keyed by the
   // LLL reduced Gram matrix of the dual section: equal keys are
   // isometric label lattices, so the reuse is sound (unequal keys
@@ -424,47 +442,236 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
 #ifdef DEBUG_IMINIMUM
   size_t n_compute = 0;
   size_t n_replay = 0;
+  size_t n_canon = 0;
+  size_t n_stab = 0;
+  size_t n_short_all = 0;
+  size_t n_short_rep = 0;
+  size_t n_fail_rep = 0;
+  size_t n_fail_all = 0;
 #endif
   IminimumBound(MyMatrix<T> const &_GramMat, int const &_i,
                 size_t const &_max_trap, std::ostream &_os)
-      : GramMat(_GramMat), i(_i), os(_os), max_trap(_max_trap) {
-    SublatticeStabEquiData<T, Tint> data =
-        GetSublatticeStabEquiData<T, Tint>(GramMat, os);
-    l_autgen = ArithmeticAutomorphismGroupMultiple_inner<T, Tint, Tgroup>(
-        data.ListMat, data.W, os);
+      : GramMat(_GramMat), i(_i), os(_os),
+        stab_data(GetSublatticeStabEquiData<T, Tint>(_GramMat, _os)),
+        max_trap(_max_trap) {}
+
+  // The canonical form of the section S under Aut(L). The
+  // configuration (the invariant family W of L, which spans L over Z,
+  // followed by an invariant family of S, with two colors) is put in
+  // canonical order; B is the first basis of Q^n in that order and
+  // the key is the configuration in the coordinates of B, the colors
+  // and the Gram matrix of B. Equal keys for S1 and S2 give the map
+  // g = B1^{-1} B2, which maps the configuration of S1 row by row onto
+  // the one of S2: it preserves the Gram matrix, maps W onto W and is
+  // therefore in GL_n(Z), so it is in Aut(L), with S1 g = S2.
+  // Conversely, Aut(L)-equivalent sections have equal keys.
+  std::pair<MyMatrix<T>, MyMatrix<T>>
+  canonical_key(SublatticeConfiguration<T, Tint> const &sc) {
+    using Tidx = typename Tgroup::Telt::Tidx;
+#ifdef DEBUG_IMINIMUM
+    n_canon++;
+    if (n_canon % 500 == 0) {
+      os << "IMIN: n_canon=" << n_canon << " n_class=" << classes.size()
+         << " |map_section|=" << map_section.size() << " n_trap=" << n_trap
+         << " n_compute=" << n_compute << " |conf|=" << sc.conf.rows()
+         << " short=" << n_short_rep << "/" << n_short_all
+         << " fails=" << n_fail_rep << "->" << n_fail_all << "\n";
+    }
+#endif
+    int n = GramMat.rows();
+    MyMatrix<T> conf_T = UniversalMatrixConversion<T, Tint>(sc.conf);
+    std::vector<Tidx> reord = Canonicalization_ListMat_Vdiag<T, T, Tidx>(
+        conf_T, stab_data.ListMat, sc.Vdiag,
+        THRESHOLD_USE_SUBSET_SCHEME_CANONIC, os);
+    int n_row = conf_T.rows();
+    MyMatrix<T> B(n, n);
+    int rnk = 0;
+    for (int u = 0; u < n_row && rnk < n; u++) {
+      B.row(rnk) = conf_T.row(reord[u]);
+      if (RankMat(MyMatrix<T>(B.topRows(rnk + 1))) == rnk + 1) {
+        rnk++;
+      }
+    }
+    MyMatrix<T> Binv = Inverse(B);
+    MyMatrix<T> key(n_row + n, n + 1);
+    for (int u = 0; u < n_row; u++) {
+      MyVector<T> eV = GetMatrixRow(conf_T, reord[u]);
+      MyVector<T> eC = Binv.transpose() * eV;
+      for (int v = 0; v < n; v++) {
+        key(u, v) = eC(v);
+      }
+      key(u, n) = sc.Vdiag[reord[u]];
+    }
+    MyMatrix<T> GB = B * GramMat * B.transpose();
+    for (int u = 0; u < n; u++) {
+      for (int v = 0; v < n; v++) {
+        key(n_row + u, v) = GB(u, v);
+      }
+      key(n_row + u, n) = T(0);
+    }
+    return {std::move(key), std::move(B)};
   }
 
-  // Registers the orbit of the section S under Aut(L): every member
-  // is stored with the automorphism mapping S onto it, S becomes the
-  // representative of the new class and its index is returned.
-  size_t register_section_orbit(MyMatrix<Tint> const &S) {
+  // Returns the class of the section S (canonical basis) and registers
+  // S in map_section: one canonical form per new section, no orbit
+  // enumeration.
+  size_t find_or_register_section(MyMatrix<Tint> const &S) {
+    SublatticeConfiguration<T, Tint> sc =
+        BuildSublatticeConfiguration<T, Tint>(stab_data, S, os);
+    std::pair<MyMatrix<T>, MyMatrix<T>> pair = canonical_key(sc);
+    auto iter = map_canon.find(pair.first);
+    if (iter != map_canon.end()) {
+      size_t i_class = iter->second;
+      MyMatrix<T> sigma_T = Inverse(classes[i_class].Bcan) * pair.second;
+      if (!IsIntegralMatrix(sigma_T)) {
+        std::cerr << "find_or_register_section: non integral transport\n";
+        throw TerminalException{1};
+      }
+      MyMatrix<Tint> sigma = UniversalMatrixConversion<Tint, T>(sigma_T);
+#ifdef SANITY_CHECK_IMINIMUM
+      if (sigma_T * GramMat * sigma_T.transpose() != GramMat ||
+          CanonicalizeSublatticeBasis(
+              MyMatrix<Tint>(classes[i_class].rep * sigma)) != S) {
+        std::cerr << "find_or_register_section: wrong transport\n";
+        throw TerminalException{1};
+      }
+#endif
+      map_section[S] = {i_class, sigma};
+      return i_class;
+    }
     size_t i_class = classes.size();
-    classes.push_back({S, {}});
-    int n = GramMat.rows();
-    std::vector<std::pair<MyMatrix<Tint>, MyMatrix<Tint>>> l_active;
-    MyMatrix<Tint> eId = IdentityMat<Tint>(n);
-    map_section[S] = {i_class, eId};
-    l_active.push_back({S, eId});
-    size_t pos = 0;
-    // The enumeration of a very large orbit costs more than the
-    // sharing it enables, so it is capped: the members beyond the cap
-    // are simply registered later as their own classes, which only
-    // duplicates work and does not affect the soundness.
-    size_t max_orbit = 20000;
-    while (pos < l_active.size() && l_active.size() <= max_orbit) {
-      std::pair<MyMatrix<Tint>, MyMatrix<Tint>> pairSM = l_active[pos];
-      pos++;
-      for (auto &eGen : l_autgen) {
-        MyMatrix<Tint> Simg = CanonicalizeSublatticeBasis(
-            MyMatrix<Tint>(pairSM.first * eGen));
-        if (map_section.count(Simg) == 0) {
-          MyMatrix<Tint> sigma = pairSM.second * eGen;
-          map_section[Simg] = {i_class, sigma};
-          l_active.push_back({std::move(Simg), std::move(sigma)});
+    SectionClass cls;
+    cls.rep = S;
+    cls.Bcan = pair.second;
+    cls.sc = std::move(sc);
+    classes.push_back(std::move(cls));
+    map_canon[pair.first] = i_class;
+    map_section[S] = {i_class, IdentityMat<Tint>(GramMat.rows())};
+    return i_class;
+  }
+
+  // The stabilizer of the representative of the class in Aut(L), as
+  // matrices acting on the dual coordinates of the representative:
+  // with S h = U_h S, the dual coordinates y map to U_h^{-1} y.
+  std::vector<MyMatrix<Tint>> const &get_dual_stab(size_t i_class) {
+    SectionClass &cls = classes[i_class];
+    if (!cls.has_stab) {
+#ifdef DEBUG_IMINIMUM
+      n_stab++;
+#endif
+      std::vector<MyMatrix<Tint>> l_gen =
+          SublatticeStabilizerGenerators<T, Tint, Tgroup>(stab_data, cls.sc,
+                                                          os);
+      MyMatrix<T> S_T = UniversalMatrixConversion<T, Tint>(cls.rep);
+      MyMatrix<T> Proj = S_T.transpose() * Inverse(MyMatrix<T>(S_T * S_T.transpose()));
+      for (auto &h : l_gen) {
+        MyMatrix<T> h_T = UniversalMatrixConversion<T, Tint>(h);
+        MyMatrix<T> U_T = S_T * h_T * Proj;
+        MyMatrix<T> A_T = Inverse(U_T);
+        if (!IsIntegralMatrix(A_T)) {
+          std::cerr << "get_dual_stab: non integral stabilizer element\n";
+          throw TerminalException{1};
+        }
+        MyMatrix<Tint> A = UniversalMatrixConversion<Tint, T>(A_T);
+        if (!IsIdentity(A)) {
+          cls.l_dual_gen.push_back(A);
+        }
+      }
+      cls.has_stab = true;
+    }
+    return cls.l_dual_gen;
+  }
+
+  // Sign normalization: a vector and its opposite define the same
+  // trap.
+  static MyVector<Tint> sign_normalize(MyVector<Tint> const &y) {
+    for (int u = 0; u < y.size(); u++) {
+      if (y(u) != 0) {
+        if (y(u) < 0) {
+          return MyVector<Tint>(-y);
+        }
+        return y;
+      }
+    }
+    return y;
+  }
+
+  // The orbit representatives, up to sign, of a finite invariant set
+  // of dual vectors under the generators l_gen.
+  std::vector<MyVector<Tint>>
+  vector_orbit_reps(std::vector<MyVector<Tint>> const &l_y,
+                    std::vector<MyMatrix<Tint>> const &l_gen) {
+    if (l_gen.empty()) {
+      return l_y;
+    }
+    std::unordered_set<MyVector<Tint>> done;
+    std::vector<MyVector<Tint>> reps;
+    for (auto &y0 : l_y) {
+      MyVector<Tint> y0n = sign_normalize(y0);
+      if (done.count(y0n) == 1) {
+        continue;
+      }
+      reps.push_back(y0);
+      done.insert(y0n);
+      std::vector<MyVector<Tint>> l_active{y0n};
+      while (!l_active.empty()) {
+        MyVector<Tint> y = l_active.back();
+        l_active.pop_back();
+        for (auto &A : l_gen) {
+          MyVector<Tint> z = sign_normalize(MyVector<Tint>(A * y));
+          if (done.count(z) == 0) {
+            done.insert(z);
+            l_active.push_back(z);
+          }
         }
       }
     }
-    return i_class;
+    return reps;
+  }
+
+  // Expands failure tuples, computed for orbit representatives of the
+  // traps, to their full orbits under l_gen. A tuple only matters
+  // through the saturated span of its constraints.
+  std::vector<IminimumFailTuple<Tint>>
+  expand_fails(std::vector<IminimumFailTuple<Tint>> const &l_fail,
+               std::vector<MyMatrix<Tint>> const &l_gen) {
+    std::vector<IminimumFailTuple<Tint>> l_ret;
+    std::unordered_set<MyMatrix<Tint>> done;
+    auto get_key = [&](std::vector<MyVector<Tint>> const &tup)
+        -> MyMatrix<Tint> {
+      return CanonicalizeSublatticeBasis(
+          SaturationSpanOfRows(MatrixFromVectorFamily(tup)));
+    };
+    for (auto &f0 : l_fail) {
+      if (f0.constraints.empty()) {
+        return {f0};
+      }
+    }
+    for (auto &f0 : l_fail) {
+      MyMatrix<Tint> key0 = get_key(f0.constraints);
+      if (done.count(key0) == 1) {
+        continue;
+      }
+      done.insert(key0);
+      l_ret.push_back(f0);
+      size_t pos = l_ret.size() - 1;
+      while (pos < l_ret.size()) {
+        std::vector<MyVector<Tint>> tup = l_ret[pos].constraints;
+        pos++;
+        for (auto &A : l_gen) {
+          std::vector<MyVector<Tint>> tup_img;
+          for (auto &y : tup) {
+            tup_img.push_back(A * y);
+          }
+          MyMatrix<Tint> key = get_key(tup_img);
+          if (done.count(key) == 0) {
+            done.insert(key);
+            l_ret.push_back({std::move(tup_img)});
+          }
+        }
+      }
+    }
+    return l_ret;
   }
 
   // Transports a result from the coordinates of the representative
@@ -509,12 +716,12 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
   // Certifies mu(pi_{V^perp})^2 <= target for the rational directions
   // V of dimension i of the section with basis rows S (a saturated
   // sublattice of the full lattice, in canonical form), up to the
-  // exceptions collected in this->exceptions (also appended to p_exc
-  // when given) and the returned failure tuples. The computation
+  // exceptions collected in this->exceptions and the returned failure
+  // tuples. The computation
   // happens on the representative of the orbit class of S and the
   // result is transported.
-  IminimumBoundResult<Tint> bound_rec(MyMatrix<Tint> const &S, T const &target,
-                                      std::vector<MyMatrix<Tint>> *p_exc) {
+  IminimumBoundResult<Tint> bound_rec(MyMatrix<Tint> const &S,
+                                      T const &target) {
     int r = S.rows();
     IminimumBoundResult<Tint> result;
     if (r <= i || aborted) {
@@ -527,7 +734,7 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
     size_t i_class;
     auto iter = map_section.find(S);
     if (iter == map_section.end()) {
-      i_class = register_section_orbit(S);
+      i_class = find_or_register_section(S);
     } else {
       i_class = iter->second.first;
     }
@@ -556,12 +763,16 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
       // The recursion registers new classes, which can reallocate the
       // vector, so the representative is copied out.
       MyMatrix<Tint> rep = classes[i_class].rep;
-      SectionEntry eEnt = compute_entry(rep, target);
+      SectionEntry eEnt = compute_entry(rep, target, i_class);
       if (aborted) {
         // A partial computation is not cached; the driver discards
         // the whole run anyway.
         return eEnt.result;
       }
+      for (auto &eX : eEnt.excs) {
+        exceptions.insert(eX);
+      }
+      eEnt.excs.clear();
       classes[i_class].entries.push_back(std::move(eEnt));
       best = &classes[i_class].entries.back();
     }
@@ -570,12 +781,6 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
       n_replay += 1;
     }
 #endif
-    for (auto &eX : best->excs) {
-      exceptions.insert(eX);
-      if (p_exc) {
-        p_exc->push_back(eX);
-      }
-    }
     if (classes[i_class].rep == S) {
       return best->result;
     }
@@ -583,7 +788,15 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
   }
 
   // The actual computation of BOUND on the class representative S.
-  SectionEntry compute_entry(MyMatrix<Tint> const &S, T const &target) {
+  //
+  // The traps are only processed for orbit representatives under the
+  // stabilizer H of S in Aut(L): the computation for h y is the image
+  // under h of the computation for y. The failures are expanded back
+  // to the full H-orbits before being returned, so the result is the
+  // same statement as without the reduction. The exceptions are only
+  // needed up to Aut(L).
+  SectionEntry compute_entry(MyMatrix<Tint> const &S, T const &target,
+                             size_t i_class) {
 #ifdef DEBUG_IMINIMUM
     n_compute += 1;
 #endif
@@ -606,6 +819,7 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
       std::vector<MyVector<Tint>> l_y =
           computeLevel_GramMat<T, Tint>(G_S_inv, bound, os);
       std::unordered_set<MyMatrix<Tint>> set_X;
+      std::vector<MyVector<Tint>> l_y_ok;
       for (auto &y : l_y) {
         if (!IsVectorPrimitive(y)) {
           continue;
@@ -615,6 +829,17 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
         if (norm >= bound) {
           continue;
         }
+        l_y_ok.push_back(y);
+      }
+      if (l_y_ok.size() > 2) {
+        std::vector<MyMatrix<Tint>> l_gen = get_dual_stab(i_class);
+        l_y_ok = vector_orbit_reps(l_y_ok, l_gen);
+      }
+      for (auto &y : l_y_ok) {
+#ifdef SANITY_CHECK_IMINIMUM
+        MyVector<T> y_T = UniversalVectorConversion<T, Tint>(y);
+        T norm = y_T.dot(G_S_inv * y_T);
+#endif
         MyMatrix<Tint> K = NullspaceIntTrMat(MatrixFromVector(y));
         MyMatrix<Tint> Xfull =
             CanonicalizeSublatticeBasis(MyMatrix<Tint>(K * S));
@@ -662,7 +887,7 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
     MyMatrix<T> G_S_inv = Inverse(G_S);
     std::vector<MyVector<Tint>> l_short =
         computeLevel_GramMat<T, Tint>(G_S_inv, s2, os);
-    std::vector<std::vector<MyVector<Tint>>> work;
+    std::vector<MyVector<Tint>> l_short_ok;
     for (auto &y : l_short) {
       if (!IsVectorPrimitive(y)) {
         continue;
@@ -670,8 +895,24 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
       MyVector<T> y_T = UniversalVectorConversion<T, Tint>(y);
       T norm = y_T.dot(G_S_inv * y_T);
       if (norm < s2) {
-        work.push_back({y});
+        l_short_ok.push_back(y);
       }
+    }
+    // The classes vector can be reallocated by the recursion, so the
+    // generators are copied.
+    std::vector<MyMatrix<Tint>> l_gen;
+    if (l_short_ok.size() > 2) {
+      l_gen = get_dual_stab(i_class);
+    }
+    std::vector<MyVector<Tint>> l_short_rep =
+        vector_orbit_reps(l_short_ok, l_gen);
+#ifdef DEBUG_IMINIMUM
+    n_short_all += l_short_ok.size();
+    n_short_rep += l_short_rep.size();
+#endif
+    std::vector<std::vector<MyVector<Tint>>> work;
+    for (auto &y : l_short_rep) {
+      work.push_back({y});
     }
 #ifdef DEBUG_IMINIMUM
     os << "IMINIMUM: compute_entry r=" << r << " target=" << target
@@ -736,7 +977,7 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
       MyMatrix<Tint> Ssub = CanonicalizeSublatticeBasis(
           MyMatrix<Tint>(K * S));
       IminimumBoundResult<Tint> sub =
-          bound_rec(Ssub, sub_target, &local_excs);
+          bound_rec(Ssub, sub_target);
       if (sub.fails.empty()) {
         continue;
       }
@@ -761,6 +1002,15 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
           work.push_back(newtup);
         }
       }
+    }
+    if (!result.fails.empty() && !l_gen.empty() && !aborted) {
+#ifdef DEBUG_IMINIMUM
+      n_fail_rep += result.fails.size();
+#endif
+      result.fails = expand_fails(result.fails, l_gen);
+#ifdef DEBUG_IMINIMUM
+      n_fail_all += result.fails.size();
+#endif
     }
     return {target, std::move(result), std::move(local_excs)};
   }
@@ -886,13 +1136,16 @@ ComputeIminimumCertified(MyMatrix<T> const &GramMat, int const &i,
   for (size_t attempt = 0; attempt < max_attempt; attempt++) {
     IminimumBound<T, Tint, Tgroup> bnd(GramMat, i, max_trap, os);
     MyMatrix<Tint> S_top = IdentityMat<Tint>(n);
-    IminimumBoundResult<Tint> res = bnd.bound_rec(S_top, R2, nullptr);
+    IminimumBoundResult<Tint> res = bnd.bound_rec(S_top, R2);
 #ifdef DEBUG_IMINIMUM
     os << "IMINIMUM: attempt=" << attempt << " R2=" << R2
        << " BOUND |fails|=" << res.fails.size()
        << " |exceptions|=" << bnd.exceptions.size()
        << " n_trap=" << bnd.n_trap << " n_compute=" << bnd.n_compute
-       << " n_replay=" << bnd.n_replay << "\n";
+       << " n_replay=" << bnd.n_replay << " n_class=" << bnd.classes.size()
+       << " n_canon=" << bnd.n_canon << " n_stab=" << bnd.n_stab
+       << " short=" << bnd.n_short_rep << "/" << bnd.n_short_all
+       << " fails=" << bnd.n_fail_rep << "->" << bnd.n_fail_all << "\n";
 #endif
     if (bnd.aborted) {
       return get_failure("the number of trap subspaces exceeded " +
