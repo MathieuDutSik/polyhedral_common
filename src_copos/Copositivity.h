@@ -10,6 +10,7 @@
 #include "Positivity.h"
 #include "SPN_Decomposition.h"
 #include "SignatureSymmetric.h"
+#include <optional>
 #include <string>
 #include <unordered_set>
 #include <utility>
@@ -491,10 +492,14 @@ void WriteCopositivityEnumResult(std::ostream &os_out,
   replaces a single row of the basis, so the Gram matrices of the two children
   are obtained from the one of the parent by changing one row and one column,
   which costs O(n) arithmetic operations instead of the O(n^3) of the product.
+  index is the index in the lattice of the root of the tree of the lattice
+  spanned by TheBasis, that is the ratio of the absolute values of the
+  determinants. It is 1 for every node of a unimodular subdivision.
  */
 template <typename T, typename Tint> struct CopositivityConeNode {
   MyMatrix<Tint> TheBasis;
   MyMatrix<T> eSymmMatB;
+  Tint index{1};
 };
 
 template <typename T, typename Tint>
@@ -506,6 +511,141 @@ GetCopositivityConeNode(MyMatrix<T> const &eSymmMat,
   return {TheBasis, std::move(eSymmMatB)};
 }
 
+/*
+  The simplest positive rational p/q, in the sense of the Stern-Brocot tree,
+  for which neither f_below(p, q) nor f_above(p, q) holds. The rationals for
+  which neither holds have to form a non-empty interval J of (0, infinity),
+  with f_below true exactly on the left of J and f_above exactly on the right.
+  The descent is accelerated: a run of moves in the same direction is done by
+  an exponential then a binary search, so the number of rounds is the number
+  of terms of a continued fraction and not the size of p and q.
+ */
+template <typename Tint, typename Fbelow, typename Fabove>
+std::pair<Tint, Tint> SimplestRationalInInterval(Fbelow f_below,
+                                                 Fabove f_above) {
+  Tint pl(0), ql(1), pr(1), qr(0);
+  // The largest k >= 1 with f(p0 + k p1, q0 + k q1), knowing that k = 1
+  // satisfies it and that a large enough k does not.
+  auto largest_k = [](auto f, Tint const &p0, Tint const &q0, Tint const &p1,
+                      Tint const &q1) -> Tint {
+    Tint lo(1), hi(2);
+    while (f(p0 + hi * p1, q0 + hi * q1)) {
+      lo = hi;
+      hi *= 2;
+    }
+    while (hi - lo > 1) {
+      Tint mid = (lo + hi) / 2;
+      if (f(p0 + mid * p1, q0 + mid * q1)) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo;
+  };
+  while (true) {
+    Tint pm = pl + pr;
+    Tint qm = ql + qr;
+    if (f_below(pm, qm)) {
+      Tint k = largest_k(f_below, pl, ql, pr, qr);
+      pl += k * pr;
+      ql += k * qr;
+    } else if (f_above(pm, qm)) {
+      Tint k = largest_k(f_above, pr, qr, pl, ql);
+      pr += k * pl;
+      qr += k * ql;
+    } else {
+      return {pm, qm};
+    }
+  }
+}
+
+/*
+  The split point w = x v_i + y v_j of an edge with Gram matrix
+    | a b |
+    | b c |
+  with a > 0, c > 0, b < 0 and b^2 <= a c. With t = x / y:
+  --- a x + b y >= 0 and b x + c y >= 0, that is w A v_i >= 0 and
+      w A v_j >= 0, hold for t in [-b/a, -c/b]. The entry (i,j) is then
+      non-negative in both children, so the edge is resolved by the split.
+  --- the ratio stays within a factor kappa of the balanced point
+      sqrt(c/a), the middle of the edge once its two ends are normalized to
+      norm 1 for A: c <= kappa^2 a t^2 <= kappa^4 c. This is what keeps both
+      children a definite fraction of the parent. A split point close to an
+      end of the edge leaves one child nearly equal to the parent, and the
+      subdivision then need not terminate.
+  The balanced point lies in both intervals, so their intersection is not
+  empty, and the simplest rational of it is taken. When 1 is in it the split
+  is the classical w = v_i + v_j. Everything is exact: kappa^2 is an integer
+  and the conditions are compared without square roots.
+
+  kappa_sqr = 0 means no bound on the ratio, which is unsafe for the reason
+  above and is kept for experiments only. kappa_sqr = 1 is not allowed: the
+  second interval is then the single point sqrt(c/a), irrational in general,
+  and the search would not end.
+ */
+template <typename T, typename Tint>
+std::pair<Tint, Tint> BalancedEdgeSplit(T const &a, T const &b, T const &c,
+                                        int const &kappa_sqr) {
+#ifdef SANITY_CHECK_COPOSITIVITY
+  if (kappa_sqr == 1 || kappa_sqr < 0) {
+    std::cerr << "COP: kappa_sqr=" << kappa_sqr << " is not allowed\n";
+    throw TerminalException{1};
+  }
+  if (!(a > 0 && c > 0 && b < 0 && b * b <= a * c)) {
+    std::cerr << "COP: BalancedEdgeSplit called with a=" << a << " b=" << b
+              << " c=" << c << "\n";
+    throw TerminalException{1};
+  }
+#endif
+  T K2(kappa_sqr);
+  auto f_below = [&](Tint const &p, Tint const &q) -> bool {
+    T P = UniversalScalarConversion<T, Tint>(p);
+    T Q = UniversalScalarConversion<T, Tint>(q);
+    if (a * P + b * Q < 0)
+      return true;
+    return kappa_sqr > 0 && K2 * a * P * P < c * Q * Q;
+  };
+  auto f_above = [&](Tint const &p, Tint const &q) -> bool {
+    T P = UniversalScalarConversion<T, Tint>(p);
+    T Q = UniversalScalarConversion<T, Tint>(q);
+    if (b * P + c * Q < 0)
+      return true;
+    return kappa_sqr > 0 && a * P * P > K2 * c * Q * Q;
+  };
+  return SimplestRationalInInterval<Tint>(f_below, f_above);
+}
+
+/*
+  The two ways of choosing the split point w = x v_i + y v_j of an edge.
+  --- unimodular: w = v_i + v_j. The determinant of the basis is kept, so the
+      lattice Z^n is the same for every cone of the tree. This is what the
+      enumeration of the vectors of a cone needs: its cost grows with the
+      index of the lattice spanned by the basis in Z^n, and a split with
+      (x,y) != (1,1) multiplies that index by x in one child and by y in the
+      other.
+  --- balanced: w is given by BalancedEdgeSplit, so that the split resolves
+      the edge. It gives much smaller trees, and is used where only the
+      cones and not their vectors matter: the tests of copositivity.
+ */
+enum class CopositivitySplit { unimodular, balanced };
+
+// The value of kappa^2 of BalancedEdgeSplit used by the copositivity tests.
+// kappa^2 = 2 gave the smallest trees on the CI cases of dimension at most 6.
+static const int copositivity_balanced_split_kappa_sqr = 2;
+
+/*
+  The largest index of a node that a balanced split may create. Beyond it the
+  split w = v_i + v_j is used. The cap does not make the balanced split
+  terminate: see EnumerateCopositiveShortVector_Race for that. What it does is
+  to bound the sizes of the integers of the bases. Without it, a matrix with a
+  zero z (z A z = 0) in the interior of a face of a cone makes the balanced
+  splits close in on z with indices and entries that grow without bound, and
+  the memory is exhausted within seconds. Small caps (4 or 16) make some cases
+  far slower, so the cap is large.
+ */
+static const int copositivity_balanced_split_max_index = 1073741824;
+
 // eSymmMatB is TheBasis * eSymmMat * TheBasis^T. Every caller has it already,
 // so it is passed in rather than recomputed: that product is the dominant cost
 // of a node of the tree. The two children are returned with their Gram
@@ -514,7 +654,10 @@ template <typename T, typename Tint>
 std::vector<CopositivityConeNode<T, Tint>>
 PairDecomposition([[maybe_unused]] MyMatrix<T> const &eSymmMat,
                   MyMatrix<T> const &eSymmMatB,
-                  MyMatrix<Tint> const &TheBasis) {
+                  MyMatrix<Tint> const &TheBasis,
+                  CopositivitySplit const &split =
+                      CopositivitySplit::unimodular,
+                  Tint const &index = Tint(1)) {
   int n = eSymmMatB.rows();
   std::pair<Tint, Tint> PairXY_found{-1, -1};
   std::pair<int, int> PairIJ_found{-1, -1};
@@ -593,6 +736,28 @@ PairDecomposition([[maybe_unused]] MyMatrix<T> const &eSymmMat,
     }
   int iFound = PairIJ_found.first;
   int jFound = PairIJ_found.second;
+  // Whether the split point was chosen so that the entry (i,j) is
+  // non-negative in both children.
+  [[maybe_unused]] bool EdgeResolved = OptMinimum == 2;
+  if (split == CopositivitySplit::balanced && iFound != -1) {
+    // The callers have tested the cone before splitting it, so that the
+    // conditions of BalancedEdgeSplit hold. They are checked anyway: outside
+    // of them the interval of the split points may be empty, and the
+    // classical split is kept.
+    T a = eSymmMatB(iFound, iFound);
+    T b = eSymmMatB(iFound, jFound);
+    T c = eSymmMatB(jFound, jFound);
+    if (a > 0 && c > 0 && b < 0 && b * b <= a * c) {
+      std::pair<Tint, Tint> PairXY = BalancedEdgeSplit<T, Tint>(
+          a, b, c, copositivity_balanced_split_kappa_sqr);
+      // The first child has index index * x, the second one index * y.
+      Tint MaxXY = PairXY.first > PairXY.second ? PairXY.first : PairXY.second;
+      if (index * MaxXY <= Tint(copositivity_balanced_split_max_index)) {
+        PairXY_found = PairXY;
+        EdgeResolved = true;
+      }
+    }
+  }
 #ifdef SANITY_CHECK_COPOSITIVITY
   if (iFound == -1) {
     std::cerr << "COP: iFound=" << iFound << " jFound=" << jFound
@@ -673,7 +838,15 @@ PairDecomposition([[maybe_unused]] MyMatrix<T> const &eSymmMat,
     std::cerr << "COP: The updated Gram matrices differ from the products\n";
     throw TerminalException{1};
   }
-  if (OptMinimum == 2) {
+  // The index is multiplied by x in the first child and by y in the second.
+  T eDet = T_abs(DeterminantMat(UniversalMatrixConversion<T, Tint>(TheBasis)));
+  if (T_abs(DeterminantMat(TheBasis1_T)) != x * eDet ||
+      T_abs(DeterminantMat(TheBasis2_T)) != y * eDet) {
+    std::cerr << "COP: The determinants of the children are not the expected "
+                 "multiples\n";
+    throw TerminalException{1};
+  }
+  if (EdgeResolved) {
     if (eSymmMatB1(iFound, jFound) < 0 || eSymmMatB2(iFound, jFound) < 0) {
       std::cerr << "COP: We clearly have a bug in our computation\n";
       throw TerminalException{1};
@@ -681,8 +854,10 @@ PairDecomposition([[maybe_unused]] MyMatrix<T> const &eSymmMat,
   }
 #endif
   std::vector<CopositivityConeNode<T, Tint>> ListNode;
-  ListNode.push_back({std::move(TheBasis1), std::move(eSymmMatB1)});
-  ListNode.push_back({std::move(TheBasis2), std::move(eSymmMatB2)});
+  ListNode.push_back({std::move(TheBasis1), std::move(eSymmMatB1),
+                      index * PairXY_found.first});
+  ListNode.push_back({std::move(TheBasis2), std::move(eSymmMatB2),
+                      index * PairXY_found.second});
   return ListNode;
 }
 
@@ -877,10 +1052,15 @@ KernelEnumerateShortVectorInCone(MyMatrix<T> const &eSymmMat,
 // ---fInsert checks if the cone is adequate and do the business (insert vector,
 //       increase nbCone, etc.)
 //    if it is not a boolean is returned and the cone is further subdivided.
+// ---max_nodes is a bound on the number of nodes of the tree that are
+//    visited, 0 meaning no bound. When it is reached, std::nullopt is
+//    returned.
 template <typename T, typename Tint, typename Finsert, typename Ftest>
-CopositivityTestResult<Tint> EnumerateCopositiveShortVector_Kernel(
+std::optional<CopositivityTestResult<Tint>>
+EnumerateCopositiveShortVector_KernelBudget(
     MyMatrix<T> const &eSymmMat, MyMatrix<Tint> const &InitialBasis,
-    Finsert f_insert, Ftest f_test, [[maybe_unused]] std::ostream &os) {
+    Finsert f_insert, Ftest f_test, [[maybe_unused]] std::ostream &os,
+    CopositivitySplit const &split, size_t const &max_nodes) {
   using Tnode = CopositivityConeNode<T, Tint>;
   struct DataPair {
     int idx;
@@ -953,18 +1133,72 @@ CopositivityTestResult<Tint> EnumerateCopositiveShortVector_Kernel(
     // Now doing the split
     //
     std::vector<Tnode> ListNode =
-        PairDecomposition(eSymmMat, eSymmMatB, TheBasis);
+        PairDecomposition(eSymmMat, eSymmMatB, TheBasis, split, eNode.index);
     position++;
     SetValue(position,
              DataPair{0, std::move(ListNode[0]), std::move(ListNode[1])});
     return true;
   };
+  size_t n_nodes = 0;
   while (true) {
+    if (max_nodes > 0 && n_nodes == max_nodes)
+      return std::nullopt;
+    n_nodes++;
     bool res = NextInTree();
     if (!res)
       break;
   }
   return eResult;
+}
+
+template <typename T, typename Tint, typename Finsert, typename Ftest>
+CopositivityTestResult<Tint> EnumerateCopositiveShortVector_Kernel(
+    MyMatrix<T> const &eSymmMat, MyMatrix<Tint> const &InitialBasis,
+    Finsert f_insert, Ftest f_test, std::ostream &os) {
+  std::optional<CopositivityTestResult<Tint>> opt =
+      EnumerateCopositiveShortVector_KernelBudget(
+          eSymmMat, InitialBasis, f_insert, f_test, os,
+          CopositivitySplit::unimodular, 0);
+  return *opt;
+}
+
+/*
+  The test of copositivity by the subdivision tree, run as a race between the
+  two kinds of split. The balanced split gives much smaller trees in general,
+  but nothing guarantees that it terminates: when the matrix has a zero in the
+  interior of a face of a cone, its cones can keep getting closer to the zero
+  without ever having it as a ray. The unimodular split is the classical
+  algorithm. So the two are run in turn with a doubling budget of nodes:
+    balanced(B), unimodular(B), balanced(2B), unimodular(2B), ...
+  Both are exact, so the first one that concludes gives the answer. The time
+  is at most about 4 times the one of the faster of the two, and the race
+  terminates whenever the classical algorithm does.
+ */
+static const size_t copositivity_race_initial_budget = 1024;
+
+template <typename T, typename Tint, typename Finsert, typename Ftest>
+CopositivityTestResult<Tint> EnumerateCopositiveShortVector_Race(
+    MyMatrix<T> const &eSymmMat, MyMatrix<Tint> const &InitialBasis,
+    Finsert f_insert, Ftest f_test, std::ostream &os) {
+  size_t budget = copositivity_race_initial_budget;
+  while (true) {
+    for (auto const &split :
+         {CopositivitySplit::balanced, CopositivitySplit::unimodular}) {
+      std::optional<CopositivityTestResult<Tint>> opt =
+          EnumerateCopositiveShortVector_KernelBudget(
+              eSymmMat, InitialBasis, f_insert, f_test, os, split, budget);
+      if (opt) {
+#ifdef DEBUG_COPOSITIVITY
+        os << "COP: race concluded with split="
+           << (split == CopositivitySplit::balanced ? "balanced"
+                                                    : "unimodular")
+           << " budget=" << budget << "\n";
+#endif
+        return *opt;
+      }
+    }
+    budget *= 2;
+  }
 }
 
 template <typename T, typename Tint>
@@ -1152,7 +1386,7 @@ KernelTestCopositivity(MyMatrix<Tmat> const &eSymmMat,
           MyMatrix<Tmat> const &eSymmMatB) -> CopositivityTestResult<Tint> {
     return f_single(eSymmMat, TheBasis, eSymmMatB);
   };
-  CopositivityTestResult<Tint> eResult = EnumerateCopositiveShortVector_Kernel(
+  CopositivityTestResult<Tint> eResult = EnumerateCopositiveShortVector_Race(
       eSymmMat, InitialBasis, f_insert, f_test, os);
 #ifdef DEBUG_COPOSITIVITY
   os << "COP: nbCone=" << nbCone << "\n";
