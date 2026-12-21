@@ -1193,9 +1193,9 @@ static const size_t spn_max_iter_copositivity = 50;
   cutting plane loop goes through GetShortIntegralVector, whose cost is not
   bounded by the dimension, and on badly scaled rational input it can exceed
   by orders of magnitude the subdivision the criterion is meant to shortcut.
-  The matrix of Strekelj and Zalar used by the copositivity CI, whose last
-  entry is 1373628701/353935575, needs more than 200 seconds for a single
-  separation while its whole copositivity test takes a fraction of a second.
+  A 5x5 matrix of Strekelj and Zalar, whose last entry is
+  1373628701/353935575, needs more than 200 seconds for a single separation
+  while its whole copositivity test takes a fraction of a second.
   Until the separation has a cost bounded by the dimension, the criterion is
   offered to the callers that want it rather than imposed on all of them.
  */
