@@ -134,4 +134,25 @@ quadmass_case d1I5 "-1, 1" 0 1 1/3840
 quadmass_case d1I7 "-1, 1" 0 1 1/645120
 quadmass_case d1I9 "-1, 1" 0 1 17/2786918400
 quadenum_case d1I9 "-1, 1" 0 1 2 17/2786918400
+# The genus symbol of a lattice over the order Z (GENUS_HermitianGenusOfLattice,
+# the Gram matrix given as the form): the Conway-Sloane symbol, 2-adic
+# blocks (scale, rank, sign, norm, oddity), the odd local symbols checked
+# against those of the general code under SANITY_CHECK. A3 is
+# 1^{-2}_{II} 4^{-1}_3, I3 is 1^{+3}_3.
+zsymbol_case() {
+    ci_skip zsymbol_case "$@" && return 0
+    gram=$1
+    expected=$2
+    printf 'ring NumberField 1 0 1 conj 0\ndimension 3\nform 3 3 %s\n' "$gram" \
+        > $TMPD/zsym.txt
+    out=$(../../src_genera/GENUS_HermitianGenusOfLattice $TMPD/zsym.txt 2>/dev/null)
+    echo "[$gram]: $out"
+    if [ "$out" != "$expected" ]; then
+        echo "ERROR: the symbol of [$gram] is $out, expected $expected" >&2
+        exit 1
+    fi
+}
+zsymbol_case "2 1 1 1 2 1 1 1 2" "m=3; 2: (0,2,-,1,o0)(2,1,-,2,o3)"
+zsymbol_case "1 0 0 0 1 0 0 0 1" "m=3; 2: (0,3,+,0,o3)"
+zsymbol_case "2 0 0 0 6 0 0 0 30" "m=3; 2: (1,3,-,1,o3); 3: (0,1,-)(1,2,-); 5: (0,2,-)(1,1,+)"
 ci_tier_end

@@ -117,7 +117,7 @@ inline void HermGeneraScaleRanks(int m, int smin, int smax, int dv,
   (HermK0PrimesAbove).
  */
 template <typename T, typename Tint>
-std::vector<HermLocalSymbol>
+std::vector<LocalSymbol>
 HermLocalGenera(NumberFieldOrder<T, Tint> const &ord,
                 std::vector<PrimeIdeal<Tint>> const &l_prime, size_t i_P,
                 int m, HermGeneraBounds const &bd) {
@@ -126,10 +126,10 @@ HermLocalGenera(NumberFieldOrder<T, Tint> const &ord,
   bool dyadic = ramified && P.ell == 2;
   std::vector<std::vector<std::array<int, 2>>> l_sr;
   HermGeneraScaleRanks(m, bd.min_scale, bd.max_scale, bd.det_val, l_sr);
-  std::vector<HermLocalSymbol> res;
+  std::vector<LocalSymbol> res;
   if (!ramified) {
     for (auto const &g : l_sr) {
-      HermLocalSymbol sym;
+      LocalSymbol sym;
       for (auto const &b : g) {
         sym.blocks.push_back({b[0], b[1], ForcedBlockDet(P.type, b[0], b[1])});
       }
@@ -142,7 +142,7 @@ HermLocalGenera(NumberFieldOrder<T, Tint> const &ord,
   minus_one(0) = T(-1);
   int h = HermLocalNormClass(ord, l_prime, i_P, minus_one);
   int e = dyadic ? HermDifferentVal(ord, l_prime, i_P) : 0;
-  auto add_unique = [&](HermLocalSymbol const &sym) -> void {
+  auto add_unique = [&](LocalSymbol const &sym) -> void {
     for (auto const &o : res) {
       if (HermLocalSymbolEquivalent(o, sym, true, dyadic, e)) {
         return;
@@ -192,7 +192,7 @@ HermLocalGenera(NumberFieldOrder<T, Tint> const &ord,
     // the cartesian product of the choices
     std::vector<size_t> idx(g.size(), 0);
     while (true) {
-      HermLocalSymbol sym;
+      LocalSymbol sym;
       for (size_t i = 0; i < g.size(); i++) {
         auto const &c = l_choice[i][idx[i]];
         sym.blocks.push_back({g[i][0], g[i][1], c[0]});
@@ -225,7 +225,7 @@ template <typename Tint> struct HermGeneraPrime {
   HermK0Prime<Tint> p;
   // always written (over 2 or ramified)
   bool always;
-  std::vector<HermLocalSymbol> l_local;
+  std::vector<LocalSymbol> l_local;
 };
 
 /*
@@ -263,28 +263,28 @@ HermitianGenera(NumberFieldOrder<T, Tint> const &ord, int m,
       l_p.push_back(gp);
     }
   }
-  HermLocalSymbol unimod;
+  LocalSymbol unimod;
   unimod.blocks.push_back({0, m, 1});
   std::vector<std::string> res;
   std::vector<size_t> idx(l_p.size(), 0);
   while (true) {
     int n_non_norm = n_odd_signature;
     for (size_t i = 0; i < l_p.size(); i++) {
-      HermLocalSymbol const &sym = l_p[i].l_local[idx[i]];
+      LocalSymbol const &sym = l_p[i].l_local[idx[i]];
       if (l_p[i].p.type != PrimeIdealType::Split && sym.det() == -1) {
         n_non_norm++;
       }
     }
     if (n_non_norm % 2 == 0) {
-      HermGlobalSymbol<Tint> G;
+      OrderGenusSymbol<Tint> G;
       G.m = m;
       for (size_t i = 0; i < l_p.size(); i++) {
-        HermLocalSymbol const &sym = l_p[i].l_local[idx[i]];
+        LocalSymbol const &sym = l_p[i].l_local[idx[i]];
         if (l_p[i].always || !(sym == unimod)) {
           G.entries.push_back({l_p[i].ell, l_p[i].p.name, sym});
         }
       }
-      res.push_back(HermGlobalSymbolString(G));
+      res.push_back(OrderGenusSymbolString(G));
     }
     size_t pos = 0;
     while (pos < l_p.size()) {
@@ -309,12 +309,12 @@ HermitianGenera(NumberFieldOrder<T, Tint> const &ord, int m,
   prime absent from a symbol being unimodular.
  */
 template <typename T, typename Tint>
-std::map<HermK0Ref<Tint>, HermLocalSymbol>
+std::map<HermK0Ref<Tint>, LocalSymbol>
 HermGenusLocalMap(HermPrimeCache<T, Tint> &cache, std::string const &str,
                   int &m) {
   HermSymbolInput<T, Tint> input = ParseHermSymbol<T, Tint>(str);
   m = input.m;
-  std::map<HermK0Ref<Tint>, HermLocalSymbol> res;
+  std::map<HermK0Ref<Tint>, LocalSymbol> res;
   for (size_t i = 0; i < input.l_ell.size(); i++) {
     res[HermResolvePrime(cache, input.l_ell[i], input.l_elt[i])] =
         input.l_sym[i];
@@ -324,9 +324,9 @@ HermGenusLocalMap(HermPrimeCache<T, Tint> &cache, std::string const &str,
 
 template <typename T, typename Tint>
 bool HermGenusEquivalent(HermPrimeCache<T, Tint> &cache, int m,
-                         std::map<HermK0Ref<Tint>, HermLocalSymbol> const &a,
-                         std::map<HermK0Ref<Tint>, HermLocalSymbol> const &b) {
-  HermLocalSymbol unimod;
+                         std::map<HermK0Ref<Tint>, LocalSymbol> const &a,
+                         std::map<HermK0Ref<Tint>, LocalSymbol> const &b) {
+  LocalSymbol unimod;
   unimod.blocks.push_back({0, m, 1});
   std::set<HermK0Ref<Tint>> keys;
   for (auto const &kv : a) {
@@ -342,8 +342,8 @@ bool HermGenusEquivalent(HermPrimeCache<T, Tint> &cache, int m,
     int e = dyadic ? HermDifferentVal(*cache.ord, l_prime, ref.i_P) : 0;
     auto ia = a.find(ref);
     auto ib = b.find(ref);
-    HermLocalSymbol const &sa = (ia == a.end()) ? unimod : ia->second;
-    HermLocalSymbol const &sb = (ib == b.end()) ? unimod : ib->second;
+    LocalSymbol const &sa = (ia == a.end()) ? unimod : ia->second;
+    LocalSymbol const &sb = (ib == b.end()) ? unimod : ib->second;
     if (!HermLocalSymbolEquivalent(sa, sb, ramified, dyadic, e)) {
       return false;
     }

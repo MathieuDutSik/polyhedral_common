@@ -271,7 +271,7 @@ bool process(FullNamelist const &eFull) {
     }
     HermPrimeCache<T, Tint> cache;
     cache.ord = &ord;
-    std::vector<std::map<HermK0Ref<Tint>, HermLocalSymbol>> l_ours, l_other;
+    std::vector<std::map<HermK0Ref<Tint>, LocalSymbol>> l_ours, l_other;
     std::vector<std::string> l_other_str;
     for (auto const &sym : l_genus) {
       int mm;

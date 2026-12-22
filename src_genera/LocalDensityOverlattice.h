@@ -7,6 +7,7 @@
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
 #include "LocalDensityBadPrimes.h"
+#include "LocalJordanBlock.h"
 #include "MAT_MatrixInt.h"
 #include "MAT_MatrixModPrime.h"
 #include "MatrixUtilities.h"
@@ -58,7 +59,7 @@
 // Legendre symbol of the product of its units (of T / 2; the factor 2 is a
 // unit and changes the classes of both sides alike).
 template <typename Tint>
-std::vector<std::array<int, 3>>
+std::vector<LocalJordanBlock>
 OddLocalSymbolFromClasses(std::vector<PadicClass<Tint>> const &classes,
                           Tint const &p) {
   std::map<int, std::pair<int, Tint>> levels;
@@ -70,7 +71,7 @@ OddLocalSymbolFromClasses(std::vector<PadicClass<Tint>> const &classes,
     lv.first++;
     lv.second = ResidueProduct(lv.second, c.unit, p);
   }
-  std::vector<std::array<int, 3>> res;
+  std::vector<LocalJordanBlock> res;
   for (auto const &kv : levels) {
     res.push_back({kv.first, kv.second.first, jacobi_symbol(kv.second.second, p)});
   }
@@ -78,7 +79,7 @@ OddLocalSymbolFromClasses(std::vector<PadicClass<Tint>> const &classes,
 }
 
 template <typename T, typename Tint>
-std::vector<std::array<int, 3>> OddLocalSymbol(MyMatrix<T> const &Gram,
+std::vector<LocalJordanBlock> OddLocalSymbol(MyMatrix<T> const &Gram,
                                                Tint const &p) {
   return OddLocalSymbolFromClasses(OddDiagonalClasses<T, Tint>(Gram, p), p);
 }
@@ -230,7 +231,7 @@ std::vector<int> LocalSymbolKey(MyMatrix<T> const &Gram, Tint const &p) {
     }
   } else {
     for (auto const &c : OddLocalSymbol<T, Tint>(Gram, p)) {
-      key.insert(key.end(), c.begin(), c.end());
+      key.insert(key.end(), {c.scale, c.rank, c.det});
     }
   }
   return key;
@@ -377,7 +378,7 @@ LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, Tint const &p_T, int v_det) {
     }
   } else {
     for (auto const &c : OddLocalSymbolFromClasses(classes, ResToSigned(p))) {
-      key.insert(key.end(), c.begin(), c.end());
+      key.insert(key.end(), {c.scale, c.rank, c.det});
     }
   }
   return key;

@@ -538,7 +538,8 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
   // The mass of the list against that of the genus (HermitianGenusMass.h).
   Tmass mass = AmfMassOfOrders(ph.ListAutOrder);
   Tmass mass_formula = UniversalScalarConversion<Tmass, T>(
-      HermMassAnyField<T, Tint, Tgroup>(ord, ring, cls.l_basis[0], os));
+      HermMassAnyField<T, Tint, Tgroup>(
+          OrderLatticeOfBasis(ord, ring, cls.l_basis[0]), os));
   if (mass != mass_formula) {
     std::cerr << "AMFH: the classes have mass " << mass << " and the genus "
               << mass_formula << ": the list is not the whole genus\n";

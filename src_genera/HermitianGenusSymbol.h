@@ -6,6 +6,7 @@
 #include "CheckedArithmetic.h"
 #include "OrderLatticeNeighbor.h"
 #include "HermitianGenus.h"
+#include "GenusSymbol.h"
 #include "LocalGramOverOK.h"
 #include "LocalJordan.h"
 #include <map>
@@ -24,7 +25,7 @@
   E (NumberFieldOrder.h), relative to its real subfield K_0, as genus(L) of Hecke.jl
   (QuadForm/Herm/Genus.jl, after Kirschmer).
 
-  The local symbol at a prime p of K_0 (HermLocalSymbol of HermitianGenus.h)
+  The local symbol at a prime p of K_0 (LocalSymbol of HermitianGenus.h)
   is the list of the Jordan blocks (s, r, d) of L_p: s the valuation of the
   scale at the prime P of E above p, r the rank, d = 1 or -1 as the
   determinant of the block is a local norm from E_P or not. The global
@@ -374,10 +375,58 @@ std::vector<MyVector<Tint>> HermLocalBasis(OrderLattice<T, Tint> const &L,
 }
 
 /*
+  The discriminant (-1)^{m (m - 1) / 2} det h of the space of L, the
+  determinant of the form h on the basis of L at ell of HermLocalBasis (a
+  basis of the E-space), by an elimination over E, in the coordinates on
+  the powers of theta. It is in K_0 (a Hermitian form) or in K (a
+  quadratic one), defined up to the norms N(E^*) or the squares of K^*.
+ */
+template <typename T, typename Tint>
+ElemE<T> OrderLatticeDiscriminant(OrderLattice<T, Tint> const &L,
+                                  Tint const &ell) {
+  NumberFieldOrder<T, Tint> const &ord = *L.ord;
+  NumberField<T> const &K = ord.field;
+  std::vector<MyVector<Tint>> l_v = HermLocalBasis(L, ell);
+  int m = static_cast<int>(l_v.size());
+  SmallGram<T> G(m, std::vector<ElemE<T>>(m));
+  for (int i = 0; i < m; i++) {
+    for (int j = 0; j < m; j++) {
+      G[i][j] = ord.to_theta(L.form(l_v[i], l_v[j]));
+    }
+  }
+  ElemE<T> det = EOne(K);
+  for (int c = 0; c < m; c++) {
+    int piv = -1;
+    for (int r = c; r < m; r++) {
+      if (!G[r][c].is_zero()) {
+        piv = r;
+        break;
+      }
+    }
+    if (piv != c) {
+      std::swap(G[piv], G[c]);
+      det = -det;
+    }
+    det = EMul(det, G[c][c], K);
+    ElemE<T> inv = EInv(G[c][c], K);
+    for (int r = c + 1; r < m; r++) {
+      ElemE<T> f = EMul(G[r][c], inv, K);
+      for (int k = c; k < m; k++) {
+        G[r][k] = G[r][k] - EMul(f, G[c][k], K);
+      }
+    }
+  }
+  if ((m * (m - 1) / 2) % 2 == 1) {
+    det = -det;
+  }
+  return det;
+}
+
+/*
   The local symbol of L at the prime of K_0 under l_prime[i_P].
  */
 template <typename T, typename Tint>
-HermLocalSymbol HermLocalSymbolOfLattice(
+LocalSymbol LocalSymbolOfOrderLattice(
     OrderLattice<T, Tint> const &L,
     std::vector<PrimeIdeal<Tint>> const &l_prime, size_t i_P) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
@@ -457,7 +506,7 @@ HermLocalSymbol HermLocalSymbolOfLattice(
       M = M2;
       sz--;
     }
-    HermLocalSymbol sym;
+    LocalSymbol sym;
     for (auto const &[sv, r] : count) {
       sym.blocks.push_back({sv, r, 1});
     }
@@ -466,7 +515,7 @@ HermLocalSymbol HermLocalSymbolOfLattice(
   std::vector<LocalJordanComponent<T>> comps = LocalJordanSplitVal<T>(
       H, K, val, P.ell == 2,
       trivial ? JordanForm::Quadratic : JordanForm::Hermitian, nullptr);
-  HermLocalSymbol sym;
+  LocalSymbol sym;
   for (auto const &C : comps) {
     MyVector<T> det_e = ord.to_e(LocalComponentDet(C, K));
 #ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
@@ -509,64 +558,52 @@ HermLocalSymbol HermLocalSymbolOfLattice(
   return sym;
 }
 
-// The global symbol: the prime of K_0, its rational prime and its local
-// symbol.
-template <typename Tint> struct HermGlobalSymbolEntry {
-  Tint ell;
-  std::string name;
-  HermLocalSymbol sym;
-};
-
-template <typename Tint> struct HermGlobalSymbol {
-  int m;
-  std::vector<HermGlobalSymbolEntry<Tint>> entries;
-};
-
-inline std::string HermLocalSymbolString(HermLocalSymbol const &sym) {
-  std::ostringstream os;
-  for (size_t i = 0; i < sym.blocks.size(); i++) {
-    auto const &b = sym.blocks[i];
-    os << "(" << b.scale << "," << b.rank << "," << (b.det == 1 ? "+" : "-");
-    if (!sym.norms.empty()) {
-      os << "," << sym.norms[i];
-    }
-    os << ")";
-  }
-  return os.str();
-}
-
-template <typename Tint>
-std::string HermGlobalSymbolString(HermGlobalSymbol<Tint> const &G) {
-  std::ostringstream os;
-  os << "m=" << G.m;
-  for (auto const &e : G.entries) {
-    os << "; " << e.name << ": " << HermLocalSymbolString(e.sym);
-  }
-  return os.str();
-}
+// The global symbol (OrderGenusSymbol, LocalSymbol.h): the primes of K_0,
+// their rational primes and their local symbols.
 
 /*
   The global symbol of L: the primes of K_0 above the divisors of 2 det of
   the trace form (which contains those of the discriminant of O_E), kept
   when dyadic, ramified in E / K_0 or with a symbol that is not unimodular.
+  Over the order Z it is the Conway-Sloane symbol (GenusSymbol.h), which
+  has the 2-adic symbol; its odd local symbols are checked against those
+  of LocalSymbolOfOrderLattice under SANITY_CHECK_HERMITIAN_GENUS_SYMBOL.
  */
 template <typename T, typename Tint>
-HermGlobalSymbol<Tint> HermGenusSymbolOfLattice(OrderLattice<T, Tint> const &L) {
+OrderGenusSymbol<Tint> GenusSymbolOfOrderLattice(OrderLattice<T, Tint> const &L) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
   int m = L.n() / ord.deg;
+  if (ord.deg == 1) {
+    OrderGenusSymbol<Tint> res = OrderGenusSymbolOfGenusSymbol<Tint>(
+        GenusSymbolOfGram<T, Tint>(UniversalMatrixConversion<T, Tint>(L.G)));
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
+    for (auto const &e : res.entries) {
+      if (e.ell == 2) {
+        continue;
+      }
+      std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, e.ell);
+      if (!(LocalSymbolOfOrderLattice(L, l_prime, 0) == e.sym)) {
+        std::cerr << "HERMSYM: the local symbol at " << e.ell
+                  << " over the order Z differs from the Conway-Sloane one\n";
+        throw TerminalException{1};
+      }
+    }
+#endif
+    return res;
+  }
   Tint det = T_abs(DeterminantMat(L.G));
   std::vector<Tint> l_ell{Tint(2)};
   for (Tint const &p : OddPrimeDivisors(det)) {
     l_ell.push_back(p);
   }
-  HermGlobalSymbol<Tint> G;
+  OrderGenusSymbol<Tint> G;
   G.m = m;
-  HermLocalSymbol unimod;
+  LocalSymbol unimod;
   unimod.blocks.push_back({0, m, 1});
   for (Tint const &ell : l_ell) {
     std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, ell);
     for (auto const &p : HermK0PrimesAbove(ord, l_prime)) {
-      HermLocalSymbol sym = HermLocalSymbolOfLattice(L, l_prime, p.i_P);
+      LocalSymbol sym = LocalSymbolOfOrderLattice(L, l_prime, p.i_P);
       if (ell == 2 || p.type == PrimeIdealType::Ramified || !(sym == unimod)) {
         G.entries.push_back({ell, p.name, sym});
       }

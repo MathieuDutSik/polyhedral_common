@@ -58,27 +58,27 @@ T DiagonalFactorMp(int species, Tint const &p) {
 // Sage's local symbol at an odd p: (scale exponent, rank, Legendre symbol
 // of the determinant of the component of the Gram matrix itself).
 template <typename T, typename Tint>
-std::vector<std::array<int, 3>> OddSymbolOfGram(MyMatrix<T> const &Gram,
+std::vector<LocalJordanBlock> OddSymbolOfGram(MyMatrix<T> const &Gram,
                                                 Tint const &p) {
-  std::vector<std::array<int, 3>> sym = OddLocalSymbol<T, Tint>(Gram, p);
+  std::vector<LocalJordanBlock> sym = OddLocalSymbol<T, Tint>(Gram, p);
   int leg2 = kronecker_symbol<Tint>(Tint(2), p);
   for (auto &c : sym) {
-    if (c[1] % 2 == 1) {
-      c[2] *= leg2;
+    if (c.rank % 2 == 1) {
+      c.det *= leg2;
     }
   }
   return sym;
 }
 
 template <typename Tint>
-std::vector<int> SpeciesListOdd(std::vector<std::array<int, 3>> const &sym,
+std::vector<int> SpeciesListOdd(std::vector<LocalJordanBlock> const &sym,
                                        Tint const &p) {
   int leg_m1 = (ResInt(p, Tint(4)) == 1) ? 1 : -1;
   std::vector<int> res;
   for (auto const &c : sym) {
-    int n = c[1];
+    int n = c.rank;
     int expected = (n % 4 == 2) ? leg_m1 : 1;
-    if (n % 2 == 0 && c[2] != expected) {
+    if (n % 2 == 0 && c.det != expected) {
       res.push_back(-n);
     } else {
       res.push_back(n);
@@ -224,10 +224,10 @@ template <typename T, typename Tint> T GenusMass(MyMatrix<T> const &Gram) {
       }
       m_p = m_p * PiRadicalRational<T>(type_factor);
     } else {
-      std::vector<std::array<int, 3>> sym = OddSymbolOfGram<T, Tint>(Gram, p);
+      std::vector<LocalJordanBlock> sym = OddSymbolOfGram<T, Tint>(Gram, p);
       std::vector<std::array<int, 2>> scale_rank;
       for (auto const &c : sym) {
-        scale_rank.push_back({c[0], c[1]});
+        scale_rank.push_back({c.scale, c.rank});
       }
       m_p = PMass<T, Tint>(SpeciesListOdd(sym, p), scale_rank, p);
     }

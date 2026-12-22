@@ -744,7 +744,7 @@ bool HermLocalIsotropic(OrderLattice<T, Tint> const &L,
     throw TerminalException{1};
   }
 #endif
-  int det_cls = HermLocalSymbolOfLattice(L, l_prime, *i_P).det();
+  int det_cls = LocalSymbolOfOrderLattice(L, l_prime, *i_P).det();
   MyVector<T> minus_one = ZeroVector<T>(ord.deg);
   minus_one(0) = T(-1);
   int minus_one_cls = HermLocalNormClass(ord, l_prime, *i_P, minus_one);

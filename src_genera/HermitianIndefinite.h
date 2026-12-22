@@ -149,7 +149,7 @@ HermIndefiniteRepresentatives(NumberFieldOrder<T, Tint> const &ord,
       if (m % 2 != 0) {
         continue;
       }
-      HermLocalSymbol sym = HermLocalSymbolOfLattice(L0, l_prime, j);
+      LocalSymbol sym = LocalSymbolOfOrderLattice(L0, l_prime, j);
       bool in_PP = true;
       int e = (ell == 2) ? HermDifferentVal(ord, l_prime, j) : 1;
       for (size_t i = 0; i < sym.blocks.size(); i++) {

@@ -169,7 +169,7 @@ std::vector<Tint> SpinorAutomorphousNumbers(GenusSymbol<Tint> const &s,
     return static_cast<int>(std::count(V.begin(), V.end(), x));
   };
   if (p != 2) {
-    std::vector<std::array<int, 3>> const &comps = s.sym_odd.at(p);
+    std::vector<LocalJordanBlock> const &comps = s.sym_odd.at(p);
     MyMatrix<T> G = OddPrimeLocalGram<T, Tint>(p, comps, n);
     Tint up = LeastNonResidue(p);
     // the diagonal entries, each kept at most twice
@@ -187,7 +187,7 @@ std::vector<Tint> SpinorAutomorphousNumbers(GenusSymbol<Tint> const &s,
     }
     // supplement (i)
     for (auto const &c : comps) {
-      if (c[1] >= 2) {
+      if (c.rank >= 2) {
         automorphs.push_back(up);
         break;
       }
@@ -393,7 +393,7 @@ SpinorGenusData<Tint> GenusSpinorData(GenusSymbol<Tint> const &s,
     if (p == 2) {
       norm_val.push_back(s.sym2[0][0] + 1 - s.sym2[0][3]);
     } else {
-      norm_val.push_back(s.sym_odd.at(p)[0][0]);
+      norm_val.push_back(s.sym_odd.at(p)[0].scale);
     }
   }
   int n = G->rows();

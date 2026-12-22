@@ -106,19 +106,21 @@ OrderLattice<T, Tint> OrderLatticeOfGram(NumberFieldOrder<T, Tint> const &ord_Z,
 }
 
 /*
-  The lattice of basis A (rows) in the realified space of ring: G = A B
-  A^T and Omega_a = A R_a A^{-1}, which are integral (L is an O_E-module).
+  The lattice of basis A (rows, rational, in the coordinates of the Z-basis
+  of L) in the space of L: G = A G_L A^T and Omega_a = A Omega_a A^{-1},
+  which are integral when A spans an O_E-module on which the trace form is
+  integral.
  */
 template <typename T, typename Tint>
-OrderLattice<T, Tint>
-OrderLatticeOfBasis(NumberFieldOrder<T, Tint> const &ord,
-                    RealifiedRing<T, Tint> const &ring, MyMatrix<T> const &A) {
-  MyMatrix<T> B_T = UniversalMatrixConversion<T, Tint>(ring.B);
-  MyMatrix<Tint> G =
-      UniversalMatrixConversion<Tint, T>(MyMatrix<T>(A * B_T * A.transpose()));
+OrderLattice<T, Tint> OrderSublatticeOfBasis(OrderLattice<T, Tint> const &L,
+                                             MyMatrix<T> const &A) {
+  MyMatrix<T> G_T = UniversalMatrixConversion<T, Tint>(L.G);
+  OrderLattice<T, Tint> res;
+  res.ord = L.ord;
+  res.G =
+      UniversalMatrixConversion<Tint, T>(MyMatrix<T>(A * G_T * A.transpose()));
   MyMatrix<T> Ainv = Inverse(A);
-  std::vector<MyMatrix<Tint>> Omega;
-  for (auto &R : ring.l_ring_basis) {
+  for (auto const &R : L.Omega) {
     MyMatrix<T> O = A * UniversalMatrixConversion<T, Tint>(R) * Ainv;
 #ifdef SANITY_CHECK_ORDER_LATTICE
     if (!IsIntegralMatrix(O)) {
@@ -126,9 +128,23 @@ OrderLatticeOfBasis(NumberFieldOrder<T, Tint> const &ord,
       throw TerminalException{1};
     }
 #endif
-    Omega.push_back(UniversalMatrixConversion<Tint, T>(O));
+    res.Omega.push_back(UniversalMatrixConversion<Tint, T>(O));
   }
-  return OrderLatticeOfForms(ord, G, Omega);
+  res.tr_inv = L.tr_inv;
+  return res;
+}
+
+/*
+  The lattice of basis A (rows) in the realified space of ring: the
+  sublattice of O_E^m (the trace form ring.B, the multiplication matrices
+  R_a of the basis of O_E) of basis A.
+ */
+template <typename T, typename Tint>
+OrderLattice<T, Tint>
+OrderLatticeOfBasis(NumberFieldOrder<T, Tint> const &ord,
+                    RealifiedRing<T, Tint> const &ring, MyMatrix<T> const &A) {
+  return OrderSublatticeOfBasis(
+      OrderLatticeOfForms(ord, ring.B, ring.l_ring_basis), A);
 }
 
 /*

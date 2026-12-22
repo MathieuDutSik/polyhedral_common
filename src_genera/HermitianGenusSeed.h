@@ -148,8 +148,8 @@ HermK0Ref<Tint> HermResolvePrime(HermPrimeCache<T, Tint> &cache,
   determinants differ 2 (e - 1) >= n_i + n_{i+1} - 2 s_i, e the valuation
   of the different (diff_val).
  */
-inline bool HermLocalSymbolEquivalent(HermLocalSymbol const &a,
-                                      HermLocalSymbol const &b, bool ramified,
+inline bool HermLocalSymbolEquivalent(LocalSymbol const &a,
+                                      LocalSymbol const &b, bool ramified,
                                       bool dyadic = false, int diff_val = 0) {
   size_t t = a.blocks.size();
   if (t != b.blocks.size()) {
@@ -183,7 +183,7 @@ inline bool HermLocalSymbolEquivalent(HermLocalSymbol const &a,
   return HermDyadicEquivalent(a, b, diff_val);
 }
 
-inline int HermLocalSymbolVolume(HermLocalSymbol const &a) {
+inline int HermLocalSymbolVolume(LocalSymbol const &a) {
   int v = 0;
   for (auto const &bl : a.blocks) {
     v += bl.scale * bl.rank;
@@ -558,7 +558,7 @@ HermBlockHyperplanes(OrderLattice<T, Tint> const &L, MyMatrix<T> const &A,
                      Flattice const &lattice_of,
                      std::vector<PrimeIdeal<Tint>> const &l_prime,
                      size_t i_P, OrderLineSpace const &ls,
-                     HermLocalSymbol const &sym) {
+                     LocalSymbol const &sym) {
   PrimeIdeal<Tint> const &P = l_prime[i_P];
   FiniteField const &F = ls.F;
   int n = L.n();
@@ -802,7 +802,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
   HermPrimeCache<T, Tint> cache;
   cache.ord = &ord;
   // the symbol, by prime of K_0
-  std::map<HermK0Ref<Tint>, HermLocalSymbol> target;
+  std::map<HermK0Ref<Tint>, LocalSymbol> target;
   std::set<HermK0Ref<Tint>> non_norm;
   for (size_t i = 0; i < input.l_ell.size(); i++) {
     HermK0Ref<Tint> ref = HermResolvePrime(cache, input.l_ell[i], input.l_elt[i]);
@@ -923,7 +923,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
   for (auto const &kv : target) {
     l_ell_all.insert(kv.first.ell);
   }
-  HermLocalSymbol unimod;
+  LocalSymbol unimod;
   unimod.blocks.push_back({0, m, 1});
   // The primes where the lattice of the space (O_E^m, diag(1, ..., 1, a))
   // has the symbol already: nothing to do there (the steps 2 and 3 change
@@ -937,14 +937,14 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
         continue;
       }
       HermK0Ref<Tint> ref{ell, j};
-      HermLocalSymbol tgt = target.count(ref) ? target[ref] : unimod;
+      LocalSymbol tgt = target.count(ref) ? target[ref] : unimod;
       bool ramified = l_prime[j].type == PrimeIdealType::Ramified;
       bool dyadic = ramified && ell == 2;
       int diff_val = dyadic ? HermDifferentVal(ord, l_prime, j) : 0;
       if (dyadic && tgt.norms.empty()) {
         return false;
       }
-      HermLocalSymbol sym = HermLocalSymbolOfLattice(L, l_prime, j);
+      LocalSymbol sym = LocalSymbolOfOrderLattice(L, l_prime, j);
       if (!HermLocalSymbolEquivalent(sym, tgt, ramified, dyadic, diff_val)) {
         return false;
       }
@@ -1071,7 +1071,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
       bool ramified = l_prime[j].type == PrimeIdealType::Ramified;
       bool dyadic = ramified && ell == 2;
       int diff_val = dyadic ? HermDifferentVal(ord, l_prime, j) : 0;
-      HermLocalSymbol tgt = target.count(ref) ? target[ref] : unimod;
+      LocalSymbol tgt = target.count(ref) ? target[ref] : unimod;
       if (dyadic && tgt.norms.empty()) {
         std::cerr << "HERMSEED: the symbol at the dyadic ramified prime "
                   << ell << " needs the norm valuations\n";
@@ -1082,12 +1082,12 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
       if (l_prime[j].type == PrimeIdealType::Split) {
         l_side.push_back(l_prime[j].conj_index);
       }
-      HermLocalSymbol sym0 = HermLocalSymbolOfLattice(lattice_of(seed.basis), l_prime, j);
+      LocalSymbol sym0 = LocalSymbolOfOrderLattice(lattice_of(seed.basis), l_prime, j);
 #ifdef DEBUG_HERMITIAN_GENUS_SEED
       os << "HERMSEED: at " << ell << " the maximal lattice has "
-         << HermLocalSymbolString(sym0) << " (volume "
+         << LocalSymbolString(sym0) << " (volume "
          << HermLocalSymbolVolume(sym0) << "), the target "
-         << HermLocalSymbolString(tgt) << " (volume " << vol_tgt << ")\n";
+         << LocalSymbolString(tgt) << " (volume " << vol_tgt << ")\n";
 #endif
       if (HermLocalSymbolEquivalent(sym0, tgt, ramified, dyadic, diff_val)) {
         continue;
@@ -1101,7 +1101,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
       std::optional<MyMatrix<T>> found;
       for (int pass = built ? 0 : 1; pass < 2 && !found; pass++) {
         std::deque<MyMatrix<T>> queue{seed.basis};
-        std::set<std::string> seen{HermLocalSymbolString(sym0)};
+        std::set<std::string> seen{LocalSymbolString(sym0)};
         while (!queue.empty() && !found) {
           MyMatrix<T> A = queue.front();
           queue.pop_front();
@@ -1114,7 +1114,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
             size_t const max_try = 3000;
             size_t n_line = NumberProjectiveLinesCapped(ls.m, ls.F.q, max_try + 1);
             size_t n_try = (pass == 0) ? 0 : std::min(n_line, max_try);
-            HermLocalSymbol sym_L = HermLocalSymbolOfLattice(L, l_prime, j);
+            LocalSymbol sym_L = LocalSymbolOfOrderLattice(L, l_prime, j);
             std::vector<ModVector> l_form;
             if (built) {
               l_form = HermBlockHyperplanes(L, A, lattice_of, l_prime, side, ls,
@@ -1147,8 +1147,8 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
                 }
               }
               MyMatrix<T> A_sub = HermHyperplaneSublattice(L, ls, c) * A;
-              HermLocalSymbol sym =
-                  HermLocalSymbolOfLattice(lattice_of(A_sub), l_prime, j);
+              LocalSymbol sym =
+                  LocalSymbolOfOrderLattice(lattice_of(A_sub), l_prime, j);
               if (HermLocalSymbolVolume(sym) > vol_tgt) {
                 continue;
               }
@@ -1157,7 +1157,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
                 found = A_sub;
                 break;
               }
-              std::string key = HermLocalSymbolString(sym);
+              std::string key = LocalSymbolString(sym);
               if (seen.insert(key).second) {
   #ifdef DEBUG_HERMITIAN_GENUS_SEED
                 os << "HERMSEED: at " << ell << " pass " << pass << " reached "
@@ -1173,7 +1173,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
       }
       if (!found) {
         std::cerr << "HERMSEED: no sublattice with the local symbol "
-                  << HermLocalSymbolString(tgt) << " at " << ell
+                  << LocalSymbolString(tgt) << " at " << ell
                   << ": the symbol is not that of an integral lattice of the "
                      "space\n";
         throw TerminalException{1};
@@ -1190,15 +1190,15 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
         continue;
       }
       HermK0Ref<Tint> ref{ell, j};
-      HermLocalSymbol tgt = target.count(ref) ? target[ref] : unimod;
-      HermLocalSymbol sym = HermLocalSymbolOfLattice(L, l_prime, j);
+      LocalSymbol tgt = target.count(ref) ? target[ref] : unimod;
+      LocalSymbol sym = LocalSymbolOfOrderLattice(L, l_prime, j);
       bool ramified = l_prime[j].type == PrimeIdealType::Ramified;
       bool dyadic = ramified && ell == 2;
       int diff_val = dyadic ? HermDifferentVal(ord, l_prime, j) : 0;
       if (!HermLocalSymbolEquivalent(sym, tgt, ramified, dyadic, diff_val)) {
         std::cerr << "HERMSEED: the seed has the symbol "
-                  << HermLocalSymbolString(sym) << " at " << ell
-                  << " instead of " << HermLocalSymbolString(tgt) << "\n";
+                  << LocalSymbolString(sym) << " at " << ell
+                  << " instead of " << LocalSymbolString(tgt) << "\n";
         throw TerminalException{1};
       }
     }
@@ -1220,8 +1220,8 @@ bool HermSameLocalSymbolsAbove(OrderLattice<T, Tint> const &L,
     if (l_prime[jp].type == PrimeIdealType::Trivial) {
       // a quadratic lattice at an odd prime: the symbols are equal
       // (HermLocalNormClass)
-      if (!(HermLocalSymbolOfLattice(L2, l_prime, jp) ==
-            HermLocalSymbolOfLattice(L, l_prime, jp))) {
+      if (!(LocalSymbolOfOrderLattice(L2, l_prime, jp) ==
+            LocalSymbolOfOrderLattice(L, l_prime, jp))) {
         return false;
       }
       continue;
@@ -1229,8 +1229,8 @@ bool HermSameLocalSymbolsAbove(OrderLattice<T, Tint> const &L,
     bool ram = l_prime[jp].type == PrimeIdealType::Ramified;
     bool dy = ram && l_prime[jp].ell == 2;
     int dv = dy ? HermDifferentVal(ord, l_prime, jp) : 0;
-    if (!HermLocalSymbolEquivalent(HermLocalSymbolOfLattice(L2, l_prime, jp),
-                                   HermLocalSymbolOfLattice(L, l_prime, jp),
+    if (!HermLocalSymbolEquivalent(LocalSymbolOfOrderLattice(L2, l_prime, jp),
+                                   LocalSymbolOfOrderLattice(L, l_prime, jp),
                                    ram, dy, dv)) {
       return false;
     }

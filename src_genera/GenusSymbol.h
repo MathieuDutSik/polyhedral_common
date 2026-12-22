@@ -9,6 +9,7 @@
 #include "ResidueArithmetic.h"
 #include "LocalDensity.h"
 #include "LocalDensityOverlattice.h"
+#include "LocalSymbol.h"
 #include "ClassicLLL.h"
 #include "MAT_MatrixInt.h"
 #include "ResidueArithmetic.h"
@@ -109,7 +110,7 @@ template <typename Tint> struct GenusSymbol {
   int rank;
   bool even;
   std::vector<std::array<int, 5>> sym2;
-  std::map<Tint, std::vector<std::array<int, 3>>> sym_odd;
+  std::map<Tint, std::vector<LocalJordanBlock>> sym_odd;
 };
 
 template <typename Tint>
@@ -130,7 +131,7 @@ template <typename Tint> Tint GenusSymbolDeterminant(GenusSymbol<Tint> const &s)
   }
   for (auto const &[p, comps] : s.sym_odd) {
     for (auto const &c : comps) {
-      det *= MyPow<Tint>(p, c[0] * c[1]);
+      det *= MyPow<Tint>(p, c.scale * c.rank);
     }
   }
   return det;
@@ -176,8 +177,8 @@ std::string GenusSymbolString(GenusSymbol<Tint> const &s) {
   }
   for (auto const &[p, comps] : s.sym_odd) {
     for (auto const &c : comps) {
-      if (c[0] > 0) {
-        str += comp(p, c[0], c[1], c[2]);
+      if (c.scale > 0) {
+        str += comp(p, c.scale, c.rank, c.det);
       }
     }
   }
@@ -186,7 +187,7 @@ std::string GenusSymbolString(GenusSymbol<Tint> const &s) {
 
 // The Jordan components (scale exponent, rank, sign) of G at the odd p.
 template <typename T, typename Tint>
-std::vector<std::array<int, 3>> OddPrimeSymbolOfGram(MyMatrix<T> const &G,
+std::vector<LocalJordanBlock> OddPrimeSymbolOfGram(MyMatrix<T> const &G,
                                                      Tint const &p) {
   std::vector<PadicClass<Tint>> classes;
   for (auto const &x : JordanDiagonalOdd<T, Tint>(G, p)) {
@@ -315,9 +316,9 @@ bool GenusSymbolOddityFormula(GenusSymbol<Tint> const &s) {
     int p8 = static_cast<int>(ResModOf(p, T_residue(8)));
     for (auto const &c : comps) {
       // p^k modulo 8
-      int pk = (c[0] % 2 == 0) ? 1 : p8;
-      total -= c[1] * (pk - 1);
-      if (c[0] % 2 == 1 && c[2] == -1) {
+      int pk = (c.scale % 2 == 0) ? 1 : p8;
+      total -= c.rank * (pk - 1);
+      if (c.scale % 2 == 1 && c.det == -1) {
         total -= 4;
       }
     }
@@ -337,19 +338,19 @@ bool GenusSymbolOddityFormula(GenusSymbol<Tint> const &s) {
 // the sign -1.
 template <typename T, typename Tint>
 MyMatrix<T> OddPrimeLocalGram(Tint const &p,
-                              std::vector<std::array<int, 3>> const &comps,
+                              std::vector<LocalJordanBlock> const &comps,
                               int n) {
   MyMatrix<T> G = ZeroMatrix<T>(n, n);
   int pos = 0;
   for (auto const &c : comps) {
-    T q = MyPow<T>(UniversalScalarConversion<T, Tint>(p), c[0]);
-    for (int i = 0; i < c[1]; i++) {
+    T q = MyPow<T>(UniversalScalarConversion<T, Tint>(p), c.scale);
+    for (int i = 0; i < c.rank; i++) {
       G(pos + i, pos + i) = q;
     }
-    if (c[2] == -1) {
-      G(pos + c[1] - 1, pos + c[1] - 1) *= UniversalScalarConversion<T, Tint>(LeastNonResidue(p));
+    if (c.det == -1) {
+      G(pos + c.rank - 1, pos + c.rank - 1) *= UniversalScalarConversion<T, Tint>(LeastNonResidue(p));
     }
-    pos += c[1];
+    pos += c.rank;
   }
   return G;
 }
@@ -1442,7 +1443,7 @@ std::vector<GenusSymbol<Tint>> EnumerateGenusSymbols(int n, Tint const &d, bool 
   }
   // the local symbols at the odd primes
   std::vector<Tint> odd_primes;
-  std::vector<std::vector<std::vector<std::array<int, 3>>>> local_odd;
+  std::vector<std::vector<std::vector<LocalJordanBlock>>> local_odd;
   int v2 = 0;
   for (auto const &[p, mult] : fac) {
     int v = static_cast<int>(mult);
@@ -1455,7 +1456,7 @@ std::vector<GenusSymbol<Tint>> EnumerateGenusSymbols(int n, Tint const &d, bool 
       u = QuoInt(u, p);
     }
     int sign_det = jacobi_symbol(u, p);
-    std::vector<std::vector<std::array<int, 3>>> lst;
+    std::vector<std::vector<LocalJordanBlock>> lst;
     for (auto const &comp : JordanRankCompositions(n, v)) {
       std::vector<int> present;
       for (int k = 0; k <= v; k++) {
@@ -1466,7 +1467,7 @@ std::vector<GenusSymbol<Tint>> EnumerateGenusSymbols(int n, Tint const &d, bool 
       size_t np = present.size();
       for (uint64_t mask = 0; mask < (uint64_t(1) << np); mask++) {
         int prod = 1;
-        std::vector<std::array<int, 3>> sym;
+        std::vector<LocalJordanBlock> sym;
         for (size_t i = 0; i < np; i++) {
           int eps = ((mask >> i) & 1) ? -1 : 1;
           prod *= eps;
@@ -1602,7 +1603,7 @@ std::vector<GenusSymbol<Tint>> EnumerateEvenGenusSymbols(int n, Tint const &d) {
   determinant, where it is one unimodular component (0, rank, (det / p)).
  */
 template <typename Tint>
-std::vector<std::array<int, 3>> OddLocalComponents(GenusSymbol<Tint> const &g,
+std::vector<LocalJordanBlock> OddLocalComponents(GenusSymbol<Tint> const &g,
                                                    Tint const &p) {
   auto iter = g.sym_odd.find(p);
   if (iter != g.sym_odd.end()) {
@@ -1633,23 +1634,23 @@ bool OddSymbolsAddUp(GenusSymbol<Tint> const &g1, GenusSymbol<Tint> const &g2,
     std::map<int, std::pair<int, int>> merged;
     for (auto const *g : {&g1, &g2}) {
       for (auto const &c : OddLocalComponents<Tint>(*g, p)) {
-        auto &m = merged[c[0]];
+        auto &m = merged[c.scale];
         if (m.first == 0) {
           m.second = 1;
         }
-        m.first += c[1];
-        m.second *= c[2];
+        m.first += c.rank;
+        m.second *= c.det;
       }
     }
-    std::vector<std::array<int, 3>> sum;
+    std::vector<LocalJordanBlock> sum;
     for (auto const &[k, rs] : merged) {
       if (rs.first > 0) {
         sum.push_back({k, rs.first, rs.second});
       }
     }
-    std::vector<std::array<int, 3>> target;
+    std::vector<LocalJordanBlock> target;
     for (auto const &c : OddLocalComponents<Tint>(s, p)) {
-      if (c[1] > 0) {
+      if (c.rank > 0) {
         target.push_back(c);
       }
     }
@@ -1682,15 +1683,55 @@ bool OddSymbolFitsIn(GenusSymbol<Tint> const &g, GenusSymbol<Tint> const &s,
   for (Tint const &p : primes) {
     std::map<int, int> rank_s;
     for (auto const &c : OddLocalComponents<Tint>(s, p)) {
-      rank_s[c[0]] += c[1];
+      rank_s[c.scale] += c.rank;
     }
     for (auto const &c : OddLocalComponents<Tint>(g, p)) {
-      if (c[1] > rank_s[c[0]]) {
+      if (c.rank > rank_s[c.scale]) {
         return false;
       }
     }
   }
   return true;
+}
+
+//
+// The symbol as a symbol over the order Z (LocalSymbol.h)
+//
+
+/*
+  The local symbol of g at p: at 2 the canonical 2-adic symbol, the norm
+  of a block its scale for type I and its scale + 1 for type II, the det
+  its sign and the oddity that of the symbol; at an odd p its components
+  (OddLocalComponents).
+ */
+template <typename Tint>
+LocalSymbol GenusSymbolLocal(GenusSymbol<Tint> const &g, Tint const &p) {
+  LocalSymbol res;
+  if (p == 2) {
+    for (auto const &c : g.sym2) {
+      res.blocks.push_back({c[0], c[1], c[2]});
+      res.norms.push_back(c[3] == 1 ? c[0] : c[0] + 1);
+      res.oddities.push_back(c[4]);
+    }
+    return res;
+  }
+  res.blocks = OddLocalComponents<Tint>(g, p);
+  return res;
+}
+
+// g as a genus symbol over the order Z: the prime 2 and the odd primes of
+// its determinant, each named by itself.
+template <typename Tint>
+OrderGenusSymbol<Tint> OrderGenusSymbolOfGenusSymbol(GenusSymbol<Tint> const &g) {
+  OrderGenusSymbol<Tint> res;
+  res.m = g.rank;
+  res.entries.push_back({Tint(2), "2", GenusSymbolLocal<Tint>(g, Tint(2))});
+  for (auto const &kv : g.sym_odd) {
+    std::ostringstream os;
+    os << kv.first;
+    res.entries.push_back({kv.first, os.str(), GenusSymbolLocal<Tint>(g, kv.first)});
+  }
+  return res;
 }
 
 // clang-format off

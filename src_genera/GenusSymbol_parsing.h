@@ -128,7 +128,7 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
   };
   // (scale exponent, rank, sign, type, oddity), oddity -1 when unknown
   std::vector<std::array<int, 5>> comps2;
-  std::map<Tint, std::vector<std::array<int, 3>>> comps_odd;
+  std::map<Tint, std::vector<LocalJordanBlock>> comps_odd;
   // reads {q}^{n}, returns (p, k, rank, sign)
   auto read_component = [&]() -> std::tuple<Tint, int, int, int> {
     std::string item_q = read_item();
@@ -262,7 +262,7 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
   }
   for (auto const &[p, comps] : comps_odd) {
     for (auto const &c : comps) {
-      det *= MyPow<Tint>(p, c[0] * c[1]);
+      det *= MyPow<Tint>(p, c.scale * c.rank);
     }
   }
   if (prefix_det && *prefix_det != det) {
@@ -298,18 +298,18 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
     int sign_det = jacobi_symbol(u, p);
     int prod = 1, r_other = 0;
     bool has_unimodular = false;
-    std::vector<std::array<int, 3>> kept;
+    std::vector<LocalJordanBlock> kept;
     for (size_t i = 0; i < comps.size(); i++) {
-      if (i > 0 && comps[i][0] == comps[i - 1][0]) {
+      if (i > 0 && comps[i].scale == comps[i - 1].scale) {
         fail("two components of the same scale");
       }
-      if (comps[i][0] == 0) {
+      if (comps[i].scale == 0) {
         has_unimodular = true;
       } else {
-        r_other += comps[i][1];
+        r_other += comps[i].rank;
       }
-      prod *= comps[i][2];
-      if (comps[i][1] > 0) {
+      prod *= comps[i].det;
+      if (comps[i].rank > 0) {
         kept.push_back(comps[i]);
       }
     }
@@ -330,7 +330,7 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
     } else {
       int r_total = 0;
       for (auto const &c : kept) {
-        r_total += c[1];
+        r_total += c.rank;
       }
       if (r_total != rank || prod != sign_det) {
         std::cerr << "GSYM: the components at " << p << " of " << input
@@ -338,7 +338,7 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
         throw TerminalException{1};
       }
     }
-    if (kept.size() > 1 || (kept.size() == 1 && kept[0][0] > 0)) {
+    if (kept.size() > 1 || (kept.size() == 1 && kept[0].scale > 0)) {
       s.sym_odd[p] = kept;
     }
   }

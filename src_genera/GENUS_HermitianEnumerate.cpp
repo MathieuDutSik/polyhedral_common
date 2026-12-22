@@ -7,7 +7,7 @@
 # include "NumberTheoryFlint.h"
 #endif
 #include "HermitianEnumeration.h"
-#include "HermitianGenusMass.h"
+#include "MassOrderLattice.h"
 #include "Arithmetic_dispatch_types.h"
 #include "Namelist.h"
 #include <string>
@@ -185,33 +185,23 @@ void process(FullNamelist const &eFull) {
   }
   HermSeed<T, Tint> seed = HermSeedFromSymbol<T, Tint>(ord, symbol, std::cerr);
   std::cerr << "GENUS_HermitianEnumerate: seed of " << symbol << " built\n";
+  // the mass (MassOrderLattice.h): exact over an abelian field, else from
+  // the exact zeta values of K_0 and the numerical L-values of
+  // chi_{E/K_0} made exact; a given mass is checked against it, and is
+  // taken as it is when E is not given as abelian
   std::optional<T> mass = mass_input;
-  if (opt_F) {
+  if (opt_F || !mass_input) {
     OrderLattice<T, Tint> L0 = OrderLatticeOfBasis(ord, seed.ring, seed.basis);
-    std::vector<MyMatrix<T>> Omega;
-    for (auto const &O : L0.Omega) {
-      Omega.push_back(UniversalMatrixConversion<T, Tint>(O));
+    OrderLatticeMass<T> om = MassOfOrderLattice<T, Tint, Tgroup>(
+        L0, opt_F, QuadLValueMethod::Mpfr, std::cerr);
+    std::cerr << "GENUS_HermitianEnumerate: mass " << *om.mass << " ("
+              << om.origin << ")\n";
+    if (mass_input && *mass_input != *om.mass) {
+      std::cerr << "GENUS_HermitianEnumerate: the given mass " << *mass_input
+                << " differs from the computed one\n";
+      throw TerminalException{1};
     }
-    std::optional<T> mass_exact = HermitianMassAbelianLattice<T>(
-        UniversalMatrixConversion<T, Tint>(L0.G), Omega, *opt_F);
-    if (mass_exact) {
-      std::cerr << "GENUS_HermitianEnumerate: mass " << *mass_exact
-                << " (exact, abelian field)\n";
-      if (mass_input && *mass_input != *mass_exact) {
-        std::cerr << "GENUS_HermitianEnumerate: the given mass "
-                  << *mass_input << " differs from the exact one\n";
-        throw TerminalException{1};
-      }
-      mass = mass_exact;
-    }
-  }
-  if (!mass) {
-    // any CM field: the exact zeta values of K_0, the numerical L-values
-    // of chi_{E/K_0} made exact (HermitianGenusMass.h)
-    mass = HermMassAnyField<T, Tint, Tgroup>(ord, seed.ring, seed.basis,
-                                             std::cerr);
-    std::cerr << "GENUS_HermitianEnumerate: mass " << *mass
-              << " (standard mass from numerical L-values)\n";
+    mass = om.mass;
   }
   HermEnumResult<T, Tint> res = HermitianEnumeration<T, Tint, Tgroup>(
       ord, seed, *mass, *opt_method, std::cerr);

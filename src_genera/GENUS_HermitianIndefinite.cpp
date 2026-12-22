@@ -89,7 +89,7 @@ void process(std::string const &FileDesc, std::string const &OutFormat,
     for (size_t i = 0; i < res.l_basis.size(); i++) {
       OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, res.l_basis[i]);
       os << (i > 0 ? ",\n" : "") << "\""
-         << HermGlobalSymbolString(HermGenusSymbolOfLattice(L)) << "\"";
+         << OrderGenusSymbolString(GenusSymbolOfOrderLattice(L)) << "\"";
     }
     os << "],\nListPrime:=[";
     for (size_t i = 0; i < res.l_prime.size(); i++) {

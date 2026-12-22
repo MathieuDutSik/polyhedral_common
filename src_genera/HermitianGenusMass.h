@@ -66,52 +66,17 @@ template <typename Tint> Tint HermK0Norm(PrimeIdeal<Tint> const &P) {
 }
 
 template <typename T, typename Tint, typename Tgroup>
-T HermLocalFactor(NumberFieldOrder<T, Tint> const &ord,
-                  RealifiedRing<T, Tint> const &ring, MyMatrix<T> const &A,
+T HermLocalFactor(OrderLattice<T, Tint> const &L,
                   std::vector<PrimeIdeal<Tint>> const &l_prime, size_t i_P) {
+  NumberFieldOrder<T, Tint> const &ord = *L.ord;
   PrimeIdeal<Tint> const &P = l_prime[i_P];
-  OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, A);
   int m = L.n() / ord.deg;
   T q = UniversalScalarConversion<T, Tint>(HermK0Norm(P));
   bool ram = P.type == PrimeIdealType::Ramified;
   auto disc_norm_class = [&]() -> int {
-    // the discriminant (-1)^{m (m - 1) / 2} det of the space
-    std::vector<MyVector<Tint>> l_v = HermLocalBasis(L, P.ell);
-    // det h on the local basis, in K_0
-    NumberField<T> const &K = ord.field;
-    SmallGram<T> G(m, std::vector<ElemE<T>>(m));
-    for (int i = 0; i < m; i++) {
-      for (int j = 0; j < m; j++) {
-        G[i][j] = ord.to_theta(L.form(l_v[i], l_v[j]));
-      }
-    }
-    // the determinant by elimination over E
-    ElemE<T> det = EOne(K);
-    for (int c = 0; c < m; c++) {
-      int piv = -1;
-      for (int r = c; r < m; r++) {
-        if (!G[r][c].is_zero()) {
-          piv = r;
-          break;
-        }
-      }
-      if (piv != c) {
-        std::swap(G[piv], G[c]);
-        det = -det;
-      }
-      det = EMul(det, G[c][c], K);
-      ElemE<T> inv = EInv(G[c][c], K);
-      for (int r = c + 1; r < m; r++) {
-        ElemE<T> f = EMul(G[r][c], inv, K);
-        for (int k = c; k < m; k++) {
-          G[r][k] = G[r][k] - EMul(f, G[c][k], K);
-        }
-      }
-    }
-    if ((m * (m - 1) / 2) % 2 == 1) {
-      det = -det;
-    }
-    return HermLocalNormClass(ord, l_prime, i_P, ord.to_e(det));
+    // the discriminant (-1)^{m (m - 1) / 2} det of the space, in K_0
+    return HermLocalNormClass(ord, l_prime, i_P,
+                              ord.to_e(OrderLatticeDiscriminant(L, P.ell)));
   };
   if (ram && P.ell == 2) {
     // the chain method
@@ -130,25 +95,25 @@ T HermLocalFactor(NumberFieldOrder<T, Tint> const &ord,
     };
     int a = OrderLatticeNormValAt(L, P);
     int diff_val = HermDifferentVal(ord, l_prime, i_P);
-    auto symbol = [&](MyMatrix<T> const &B) -> HermLocalSymbol {
-      return HermLocalSymbolOfLattice(OrderLatticeOfBasis(ord, ring, B),
+    auto symbol = [&](MyMatrix<T> const &B) -> LocalSymbol {
+      return LocalSymbolOfOrderLattice(OrderSublatticeOfBasis(L, B),
                                       l_prime, i_P);
     };
-    auto same = [&](HermLocalSymbol const &x, HermLocalSymbol const &y) -> bool {
+    auto same = [&](LocalSymbol const &x, LocalSymbol const &y) -> bool {
       return HermLocalSymbolEquivalent(x, y, true, true, diff_val);
     };
     MyMatrix<T> P_inv = PrimeIdealInverse(ord, P);
     auto admissible = [&](MyMatrix<T> const &B) -> bool {
-      MyMatrix<T> G = B * UniversalMatrixConversion<T, Tint>(ring.B) *
+      MyMatrix<T> G = B * UniversalMatrixConversion<T, Tint>(L.G) *
                       B.transpose();
       if (!IsIntegralMatrix(G)) {
         return false;
       }
-      return OrderLatticeNormValAt(OrderLatticeOfBasis(ord, ring, B), P) >= a;
+      return OrderLatticeNormValAt(OrderSublatticeOfBasis(L, B), P) >= a;
     };
     // the overlattices M + P^{-1} x of the lattice of basis B
     auto overlattices = [&](MyMatrix<T> const &B) -> std::vector<MyMatrix<T>> {
-      OrderLattice<T, Tint> LB = OrderLatticeOfBasis(ord, ring, B);
+      OrderLattice<T, Tint> LB = OrderSublatticeOfBasis(L, B);
       OrderLineSpace ls = OrderLineSpaceOf(LB, P);
       std::vector<MyMatrix<T>> res;
       for (size_t idx = 0; idx < ls.n_line(); idx++) {
@@ -162,7 +127,7 @@ T HermLocalFactor(NumberFieldOrder<T, Tint> const &ord,
       return res;
     };
     auto sublattices = [&](MyMatrix<T> const &B) -> std::vector<MyMatrix<T>> {
-      OrderLattice<T, Tint> LB = OrderLatticeOfBasis(ord, ring, B);
+      OrderLattice<T, Tint> LB = OrderSublatticeOfBasis(L, B);
       OrderLineSpace ls = OrderLineSpaceOf(LB, P);
       std::vector<MyMatrix<T>> res;
       for (size_t idx = 0; idx < ls.n_line(); idx++) {
@@ -171,7 +136,7 @@ T HermLocalFactor(NumberFieldOrder<T, Tint> const &ord,
       }
       return res;
     };
-    std::vector<MyMatrix<T>> chain{A};
+    std::vector<MyMatrix<T>> chain{IdentityMat<T>(L.n())};
     while (true) {
       std::optional<MyMatrix<T>> next;
       for (auto const &Bn : overlattices(chain.back())) {
@@ -187,7 +152,7 @@ T HermLocalFactor(NumberFieldOrder<T, Tint> const &ord,
     }
     T f = f_max();
     for (size_t i = 0; i + 1 < chain.size(); i++) {
-      HermLocalSymbol si = symbol(chain[i]), sn = symbol(chain[i + 1]);
+      LocalSymbol si = symbol(chain[i]), sn = symbol(chain[i + 1]);
       int64_t n_sub = 0, n_over = 0;
       for (auto const &B : sublattices(chain[i + 1])) {
         if (same(symbol(B), si)) {
@@ -204,7 +169,7 @@ T HermLocalFactor(NumberFieldOrder<T, Tint> const &ord,
     }
     return f;
   }
-  HermLocalSymbol sym = HermLocalSymbolOfLattice(L, l_prime, i_P);
+  LocalSymbol sym = LocalSymbolOfOrderLattice(L, l_prime, i_P);
   int neg_one = 1;
   if (ram) {
     MyVector<T> v = ZeroVector<T>(ord.deg);
@@ -215,13 +180,13 @@ T HermLocalFactor(NumberFieldOrder<T, Tint> const &ord,
 }
 
 /*
-  The product of the local factors of the lattice of basis A at the primes
-  of its genus symbol (the primes of HermGenusSymbolOfLattice).
+  The product of the local factors of L at the primes of its genus symbol
+  (the primes of GenusSymbolOfOrderLattice).
  */
 template <typename T, typename Tint, typename Tgroup>
-T HermLocalMass(NumberFieldOrder<T, Tint> const &ord, RealifiedRing<T, Tint> const &ring,
-                MyMatrix<T> const &A, std::ostream &os) {
-  OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, A);
+T HermLocalMass(OrderLattice<T, Tint> const &L,
+                [[maybe_unused]] std::ostream &os) {
+  NumberFieldOrder<T, Tint> const &ord = *L.ord;
   Tint det = T_abs(DeterminantMat(L.G));
   std::set<Tint> l_ell{Tint(2)};
   for (Tint const &p : PrimeDivisors(det)) {
@@ -234,7 +199,7 @@ T HermLocalMass(NumberFieldOrder<T, Tint> const &ord, RealifiedRing<T, Tint> con
       if (HermK0Representative(l_prime, j) != j) {
         continue;
       }
-      T lf = HermLocalFactor<T, Tint, Tgroup>(ord, ring, A, l_prime, j);
+      T lf = HermLocalFactor<T, Tint, Tgroup>(L, l_prime, j);
 #ifdef DEBUG_HERMITIAN_GENUS_MASS
       os << "HERMMASS: local factor " << lf << " at a prime above " << ell
          << "\n";
@@ -728,7 +693,7 @@ T ExactMassFromLValues(T const &factor, std::vector<QuadHeckeLData<T>> &l_data,
 }
 
 /*
-  The mass of the genus of the lattice of basis A over any CM field: the
+  The mass of the genus of the lattice L over any CM field: the
   standard mass 2^{1 - n m} prod_{i even <= m} zeta_{K_0}(1 - i) prod_{i odd
   <= m} L(1 - i, chi_{E/K_0}) times the local factors (HermLocalMass). The
   zeta values are exact (DedekindZetaTotallyRealExact); the L-values are
@@ -743,12 +708,12 @@ T ExactMassFromLValues(T const &factor, std::vector<QuadHeckeLData<T>> &l_data,
   integer (ExactMassFromLValues).
  */
 template <typename T, typename Tint, typename Tgroup>
-T HermMassAnyField(NumberFieldOrder<T, Tint> const &ord, RealifiedRing<T, Tint> const &ring,
-                   MyMatrix<T> const &A, std::ostream &os) {
+T HermMassAnyField(OrderLattice<T, Tint> const &L, std::ostream &os) {
+  NumberFieldOrder<T, Tint> const &ord = *L.ord;
   int d = ord.deg;
   int n = d / 2;
-  int m = ring.m;
-  T local = HermLocalMass<T, Tint, Tgroup>(ord, ring, A, os);
+  int m = L.n() / d;
+  T local = HermLocalMass<T, Tint, Tgroup>(L, os);
   // the exact part
   T exact(1);
   for (int i = 0; i < n * m - 1; i++) {

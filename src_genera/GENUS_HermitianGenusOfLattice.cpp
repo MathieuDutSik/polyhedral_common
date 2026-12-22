@@ -8,9 +8,15 @@
 // clang-format on
 
 /*
-  GENUS_HermitianGenusOfLattice: the genus symbol (HermitianGenusSymbol.h)
-  of a Hermitian lattice over a CM field, given by a description file
-  (read_number_field_realified_ring of NumberFieldOrder.h):
+  GENUS_HermitianGenusOfLattice: the genus symbol (OrderGenusSymbol of
+  LocalSymbol.h, GenusSymbolOfOrderLattice of HermitianGenusSymbol.h) of a
+  lattice over an order with involution, given by a description file
+  (read_number_field_realified_ring of NumberFieldOrder.h): a Hermitian
+  lattice over a CM field; a quadratic lattice over a totally real field
+  (the identity involution), at its odd primes only; a lattice over Z
+  (NumberField 1 0 1 conj 0), with the Conway-Sloane 2-adic symbol (the
+  norm of a block, its scale for type I and its scale + 1 for type II, and
+  its oddity o). The description:
 
     ring NumberField deg c_0 ... c_deg conj t_0 ... t_{deg-1}
     dimension m
@@ -35,7 +41,7 @@ void process(std::string const &FileDesc, std::string const &out) {
   NumberFieldOrder<T, Tint> const &ord = *opt_ord;
   MyMatrix<T> A = read_herm_lattice_basis<T, Tint>(tr, ord, ring);
   OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, A);
-  std::string sym = HermGlobalSymbolString(HermGenusSymbolOfLattice(L));
+  std::string sym = OrderGenusSymbolString(GenusSymbolOfOrderLattice(L));
   auto f = [&](std::ostream &os) -> void { os << sym << "\n"; };
   FILE_PrintStderrStdoutFile(out, f);
 }

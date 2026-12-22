@@ -21,7 +21,7 @@ template <typename T, typename Tint> struct HermSymbolInput {
   int m;
   std::vector<Tint> l_ell;
   std::vector<std::vector<T>> l_elt;
-  std::vector<HermLocalSymbol> l_sym;
+  std::vector<LocalSymbol> l_sym;
 };
 
 template <typename T, typename Tint>
@@ -59,7 +59,7 @@ HermSymbolInput<T, Tint> ParseHermSymbol(std::string const &str) {
     } else {
       ell = ParseScalar<Tint>(name);
     }
-    HermLocalSymbol sym;
+    LocalSymbol sym;
     size_t pos = 0;
     while ((pos = blocks.find('(', pos)) != std::string::npos) {
       size_t end = blocks.find(')', pos);

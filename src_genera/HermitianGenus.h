@@ -9,7 +9,7 @@
 #include "CyclotomicArithmetic.h"
 #include "ScalarAbelianField.h"
 #include "ScalarPolynomialModQ.h"
-#include "LocalJordanBlock.h"
+#include "LocalSymbol.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -139,28 +139,11 @@ inline HermPrimeData HermPrimesAbove(int64_t d_in, int64_t l) {
   return res;
 }
 
-// A local symbol: the Jordan blocks (scale, rank, det), and at a dyadic
-// ramified prime the norm valuation of each block.
-struct HermLocalSymbol {
-  std::vector<LocalJordanBlock> blocks;
-  std::vector<int> norms;
-  int det() const {
-    int res = 1;
-    for (auto const &b : blocks) {
-      res *= b.det;
-    }
-    return res;
-  }
-  bool operator<(HermLocalSymbol const &o) const {
-    return blocks < o.blocks || (blocks == o.blocks && norms < o.norms);
-  }
-  bool operator==(HermLocalSymbol const &o) const {
-    return blocks == o.blocks && norms == o.norms;
-  }
-};
+// The local symbols are of LocalSymbol.h: the Jordan blocks (scale, rank,
+// det), and at a dyadic ramified prime the norm valuation of each block.
 
 // The n_i of a dyadic ramified symbol: min_j 2 max(0, s_i - s_j) + 2 k_j.
-inline std::vector<int> HermDyadicNi(HermLocalSymbol const &g) {
+inline std::vector<int> HermDyadicNi(LocalSymbol const &g) {
   size_t t = g.blocks.size();
   std::vector<int> ni(t);
   for (size_t i = 0; i < t; i++) {
@@ -181,8 +164,8 @@ inline std::vector<int> HermDyadicNi(HermLocalSymbol const &g) {
   Whether two dyadic ramified symbols with the same scales and ranks are
   the same local genus (Hecke's == of HermLocalGenus), e = v_P(D_{E/K}).
  */
-inline bool HermDyadicEquivalent(HermLocalSymbol const &g1,
-                                 HermLocalSymbol const &g2, int e) {
+inline bool HermDyadicEquivalent(LocalSymbol const &g1,
+                                 LocalSymbol const &g2, int e) {
   size_t t = g1.blocks.size();
   if (g1.det() != g2.det()) {
     return false;
@@ -231,10 +214,10 @@ inline void HermCompositions(int n, int k, std::vector<int> &cur,
   [min_scale, max_scale]; hyperbolic_det for the ramified case, and e =
   v_P(D_{E/K_0}) for the dyadic ramified one.
  */
-inline std::vector<HermLocalSymbol>
+inline std::vector<LocalSymbol>
 HermitianLocalGenera(HermPrimeData const &pd, int n, int min_scale,
                      int max_scale, int hyperbolic_det, int e) {
-  std::vector<HermLocalSymbol> res;
+  std::vector<LocalSymbol> res;
   if (max_scale < min_scale) {
     return res;
   }
@@ -249,7 +232,7 @@ HermitianLocalGenera(HermPrimeData const &pd, int n, int min_scale,
       }
     }
     if (pd.kind != PrimeIdealType::Ramified) {
-      HermLocalSymbol g;
+      LocalSymbol g;
       for (auto const &[s, r] : sr) {
         g.blocks.push_back({s, r, ForcedBlockDet(pd.kind, s, r)});
       }
@@ -286,10 +269,10 @@ HermitianLocalGenera(HermPrimeData const &pd, int n, int min_scale,
         }
         det_norms.push_back(dn);
       }
-      std::vector<HermLocalSymbol> found;
+      std::vector<LocalSymbol> found;
       std::vector<size_t> idx(sr.size(), 0);
       while (true) {
-        HermLocalSymbol g;
+        LocalSymbol g;
         for (size_t k = 0; k < sr.size(); k++) {
           g.blocks.push_back({sr[k][0], sr[k][1], det_norms[k][idx[k]][0]});
           g.norms.push_back(det_norms[k][idx[k]][1]);
@@ -335,7 +318,7 @@ HermitianLocalGenera(HermPrimeData const &pd, int n, int min_scale,
     }
     std::vector<size_t> idx(sr.size(), 0);
     while (true) {
-      HermLocalSymbol g;
+      LocalSymbol g;
       for (size_t k = 0; k < sr.size(); k++) {
         g.blocks.push_back({sr[k][0], sr[k][1], choices[k][idx[k]]});
       }
@@ -365,7 +348,7 @@ struct HermPrimeSymbols {
   HermPrimeData pd;
   int min_scale;
   int max_scale;
-  std::vector<HermLocalSymbol> symbols;
+  std::vector<LocalSymbol> symbols;
 };
 
 /*
@@ -414,7 +397,7 @@ std::vector<HermPrimeSymbols> HermitianPrimeSymbols(int64_t d, int n,
       hyperbolic_det = (dn == 4) ? -1 : 1;
       e_diff = 2;
     }
-    std::vector<HermLocalSymbol> syms =
+    std::vector<LocalSymbol> syms =
         HermitianLocalGenera(pd, n, 0, max_scale, hyperbolic_det, e_diff);
     for (int64_t k = 0; k < pd.n_prime; k++) {
       res.push_back({pd, 0, max_scale, syms});

@@ -7,7 +7,7 @@
 # include "NumberTheoryFlint.h"
 #endif
 #include "HermitianEnumeration.h"
-#include "MassTotallyRealQuadratic.h"
+#include "MassOrderLattice.h"
 #include "MassAbelianQuadraticLocal_parsing.h"
 #include "Arithmetic_dispatch_types.h"
 #include "Namelist.h"
@@ -191,13 +191,7 @@ void process(FullNamelist const &eFull) {
   }
   int64_t conductor = BlockDATA.get_int("AbelianConductor");
   OrderLattice<T, Tint> L0 = OrderLatticeOfBasis(ord, ring, seed.basis);
-  std::vector<MyMatrix<T>> Omega;
-  for (auto const &O : L0.Omega) {
-    Omega.push_back(UniversalMatrixConversion<T, Tint>(O));
-  }
-  MyMatrix<T> G0 = UniversalMatrixConversion<T, Tint>(L0.G);
-  std::optional<T> mass_exact;
-  std::string origin;
+  std::optional<AbelianField> opt_FK;
   if (conductor > 0) {
     std::vector<int64_t> gens;
     for (int g : BlockDATA.get_list_int("AbelianGenerators")) {
@@ -208,36 +202,21 @@ void process(FullNamelist const &eFull) {
                 << "FieldPolynomial\n";
       throw TerminalException{1};
     }
-    AbelianField FK = MakeAbelianRealField(conductor, gens);
-    mass_exact = QuadraticMassAbelianLattice(
-        G0, Omega, FK, ParseQuadLValueMethod(BlockDATA.get_string("lvalue")));
-    origin = "abelian field";
-  } else {
-    // the discriminant (-1)^{m (m - 1) / 2} det of B on K^m
-    KMat<T> GK(m, std::vector<ElemE<T>>(m, ElemE<T>(d, T(0))));
-    for (int i = 0; i < m; i++) {
-      for (int j = 0; j < m; j++) {
-        for (int k = 0; k < d; k++) {
-          GK[i][j][k] = h[k](i, j);
-        }
-      }
-    }
-    ElemE<T> disc = DetK(GK, ord.field);
-    if ((m * (m - 1) / 2) % 2 == 1) {
-      disc = -disc;
-    }
-    mass_exact =
-        QuadraticMassTotallyRealLattice(G0, Omega, ord, disc, std::cerr);
-    origin = "totally real field";
+    opt_FK = MakeAbelianRealField(conductor, gens);
   }
-  if (mass_exact) {
-    std::cerr << prog << ": mass " << *mass_exact << " (" << origin << ")\n";
-    if (mass && *mass != *mass_exact) {
+  // the mass (MassOrderLattice.h): over the abelian field when K is given
+  // as one, else over any totally real K
+  OrderLatticeMass<T> om = MassOfOrderLattice<T, Tint, Tgroup>(
+      L0, opt_FK, ParseQuadLValueMethod(BlockDATA.get_string("lvalue")),
+      std::cerr);
+  if (om.mass) {
+    std::cerr << prog << ": mass " << *om.mass << " (" << om.origin << ")\n";
+    if (mass && *mass != *om.mass) {
       std::cerr << prog << ": the given mass " << *mass
                 << " differs from the computed one\n";
       throw TerminalException{1};
     }
-    mass = mass_exact;
+    mass = om.mass;
   }
   if (!mass) {
     std::cerr << prog << ": the mass is not computed (a local factor not "

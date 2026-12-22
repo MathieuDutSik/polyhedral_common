@@ -62,7 +62,7 @@ std::vector<Tint> StartKey(GenusSymbol<Tint> const &gs, Tint const &d,
     if (gp.count(p) == 0) {
       key.push_back(p);
       for (auto const &cc : comps) {
-        key.insert(key.end(), cc.begin(), cc.end());
+        key.insert(key.end(), {Tint(cc.scale), Tint(cc.rank), Tint(cc.det)});
       }
     }
   }
