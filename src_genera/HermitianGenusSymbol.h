@@ -163,8 +163,9 @@ int HermDifferentVal(NumberFieldOrder<T, Tint> const &ord,
   4 pi O_{K_0,p} consists of squares, so a is a norm iff N(y) / a is in it
   for some y = Pi^v w, v = v_P(a) / 2 and w a unit; and since Tr(P^M) is in
   p^{floor(M / 2)}, w matters modulo P^M, M = 2 (2 e_0 + 1), only. The
-  units w are taken in the box of the coordinates in [0, ell^k), ell^k O_E
-  in P^M.
+  units w run over the representatives of O_E / P^M given by the row
+  Hermite normal form H of a Z-basis of P^M: the w with coordinates
+  0 <= w_c < H_cc, N(P)^M of them.
  */
 template <typename T, typename Tint>
 int HermDyadicNormClass(NumberFieldOrder<T, Tint> const &ord,
@@ -174,14 +175,33 @@ int HermDyadicNormClass(NumberFieldOrder<T, Tint> const &ord,
   int d = ord.deg;
   int e0 = P.e / 2;
   int M = 2 * (2 * e0 + 1);
-  int k = (M + P.e - 1) / P.e;
-  int64_t box = CheckedPow<int64_t>(ResToSigned(P.F.p), k);
+  // the representatives of O_E / P^M: the diagonal of the row Hermite
+  // normal form of P^M
+  MyMatrix<Tint> H =
+      ComputeRowHermiteNormalForm(PrimeIdealPowerBasis(ord, P, M)).second;
+  std::vector<int64_t> diag(d);
+  int64_t total = 1;
+  for (int c = 0; c < d; c++) {
+    diag[c] = UniversalScalarConversion<int64_t, Tint>(T_abs(H(c, c)));
+    total = CheckedMul<int64_t>(total, diag[c]);
+  }
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
+  if (UniversalScalarConversion<Tint, int64_t>(total) !=
+      MyPow<Tint>(UniversalScalarConversion<Tint, uint64_t>(P.F.q), M)) {
+    std::cerr << "HERMSYM: the representatives of O_E / P^M are not N(P)^M\n";
+    throw TerminalException{1};
+  }
+#endif
   // the multiplication matrix of an element of E (rational coordinates)
+  std::vector<MyMatrix<T>> multT;
+  for (int c = 0; c < d; c++) {
+    multT.push_back(UniversalMatrixConversion<T, Tint>(ord.mult[c]));
+  }
   auto mult = [&](MyVector<T> const &x) -> MyMatrix<T> {
     MyMatrix<T> R = ZeroMatrix<T>(d, d);
     for (int c = 0; c < d; c++) {
       if (x(c) != 0) {
-        R += x(c) * UniversalMatrixConversion<T, Tint>(ord.mult[c]);
+        R += x(c) * multT[c];
       }
     }
     return R;
@@ -202,13 +222,12 @@ int HermDyadicNormClass(NumberFieldOrder<T, Tint> const &ord,
   MyMatrix<T> M_Pv = mult(Pv).transpose();
   MyVector<T> one = ZeroVector<T>(d);
   one(0) = 1;
-  int64_t total = CheckedPow<int64_t>(box, d);
   for (int64_t idx = 0; idx < total; idx++) {
     MyVector<Tint> w(d);
     int64_t t = idx;
     for (int c = 0; c < d; c++) {
-      w(c) = UniversalScalarConversion<Tint, int64_t>(t % box);
-      t /= box;
+      w(c) = UniversalScalarConversion<Tint, int64_t>(t % diag[c]);
+      t /= diag[c];
     }
     if (PrimeIdealResidue(P, w).is_zero()) {
       continue;

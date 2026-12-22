@@ -21,6 +21,10 @@
 #include <vector>
 // clang-format on
 
+#ifdef SANITY_CHECK
+# define SANITY_CHECK_HERMITIAN_GENUS
+#endif
+
 /*
   The genera of positive definite hermitian lattices over E = Q(zeta_d)
   relative to K_0 = Q(zeta_d)^+, d >= 3, as in hermitian_genera of Hecke.jl

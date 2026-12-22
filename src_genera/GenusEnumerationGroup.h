@@ -1576,23 +1576,30 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
           ProjectivePointCodesOfIndex(tb, mdim, idx, x_codes);
           ApplyActionOnHomCodes(tb, mdim, ListActCodes[i_gen], x_codes,
                                 y_codes);
-          size_t res = IndexOfProjectivePointCodes(tb, mdim, y_codes);
-#ifdef SANITY_CHECK_GENUS_ENUMERATION_GROUP
-          std::vector<FqElt> alpha =
-              ProjectivePointFqOfIndex(F, mdim, idx);
-          if (res != IndexOfProjectivePointFq(
-                         F, mdim, ApplyActionOnHom(F, ListAct[i_gen], alpha))) {
-            std::cerr << "GENUS_GROUP: the tables of F_q disagree\n";
-            throw TerminalException{1};
-          }
-#endif
-          return res;
+          return IndexOfProjectivePointCodes(tb, mdim, y_codes);
         }
         std::vector<FqElt> alpha =
             ProjectivePointFqOfIndex(F, mdim, idx);
         return IndexOfProjectivePointFq(
             F, mdim, ApplyActionOnHom(F, ListAct[i_gen], alpha));
       };
+#ifdef SANITY_CHECK_GENUS_ENUMERATION_GROUP
+      // the tables against the action on F_q, on the first points (checking
+      // every image costs the computation without the tables)
+      if (tables) {
+        for (size_t idx = 0; idx < std::min(n_point, size_t(1000)); idx++) {
+          std::vector<FqElt> alpha = ProjectivePointFqOfIndex(F, mdim, idx);
+          for (size_t i_gen = 0; i_gen < ListAct.size(); i_gen++) {
+            if (image(i_gen, idx) !=
+                IndexOfProjectivePointFq(
+                    F, mdim, ApplyActionOnHom(F, ListAct[i_gen], alpha))) {
+              std::cerr << "GENUS_GROUP: the tables of F_q disagree\n";
+              throw TerminalException{1};
+            }
+          }
+        }
+      }
+#endif
 #ifdef DEBUG_GENUS_ENUMERATION_GROUP
       size_t n_orbit = 0;
 #endif

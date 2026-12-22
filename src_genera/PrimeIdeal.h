@@ -292,6 +292,32 @@ PrimeIdealUniformizer(std::vector<PrimeIdeal<Tint>> const &l_prime,
 }
 
 /*
+  A Z-basis of P^k (k >= 1), the powers kept in P.powers.
+ */
+template <typename T, typename Tint>
+MyMatrix<Tint> const &PrimeIdealPowerBasis(NumberFieldOrder<T, Tint> const &ord,
+                                           PrimeIdeal<Tint> const &P, int k) {
+  int d = ord.deg;
+  if (P.powers.empty()) {
+    P.powers.push_back(P.ideal);
+  }
+  while (static_cast<int>(P.powers.size()) < k) {
+    MyMatrix<Tint> const &A = P.powers.back();
+    MyMatrix<Tint> Gen(A.rows() * P.ideal.rows(), d);
+    for (int i = 0; i < A.rows(); i++) {
+      for (int j = 0; j < P.ideal.rows(); j++) {
+        MyVector<Tint> pr = ord.product(GetMatrixRow(A, i), GetMatrixRow(P.ideal, j));
+        for (int c = 0; c < d; c++) {
+          Gen(i * P.ideal.rows() + j, c) = pr(c);
+        }
+      }
+    }
+    P.powers.push_back(GetZbasis(Gen));
+  }
+  return P.powers[k - 1];
+}
+
+/*
   The valuation v_P of an element of E (rational coordinates on e): the
   powers of ell are removed (v_P(ell) = e), then the membership in the
   successive powers of P, kept in P.powers.
@@ -329,25 +355,9 @@ int PrimeIdealVal(NumberFieldOrder<T, Tint> const &ord, PrimeIdeal<Tint> const &
     num /= ell_T;
     val += P.e;
   }
-  if (P.powers.empty()) {
-    P.powers.push_back(P.ideal);
-  }
   int k = 0;
   while (true) {
-    if (static_cast<int>(P.powers.size()) <= k) {
-      MyMatrix<Tint> const &A = P.powers.back();
-      MyMatrix<Tint> Gen(A.rows() * P.ideal.rows(), d);
-      for (int i = 0; i < A.rows(); i++) {
-        for (int j = 0; j < P.ideal.rows(); j++) {
-          MyVector<Tint> pr = ord.product(GetMatrixRow(A, i), GetMatrixRow(P.ideal, j));
-          for (int c = 0; c < d; c++) {
-            Gen(i * P.ideal.rows() + j, c) = pr(c);
-          }
-        }
-      }
-      P.powers.push_back(GetZbasis(Gen));
-    }
-    if (!InRowLattice<T, Tint>(P.powers[k], num)) {
+    if (!InRowLattice<T, Tint>(PrimeIdealPowerBasis(ord, P, k + 1), num)) {
       return val + k;
     }
     k++;

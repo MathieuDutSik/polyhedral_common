@@ -29,6 +29,20 @@ template <typename Tmach> Tmach CheckedPow(Tmach base, int expo) {
   return res;
 }
 
+// The product a b in a machine integer type, ending with an error when it
+// does not fit (as CheckedPow).
+template <typename Tmach> Tmach CheckedMul(Tmach a, Tmach b) {
+  static_assert(std::is_integral_v<Tmach>,
+                "CheckedMul is for the machine integers");
+  Tmach res;
+  if (__builtin_mul_overflow(a, b, &res)) {
+    std::cerr << "CHECKED: " << a << " * " << b
+              << " does not fit in a machine integer\n";
+    throw TerminalException{1};
+  }
+  return res;
+}
+
 // clang-format off
 #endif  // SRC_GENERA_CHECKEDARITHMETIC_H_
 // clang-format on
