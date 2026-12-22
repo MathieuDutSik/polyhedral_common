@@ -87,6 +87,30 @@ bool InRowLattice(MyMatrix<Tint> const &B, MyVector<Tint> const &a) {
   return opt && IsIntegralVector(*opt);
 }
 
+/*
+  Whether the integral vector a is in the Z-lattice of the rows of H, a
+  square row Hermite normal form (upper triangular, nonzero diagonal): a is
+  reduced by the rows in turn, the coefficient of row i being a_i / H_ii,
+  which must be exact.
+ */
+template <typename Tint>
+bool InRowHermiteLattice(MyMatrix<Tint> const &H, MyVector<Tint> a) {
+  int n = H.rows();
+  for (int i = 0; i < n; i++) {
+    if (a(i) == 0) {
+      continue;
+    }
+    if (a(i) % H(i, i) != 0) {
+      return false;
+    }
+    Tint q = a(i) / H(i, i);
+    for (int c = i; c < n; c++) {
+      a(c) -= q * H(i, c);
+    }
+  }
+  return true;
+}
+
 // The block diagonal matrix of U and V (any shapes).
 template <typename T>
 MyMatrix<T> BlockDiagonal(MyMatrix<T> const &U, MyMatrix<T> const &V) {

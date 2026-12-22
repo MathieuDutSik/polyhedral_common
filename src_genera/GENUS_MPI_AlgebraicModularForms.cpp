@@ -42,7 +42,7 @@ using Tidx = uint32_t;
 using Telt = permutalib::SingleSidedPerm<Tidx>;
 using TintGroup = mpz_class;
 using Tgroup = permutalib::Group<Telt, TintGroup>;
-// the Tmass of AmfZResult, which depends only on TintGroup
+// the Tmass of AmfResult, which depends only on TintGroup
 using Tmass = typename overlying_field<TintGroup>::field_type;
 
 // The classes of a genus as written by GENUS_HermitianEnumerate (CPP).
@@ -95,7 +95,7 @@ HermClasses<T> ReadHermClassesFile(std::string const &file) {
 template <typename Tint> struct AmfPhase1 {
   std::vector<size_t> my_index;
   std::vector<TintGroup> ListAutOrder;
-  std::vector<AmfZLevelData> ListLevel;
+  std::vector<AmfLevelData> ListLevel;
   std::map<size_t, std::vector<MyMatrix<Tint>>> my_gen;
 };
 
@@ -103,11 +103,11 @@ template <typename Tint> struct AmfPhase1 {
 template <typename Tint>
 void AmfShare(boost::mpi::communicator &comm, size_t h,
               std::vector<TintGroup> const &my_order,
-              std::vector<AmfZLevelData> const &my_level,
+              std::vector<AmfLevelData> const &my_level,
               AmfPhase1<Tint> &ph) {
   std::vector<std::vector<size_t>> all_index;
   std::vector<std::vector<TintGroup>> all_order;
-  std::vector<std::vector<AmfZLevelData>> all_level;
+  std::vector<std::vector<AmfLevelData>> all_level;
   boost::mpi::all_gather(comm, ph.my_index, all_index);
   boost::mpi::all_gather(comm, my_order, all_order);
   boost::mpi::all_gather(comm, my_level, all_level);
@@ -128,8 +128,8 @@ void AmfShare(boost::mpi::communicator &comm, size_t h,
  */
 template <typename Tint>
 void AmfAssembleAndWrite(boost::mpi::communicator &comm,
-                         AmfZResult<Tint, TintGroup> &res,
-                         std::vector<AmfZLevelData> const &ListLevel,
+                         AmfResult<Tint, TintGroup> &res,
+                         std::vector<AmfLevelData> const &ListLevel,
                          std::vector<int64_t> const &my_entries,
                          std::vector<Tint> const &my_values,
                          std::vector<int64_t> const &my_neighbor,
@@ -194,7 +194,7 @@ void AmfAssembleAndWrite(boost::mpi::communicator &comm,
       }
     }
   }
-  AmfZCheckResult(res);
+  AmfCheckResult(res);
   std::cerr << "GENUS_MPI_AlgebraicModularForms: " << res.n_state
             << " states\n";
   if (local_merges) {
@@ -204,14 +204,14 @@ void AmfAssembleAndWrite(boost::mpi::communicator &comm,
               << " blocks\n";
   }
   auto f = [&](std::ostream &os_out) -> void {
-    WriteAmfZResult(os_out, res, OutFormat);
+    WriteAmfResult(os_out, res, OutFormat);
   };
   FILE_PrintStderrStdoutFile(OutFile, f);
 }
 
 // One row in the flat arrays of AmfAssembleAndWrite.
 template <typename Tint>
-void AmfAppendRow(size_t ip, size_t i, AmfZRow<Tint> const &row,
+void AmfAppendRow(size_t ip, size_t i, AmfRow<Tint> const &row,
                   std::vector<int64_t> &my_entries,
                   std::vector<Tint> &my_values,
                   std::vector<int64_t> &my_neighbor) {
@@ -245,6 +245,80 @@ std::vector<Tint> ReadListPrime(SingleBlock const &BlockDATA) {
   }
   return ListPrime;
 }
+
+/*
+  The two phases, the same for both rings. f_class(i) gives the order, the
+  generators and the level orbits of the class i (phase 1, on the node of
+  i); the mass of the orders is checked against mass_formula (the list must
+  be the whole genus, the decision tree recognizing its classes only);
+  f_row(i, ip, gens) gives the row of the class i for the operator ip
+  (phase 2). res has the level and the operators; f_blocks(ListLevel,
+  local_merges, orbit_isotropic) gives the blocks of the states, on rank 0.
+ */
+template <typename Tint> struct AmfClassData {
+  TintGroup order;
+  std::vector<MyMatrix<Tint>> gens;
+  AmfLevelData level;
+};
+
+template <typename Tint, typename Fclass, typename Frow, typename Fblocks>
+void AmfRunPhases(boost::mpi::communicator &comm, size_t h, size_t n_op,
+                  Fclass f_class, Tmass const &mass_formula, Frow f_row,
+                  Fblocks f_blocks, AmfResult<Tint, TintGroup> &res,
+                  std::string const &OutFormat, std::string const &OutFile) {
+  int i_rank = comm.rank();
+  int n_proc = comm.size();
+  AmfPhase1<Tint> ph;
+  std::vector<TintGroup> my_order;
+  std::vector<AmfLevelData> my_level;
+  for (size_t i = static_cast<size_t>(i_rank); i < h;
+       i += static_cast<size_t>(n_proc)) {
+    AmfClassData<Tint> cd = f_class(i);
+    ph.my_index.push_back(i);
+    my_order.push_back(cd.order);
+    my_level.push_back(std::move(cd.level));
+    ph.my_gen[i] = std::move(cd.gens);
+  }
+  AmfShare(comm, h, my_order, my_level, ph);
+  Tmass mass = AmfMassOfOrders(ph.ListAutOrder);
+  if (mass != mass_formula) {
+    std::cerr << "AMF: the classes have mass " << mass << " and the genus "
+              << mass_formula << ": the list is not the whole genus\n";
+    throw TerminalException{1};
+  }
+  if (i_rank == 0) {
+    std::cerr << "GENUS_MPI_AlgebraicModularForms: mass " << mass
+              << ", the list is the whole genus\n";
+  }
+  // (i_prime, i, o, j, o2) with the values apart, and (i_prime, i,
+  // n_neighbor), flat
+  std::vector<int64_t> my_entries;
+  std::vector<Tint> my_values;
+  std::vector<int64_t> my_neighbor;
+  for (size_t i : ph.my_index) {
+    for (size_t ip = 0; ip < n_op; ip++) {
+      AmfRow<Tint> row = f_row(i, ip, ph.my_gen[i], ph.ListLevel);
+      AmfAppendRow(ip, i, row, my_entries, my_values, my_neighbor);
+    }
+  }
+  res.ListAutOrder = ph.ListAutOrder;
+  res.mass = mass;
+  res.mass_formula = mass_formula;
+  std::optional<std::vector<std::array<size_t, 3>>> local_merges;
+  std::vector<std::vector<uint8_t>> orbit_isotropic;
+  if (i_rank == 0) {
+    f_blocks(ph.ListLevel, local_merges, orbit_isotropic);
+  }
+  AmfAssembleAndWrite(comm, res, ph.ListLevel, my_entries, my_values,
+                      my_neighbor, OutFormat, OutFile, local_merges,
+                      orbit_isotropic);
+}
+
+// No blocks of states.
+template <typename Tint>
+void AmfNoBlocks(std::vector<AmfLevelData> const &,
+                 std::optional<std::vector<std::array<size_t, 3>>> &,
+                 std::vector<std::vector<uint8_t>> &) {}
 
 template <typename T, typename Tint>
 void RunAmfZ(boost::mpi::communicator &comm, FullNamelist const &eFull,
@@ -306,63 +380,30 @@ void RunAmfZ(boost::mpi::communicator &comm, FullNamelist const &eFull,
               << " processes, " << h << " classes of rank " << n
               << ", level " << level << "\n";
   }
-  // Phase 1: the automorphism groups and the level orbits of the classes
-  // of this node, then shared.
-  AmfPhase1<Tint> ph;
-  std::vector<TintGroup> my_order;
-  std::vector<AmfZLevelData> my_level;
-  for (size_t i = static_cast<size_t>(i_rank); i < h;
-       i += static_cast<size_t>(n_proc)) {
+  // The mass: the tree recognizes the classes of the list only, so the
+  // list must be the whole genus. Computed in mpq_class, the type of Tmass.
+  Tmass mass_formula = GenusMass<mpq_class, mpz_class>(
+      UniversalMatrixConversion<mpq_class, T>(G0_T));
+  auto f_class = [&](size_t i) -> AmfClassData<Tint> {
     MyMatrix<T> G_T = UniversalMatrixConversion<T, Tint>(ListGram[i]);
     LatticeAutInfo<T, Tint, Tgroup> info =
         GetLatticeAutInfo<T, Tint, Tgroup>(G_T, methods, os);
-    ph.my_index.push_back(i);
-    my_order.push_back(info.order);
-    my_level.push_back(AmfZLevelOrbits<Tint>(ListGram[i], info.ListGenMat,
-                                             level, max_level_lines));
-    ph.my_gen[i] = std::move(info.ListGenMat);
-  }
-  AmfShare(comm, h, my_order, my_level, ph);
-  // The mass: the tree recognizes the classes of the list only, so the
-  // list must be the whole genus.
-  Tmass mass = AmfMassOfOrders(ph.ListAutOrder);
-  // computed in mpq_class, the type of Tmass
-  Tmass mass_formula = GenusMass<mpq_class, mpz_class>(
-      UniversalMatrixConversion<mpq_class, T>(G0_T));
-  if (mass != mass_formula) {
-    std::cerr << "AMFZ: the classes have mass " << mass << " and the genus "
-              << mass_formula << ": the list is not the whole genus\n";
-    throw TerminalException{1};
-  }
-  if (i_rank == 0) {
-    std::cerr << "GENUS_MPI_AlgebraicModularForms: mass " << mass
-              << ", the list is the whole genus\n";
-  }
-  // Phase 2: the rows of the classes of this node, at every prime.
+    AmfLevelData lv = AmfZLevelOrbits<Tint>(ListGram[i], info.ListGenMat,
+                                            level, max_level_lines);
+    return {info.order, std::move(info.ListGenMat), std::move(lv)};
+  };
   InvariantFamily<Tint> family =
       get_invariant_family<Tint, Tgroup>(ListGram, os);
-  // (i_prime, i, o, j, o2) with the values apart, and (i_prime, i,
-  // n_neighbor), flat
-  std::vector<int64_t> my_entries;
-  std::vector<Tint> my_values;
-  std::vector<int64_t> my_neighbor;
-  for (size_t i : ph.my_index) {
-    for (size_t ip = 0; ip < ListPrime.size(); ip++) {
-      AmfZRow<Tint> row = AmfZComputeRow<T, Tint, Tgroup>(
-          i, ListPrime[ip], family, ph.my_gen[i], ph.ListLevel, level,
-          methods, os);
-      AmfAppendRow(ip, i, row, my_entries, my_values, my_neighbor);
-    }
-  }
-  AmfZResult<Tint, TintGroup> res;
+  auto f_row = [&](size_t i, size_t ip, std::vector<MyMatrix<Tint>> const &gens,
+                   std::vector<AmfLevelData> const &ListLevel) -> AmfRow<Tint> {
+    return AmfZComputeRow<T, Tint, Tgroup>(i, ListPrime[ip], family, gens,
+                                           ListLevel, level, methods, os);
+  };
+  AmfResult<Tint, TintGroup> res;
   res.level = level;
-  res.ListAutOrder = ph.ListAutOrder;
-  res.mass = mass;
-  res.mass_formula = mass_formula;
   res.ListPrime = ListPrime;
-  AmfAssembleAndWrite(comm, res, ph.ListLevel, my_entries, my_values,
-                      my_neighbor,
-                      OutFormat, OutFile);
+  AmfRunPhases<Tint>(comm, h, ListPrime.size(), f_class, mass_formula, f_row,
+                     AmfNoBlocks<Tint>, res, OutFormat, OutFile);
 }
 
 template <typename T, typename Tint>
@@ -509,48 +550,25 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
       }
     }
   }
-  // Phase 1: the unitary groups and the level orbits of the classes of
-  // this node, then shared.
-  AmfPhase1<Tint> ph;
-  std::vector<TintGroup> my_order;
-  std::vector<AmfZLevelData> my_level;
-  for (size_t i = static_cast<size_t>(i_rank); i < h;
-       i += static_cast<size_t>(n_proc)) {
+  // The mass of the genus (HermitianGenusMass.h).
+  Tmass mass_formula = UniversalScalarConversion<Tmass, T>(
+      HermMassAnyField<T, Tint, Tgroup>(L0, os));
+  auto f_class = [&](size_t i) -> AmfClassData<Tint> {
     IntAutomorphismGroup<Tint, Tgroup> aut =
         ArithmeticAutomorphismGroupMultiple<T, Tint, Tgroup>(
             OrderPairOfBasis(ring, cls.l_basis[i]), os);
-    ph.my_index.push_back(i);
-    my_order.push_back(aut.order);
+    AmfLevelData lv{{0}, {1}};
     if (N) {
-      my_level.push_back(
-          HermAmfLevelOrbits(l_lat[i], level_ls[i], *N, aut.ListGen));
-      if (my_level.back().orbit_size.empty()) {
+      lv = HermAmfLevelOrbits(l_lat[i], level_ls[i], *N, aut.ListGen);
+      if (lv.orbit_size.empty()) {
         std::cerr << "AMFH: the class " << i << " has no level line modulo "
                   << N->name << "\n";
         throw TerminalException{1};
       }
-    } else {
-      my_level.push_back(AmfZLevelData{{0}, {1}});
     }
-    ph.my_gen[i] = aut.ListGen;
-  }
-  AmfShare(comm, h, my_order, my_level, ph);
-  // The mass of the list against that of the genus (HermitianGenusMass.h).
-  Tmass mass = AmfMassOfOrders(ph.ListAutOrder);
-  Tmass mass_formula = UniversalScalarConversion<Tmass, T>(
-      HermMassAnyField<T, Tint, Tgroup>(
-          OrderLatticeOfBasis(ord, ring, cls.l_basis[0]), os));
-  if (mass != mass_formula) {
-    std::cerr << "AMFH: the classes have mass " << mass << " and the genus "
-              << mass_formula << ": the list is not the whole genus\n";
-    throw TerminalException{1};
-  }
-  if (i_rank == 0) {
-    std::cerr << "GENUS_MPI_AlgebraicModularForms: mass " << mass
-              << ", the list is the whole genus\n";
-  }
-  // Phase 2: the rows of the classes of this node, for every operator. The
-  // classes are separated by the pairs (G, G Omega^T).
+    return {aut.order, aut.ListGen, std::move(lv)};
+  };
+  // The classes are separated by the pairs (G, G Omega^T).
   std::vector<MyMatrix<Tint>> ListGram, ListSecond;
   for (auto const &A : cls.l_basis) {
     std::pair<MyMatrix<Tint>, MyMatrix<Tint>> GS = OrderPairOfBasisInt(ring, A);
@@ -559,44 +577,38 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
   }
   InvariantFamily<Tint> family =
       get_invariant_family<Tint, Tgroup>(ListGram, os, 20000, ListSecond);
-  std::vector<int64_t> my_entries;
-  std::vector<Tint> my_values;
-  std::vector<int64_t> my_neighbor;
-  for (size_t i : ph.my_index) {
-    for (size_t ip = 0; ip < l_np.size(); ip++) {
-      AmfZRow<Tint> row = HermAmfComputeRow<T, Tint, Tgroup>(
-          ord, ring, cls.l_basis, i, l_np[ip], family, ph.my_gen[i], N,
-          level_ls, ph.ListLevel, os);
-      AmfAppendRow(ip, i, row, my_entries, my_values, my_neighbor);
-    }
-  }
-  AmfZResult<Tint, TintGroup> res;
-  // the norm of the level ideal, and its factors
-  res.level = N ? N->norm : Tint(1);
-  res.level_name = N ? N->name : std::string("1");
-  res.ListAutOrder = ph.ListAutOrder;
-  res.mass = mass;
-  res.mass_formula = mass_formula;
-  res.ListPrime = ListPrimeOp;
-  res.ListPrimeName = ListPrimeName;
-  res.ListAdjoint = ListAdjoint;
+  auto f_row = [&](size_t i, size_t ip, std::vector<MyMatrix<Tint>> const &gens,
+                   std::vector<AmfLevelData> const &ListLevel) -> AmfRow<Tint> {
+    return OrderLatticeAmfComputeRow<T, Tint, Tgroup>(
+        ord, ring, cls.l_basis, i, l_np[ip], family, gens, N, level_ls,
+        ListLevel, os);
+  };
   // LevelBlocks: the symmetries of the L_P join the level orbits of each
   // class (HermLevelLocalMerges), the Hecke operators the classes
   // and the type Gamma_0 of the orbits (HermLevelOrbitIsotropic)
-  std::optional<std::vector<std::array<size_t, 3>>> local_merges;
-  std::vector<std::vector<uint8_t>> orbit_isotropic;
-  if (level_blocks && N && comm.rank() == 0) {
+  auto f_blocks = [&](std::vector<AmfLevelData> const &ListLevel,
+                      std::optional<std::vector<std::array<size_t, 3>>> &local_merges,
+                      std::vector<std::vector<uint8_t>> &orbit_isotropic) -> void {
+    if (!level_blocks || !N) {
+      return;
+    }
     local_merges = std::vector<std::array<size_t, 3>>{};
     for (size_t j = 0; j < h; j++) {
-      HermLevelLocalMerges(l_lat[j], j, level_ls[j], *N, ph.ListLevel[j],
+      HermLevelLocalMerges(l_lat[j], j, level_ls[j], *N, ListLevel[j],
                            max_level_lines, *local_merges);
       orbit_isotropic.push_back(HermLevelOrbitIsotropic(
-          l_lat[j], level_ls[j], *N, ph.ListLevel[j], max_level_lines));
+          l_lat[j], level_ls[j], *N, ListLevel[j], max_level_lines));
     }
-  }
-  AmfAssembleAndWrite(comm, res, ph.ListLevel, my_entries, my_values,
-                      my_neighbor, OutFormat, OutFile, local_merges,
-                      orbit_isotropic);
+  };
+  AmfResult<Tint, TintGroup> res;
+  // the norm of the level ideal, and its factors
+  res.level = N ? N->norm : Tint(1);
+  res.level_name = N ? N->name : std::string("1");
+  res.ListPrime = ListPrimeOp;
+  res.ListPrimeName = ListPrimeName;
+  res.ListAdjoint = ListAdjoint;
+  AmfRunPhases<Tint>(comm, h, l_np.size(), f_class, mass_formula, f_row,
+                     f_blocks, res, OutFormat, OutFile);
 }
 
 } // namespace
@@ -611,7 +623,7 @@ int main(int argc, char *argv[]) {
   std::ostream null_stream(nullptr);
   std::ostream &os = (i_rank == 0) ? std::cerr : null_stream;
   try {
-    FullNamelist eFull = NAMELIST_GetStandard_AMF_Z();
+    FullNamelist eFull = NAMELIST_GetStandard_AMF();
     if (argc != 2) {
       if (i_rank == 0) {
         std::cerr << "This program is used as\n";

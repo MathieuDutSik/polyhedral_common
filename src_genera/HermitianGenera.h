@@ -7,6 +7,7 @@
 #include <array>
 #include <functional>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -61,10 +62,10 @@
     441-465. (the local Hermitian lattices)
  */
 
-// The bounds at a prime p of K_0: the P-valuation of the determinant and
-// of the scales.
+// The bounds at a prime p of K_0: the P-valuation of the determinant (any
+// when not given) and of the scales.
 struct HermGeneraBounds {
-  int det_val;
+  std::optional<int> det_val;
   int min_scale;
   int max_scale;
 };
@@ -113,19 +114,40 @@ inline void HermGeneraScaleRanks(int m, int smin, int smax, int dv,
 }
 
 /*
+  The primes above ell kept from call to call of HermitianGenera, with
+  their powers and uniformizers, and at a ramified prime P = l_prime[i_P]
+  the local data of its genera: the norm class h of -1 and v_P of the
+  different.
+ */
+template <typename Tint> struct HermGeneraEllCache {
+  std::vector<PrimeIdeal<Tint>> l_prime;
+  std::map<size_t, std::pair<int, int>> ramified_data;
+};
+
+template <typename Tint>
+using HermGeneraPrimeCache = std::map<Tint, HermGeneraEllCache<Tint>>;
+
+/*
   The local genera at the prime p of K_0 represented by l_prime[i_P]
   (HermK0PrimesAbove).
  */
 template <typename T, typename Tint>
 std::vector<LocalSymbol>
 HermLocalGenera(NumberFieldOrder<T, Tint> const &ord,
-                std::vector<PrimeIdeal<Tint>> const &l_prime, size_t i_P,
+                HermGeneraEllCache<Tint> &ell_cache, size_t i_P,
                 int m, HermGeneraBounds const &bd) {
+  std::vector<PrimeIdeal<Tint>> const &l_prime = ell_cache.l_prime;
   PrimeIdeal<Tint> const &P = l_prime[i_P];
   bool ramified = P.type == PrimeIdealType::Ramified;
   bool dyadic = ramified && P.ell == 2;
   std::vector<std::vector<std::array<int, 2>>> l_sr;
-  HermGeneraScaleRanks(m, bd.min_scale, bd.max_scale, bd.det_val, l_sr);
+  if (bd.det_val) {
+    HermGeneraScaleRanks(m, bd.min_scale, bd.max_scale, *bd.det_val, l_sr);
+  } else {
+    for (int dv = m * bd.min_scale; dv <= m * bd.max_scale; dv++) {
+      HermGeneraScaleRanks(m, bd.min_scale, bd.max_scale, dv, l_sr);
+    }
+  }
   std::vector<LocalSymbol> res;
   if (!ramified) {
     for (auto const &g : l_sr) {
@@ -137,11 +159,18 @@ HermLocalGenera(NumberFieldOrder<T, Tint> const &ord,
     }
     return res;
   }
-  // h = 1 if -1 is a norm at P, -1 otherwise
-  MyVector<T> minus_one = ZeroVector<T>(ord.deg);
-  minus_one(0) = T(-1);
-  int h = HermLocalNormClass(ord, l_prime, i_P, minus_one);
-  int e = dyadic ? HermDifferentVal(ord, l_prime, i_P) : 0;
+  // h = 1 if -1 is a norm at P, -1 otherwise; e = v_P(D_{E/K_0}) at a
+  // dyadic P
+  auto iter_r = ell_cache.ramified_data.find(i_P);
+  if (iter_r == ell_cache.ramified_data.end()) {
+    MyVector<T> minus_one = ZeroVector<T>(ord.deg);
+    minus_one(0) = T(-1);
+    int h_new = HermLocalNormClass(ord, l_prime, i_P, minus_one);
+    int e_new = dyadic ? HermDifferentVal(ord, l_prime, i_P) : 0;
+    iter_r = ell_cache.ramified_data.emplace(i_P, std::pair<int, int>{h_new, e_new}).first;
+  }
+  int h = iter_r->second.first;
+  int e = iter_r->second.second;
   auto add_unique = [&](LocalSymbol const &sym) -> void {
     for (auto const &o : res) {
       if (HermLocalSymbolEquivalent(o, sym, true, dyadic, e)) {
@@ -231,16 +260,25 @@ template <typename Tint> struct HermGeneraPrime {
 /*
   The genera. primes: the relevant primes of K_0 with their bounds (a prime
   not given has the bounds (0, 0, 0): unimodular); n_odd_signature: the
-  number of real places with an odd number of negative entries.
+  number of real places with an odd number of negative entries;
+  prime_cache: the prime ideals above each ell and their local data, kept
+  from call to call (HermGeneraEllCache).
  */
 template <typename T, typename Tint>
 std::vector<std::string>
 HermitianGenera(NumberFieldOrder<T, Tint> const &ord, int m,
                 std::vector<std::pair<Tint, std::map<size_t, HermGeneraBounds>>> const &l_bound,
-                int n_odd_signature, [[maybe_unused]] std::ostream &os) {
+                int n_odd_signature,
+                HermGeneraPrimeCache<Tint> &prime_cache,
+                [[maybe_unused]] std::ostream &os) {
   std::vector<HermGeneraPrime<Tint>> l_p;
   for (auto const &[ell, bmap] : l_bound) {
-    std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, ell);
+    auto iter_p = prime_cache.find(ell);
+    if (iter_p == prime_cache.end()) {
+      HermGeneraEllCache<Tint> ec{PrimeIdealsAbove(ord, ell), {}};
+      iter_p = prime_cache.emplace(ell, std::move(ec)).first;
+    }
+    std::vector<PrimeIdeal<Tint>> const &l_prime = iter_p->second.l_prime;
     for (auto const &p : HermK0PrimesAbove(ord, l_prime)) {
       HermGeneraBounds bd{0, 0, 0};
       auto iter = bmap.find(p.i_P);
@@ -252,7 +290,7 @@ HermitianGenera(NumberFieldOrder<T, Tint> const &ord, int m,
       gp.l_prime = l_prime;
       gp.p = p;
       gp.always = (ell == 2) || p.type == PrimeIdealType::Ramified;
-      gp.l_local = HermLocalGenera(ord, l_prime, p.i_P, m, bd);
+      gp.l_local = HermLocalGenera(ord, iter_p->second, p.i_P, m, bd);
 #ifdef DEBUG_HERMITIAN_GENERA
       os << "HERMGENERA: at " << p.name << ", " << gp.l_local.size()
          << " local genera\n";
@@ -300,6 +338,16 @@ HermitianGenera(NumberFieldOrder<T, Tint> const &ord, int m,
     }
   }
   return res;
+}
+
+// The same, the prime ideals computed for this call only.
+template <typename T, typename Tint>
+std::vector<std::string>
+HermitianGenera(NumberFieldOrder<T, Tint> const &ord, int m,
+                std::vector<std::pair<Tint, std::map<size_t, HermGeneraBounds>>> const &l_bound,
+                int n_odd_signature, std::ostream &os) {
+  HermGeneraPrimeCache<Tint> prime_cache;
+  return HermitianGenera(ord, m, l_bound, n_odd_signature, prime_cache, os);
 }
 
 /*

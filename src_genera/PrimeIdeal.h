@@ -128,8 +128,10 @@ template <typename Tint> struct PrimeIdeal {
   size_t conj_index;
   PrimeIdealType type;
   std::string name;
-  // P^1, P^2, ... as Z-bases, computed on demand by PrimeIdealVal
+  // P^1, P^2, ... as Z-bases, computed on demand by PrimeIdealPowerBasis,
+  // and their row Hermite normal forms (PrimeIdealPowerHNF)
   mutable std::vector<MyMatrix<Tint>> powers;
+  mutable std::vector<MyMatrix<Tint>> powers_hnf;
   // the uniformizer, computed on demand by PrimeIdealUniformizer
   mutable std::optional<MyVector<Tint>> uniformizer;
   uint64_t q() const { return F.q; }
@@ -317,6 +319,32 @@ MyMatrix<Tint> const &PrimeIdealPowerBasis(NumberFieldOrder<T, Tint> const &ord,
   return P.powers[k - 1];
 }
 
+// The row Hermite normal form of P^k (k >= 1), kept in P.powers_hnf.
+template <typename T, typename Tint>
+MyMatrix<Tint> const &PrimeIdealPowerHNF(NumberFieldOrder<T, Tint> const &ord,
+                                         PrimeIdeal<Tint> const &P, int k) {
+  while (static_cast<int>(P.powers_hnf.size()) < k) {
+    int j = static_cast<int>(P.powers_hnf.size()) + 1;
+    MyMatrix<Tint> H =
+        ComputeRowHermiteNormalForm(PrimeIdealPowerBasis(ord, P, j)).second;
+#ifdef SANITY_CHECK_PRIME_IDEAL
+    for (int i = 0; i < H.rows(); i++) {
+      bool ok = H.rows() == H.cols() && H(i, i) != 0;
+      for (int c = 0; c < i && ok; c++) {
+        ok = H(i, c) == 0;
+      }
+      if (!ok) {
+        std::cerr << "PRIMEIDEAL: the Hermite normal form of P^" << j
+                  << " is not square upper triangular\n";
+        throw TerminalException{1};
+      }
+    }
+#endif
+    P.powers_hnf.push_back(std::move(H));
+  }
+  return P.powers_hnf[k - 1];
+}
+
 /*
   The valuation v_P of an element of E (rational coordinates on e): the
   powers of ell are removed (v_P(ell) = e), then the membership in the
@@ -357,7 +385,7 @@ int PrimeIdealVal(NumberFieldOrder<T, Tint> const &ord, PrimeIdeal<Tint> const &
   }
   int k = 0;
   while (true) {
-    if (!InRowLattice<T, Tint>(PrimeIdealPowerBasis(ord, P, k + 1), num)) {
+    if (!InRowHermiteLattice(PrimeIdealPowerHNF(ord, P, k + 1), num)) {
       return val + k;
     }
     k++;

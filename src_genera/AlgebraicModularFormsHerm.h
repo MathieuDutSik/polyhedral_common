@@ -32,8 +32,8 @@
   genus of positive definite Hermitian lattices over a CM field E, from the
   list of its classes (GENUS_HermitianEnumerate, OutFormat CPP, read by
   GENUS_MPI_AlgebraicModularForms), with a level structure at an ideal n
-  of O_E or none: the analogue over E of AlgebraicModularFormsZ.h, whose
-  result type and checks it shares.
+  of O_E or none: the analogue over E of AlgebraicModularFormsZ.h, the
+  rows, the result and its checks being those of AlgebraicModularForms.h.
 
   The states are the pairs (L_j, O), O an orbit of U(L_j) on the level
   lines of L_j / n L_j, a single state per class without a level. A level
@@ -357,7 +357,7 @@ HermLevelSpace HermGetLevelSpace(OrderLattice<T, Tint> const &L,
   line (the caller reports it).
  */
 template <typename T, typename Tint>
-AmfZLevelData HermAmfLevelOrbits(OrderLattice<T, Tint> const &L,
+AmfLevelData HermAmfLevelOrbits(OrderLattice<T, Tint> const &L,
                                  HermLevelSpace const &ls,
                                  HermLevel<Tint> const &lev,
                                  std::vector<MyMatrix<Tint>> const &l_gen) {
@@ -366,7 +366,7 @@ AmfZLevelData HermAmfLevelOrbits(OrderLattice<T, Tint> const &L,
   size_t n_line = ls.n_line();
   // -2: a level line whose orbit is not known yet (the lines of a general
   // level space are all level lines)
-  AmfZLevelData data;
+  AmfLevelData data;
   data.orbit_of_line.assign(n_line, -1);
   for (size_t idx = 0; idx < n_line; idx++) {
     if (ls.general || HermLevelIsotropic(L, lev, ls.line_vector(idx))) {
@@ -446,7 +446,7 @@ AmfZLevelData HermAmfLevelOrbits(OrderLattice<T, Tint> const &L,
 template <typename T, typename Tint>
 void HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
                           HermLevelSpace const &ls, HermLevel<Tint> const &lev,
-                          AmfZLevelData const &data, size_t max_vectors,
+                          AmfLevelData const &data, size_t max_vectors,
                           std::vector<std::array<size_t, 3>> &merges) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
   int n = L.n();
@@ -778,7 +778,7 @@ template <typename T, typename Tint>
 std::vector<uint8_t> HermLevelOrbitIsotropic(OrderLattice<T, Tint> const &L,
                                              HermLevelSpace const &ls,
                                              HermLevel<Tint> const &lev,
-                                             AmfZLevelData const &data,
+                                             AmfLevelData const &data,
                                              size_t max_vectors) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
   int n = L.n();
@@ -892,13 +892,14 @@ std::vector<uint8_t> HermLevelOrbitIsotropic(OrderLattice<T, Tint> const &L,
 }
 
 /*
-  The row of the class i at the Hecke prime np. l_basis are the bases of
-  the classes, family their decision tree (on the pairs), l_gen_i the
-  generators of U(L_i). With a level, N is its ideal, level_ls the line
-  spaces of L_j / N L_j and level the level orbits of every class.
+  The row of the class i at the Hecke prime np (AmfRowOfNeighbors over
+  OrderLatticeAmfNeighbors). l_basis are the bases of the classes, family
+  their decision tree (on the pairs), l_gen_i the generators of U(L_i).
+  With a level, N is its ideal, level_ls the line spaces of L_j / N L_j and
+  level the level orbits of every class.
  */
 template <typename T, typename Tint, typename Tgroup>
-AmfZRow<Tint> HermAmfComputeRow(NumberFieldOrder<T, Tint> const &ord,
+AmfRow<Tint> OrderLatticeAmfComputeRow(NumberFieldOrder<T, Tint> const &ord,
                           RealifiedRing<T, Tint> const &ring,
                           std::vector<MyMatrix<T>> const &l_basis, size_t i,
                           NeighborPrime<T, Tint> const &np,
@@ -906,7 +907,7 @@ AmfZRow<Tint> HermAmfComputeRow(NumberFieldOrder<T, Tint> const &ord,
                           std::vector<MyMatrix<Tint>> const &l_gen_i,
                           std::optional<HermLevel<Tint>> const &N,
                           std::vector<HermLevelSpace> const &level_ls,
-                          std::vector<AmfZLevelData> const &level,
+                          std::vector<AmfLevelData> const &level,
                           std::ostream &os) {
   MyMatrix<T> const &A_i = l_basis[i];
   OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, A_i);
@@ -914,113 +915,75 @@ AmfZRow<Tint> HermAmfComputeRow(NumberFieldOrder<T, Tint> const &ord,
 #ifdef TIMINGS_ALGEBRAIC_MODULAR_FORMS_HERM
   MicrosecondTime time;
 #endif
-  OrderLineSpace ls = OrderLineSpaceOf(L, np.C);
-  ProjectiveLineSelection l_orbit = LineSpaceOrbitRepresentatives(ls, l_gen_i);
-#ifdef TIMINGS_ALGEBRAIC_MODULAR_FORMS_HERM
-  os << "|AMFH: class " << i << " " << np.P.name << " line orbits|=" << time
-     << "\n";
-#endif
-  // the sums of |X| times the number of lines of O sent to O2, divided by
-  // |O| at the end
-  std::map<std::tuple<size_t, size_t, size_t>, Tint> sums;
-  AmfZRow<Tint> row;
-  for (size_t i_orbit = 0; i_orbit < l_orbit.size(); i_orbit++) {
-    size_t idx = l_orbit.at(i_orbit);
-    size_t size = l_orbit.orbit_size(i_orbit);
-    Tint size_X = UniversalScalarConversion<Tint, size_t>(size);
-    for (auto const &Bn : OrderLatticeNeighbors(L, np, ls.line_vector(idx))) {
-      row.n_neighbor += size;
-      MyMatrix<T> A_M = Bn * A_i;
-      std::pair<MyMatrix<Tint>, MyMatrix<Tint>> GS = OrderPairOfBasisInt(ring, A_M);
-      size_t j =
-          family_invariant_index<Tint, Tgroup>(family, GS.first, os, GS.second);
-      if (!N) {
-        sums[{0, j, 0}] += size_X;
-        continue;
-      }
-      // An isometry Q: M -> L_j, Q {G_j, S_j} Q^T = {G_M, S_M}, then the
-      // level lines of L_i in the coordinates of L_j: z -> z Bn^{-1} Q, the
-      // denominators of Bn^{-1} being prime to N.
-      std::vector<MyMatrix<T>> l_j = OrderPairOfBasis(ring, l_basis[j]);
-      std::vector<MyMatrix<T>> l_M = OrderPairOfBasis(ring, A_M);
-      std::optional<MyMatrix<Tint>> opt_iso =
-          ArithmeticEquivalenceMultiple<T, Tint, Tgroup>(l_j, l_M, os);
+  [[maybe_unused]] size_t n_orbit = 0;
+  auto for_each_neighbor = [&](auto f) -> void {
+    n_orbit = OrderLatticeAmfNeighbors(
+        L, np, l_gen_i, [&](size_t size, MyMatrix<T> const &Bn) {
+          std::pair<MyMatrix<Tint>, MyMatrix<Tint>> GS =
+              OrderPairOfBasisInt(ring, MyMatrix<T>(Bn * A_i));
+          f(size, Bn,
+            family_invariant_index<Tint, Tgroup>(family, GS.first, os,
+                                                 GS.second));
+        });
+  };
+  // An isometry Q: L_j -> M, Q {G_j, S_j} Q^T = {G_M, S_M}
+  auto isometry_to = [&](size_t j, MyMatrix<T> const &Bn) -> MyMatrix<T> {
+    std::vector<MyMatrix<T>> l_j = OrderPairOfBasis(ring, l_basis[j]);
+    std::vector<MyMatrix<T>> l_M = OrderPairOfBasis(ring, MyMatrix<T>(Bn * A_i));
+    std::optional<MyMatrix<Tint>> opt_iso =
+        ArithmeticEquivalenceMultiple<T, Tint, Tgroup>(l_j, l_M, os);
 #ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_HERM
-      if (!opt_iso) {
-        std::cerr << "AMFH: the neighbor recognized as the class " << j
-                  << " is not isometric to it\n";
-        throw TerminalException{1};
-      }
-#endif
-      MyMatrix<T> Q = UniversalMatrixConversion<T, Tint>(*opt_iso);
-      auto maps = [&](MyMatrix<T> const &U) -> bool {
-        return U * l_j[0] * U.transpose() == l_M[0] &&
-               U * l_j[1] * U.transpose() == l_M[1];
-      };
-      if (!maps(Q)) {
-        // the isometry the other way
-        Q = Inverse(Q);
-#ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_HERM
-        if (!maps(Q)) {
-          std::cerr << "AMFH: the isometry does not map the class to the "
-                       "neighbor\n";
-          throw TerminalException{1};
-        }
-#endif
-      }
-      MyMatrix<T> R = Inverse(Bn) * Q;
-      int64_t ellN = level_ls[i].modulus();
-      std::vector<int64_t> R_red(n * n);
-      for (int a = 0; a < n; a++) {
-        for (int b = 0; b < n; b++) {
-          R_red[a * n + b] = order_residue_rat(R(a, b), ellN);
-        }
-      }
-      AmfZLevelData const &level_i = level[i];
-      AmfZLevelData const &level_j = level[j];
-      std::map<std::pair<size_t, size_t>, int64_t> count;
-      std::vector<int64_t> w(n);
-      for (size_t li = 0; li < level_i.orbit_of_line.size(); li++) {
-        int64_t o = level_i.orbit_of_line[li];
-        if (o < 0) {
-          continue;
-        }
-        std::vector<int64_t> z = level_ls[i].line_vector(li);
-        ResidueRowTimesMatrix(z, R_red, n, ellN, w);
-        std::optional<size_t> opt = level_ls[j].line_index(w);
-#ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_HERM
-        if (!opt || level_j.orbit_of_line[*opt] < 0) {
-          std::cerr << "AMFH: a level line is not sent to a level line\n";
-          throw TerminalException{1};
-        }
-#endif
-        count[{static_cast<size_t>(o),
-               static_cast<size_t>(level_j.orbit_of_line[*opt])}]++;
-      }
-      for (auto const &[key, c] : count) {
-        sums[{key.first, j, key.second}] += size_X * UniversalScalarConversion<Tint, int64_t>(c);
-      }
-    }
-  }
-  for (auto const &[key, s] : sums) {
-    Tint size_O = UniversalScalarConversion<Tint, size_t>(
-        level[i].orbit_size[std::get<0>(key)]);
-#ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_HERM
-    if (ResInt(s, size_O) != 0) {
-      std::cerr << "AMFH: a Hecke matrix entry is not an integer\n";
+    if (!opt_iso) {
+      std::cerr << "AMFH: the neighbor recognized as the class " << j
+                << " is not isometric to it\n";
       throw TerminalException{1};
     }
 #endif
-    row.entries[key] = QuoInt(s, size_O);
-  }
+    MyMatrix<T> Q = UniversalMatrixConversion<T, Tint>(*opt_iso);
+    auto maps = [&](MyMatrix<T> const &U) -> bool {
+      return U * l_j[0] * U.transpose() == l_M[0] &&
+             U * l_j[1] * U.transpose() == l_M[1];
+    };
+    if (!maps(Q)) {
+      // the isometry the other way
+      Q = Inverse(Q);
+#ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_HERM
+      if (!maps(Q)) {
+        std::cerr << "AMFH: the isometry does not map the class to the "
+                     "neighbor\n";
+        throw TerminalException{1};
+      }
+#endif
+    }
+    return Q;
+  };
+  // the level lines of L_i in the coordinates of L_j: z -> z R modulo the
+  // level, the denominators of R being prime to it
+  auto line_map = [&](MyMatrix<T> const &R, size_t j) {
+    int64_t ellN = level_ls[i].modulus();
+    std::vector<int64_t> R_red(n * n);
+    for (int a = 0; a < n; a++) {
+      for (int b = 0; b < n; b++) {
+        R_red[a * n + b] = order_residue_rat(R(a, b), ellN);
+      }
+    }
+    HermLevelSpace const &ls_i = level_ls[i];
+    HermLevelSpace const &ls_j = level_ls[j];
+    return [=, &ls_i, &ls_j](size_t li) -> std::optional<size_t> {
+      std::vector<int64_t> w(n);
+      ResidueRowTimesMatrix(ls_i.line_vector(li), R_red, n, ellN, w);
+      return ls_j.line_index(w);
+    };
+  };
+  AmfRow<Tint> row = AmfRowOfNeighbors<T, Tint>(
+      i, level, N.has_value(), for_each_neighbor, isometry_to, line_map);
 #ifdef TIMINGS_ALGEBRAIC_MODULAR_FORMS_HERM
-  os << "|AMFH: class " << i << " " << np.P.name << ", " << l_orbit.size()
+  os << "|AMFH: class " << i << " " << np.P.name << ", " << n_orbit
      << " orbits|=" << time << "\n";
 #endif
 #ifdef DEBUG_ALGEBRAIC_MODULAR_FORMS_HERM
-  os << "AMFH: class " << i << " " << np.P.name << " done, "
-     << l_orbit.size() << " orbits of lines, " << row.n_neighbor
-     << " neighbors\n";
+  os << "AMFH: class " << i << " " << np.P.name << " done, " << n_orbit
+     << " orbits of lines, " << row.n_neighbor << " neighbors\n";
 #endif
   return row;
 }

@@ -5,7 +5,13 @@
 // clang-format off
 #include "CheckedArithmetic.h"
 #include "OrderLatticeNeighbor.h"
-#include "HermitianGenus.h"
+#include "NumberTheory.h"
+#include "ArithmeticFunctions.h"
+#include "ResidueArithmetic.h"
+#include "CyclotomicArithmetic.h"
+#include "ScalarAbelianField.h"
+#include "ScalarPolynomialModQ.h"
+#include "LocalSymbol.h"
 #include "GenusSymbol.h"
 #include "LocalGramOverOK.h"
 #include "LocalJordan.h"
@@ -25,7 +31,7 @@
   E (NumberFieldOrder.h), relative to its real subfield K_0, as genus(L) of Hecke.jl
   (QuadForm/Herm/Genus.jl, after Kirschmer).
 
-  The local symbol at a prime p of K_0 (LocalSymbol of HermitianGenus.h)
+  The local symbol at a prime p of K_0 (LocalSymbol.h)
   is the list of the Jordan blocks (s, r, d) of L_p: s the valuation of the
   scale at the prime P of E above p, r the rank, d = 1 or -1 as the
   determinant of the block is a local norm from E_P or not. The global
@@ -162,7 +168,8 @@ int HermDifferentVal(NumberFieldOrder<T, Tint> const &ord,
 /*
   The norm test at a dyadic prime ramified in E / K_0, e_0 = v_p(2): 1 +
   4 pi O_{K_0,p} consists of squares, so a is a norm iff N(y) / a is in it
-  for some y = Pi^v w, v = v_P(a) / 2 and w a unit; and since Tr(P^M) is in
+  for some y = Pi^v w, v = v_P(a) / 2 and w a unit (a made integral by the
+  square of its denominator, a rational norm); and since Tr(P^M) is in
   p^{floor(M / 2)}, w matters modulo P^M, M = 2 (2 e_0 + 1), only. The
   units w run over the representatives of O_E / P^M given by the row
   Hermite normal form H of a Z-basis of P^M: the w with coordinates
@@ -178,8 +185,7 @@ int HermDyadicNormClass(NumberFieldOrder<T, Tint> const &ord,
   int M = 2 * (2 * e0 + 1);
   // the representatives of O_E / P^M: the diagonal of the row Hermite
   // normal form of P^M
-  MyMatrix<Tint> H =
-      ComputeRowHermiteNormalForm(PrimeIdealPowerBasis(ord, P, M)).second;
+  MyMatrix<Tint> const &H = PrimeIdealPowerHNF(ord, P, M);
   std::vector<int64_t> diag(d);
   int64_t total = 1;
   for (int c = 0; c < d; c++) {
@@ -193,36 +199,26 @@ int HermDyadicNormClass(NumberFieldOrder<T, Tint> const &ord,
     throw TerminalException{1};
   }
 #endif
-  // the multiplication matrix of an element of E (rational coordinates)
-  std::vector<MyMatrix<T>> multT;
+  // a times the square of its denominator, of the same norm class, is
+  // integral: N(y) / a is in 1 + P^M iff N(y) - a is in P^{M + v_P(a)}
+  Tint den(1);
   for (int c = 0; c < d; c++) {
-    multT.push_back(UniversalMatrixConversion<T, Tint>(ord.mult[c]));
+    den = LCMpair(den, GetDenominator_z(a(c)));
   }
-  auto mult = [&](MyVector<T> const &x) -> MyMatrix<T> {
-    MyMatrix<T> R = ZeroMatrix<T>(d, d);
-    for (int c = 0; c < d; c++) {
-      if (x(c) != 0) {
-        R += x(c) * multT[c];
-      }
-    }
-    return R;
-  };
-  MyMatrix<T> Cj = UniversalMatrixConversion<T, Tint>(ord.conj).transpose();
-  MyVector<T> Pi = UniversalVectorConversion<T, Tint>(
-      PrimeIdealUniformizer<T, Tint>(l_prime, i_P));
-  int v = PrimeIdealVal(ord, P, a) / 2;
-  // Pi^v
-  MyVector<T> Pv = ZeroVector<T>(d);
+  T den2 = UniversalScalarConversion<T, Tint>(den * den);
+  MyVector<Tint> ai(d);
+  for (int c = 0; c < d; c++) {
+    ai(c) = UniversalScalarConversion<Tint, T>(a(c) * den2);
+  }
+  int va = PrimeIdealVal(ord, P, UniversalVectorConversion<T, Tint>(ai));
+  MyMatrix<Tint> const &H_test = PrimeIdealPowerHNF(ord, P, M + va);
+  // Pi^v, v = v_P(a) / 2
+  MyVector<Tint> Pi = PrimeIdealUniformizer<T, Tint>(l_prime, i_P);
+  MyVector<Tint> Pv = ZeroVector<Tint>(d);
   Pv(0) = 1;
-  MyMatrix<T> M_Pi = mult(Pi).transpose();
-  MyMatrix<T> M_Pi_inv = Inverse(M_Pi);
-  for (int i = 0; i < std::abs(v); i++) {
-    Pv = (v > 0) ? MyVector<T>(M_Pi * Pv) : MyVector<T>(M_Pi_inv * Pv);
+  for (int i = 0; i < va / 2; i++) {
+    Pv = ord.product(Pv, Pi);
   }
-  MyMatrix<T> M_a_inv = Inverse(MyMatrix<T>(mult(a).transpose()));
-  MyMatrix<T> M_Pv = mult(Pv).transpose();
-  MyVector<T> one = ZeroVector<T>(d);
-  one(0) = 1;
   for (int64_t idx = 0; idx < total; idx++) {
     MyVector<Tint> w(d);
     int64_t t = idx;
@@ -233,10 +229,9 @@ int HermDyadicNormClass(NumberFieldOrder<T, Tint> const &ord,
     if (PrimeIdealResidue(P, w).is_zero()) {
       continue;
     }
-    MyVector<T> y = M_Pv * UniversalVectorConversion<T, Tint>(w);
-    MyVector<T> Ny = mult(y).transpose() * (Cj * y);
-    MyVector<T> x = M_a_inv * Ny;
-    if (PrimeIdealVal(ord, P, MyVector<T>(x - one)) >= M) {
+    MyVector<Tint> y = ord.product(Pv, w);
+    MyVector<Tint> Ny = ord.product(y, ord.conjugate(y));
+    if (InRowHermiteLattice(H_test, MyVector<Tint>(Ny - ai))) {
       return 1;
     }
   }

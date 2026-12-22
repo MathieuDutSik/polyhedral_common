@@ -3,7 +3,13 @@
 #define SRC_GENERA_HERMITIANLATTICE_H_
 
 // clang-format off
-#include "HermitianGenus.h"
+#include "NumberTheory.h"
+#include "ArithmeticFunctions.h"
+#include "ResidueArithmetic.h"
+#include "CyclotomicArithmetic.h"
+#include "ScalarAbelianField.h"
+#include "ScalarPolynomialModQ.h"
+#include "LocalSymbol.h"
 #include "MatrixUtilities.h"
 #include "IsotypicPieces.h"
 #include "GenusSymbol.h"
@@ -182,6 +188,15 @@ template <typename T> struct HermPrimeCuts {
   int64_t f;
   int64_t e;
 };
+
+// The factors of Phi_m mod l (l prime to m), all of degree ord(l mod m).
+template <typename Tint>
+std::vector<PolyQ> HermCyclotomicFactorsModL(int64_t m, int64_t l) {
+  T_small_prime q = static_cast<T_small_prime>(l);
+  return EqualDegreeFactorization(
+      PolyReduceSigned(CyclotomicPolynomial<Tint>(static_cast<int>(m)), q),
+      MultiplicativeOrder(l, m));
+}
 
 template <typename T>
 HermPrimeCuts<T> HermGetPrimeCuts(MyMatrix<T> const &Z, int64_t dn, int64_t l,

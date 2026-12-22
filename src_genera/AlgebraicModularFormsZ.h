@@ -3,6 +3,7 @@
 #define SRC_GENERA_ALGEBRAICMODULARFORMSZ_H_
 
 // clang-format off
+#include "AlgebraicModularForms.h"
 #include "GenusEnumeration.h"
 #include "LocalDensity.h"
 #include "MassGenus.h"
@@ -70,22 +71,6 @@
     Math. (2) 36 (1935), 527-606. (the mass formula of the check)
  */
 
-// The orbits of Aut(L) on the lines of L / N L: the orbit of every line, -1
-// for a non isotropic one, and the size of every orbit. A single orbit of
-// size 1, and no line, for N = 1.
-struct AmfZLevelData {
-  std::vector<int64_t> orbit_of_line;
-  std::vector<size_t> orbit_size;
-};
-
-namespace boost::serialization {
-template <class Archive>
-inline void serialize(Archive &ar, AmfZLevelData &d,
-                      [[maybe_unused]] const unsigned int version) {
-  ar &make_nvp("orbit_of_line", d.orbit_of_line);
-  ar &make_nvp("orbit_size", d.orbit_size);
-}
-} // namespace boost::serialization
 
 // Whether the line of L / N L of the vector z is isotropic for (x, x) / 2:
 // (x, x) = 0 modulo 2 N, the Gram matrix being given modulo 2 N. The level is
@@ -112,10 +97,10 @@ inline bool AmfZIsotropicLine(ModMatrix const &G_2N, ModVector const &z,
   P^{n-1}(F_N): beyond max_lines lines the computation stops with an error.
  */
 template <typename Tint>
-AmfZLevelData AmfZLevelOrbits(MyMatrix<Tint> const &G,
+AmfLevelData AmfZLevelOrbits(MyMatrix<Tint> const &G,
                               std::vector<MyMatrix<Tint>> const &ListGen,
                               Tint const &N_T, size_t max_lines) {
-  AmfZLevelData data;
+  AmfLevelData data;
   T_small_prime N = UniversalScalarConversion<T_small_prime, Tint>(N_T);
   if (N == 1) {
     data.orbit_size = {1};
@@ -181,21 +166,20 @@ AmfZLevelData AmfZLevelOrbits(MyMatrix<Tint> const &G,
 }
 
 /*
-  The row of the class L_i at the prime p: the entries
-  (o, j, o2) -> value, o an orbit of the level lines of L_i and o2 one of
-  L_j, and the number of lines of L_i / p L_i that give a neighbor. The
-  classes are those of the family; level_j their level data, ListGen_i the
-  generators of Aut(L_i).
+  The row of the class L_i at the prime p (AmfRowOfNeighbors): the orbits
+  of Aut(L_i) on the lines of L_i / p L_i (ProjectiveLineOrbitRepresentatives),
+  the p-neighbor of each (GenusNeighborKernel) recognized by the family,
+  and with a level N the isometry M -> L_j of the level lines. ListGen_i
+  are the generators of Aut(L_i), level the level data of every class.
+  Under SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z_EXTENSIVE the row without
+  level at an odd p is compared with the one of the lattice over the order
+  Z (OrderLatticeAmfNeighbors), whose orbits of lines and neighbors are
+  those of the general code.
  */
-template <typename Tint> struct AmfZRow {
-  std::map<std::tuple<size_t, size_t, size_t>, Tint> entries;
-  size_t n_neighbor = 0;
-};
-
 template <typename T, typename Tint, typename Tgroup>
-AmfZRow<Tint> AmfZComputeRow(size_t i, Tint const &p_T, InvariantFamily<Tint> const &family,
+AmfRow<Tint> AmfZComputeRow(size_t i, Tint const &p_T, InvariantFamily<Tint> const &family,
                        std::vector<MyMatrix<Tint>> const &ListGen_i,
-                       std::vector<AmfZLevelData> const &level,
+                       std::vector<AmfLevelData> const &level,
                        Tint const &N_T,
                        GenusMethods const &methods, std::ostream &os) {
   MyMatrix<Tint> const &G_i = family.ListGram[i];
@@ -211,29 +195,25 @@ AmfZRow<Tint> AmfZComputeRow(size_t i, Tint const &p_T, InvariantFamily<Tint> co
 #ifdef TIMINGS_ALGEBRAIC_MODULAR_FORMS_Z
   os << "|AMFZ: class " << i << " p=" << p << " line orbits|=" << time << "\n";
 #endif
-  // the sums of |X| times the number of lines of O sent to O2, divided by
-  // |O| at the end
-  std::map<std::tuple<size_t, size_t, size_t>, Tint> sums;
-  AmfZRow<Tint> row;
-  for (size_t i_orbit = 0; i_orbit < ListRepr.size(); i_orbit++) {
-    ModVector eLine = ProjectiveLineOfIndex(n, p, ListRepr.at(i_orbit));
-    std::optional<GenusNeighborBasis<T, Tint>> opt =
-        GenusNeighborKernel<T, Tint>(G_i, eLine, p, os);
-    if (!opt) {
-      continue;
+  T p_inv = T(1) / UniversalScalarConversion<T, Tint>(p_T);
+  auto for_each_neighbor = [&](auto f) -> void {
+    for (size_t i_orbit = 0; i_orbit < ListRepr.size(); i_orbit++) {
+      ModVector eLine = ProjectiveLineOfIndex(n, p, ListRepr.at(i_orbit));
+      std::optional<GenusNeighborBasis<T, Tint>> opt =
+          GenusNeighborKernel<T, Tint>(G_i, eLine, p, os);
+      if (!opt) {
+        continue;
+      }
+      MyMatrix<Tint> GramN = UniversalMatrixConversion<Tint, T>(opt->GramN);
+      size_t j = family_invariant_index<Tint, Tgroup>(family, GramN, os);
+      f(ListRepr.orbit_size(i_orbit),
+        MyMatrix<T>(UniversalMatrixConversion<T, Tint>(opt->Bp) * p_inv), j);
     }
-    Tint size_X = UniversalScalarConversion<Tint, size_t>(ListRepr.orbit_size(i_orbit));
-    row.n_neighbor += ListRepr.orbit_size(i_orbit);
-    MyMatrix<Tint> GramN = UniversalMatrixConversion<Tint, T>(opt->GramN);
-    size_t j = family_invariant_index<Tint, Tgroup>(family, GramN, os);
-    if (N == 1) {
-      sums[{0, j, 0}] += size_X;
-      continue;
-    }
-    // An isometry Q: M -> L_j, Q G_j Q^T = Gram(M), then the level lines
-    // of L_i in the coordinates of L_j: z -> z B_M^{-1} Q, B_M = Bp / p
-    // the basis of M in those of L_i, whose denominators are prime to N.
-    MyMatrix<T> GramM = opt->GramN;
+  };
+  MyMatrix<T> G_iT = UniversalMatrixConversion<T, Tint>(G_i);
+  // An isometry Q: L_j -> M, Q G_j Q^T = Gram(M)
+  auto isometry_to = [&](size_t j, MyMatrix<T> const &B) -> MyMatrix<T> {
+    MyMatrix<T> GramM = B * G_iT * B.transpose();
     MyMatrix<T> G_j = UniversalMatrixConversion<T, Tint>(family.ListGram[j]);
     std::optional<MyMatrix<Tint>> opt_iso =
         LatticeIsometry<T, Tint, Tgroup>({G_j}, {GramM}, {},
@@ -257,9 +237,11 @@ AmfZRow<Tint> AmfZComputeRow(size_t i, Tint const &p_T, InvariantFamily<Tint> co
       }
 #endif
     }
-    MyMatrix<T> B_M = UniversalMatrixConversion<T, Tint>(opt->Bp) /
-                      UniversalScalarConversion<T, Tint>(p_T);
-    MyMatrix<T> R = Inverse(B_M) * Q;
+    return Q;
+  };
+  // the level lines of L_i in the coordinates of L_j: z -> z R mod N, the
+  // denominators of R being prime to N; N < 2^20
+  auto line_map = [&](MyMatrix<T> const &R, [[maybe_unused]] size_t j) {
     ModVector R_red(n * n);
     for (int a = 0; a < n; a++) {
       for (int b = 0; b < n; b++) {
@@ -267,49 +249,49 @@ AmfZRow<Tint> AmfZComputeRow(size_t i, Tint const &p_T, InvariantFamily<Tint> co
             order_residue_rat(R(a, b), ResToSigned(N)));
       }
     }
-    AmfZLevelData const &level_i = level[i];
-    AmfZLevelData const &level_j = level[j];
-    std::map<std::pair<size_t, size_t>, int64_t> count;
-    ModVector w(n);
-    for (size_t idx = 0; idx < level_i.orbit_of_line.size(); idx++) {
-      int64_t o = level_i.orbit_of_line[idx];
-      if (o < 0) {
-        continue;
-      }
-      ModVector z = ProjectiveLineOfIndex(n, N, idx);
+    return [=](size_t li) -> std::optional<size_t> {
+      ModVector z = ProjectiveLineOfIndex(n, N, li);
+      ModVector w(n);
       for (int b = 0; b < n; b++) {
-        // N < 2^20
         T_residue sum = 0;
         for (int a = 0; a < n; a++) {
           sum = (sum + z[a] * R_red[a * n + b]) % N;
         }
         w[b] = sum;
       }
-      int64_t o2 = level_j.orbit_of_line[IndexOfProjectiveLine(w, N)];
-#ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z
-      if (o2 < 0) {
-        std::cerr << "AMFZ: an isotropic level line is sent to a non "
-                     "isotropic one\n";
-        throw TerminalException{1};
-      }
-#endif
-      count[{static_cast<size_t>(o), static_cast<size_t>(o2)}]++;
-    }
-    for (auto const &[key, c] : count) {
-      sums[{key.first, j, key.second}] += size_X * UniversalScalarConversion<Tint, int64_t>(c);
-    }
-  }
-  for (auto const &[key, s] : sums) {
-    Tint size_O = UniversalScalarConversion<Tint, size_t>(
-        level[i].orbit_size[std::get<0>(key)]);
-#ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z
-    if (ResInt(s, size_O) != 0) {
-      std::cerr << "AMFZ: a Hecke matrix entry is not an integer\n";
+      return IndexOfProjectiveLine(w, N);
+    };
+  };
+  AmfRow<Tint> row = AmfRowOfNeighbors<T, Tint>(
+      i, level, N != 1, for_each_neighbor, isometry_to, line_map);
+#ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z_EXTENSIVE
+  if (N == 1 && p != 2) {
+    std::cerr << "AMFZ: SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z_EXTENSIVE, the "
+                 "row against the one over the order Z\n";
+    static NumberFieldOrder<T, Tint> const ord_Z =
+        NumberFieldOrderRationals<T, Tint>(os);
+    OrderLattice<T, Tint> L_Z = OrderLatticeOfGram(ord_Z, G_i);
+    NeighborPrime<T, Tint> np =
+        GetNeighborPrime(ord_Z, PrimeIdealsAbove(ord_Z, p_T), 0);
+    auto for_each_order = [&](auto f) -> void {
+      OrderLatticeAmfNeighbors(L_Z, np, ListGen_i,
+                               [&](size_t size, MyMatrix<T> const &Bn) {
+        MyMatrix<Tint> GramN = UniversalMatrixConversion<Tint, T>(
+            MyMatrix<T>(Bn * G_iT * Bn.transpose()));
+        f(size, Bn, family_invariant_index<Tint, Tgroup>(family, GramN, os));
+      });
+    };
+    AmfRow<Tint> row_Z = AmfRowOfNeighbors<T, Tint>(
+        i, level, false, for_each_order, isometry_to, line_map);
+    if (row_Z.entries != row.entries || row_Z.n_neighbor != row.n_neighbor) {
+      std::cerr << "AMFZ: the row of the class " << i << " at p=" << p
+                << " differs from the one over the order Z\n";
       throw TerminalException{1};
     }
-#endif
-    row.entries[key] = QuoInt(s, size_O);
+    std::cerr << "AMFZ: SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z_EXTENSIVE, "
+                 "done\n";
   }
+#endif
 #ifdef TIMINGS_ALGEBRAIC_MODULAR_FORMS_Z
   os << "|AMFZ: class " << i << " p=" << p << ", " << ListRepr.size()
      << " orbits|=" << time << "\n";
@@ -319,342 +301,6 @@ AmfZRow<Tint> AmfZComputeRow(size_t i, Tint const &p_T, InvariantFamily<Tint> co
      << " orbits of lines, " << row.n_neighbor << " neighbors\n";
 #endif
   return row;
-}
-
-/*
-  The result: the Hecke matrices on the states, sparse, the states of the
-  class j being offset[j], ..., offset[j] + n_orbit[j] - 1.
- */
-template <typename Tint, typename TintGroup> struct AmfZResult {
-  using Tmass = typename overlying_field<TintGroup>::field_type;
-  // the level (over a CM field the norm of the level ideal, whose factors
-  // are level_name; empty over Z)
-  Tint level;
-  std::string level_name;
-  std::vector<TintGroup> ListAutOrder;
-  std::vector<size_t> ListNumberOrbit;
-  // the size of every level orbit of every class
-  std::vector<std::vector<size_t>> ListOrbitSize;
-  std::vector<size_t> offset;
-  size_t n_state = 0;
-  Tmass mass;
-  Tmass mass_formula;
-  std::vector<Tint> ListPrime;
-  // over a CM field (AlgebraicModularFormsHerm.h): the prime ideal of each
-  // operator, and the index of its adjoint (the operator at the conjugate
-  // prime); both empty over Z, where every operator is self-adjoint
-  std::vector<std::string> ListPrimeName;
-  std::vector<size_t> ListAdjoint;
-  std::vector<size_t> ListNeighbor;
-  // per prime, (row state, column state) -> entry
-  std::vector<std::map<std::pair<size_t, size_t>, Tint>> ListHecke;
-  // over a CM field with LevelBlocks: the block of every state, the orbit
-  // of its lines under the local unitary groups at the level primes
-  // (AmfStateBlocks); empty otherwise
-  std::vector<size_t> ListBlock;
-  // for every block, whether its lines are reductions of primitive
-  // isotropic vectors of the L_P (type Gamma_0, HermLevelOrbitIsotropic)
-  std::vector<uint8_t> ListBlockIsotropic;
-};
-
-/*
-  The blocks of the states: the classes of the equivalence relation
-  generated by the support of the Hecke operators and by the pairs
-  local_merges (j, o1, o2), the orbits o1 and o2 of the class j being
-  joined. An entry T(s, t) != 0 joins s and t, so every operator is block
-  diagonal. The blocks are numbered by their first state.
- */
-template <typename Tint, typename TintGroup>
-void AmfStateBlocks(AmfZResult<Tint, TintGroup> &res,
-                    std::vector<std::array<size_t, 3>> const &local_merges,
-                    std::vector<std::vector<uint8_t>> const &orbit_isotropic) {
-  std::vector<size_t> parent(res.n_state);
-  for (size_t s = 0; s < res.n_state; s++) {
-    parent[s] = s;
-  }
-  auto find = [&](size_t s) -> size_t {
-    while (parent[s] != s) {
-      parent[s] = parent[parent[s]];
-      s = parent[s];
-    }
-    return s;
-  };
-  auto unite = [&](size_t s, size_t t) -> void {
-    size_t rs = find(s), rt = find(t);
-    if (rs != rt) {
-      parent[std::max(rs, rt)] = std::min(rs, rt);
-    }
-  };
-  for (auto const &H : res.ListHecke) {
-    for (auto const &[key, val] : H) {
-      unite(key.first, key.second);
-    }
-  }
-  for (auto const &[j, o1, o2] : local_merges) {
-    unite(res.offset[j] + o1, res.offset[j] + o2);
-  }
-  std::map<size_t, size_t> index;
-  res.ListBlock.resize(res.n_state);
-  for (size_t s = 0; s < res.n_state; s++) {
-    size_t r = find(s);
-    auto iter = index.find(r);
-    if (iter == index.end()) {
-      iter = index.emplace(r, index.size()).first;
-    }
-    res.ListBlock[s] = iter->second;
-  }
-  // the type Gamma_0 is kept by the local groups and the Hecke moves, so it
-  // is the same on all the states of a block
-  if (!orbit_isotropic.empty()) {
-    res.ListBlockIsotropic.assign(index.size(), 2);
-    for (size_t j = 0; j < orbit_isotropic.size(); j++) {
-      for (size_t o = 0; o < orbit_isotropic[j].size(); o++) {
-        uint8_t &ref = res.ListBlockIsotropic[res.ListBlock[res.offset[j] + o]];
-        uint8_t val = orbit_isotropic[j][o];
-#ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z
-        if (ref != 2 && ref != val) {
-          std::cerr << "AMF: the block of the state " << (res.offset[j] + o)
-                    << " has states with and without isotropic lifts\n";
-          throw TerminalException{1};
-        }
-#endif
-        ref = val;
-      }
-    }
-  }
-#ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z
-  // a block is an orbit of the local groups on the level lines, so it has
-  // the same number of lines in every class
-  size_t n_block = index.size();
-  std::vector<size_t> n_line_block(n_block, 0);
-  for (size_t j = 0; j < res.ListOrbitSize.size(); j++) {
-    std::vector<size_t> cnt(n_block, 0);
-    for (size_t o = 0; o < res.ListOrbitSize[j].size(); o++) {
-      cnt[res.ListBlock[res.offset[j] + o]] += res.ListOrbitSize[j][o];
-    }
-    for (size_t b = 0; b < n_block; b++) {
-      if (j > 0 && cnt[b] != n_line_block[b]) {
-        std::cerr << "AMF: the block " << b << " has " << cnt[b]
-                  << " lines in the class " << j << " and "
-                  << n_line_block[b] << " in the first one\n";
-        throw TerminalException{1};
-      }
-      n_line_block[b] = cnt[b];
-    }
-  }
-#endif
-}
-
-template <typename Tint, typename TintGroup>
-void WriteAmfZResult(std::ostream &os, AmfZResult<Tint, TintGroup> const &res,
-                     std::string const &OutFormat) {
-  if (OutFormat == "GAP") {
-    os << "return rec(level:=" << res.level;
-    if (!res.level_name.empty()) {
-      os << ", level_ideal:=\"" << res.level_name << "\"";
-    }
-    os << ", n_class:=" << res.ListAutOrder.size()
-       << ", n_state:=" << res.n_state << ",\nListAutOrder:=[";
-    for (size_t j = 0; j < res.ListAutOrder.size(); j++) {
-      os << (j > 0 ? ", " : "") << res.ListAutOrder[j];
-    }
-    os << "],\nListNumberOrbit:=[";
-    for (size_t j = 0; j < res.ListNumberOrbit.size(); j++) {
-      os << (j > 0 ? ", " : "") << res.ListNumberOrbit[j];
-    }
-    os << "],\nListOrbitSize:=[";
-    for (size_t j = 0; j < res.ListOrbitSize.size(); j++) {
-      os << (j > 0 ? ", " : "") << "[";
-      for (size_t o = 0; o < res.ListOrbitSize[j].size(); o++) {
-        os << (o > 0 ? "," : "") << res.ListOrbitSize[j][o];
-      }
-      os << "]";
-    }
-    os << "],\n";
-    if (!res.ListBlock.empty()) {
-      os << "ListBlock:=[";
-      for (size_t st = 0; st < res.ListBlock.size(); st++) {
-        os << (st > 0 ? ", " : "") << (res.ListBlock[st] + 1);
-      }
-      os << "],\n";
-    }
-    if (!res.ListBlockIsotropic.empty()) {
-      os << "ListBlockIsotropic:=[";
-      for (size_t b = 0; b < res.ListBlockIsotropic.size(); b++) {
-        os << (b > 0 ? ", " : "")
-           << (res.ListBlockIsotropic[b] == 1 ? "true" : "false");
-      }
-      os << "],\n";
-    }
-    os << "mass:=" << res.mass << ", mass_formula:=" << res.mass_formula
-       << ",\nListHecke:=[";
-    for (size_t ip = 0; ip < res.ListPrime.size(); ip++) {
-      os << (ip > 0 ? ",\n" : "") << "rec(prime:=" << res.ListPrime[ip];
-      if (!res.ListPrimeName.empty()) {
-        os << ", ideal:=\"" << res.ListPrimeName[ip]
-           << "\", adjoint:=" << (res.ListAdjoint[ip] + 1);
-      }
-      os << ", n_neighbor:=" << res.ListNeighbor[ip] << ", entries:=[";
-      bool first = true;
-      for (auto const &[key, val] : res.ListHecke[ip]) {
-        os << (first ? "" : ",") << "[" << (key.first + 1) << ","
-           << (key.second + 1) << "," << val << "]";
-        first = false;
-      }
-      os << "])";
-    }
-    os << "]);\n";
-    return;
-  }
-  std::cerr << "AMFZ: unknown OutFormat=" << OutFormat
-            << ", the allowed one is GAP\n";
-  throw TerminalException{1};
-}
-
-/*
-  The Hecke operators are self-adjoint for the inner product of the
-  states, <(L_j, O), (L_j, O)> = |O| / |Aut(L_j)|: T(s, t) w(s) = T(t, s)
-  w(t); over a CM field the adjoint of T_P is T_conj(P), T_P(s, t) w(s) =
-  T_conj(P)(t, s) w(t). That is checked with SANITY_CHECK, and with the extensive check
-  that the operators at the different primes commute, which is cubic in
-  the number of states.
- */
-template <typename Tint, typename TintGroup>
-void AmfZCheckResult([[maybe_unused]] AmfZResult<Tint, TintGroup> const &res) {
-#ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z
-  using Tmass = typename AmfZResult<Tint, TintGroup>::Tmass;
-  std::vector<Tmass> weight;
-  for (size_t j = 0; j < res.ListOrbitSize.size(); j++) {
-    Tmass inv_aut =
-        Tmass(1) / UniversalScalarConversion<Tmass, TintGroup>(res.ListAutOrder[j]);
-    for (size_t size : res.ListOrbitSize[j]) {
-      weight.push_back(UniversalScalarConversion<Tmass, uint64_t>(
-                           static_cast<uint64_t>(size)) *
-                       inv_aut);
-    }
-  }
-  for (size_t ip = 0; ip < res.ListHecke.size(); ip++) {
-    auto const &H = res.ListHecke[ip];
-    auto const &H_adj =
-        res.ListHecke[res.ListAdjoint.empty() ? ip : res.ListAdjoint[ip]];
-    for (auto const &[key, val] : H) {
-      auto iter = H_adj.find({key.second, key.first});
-      Tint val_t = (iter == H_adj.end()) ? Tint(0) : iter->second;
-      if (UniversalScalarConversion<Tmass, Tint>(val) * weight[key.first] !=
-          UniversalScalarConversion<Tmass, Tint>(val_t) * weight[key.second]) {
-        std::cerr << "AMFZ: the Hecke operator at p=" << res.ListPrime[ip]
-                  << (res.ListPrimeName.empty() ? "" : " ")
-                  << (res.ListPrimeName.empty() ? "" : res.ListPrimeName[ip])
-                  << " is not self-adjoint at the states " << key.first
-                  << ", " << key.second << "\n";
-        throw TerminalException{1};
-      }
-    }
-  }
-#endif
-#ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z_EXTENSIVE
-  std::cerr << "AMFZ: SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z_EXTENSIVE, the "
-               "Hecke operators commute\n";
-  size_t S = res.n_state;
-  auto dense = [&](size_t ip) -> MyMatrix<mpz_class> {
-    MyMatrix<mpz_class> M = ZeroMatrix<mpz_class>(S, S);
-    for (auto const &[key, val] : res.ListHecke[ip]) {
-      M(key.first, key.second) = UniversalScalarConversion<mpz_class, Tint>(val);
-    }
-    return M;
-  };
-  for (size_t ip = 0; ip < res.ListHecke.size(); ip++) {
-    MyMatrix<mpz_class> A = dense(ip);
-    for (size_t iq = ip + 1; iq < res.ListHecke.size(); iq++) {
-      MyMatrix<mpz_class> B = dense(iq);
-      if (A * B != B * A) {
-        std::cerr << "AMFZ: the Hecke operators at p=" << res.ListPrime[ip]
-                  << " and p=" << res.ListPrime[iq] << " do not commute\n";
-        throw TerminalException{1};
-      }
-    }
-  }
-  std::cerr << "AMFZ: SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z_EXTENSIVE, "
-               "done\n";
-#endif
-}
-
-inline FullNamelist NAMELIST_GetStandard_AMF_Z() {
-  std::map<std::string, SingleBlock> ListBlock;
-  // DATA
-  {
-    std::map<std::string, std::string> ListStringValues_doc;
-    std::map<std::string, std::string> ListIntValues_doc;
-    std::map<std::string, std::string> ListListIntValues_doc;
-    ListStringValues_doc["arithmetic"] =
-        "Default: " + default_rational_integer_arithmetic_by_library() +
-        "\nThe arithmetic of the Gram matrices";
-    ListStringValues_doc["Ring"] = "Default: Z\n\
-Z: lattices over Z. Hermitian: Hermitian lattices over a CM field E\n\
-(AlgebraicModularFormsHerm.h)";
-    ListStringValues_doc["ClassesFile"] = "Default: unset (required)\n\
-The classes of the genus. Over Z, in the CPP format of GENUS_Enumerate (the\n\
-number of classes, then their Gram matrices), positive definite and even.\n\
-Hermitian: in the CPP format of GENUS_HermitianEnumerate (the field, the\n\
-form, the bases of the classes). They must be the whole genus: the mass is\n\
-checked against the mass formula";
-    ListListIntValues_doc["ListPrime"] = "Default: 2\n\
-The primes of the Hecke operators, prime to the level and to the determinant.\n\
-Hermitian: rational primes where the genus is unimodular, an operator for\n\
-every prime of E above each (the dyadic ramified ones included)";
-    ListIntValues_doc["level"] = "Default: 1\n\
-1 for no level structure, or a prime N prime to the determinant: the states\n\
-are then the orbits of the automorphism groups on the isotropic lines mod N.\n\
-Over Z only (Hermitian: LevelIdeal)";
-    ListStringValues_doc["LevelIdeal"] = "Default: 1\n\
-Hermitian: 1 for no level structure, or an ideal n of O_E as a product of\n\
-primes (ell,k) or prime powers (ell,k)^e, separated by spaces, (ell,k) the\n\
-k-th prime above ell (the program prints them), at primes ell where the\n\
-genus is unimodular. The states are the orbits on the level lines of\n\
-L / n L: the free summands O x + n L of rank one with h(x, x) in the trace\n\
-ideal of n (all the lines at a split prime)";
-    ListIntValues_doc["max_level_lines"] = "Default: 100000000\n\
-The largest number of lines mod N of a lattice, whose orbits are tabulated";
-    std::map<std::string, std::string> ListBoolValues_doc;
-    ListBoolValues_doc["LevelBlocks"] = "Default: F\n\
-Ring = Hermitian with a level: the blocks of the states (ListBlock), each\n\
-the forms of the level given by one orbit of the local unitary groups\n\
-U(L_P), P | n, on the level lines; the operators are block diagonal.\n\
-ListBlockIsotropic says whether the lines of each block are reductions of\n\
-primitive isotropic vectors of the L_P (a level of type Gamma_0)";
-    SingleBlock BlockDATA;
-    BlockDATA.setListBoolValues_doc(ListBoolValues_doc);
-    BlockDATA.setListStringValues_doc(ListStringValues_doc);
-    BlockDATA.setListIntValues_doc(ListIntValues_doc);
-    BlockDATA.setListListIntValues_doc(ListListIntValues_doc);
-    ListBlock["DATA"] = BlockDATA;
-  }
-  // METHOD
-  {
-    std::map<std::string, std::string> ListStringValues_doc;
-    ListStringValues_doc["automorphism_method"] = "Default: weyl_chamber\n\
-The automorphism groups of the classes (see LatticeMethods.h)";
-    ListStringValues_doc["isomorphism_method"] = "Default: weyl_chamber\n\
-The isometry from a neighbor to its class, needed with a level structure.\n\
-Over Z only: the Hermitian groups and isometries are those of the pairs\n\
-(G, G Omega^T), by the graph methods";
-    SingleBlock BlockMETHOD;
-    BlockMETHOD.setListStringValues_doc(ListStringValues_doc);
-    ListBlock["METHOD"] = BlockMETHOD;
-  }
-  // SYSTEM
-  {
-    std::map<std::string, std::string> ListStringValues_doc;
-    ListStringValues_doc["OutFormat"] = "Default: GAP\n\
-The format of the result: GAP, a record with the orbit sizes of the states\n\
-and the sparse Hecke matrices, entries [row, column, value] (from 1)";
-    ListStringValues_doc["OutFile"] = "Default: stdout\n\
-The output file, or stdout / stderr";
-    SingleBlock BlockSYSTEM;
-    BlockSYSTEM.setListStringValues_doc(ListStringValues_doc);
-    ListBlock["SYSTEM"] = BlockSYSTEM;
-  }
-  return FullNamelist(ListBlock);
 }
 
 // clang-format off

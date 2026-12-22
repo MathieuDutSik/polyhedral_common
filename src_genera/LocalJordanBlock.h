@@ -19,7 +19,7 @@
     being divided by pi^{s m} (quadratic) or by (pi pi-bar)^{s m / 2}
     (Hermitian, s even). At a prime where it is forced it is set to the
     forced value (ForcedBlockDet, and hyperbolic_det^{m / 2} at a ramified
-    Hermitian prime for an odd s, HermitianGenus.h). It is 0 when the class
+    Hermitian prime for an odd s, HermitianGenera.h). It is 0 when the class
     is not computed and not read: in the Jordan data of an idempotent at a
     ramified prime (JordanFromIdempotent), and for a block of odd scale of
     a Jordan splitting at a ramified prime (HermitianRamifiedOddFactor).

@@ -148,10 +148,11 @@ fi
 
 # The genera of hermitian lattices over Q(zeta_d) / Q(zeta_d)^+ against
 # hermitian_genera of Hecke.jl (HermitianGenusCounts.jl), d = 4, 8, 16 (a
-# dyadic ramified prime) included
+# dyadic ramified prime) included; one call for the file (HermitianGenera
+# over Z[zeta_d], the orders kept by d)
 THP=../../src_genera/GENUS_HermitianPieces
 if ! ci_skip hermitian_genus_counts; then
-    ours=$(grep -v '^#' hermitian_genus_counts_hecke.txt | while read -r d b N c; do $THP genera $d $b $N 2>/dev/null; done)
+    ours=$($THP genera hermitian_genus_counts_hecke.txt 2>/dev/null)
     theirs=$(grep -v '^#' hermitian_genus_counts_hecke.txt | awk '{print $1, $2, $3, $4}')
     if [ "$ours" != "$theirs" ]; then
         echo "ERROR: the numbers of hermitian genera differ from those of Hecke" >&2

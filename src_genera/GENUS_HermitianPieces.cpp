@@ -4,8 +4,10 @@
 #include "Group.h"
 #include "Permutation.h"
 #include "HermitianLattice.h"
+#include "HermitianGenera.h"
 #include "Arithmetic_dispatch_types.h"
 #include <fstream>
+#include <map>
 #include <set>
 #include <sstream>
 #include <string>
@@ -29,7 +31,10 @@
     GENUS_HermitianPieces genera d b N
         a line "d b N number": the hermitian genera of rank b over
         Q(zeta_d) / Q(zeta_d)^+ with scales between O_E and N O_E
-        (HermitianGenus.h)
+        (HermitianGenera over the order Z[zeta_d], HermitianGenera.h)
+    GENUS_HermitianPieces genera FileCases
+        the same for each line "d b N ..." of the file, the orders and
+        their prime ideals computed once per d
     GENUS_HermitianPieces compare FilePieces d b N
         every invariant (HermitianPairInvariant) of the pieces of the file
         (Gram matrices and isometries acting on the columns, in turn) is
@@ -42,7 +47,8 @@
         lines "d l kind primes e0": for 3 <= d <= dmax, d not 2 mod 4, and
         the primes l < lmax, the type of the primes of Q(zeta_d)^+ over l
         in Q(zeta_d) (0 split, 1 inert, 2 ramified), their number and
-        their ramification index (HermPrimesAbove)
+        their ramification index over l, from the Dirichlet characters
+        (DecomposePrimeCM, ScalarAbelianField.h)
  */
 
 using Tidx = uint32_t;
@@ -62,26 +68,93 @@ void WritePieces(int64_t d, int b, Tint const &N, std::string const &out) {
   std::cout << out << ": " << pieces.size() << " pieces" << std::endl;
 }
 
-void PrintPrimes(int64_t dmax, int64_t lmax) {
+template <typename Tint> void PrintPrimes(int64_t dmax, Tint const &lmax) {
   for (int64_t d = 3; d <= dmax; d++) {
     if (d % 4 == 2) {
       continue;
     }
-    for (int64_t l = 2; l < lmax; l++) {
+    AbelianField F{NormalizeCyclotomicIndex(d), {1}};
+    for (Tint l(2); l < lmax; l++) {
       if (!IsPrime(l)) {
         continue;
       }
-      HermPrimeData pd = HermPrimesAbove(d, l);
-      std::cout << d << " " << l << " " << static_cast<int>(pd.kind) << " " << pd.n_prime << " "
-                << pd.e0 << "\n";
+      CMPrimeDecomposition dec = DecomposePrimeCM(F, l);
+      std::cout << d << " " << l << " " << static_cast<int>(dec.type) << " "
+                << dec.K.g << " " << dec.K.e << "\n";
     }
   }
 }
 
-template <typename Tint> void PrintGenera(int64_t d, int b, Tint const &N) {
-  std::vector<HermPrimeSymbols> ps = HermitianPrimeSymbols(d, b, N);
+/*
+  The genera of rank b over Z[zeta_d] with scales between O_E and N O_E,
+  of any determinant: at the primes of K_0 over 2, over the ramified prime
+  and over those of N, the scale of N O_E at P is e(P) v_l(N). The order
+  and its prime ideals are kept by d, for the cases of a file.
+ */
+template <typename T, typename Tint> struct CyclotomicGeneraData {
+  NumberFieldOrder<T, Tint> ord;
+  HermGeneraPrimeCache<Tint> prime_cache;
+};
+
+template <typename T, typename Tint>
+void PrintGenera(std::map<int64_t, CyclotomicGeneraData<T, Tint>> &data,
+                 int64_t d, int b, Tint const &N) {
+  int64_t dn = NormalizeCyclotomicIndex(d);
+  auto iter = data.find(dn);
+  if (iter == data.end()) {
+    CyclotomicGeneraData<T, Tint> cd{NumberFieldOrderOfField<T, Tint>(
+        NumberFieldCyclotomic<T>(dn), false, std::cerr), {}};
+    iter = data.emplace(dn, std::move(cd)).first;
+  }
+  NumberFieldOrder<T, Tint> const &ord = iter->second.ord;
+  HermGeneraPrimeCache<Tint> &cache = iter->second.prime_cache;
+  std::set<Tint> l_ell{Tint(2)};
+  for (Tint const &f :
+       PrimeDivisors(Tint(T_abs(DeterminantMat(ord.trace_norm_form()))))) {
+    l_ell.insert(f);
+  }
+  if (N > 1) {
+    for (Tint const &f : PrimeDivisors(N)) {
+      l_ell.insert(f);
+    }
+  }
+  std::vector<std::pair<Tint, std::map<size_t, HermGeneraBounds>>> l_bound;
+  for (Tint const &ell : l_ell) {
+    if (cache.count(ell) == 0) {
+      cache.emplace(ell, HermGeneraEllCache<Tint>{PrimeIdealsAbove(ord, ell), {}});
+    }
+    std::vector<PrimeIdeal<Tint>> const &l_prime = cache.at(ell).l_prime;
+    int vN = static_cast<int>(prime_valuation(N, ell));
+    std::map<size_t, HermGeneraBounds> bmap;
+    for (auto const &p : HermK0PrimesAbove(ord, l_prime)) {
+      bmap[p.i_P] = HermGeneraBounds{{}, 0, l_prime[p.i_P].e * vN};
+    }
+    l_bound.push_back({ell, bmap});
+  }
   std::cout << d << " " << b << " " << N << " "
-            << HermitianGlobalGenera(ps).size() << "\n";
+            << HermitianGenera(ord, b, l_bound, 0, cache, std::cerr).size()
+            << std::endl;
+}
+
+// The cases of a file, lines "d b N ..." (the rest ignored), # comments.
+template <typename T, typename Tint> void PrintGeneraFile(std::string const &file) {
+  std::ifstream is(file);
+  if (!is) {
+    std::cerr << "GENUS_HermitianPieces: cannot open " << file << "\n";
+    throw TerminalException{1};
+  }
+  std::map<int64_t, CyclotomicGeneraData<T, Tint>> data;
+  std::string line;
+  while (std::getline(is, line)) {
+    std::istringstream ls(line);
+    int64_t d;
+    int b;
+    std::string N_s;
+    if (line.empty() || line[0] == '#' || !(ls >> d >> b >> N_s)) {
+      continue;
+    }
+    PrintGenera<T, Tint>(data, d, b, ParseScalar<Tint>(N_s));
+  }
 }
 
 template <typename T, typename Tint>
@@ -127,6 +200,7 @@ void PrintUsage() {
   std::cerr << "GENUS_HermitianPieces d b N OutFile\n";
   std::cerr << "GENUS_HermitianPieces --jobs FileJobs\n";
   std::cerr << "GENUS_HermitianPieces genera d b N\n";
+  std::cerr << "GENUS_HermitianPieces genera FileCases\n";
   std::cerr << "GENUS_HermitianPieces compare FilePieces d b N\n";
   std::cerr << "GENUS_HermitianPieces invariants FilePieces d\n";
   std::cerr << "GENUS_HermitianPieces primes dmax lmax\n";
@@ -137,8 +211,9 @@ void PrintUsage() {
   print_rational_integer_arithmetics_by_library<false>(std::cerr);
 }
 
-// The modes using the arithmetic. Returns 0 for the modes compare and
-// invariants, 1 for the modes writing pieces, -1 when no mode matches.
+// The modes using the arithmetic. Returns 0 for the modes compare,
+// invariants, genera and primes, 1 for the modes writing pieces, -1 when
+// no mode matches.
 template <typename T, typename Tint> int process(int argc, char *argv[]) {
   std::string mode = (argc > 1) ? argv[1] : "";
   if (mode == "compare" && argc == 6) {
@@ -150,9 +225,18 @@ template <typename T, typename Tint> int process(int argc, char *argv[]) {
     PrintInvariants<T, Tint>(argv[2], std::stoll(argv[3]));
     return 0;
   }
+  if (mode == "primes" && argc == 4) {
+    PrintPrimes<Tint>(std::stoll(argv[2]), ParseScalar<Tint>(argv[3]));
+    return 0;
+  }
   if (mode == "genera" && argc == 5) {
-    PrintGenera<Tint>(std::stoll(argv[2]), std::stoi(argv[3]),
-                      ParseScalar<Tint>(argv[4]));
+    std::map<int64_t, CyclotomicGeneraData<T, Tint>> data;
+    PrintGenera<T, Tint>(data, std::stoll(argv[2]), std::stoi(argv[3]),
+                         ParseScalar<Tint>(argv[4]));
+    return 0;
+  }
+  if (mode == "genera" && argc == 3) {
+    PrintGeneraFile<T, Tint>(argv[2]);
     return 0;
   }
   if (argc == 3 && mode == "--jobs") {
@@ -185,10 +269,6 @@ int main(int argc, char *argv[]) {
     std::string arith = ExtractArithmeticOption(
         argc, argv, default_rational_integer_arithmetic_by_library());
     std::string mode = (argc > 1) ? argv[1] : "";
-    if (mode == "primes" && argc == 4) {
-      PrintPrimes(std::stoll(argv[2]), std::stoll(argv[3]));
-      return 0;
-    }
     int status = -1;
     ArithmeticDispatch dispatch;
     add_rational_integer_arithmetics_by_library<false>(

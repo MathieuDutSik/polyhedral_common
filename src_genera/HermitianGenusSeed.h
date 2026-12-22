@@ -138,6 +138,57 @@ HermK0Ref<Tint> HermResolvePrime(HermPrimeCache<T, Tint> &cache,
   throw TerminalException{1};
 }
 
+// The n_i of a dyadic ramified symbol: min_j 2 max(0, s_i - s_j) + 2 k_j.
+inline std::vector<int> HermDyadicNi(LocalSymbol const &g) {
+  size_t t = g.blocks.size();
+  std::vector<int> ni(t);
+  for (size_t i = 0; i < t; i++) {
+    // the norms may be negative: no value of best can mean "not set"
+    int best = 0;
+    for (size_t j = 0; j < t; j++) {
+      int v = 2 * std::max(0, g.blocks[i].scale - g.blocks[j].scale) + 2 * g.norms[j];
+      if (j == 0 || v < best) {
+        best = v;
+      }
+    }
+    ni[i] = best;
+  }
+  return ni;
+}
+
+/*
+  Whether two dyadic ramified symbols with the same scales and ranks are
+  the same local genus (Hecke's == of HermLocalGenus), e = v_P(D_{E/K}).
+ */
+inline bool HermDyadicEquivalent(LocalSymbol const &g1,
+                                 LocalSymbol const &g2, int e) {
+  size_t t = g1.blocks.size();
+  if (g1.det() != g2.det()) {
+    return false;
+  }
+  for (size_t i = 0; i < t; i++) {
+    bool normal1 = g1.blocks[i].scale == 2 * g1.norms[i];
+    bool normal2 = g2.blocks[i].scale == 2 * g2.norms[i];
+    if (normal1 != normal2) {
+      return false;
+    }
+  }
+  std::vector<int> ni1 = HermDyadicNi(g1), ni2 = HermDyadicNi(g2);
+  if (ni1 != ni2) {
+    return false;
+  }
+  int d1 = 1, d2 = 1;
+  for (size_t i = 0; i + 1 < t; i++) {
+    d1 *= g1.blocks[i].det;
+    d2 *= g2.blocks[i].det;
+    if (d1 * d2 != 1 &&
+        2 * (e - 1) < ni1[i] + ni1[i + 1] - 2 * g1.blocks[i].scale) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /*
   The equality of local symbols, as == of Hecke.jl: the same scales and
   ranks and the same determinant; at a ramified prime that is not dyadic,
@@ -179,7 +230,6 @@ inline bool HermLocalSymbolEquivalent(LocalSymbol const &a,
                  "valuations\n";
     throw TerminalException{1};
   }
-  // the dyadic conditions of HermitianGenus.h
   return HermDyadicEquivalent(a, b, diff_val);
 }
 

@@ -3,7 +3,7 @@
 #define SRC_GENERA_HERMITIANGENUSSEED_PARSING_H_
 
 // clang-format off
-#include "HermitianGenus.h"
+#include "LocalSymbol.h"
 #include "parsing.h"
 #include <string>
 #include <vector>
