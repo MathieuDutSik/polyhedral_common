@@ -1,0 +1,260 @@
+# name	tier	sel	seconds: the cases of glue by their time under the SANITY_CHECK build (MakeTiers.py)
+glue_case A1 A1_mI E7 E7_id 1 1 1	10sec	a	0.7
+glue_case D4 D4_id D4 D4_mI any 3 3	10sec	a	0.2
+glue_case A1 A1_mI E7E8 E7E8_id 1 1 2	10sec	a	7.6
+glue_case A2 A2_w E6E8 E6E8_id 1 1 2	10sec	a	9.1
+glue_case D4D4 D4D4_id D4D4 D4D4_mI 1 1 1	10sec	a	0.7
+invol_case E8 0 1/696729600	10sec	a	0.1
+invol_case E8 1 1/5806080	10sec	a	0.1
+invol_case E8 2 1/184320	10sec	a	0.1
+invol_case E8 3 1/18432	10sec	a	0.1
+invol_case E8 4 37/221184	10sec	a	0.2
+invol_case E8 5 1/18432	10sec	a	0.1
+invol_case E8 8 1/696729600	10sec	a	0.1
+invol_case A2x4 1 13/82944	10sec	a	0.4
+invol_case A2x4 2 805/497664	10sec	a	0.7
+invol_case A2x4 3 229/27648	10sec	a	1.1
+invol_case A2x4 4 6925/331776	10sec	a	2.0
+invol_case A2x4 7 13/82944	10sec	a	0.4
+herm_case E8 3 1 6 1/311040	10sec	a	0.1
+herm_case E8 3 2 4 1/2592	10sec	a	0.1
+herm_case E8 3 3 2 1/7776	10sec	a	0.1
+herm_case E8 3 4 0 1/155520	10sec	a	0.1
+herm_case E8 4 1 6 0	10sec	a	0.0
+herm_case E8 4 2 4 1/18432	10sec	a	0.1
+herm_case E8 4 3 2 0	10sec	a	0.0
+herm_case E8 4 4 0 1/46080	10sec	a	0.1
+herm_case E8 6 4 0 1/155520	10sec	a	0.1
+herm_case E8 5 1 4 1/1200	10sec	a	0.1
+herm_case E8 5 2 0 1/600	10sec	a	0.1
+herm_case E8 8 2 0 1/192	10sec	a	0.1
+herm_case E8 10 2 0 1/600	10sec	a	0.1
+herm_case E8 12 2 0 1/288	10sec	a	0.1
+herm_case A2x4 3 1 6 19/62208	10sec	a	2.3
+herm_case A2x4 3 2 4 193/20736	10sec	a	0.6
+herm_case A2x4 3 3 2 109/15552	10sec	a	2.4
+herm_case A2x4 3 4 0 19/31104	10sec	a	0.1
+genus_symbol_counts	10sec	a	0.1
+genus_symbol_counts_odd	10sec	a	0.1
+hermitian_genus_counts	10sec	a	4.4
+prime_decompositions	10sec	a	0.7
+hermitian_pieces charpoly/herm_d10_b1_N2500_E10.txt	10sec	a	0.3
+hermitian_pieces charpoly/herm_d10_b1_N2500_E20.txt	10sec	a	0.3
+hermitian_pieces charpoly/herm_d10_b1_N250_E10.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d10_b1_N625_E5.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d10_b1_N75_E15.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d10_b2_N1_E1.txt	10sec	a	2.5
+hermitian_pieces charpoly/herm_d10_b2_N20_E20.txt	10sec	a	9.2
+hermitian_pieces charpoly/herm_d10_b2_N4_E4.txt	10sec	a	5.4
+hermitian_pieces charpoly/herm_d12_b1_N1024_E16.txt	10sec	a	0.3
+hermitian_pieces charpoly/herm_d12_b1_N128_E8.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d12_b1_N20736_E12.txt	10sec	a	0.9
+hermitian_pieces charpoly/herm_d12_b1_N256_E4.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d12_b1_N26244_E18.txt	10sec	a	1.1
+hermitian_pieces charpoly/herm_d12_b1_N26244_E36.txt	10sec	a	1.1
+hermitian_pieces charpoly/herm_d12_b1_N48_E12.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d12_b1_N4_E2.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d12_b1_N5308416_E48.txt	30sec	a	11.6
+hermitian_pieces charpoly/herm_d12_b1_N531441_E27.txt	10sec	a	3.9
+hermitian_pieces charpoly/herm_d12_b1_N6561_E9.txt	10sec	a	0.5
+hermitian_pieces charpoly/herm_d12_b1_N6718464_E144.txt	30sec	a	14.0
+hermitian_pieces charpoly/herm_d12_b1_N81_E3.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d12_b2_N1_E1.txt	10sec	a	2.1
+hermitian_pieces charpoly/herm_d12_b2_N4_E4.txt	10sec	a	2.9
+hermitian_pieces charpoly/herm_d12_b2_N81_E3.txt	30sec	a	14.4
+hermitian_pieces charpoly/herm_d14_b1_N1372_E28.txt	10sec	a	1.7
+hermitian_pieces charpoly/herm_d14_b1_N14_E14.txt	10sec	a	0.5
+hermitian_pieces charpoly/herm_d14_b1_N196_E14.txt	10sec	a	1.3
+hermitian_pieces charpoly/herm_d14_b1_N49_E7.txt	10sec	a	0.5
+hermitian_pieces charpoly/herm_d16_b1_N4_E2.txt	5min	a	40.4
+hermitian_pieces charpoly/herm_d16_b1_N8_E8.txt	5min	a	40.7
+hermitian_pieces charpoly/herm_d18_b1_N108_E12.txt	10sec	a	1.0
+hermitian_pieces charpoly/herm_d18_b1_N2916_E36.txt	10sec	a	4.1
+hermitian_pieces charpoly/herm_d18_b1_N3_E3.txt	10sec	a	0.5
+hermitian_pieces charpoly/herm_d18_b1_N6561_E27.txt	10sec	a	4.6
+hermitian_pieces charpoly/herm_d18_b1_N6_E6.txt	10sec	a	0.7
+hermitian_pieces charpoly/herm_d18_b1_N729_E9.txt	10sec	a	1.7
+hermitian_pieces charpoly/herm_d18_b1_N78732_E108.txt	30sec	a	13.3
+hermitian_pieces charpoly/herm_d18_b1_N81_E3.txt	10sec	a	0.8
+hermitian_pieces charpoly/herm_d18_b1_N81_E9.txt	10sec	a	0.7
+hermitian_pieces charpoly/herm_d18_b1_N9_E3.txt	10sec	a	0.5
+hermitian_pieces charpoly/herm_d20_b1_N1_E1.txt	30sec	a	19.9
+hermitian_pieces charpoly/herm_d20_b1_N4_E4.txt	30sec	a	19.6
+hermitian_pieces charpoly/herm_d24_b1_N1_E1.txt	30sec	a	21.1
+hermitian_pieces charpoly/herm_d24_b1_N4_E4.txt	30sec	a	21.2
+hermitian_pieces charpoly/herm_d24_b1_N81_E3.txt	5min	a	40.6
+hermitian_pieces charpoly/herm_d30_b1_N1_E1.txt	30sec	a	14.5
+hermitian_pieces charpoly/herm_d3_b1_N108_E18.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d3_b1_N11664_E36.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d3_b1_N1296_E12.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d3_b1_N12_E6.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d3_b1_N144_E12.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d3_b1_N18_E6.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d3_b1_N20736_E48.txt	10sec	a	0.2
+hermitian_pieces charpoly/herm_d3_b1_N27_E9.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d3_b1_N288_E24.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d3_b1_N2916_E108.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d3_b1_N324_E36.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d3_b1_N36_E12.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d3_b1_N36_E6.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d3_b1_N432_E36.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d3_b1_N48_E12.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d3_b1_N576_E24.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d3_b1_N576_E48.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d3_b1_N6561_E27.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d3_b1_N729_E9.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d3_b1_N81_E3.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d3_b1_N81_E9.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d3_b1_N9_E3.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d3_b2_N1024_E16.txt	10sec	a	0.4
+hermitian_pieces charpoly/herm_d3_b2_N128_E8.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d3_b2_N20736_E12.txt	10sec	a	2.4
+hermitian_pieces charpoly/herm_d3_b2_N256_E4.txt	10sec	a	0.2
+hermitian_pieces charpoly/herm_d3_b2_N27_E9.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d3_b2_N324_E12.txt	10sec	a	0.3
+hermitian_pieces charpoly/herm_d3_b2_N324_E6.txt	10sec	a	0.3
+hermitian_pieces charpoly/herm_d3_b2_N48_E12.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d3_b2_N4_E2.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d3_b2_N54_E6.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d3_b2_N6561_E9.txt	10sec	a	0.7
+hermitian_pieces charpoly/herm_d3_b2_N81_E3.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d3_b2_N82944_E48.txt	10sec	a	4.5
+hermitian_pieces charpoly/herm_d3_b3_N108_E12.txt	10sec	a	1.9
+hermitian_pieces charpoly/herm_d3_b3_N3_E3.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d3_b3_N6_E6.txt	10sec	a	0.3
+hermitian_pieces charpoly/herm_d3_b3_N729_E9.txt	10sec	a	1.4
+hermitian_pieces charpoly/herm_d3_b3_N81_E3.txt	10sec	a	0.5
+hermitian_pieces charpoly/herm_d3_b3_N9_E3.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d3_b4_N12_E12.txt	10sec	a	4.1
+hermitian_pieces charpoly/herm_d3_b4_N1_E1.txt	10sec	a	0.5
+hermitian_pieces charpoly/herm_d3_b4_N4_E4.txt	10sec	a	3.0
+hermitian_pieces charpoly/herm_d4_b1_N1024_E32.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d4_b1_N1024_E64.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d4_b1_N104976_E108.txt	10sec	a	0.5
+hermitian_pieces charpoly/herm_d4_b1_N128_E16.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d4_b1_N1296_E12.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d4_b1_N1296_E36.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d4_b1_N1296_E72.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d4_b1_N12_E6.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d4_b1_N16_E4.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d4_b1_N16_E8.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d4_b1_N192_E24.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d4_b1_N20736_E48.txt	10sec	a	0.2
+hermitian_pieces charpoly/herm_d4_b1_N256_E16.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d4_b1_N256_E32.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d4_b1_N32_E8.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d4_b1_N48_E12.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d4_b1_N5184_E144.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d4_b1_N5184_E24.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d4_b1_N5184_E72.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d4_b1_N64_E16.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d4_b1_N64_E8.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d4_b2_N1024_E16.txt	10sec	a	0.3
+hermitian_pieces charpoly/herm_d4_b2_N1024_E8.txt	10sec	a	0.3
+hermitian_pieces charpoly/herm_d4_b2_N128_E8.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d4_b2_N1296_E6.txt	10sec	a	1.2
+hermitian_pieces charpoly/herm_d4_b2_N12_E6.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d4_b2_N16384_E32.txt	10sec	a	1.0
+hermitian_pieces charpoly/herm_d4_b2_N16_E2.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d4_b2_N16_E4.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d4_b2_N20736_E12.txt	10sec	a	4.4
+hermitian_pieces charpoly/herm_d4_b2_N256_E4.txt	10sec	a	0.2
+hermitian_pieces charpoly/herm_d4_b2_N26244_E18.txt	10sec	a	2.7
+hermitian_pieces charpoly/herm_d4_b2_N4_E2.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d4_b2_N531441_E27.txt	10sec	a	6.1
+hermitian_pieces charpoly/herm_d4_b2_N64_E4.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d4_b2_N64_E8.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d4_b2_N6561_E9.txt	10sec	a	0.8
+hermitian_pieces charpoly/herm_d4_b2_N81_E3.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d4_b3_N16_E4.txt	10sec	a	0.3
+hermitian_pieces charpoly/herm_d4_b3_N256_E16.txt	10sec	a	1.2
+hermitian_pieces charpoly/herm_d4_b3_N32_E8.txt	10sec	a	0.3
+hermitian_pieces charpoly/herm_d4_b3_N64_E8.txt	10sec	a	0.5
+hermitian_pieces charpoly/herm_d4_b4_N1_E1.txt	10sec	a	1.2
+hermitian_pieces charpoly/herm_d4_b4_N4_E2.txt	10sec	a	2.6
+hermitian_pieces charpoly/herm_d4_b4_N8_E8.txt	10sec	a	2.9
+hermitian_pieces charpoly/herm_d5_b1_N2500_E10.txt	10sec	a	0.3
+hermitian_pieces charpoly/herm_d5_b1_N2500_E20.txt	10sec	a	0.3
+hermitian_pieces charpoly/herm_d5_b1_N250_E10.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d5_b1_N625_E5.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d5_b1_N75_E15.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d5_b2_N1_E1.txt	10sec	a	2.5
+hermitian_pieces charpoly/herm_d5_b2_N20_E20.txt	10sec	a	9.4
+hermitian_pieces charpoly/herm_d5_b2_N4_E4.txt	10sec	a	5.3
+hermitian_pieces charpoly/herm_d6_b1_N108_E18.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d6_b1_N11664_E36.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d6_b1_N1296_E12.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d6_b1_N12_E6.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d6_b1_N144_E12.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d6_b1_N18_E6.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d6_b1_N20736_E48.txt	10sec	a	0.2
+hermitian_pieces charpoly/herm_d6_b1_N27_E9.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d6_b1_N288_E24.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d6_b1_N2916_E108.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d6_b1_N324_E36.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d6_b1_N36_E12.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d6_b1_N36_E6.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d6_b1_N432_E36.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d6_b1_N48_E12.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d6_b1_N576_E24.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d6_b1_N576_E48.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d6_b1_N6561_E27.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d6_b1_N729_E9.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d6_b1_N81_E3.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d6_b1_N81_E9.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d6_b1_N9_E3.txt	10sec	a	0.0
+hermitian_pieces charpoly/herm_d6_b2_N1024_E16.txt	10sec	a	0.4
+hermitian_pieces charpoly/herm_d6_b2_N128_E8.txt	10sec	a	0.2
+hermitian_pieces charpoly/herm_d6_b2_N20736_E12.txt	10sec	a	2.4
+hermitian_pieces charpoly/herm_d6_b2_N256_E4.txt	10sec	a	0.2
+hermitian_pieces charpoly/herm_d6_b2_N27_E9.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d6_b2_N324_E12.txt	10sec	a	0.3
+hermitian_pieces charpoly/herm_d6_b2_N324_E6.txt	10sec	a	0.3
+hermitian_pieces charpoly/herm_d6_b2_N48_E12.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d6_b2_N4_E2.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d6_b2_N54_E6.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d6_b2_N6561_E9.txt	10sec	a	0.7
+hermitian_pieces charpoly/herm_d6_b2_N81_E3.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d6_b3_N108_E12.txt	10sec	a	1.8
+hermitian_pieces charpoly/herm_d6_b3_N3_E3.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d6_b3_N6_E6.txt	10sec	a	0.3
+hermitian_pieces charpoly/herm_d6_b3_N729_E9.txt	10sec	a	1.4
+hermitian_pieces charpoly/herm_d6_b3_N81_E3.txt	10sec	a	0.5
+hermitian_pieces charpoly/herm_d6_b3_N9_E3.txt	10sec	a	0.2
+hermitian_pieces charpoly/herm_d6_b4_N12_E12.txt	10sec	a	4.1
+hermitian_pieces charpoly/herm_d6_b4_N1_E1.txt	10sec	a	0.5
+hermitian_pieces charpoly/herm_d6_b4_N4_E4.txt	10sec	a	3.0
+hermitian_pieces charpoly/herm_d7_b1_N1372_E28.txt	10sec	a	1.6
+hermitian_pieces charpoly/herm_d7_b1_N14_E14.txt	10sec	a	0.4
+hermitian_pieces charpoly/herm_d7_b1_N196_E14.txt	10sec	a	1.2
+hermitian_pieces charpoly/herm_d7_b1_N49_E7.txt	10sec	a	0.5
+hermitian_pieces charpoly/herm_d8_b1_N1024_E16.txt	10sec	a	0.5
+hermitian_pieces charpoly/herm_d8_b1_N1024_E8.txt	10sec	a	0.5
+hermitian_pieces charpoly/herm_d8_b1_N128_E8.txt	10sec	a	0.2
+hermitian_pieces charpoly/herm_d8_b1_N16384_E16.txt	10sec	a	1.7
+hermitian_pieces charpoly/herm_d8_b1_N16384_E32.txt	10sec	a	1.7
+hermitian_pieces charpoly/herm_d8_b1_N20736_E12.txt	10sec	a	1.9
+hermitian_pieces charpoly/herm_d8_b1_N256_E4.txt	10sec	a	0.3
+hermitian_pieces charpoly/herm_d8_b1_N262144_E32.txt	10sec	a	6.0
+hermitian_pieces charpoly/herm_d8_b1_N262144_E64.txt	10sec	a	6.1
+hermitian_pieces charpoly/herm_d8_b1_N331776_E24.txt	10sec	a	6.8
+hermitian_pieces charpoly/herm_d8_b1_N4096_E8.txt	10sec	a	0.9
+hermitian_pieces charpoly/herm_d8_b1_N48_E12.txt	10sec	a	0.2
+hermitian_pieces charpoly/herm_d8_b1_N4_E2.txt	10sec	a	0.1
+hermitian_pieces charpoly/herm_d8_b1_N5308416_E48.txt	30sec	a	25.8
+hermitian_pieces charpoly/herm_d8_b1_N64_E4.txt	10sec	a	0.2
+hermitian_pieces charpoly/herm_d8_b1_N64_E8.txt	10sec	a	0.2
+hermitian_pieces charpoly/herm_d8_b1_N65536_E16.txt	10sec	a	2.9
+hermitian_pieces charpoly/herm_d8_b2_N1_E1.txt	10sec	a	5.9
+hermitian_pieces charpoly/herm_d8_b2_N4_E2.txt	10sec	a	7.8
+hermitian_pieces charpoly/herm_d8_b2_N8_E8.txt	30sec	a	10.2
+hermitian_pieces charpoly/herm_d9_b1_N108_E12.txt	10sec	a	1.0
+hermitian_pieces charpoly/herm_d9_b1_N2916_E36.txt	10sec	a	4.3
+hermitian_pieces charpoly/herm_d9_b1_N3_E3.txt	10sec	a	0.5
+hermitian_pieces charpoly/herm_d9_b1_N6561_E27.txt	10sec	a	4.5
+hermitian_pieces charpoly/herm_d9_b1_N6_E6.txt	10sec	a	0.7
+hermitian_pieces charpoly/herm_d9_b1_N729_E9.txt	10sec	a	1.8
+hermitian_pieces charpoly/herm_d9_b1_N78732_E108.txt	30sec	a	13.4
+hermitian_pieces charpoly/herm_d9_b1_N81_E3.txt	10sec	a	0.7
+hermitian_pieces charpoly/herm_d9_b1_N81_E9.txt	10sec	a	0.7
+hermitian_pieces charpoly/herm_d9_b1_N9_E3.txt	10sec	a	0.5

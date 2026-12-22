@@ -139,18 +139,107 @@ GetBinaryFilename:=function(FileName)
 end;
 
 
-# The quick check of a change (a few minutes): with CI_QUICK=1 in the
-# environment, a test takes only the cases marked quick:=true.
-CI_Quick:=function()
-    return IsBound(GAPInfo.SystemEnvironment.CI_QUICK)
-           and GAPInfo.SystemEnvironment.CI_QUICK = "1";
+# The tiers of the cases (15B_GenusEnumeration/Tiers.sh for the shell
+# scripts, the same scheme): a case of the family FAMILY, named by its
+# field name, has its time under the SANITY_CHECK build in tiers/FAMILY.txt
+# of the directory of the test (MakeTiers.py), the lines
+# "name<TAB>tier<TAB>sel<TAB>seconds", tier 10sec, 30sec, 5min or long, sel
+# "a" for the selection of the tier. The environment variable CI_TIER, a
+# comma separated list ("10sec_a", "10sec", ..., "all", the default)
+# chooses the cases; CI_QUICK=1 without CI_TIER is CI_TIER=10sec. A case
+# without a time (a new one) is always taken, and reported.
+#
+# In a test:
+#   ListCase:=CI_TierCases("FAMILY", ReadAsFunction("cases.g")());
+#   for eCase in ListCase do
+#       CI_CaseStart("FAMILY", eCase.name);
+#       ...
+#   od;
+#   CI_CaseEnd();
+# which prints "CI_CASE_TIME FAMILY seconds name" for every case.
+#
+# The lines read by MakeTiers.py are printed whole (CI_PrintLine), without
+# the line breaks of Print at the width of the screen.
+CI_PrintLine:=function(arg)
+    local status;
+    status:=PrintFormattingStatus("*stdout*");
+    SetPrintFormattingStatus("*stdout*", false);
+    CallFuncList(Print, arg);
+    SetPrintFormattingStatus("*stdout*", status);
 end;
 
-CI_QuickCases:=function(ListCase)
-    if CI_Quick() then
-        return Filtered(ListCase, x->IsBound(x.quick) and x.quick = true);
+CI_TierWanted:=function()
+    local env;
+    env:=GAPInfo.SystemEnvironment;
+    if IsBound(env.CI_TIER) and env.CI_TIER <> "" then
+        return SplitString(env.CI_TIER, ",");
     fi;
-    return ListCase;
+    if IsBound(env.CI_QUICK) and env.CI_QUICK = "1" then
+        return ["10sec"];
+    fi;
+    return ["all"];
+end;
+
+CI_TierTable:=function(family)
+    local FileName, table, line, w;
+    FileName:=Concatenation("tiers/", family, ".txt");
+    table:=rec(names:=[], entries:=[]);
+    if not IsExistingFile(FileName) then
+        return table;
+    fi;
+    for line in SplitString(StringFile(FileName), "\n") do
+        if Length(line) > 0 and line[1] <> '#' then
+            w:=SplitString(line, "\t");
+            Add(table.names, w[1]);
+            Add(table.entries, [w[2], w[3]]);
+        fi;
+    od;
+    return table;
+end;
+
+CI_TierCases:=function(family, ListCase)
+    local wanted, table, ListRet, eCase, pos, tier, sel;
+    wanted:=CI_TierWanted();
+    table:=CI_TierTable(family);
+    ListRet:=[];
+    for eCase in ListCase do
+        pos:=Position(table.names, eCase.name);
+        if pos = fail then
+            if wanted <> ["all"] then
+                CI_PrintLine("CI_UNTIMED ", family, " ", eCase.name, "\n");
+            fi;
+            Add(ListRet, eCase);
+        else
+            tier:=table.entries[pos][1];
+            sel:=table.entries[pos][2];
+            if "all" in wanted or tier in wanted
+               or (sel = "a" and Concatenation(tier, "_a") in wanted) then
+                Add(ListRet, eCase);
+            fi;
+        fi;
+    od;
+    CI_PrintLine("CI_TIER ", JoinStringsWithSeparator(wanted, ","), ": ", Length(ListRet),
+          " cases of ", family, " run, ", Length(ListCase) - Length(ListRet), " skipped\n");
+    return ListRet;
+end;
+
+CI_CaseCurrent:=rec();
+
+CI_CaseEnd:=function()
+    local sec;
+    if IsBound(CI_CaseCurrent.name) then
+        sec:=(NanosecondsSinceEpoch() - CI_CaseCurrent.start) / 10^8;
+        CI_PrintLine("CI_CASE_TIME ", CI_CaseCurrent.family, " ",
+              Int(sec / 10), ".", Int(sec) mod 10, " ", CI_CaseCurrent.name, "\n");
+        Unbind(CI_CaseCurrent.name);
+    fi;
+end;
+
+CI_CaseStart:=function(family, name)
+    CI_CaseEnd();
+    CI_CaseCurrent.family:=family;
+    CI_CaseCurrent.name:=name;
+    CI_CaseCurrent.start:=NanosecondsSinceEpoch();
 end;
 
 CI_Decision_Reset:=function()

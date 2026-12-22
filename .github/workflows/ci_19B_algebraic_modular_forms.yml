@@ -4,8 +4,12 @@ on:
   # One time every two months, alternating with ci_19A
   schedule:
     - cron: "0 0 19 2,4,6,8,10,12 *"
-  # Manually triggered
+  # Manually triggered, with the tiers of the cases (Tiers.sh) to run
   workflow_dispatch:
+    inputs:
+      tier:
+        description: "CI_TIER: 10sec_a (the correctness suite), 10sec, 30sec_a, ..., all"
+        default: "10sec_a"
 jobs:
   build-linux:
     timeout-minutes: 120  # 2 hours
@@ -46,56 +50,22 @@ jobs:
       - uses: ./.github/actions/install-eigen
       - uses: ./.github/actions/install-gap
       - uses: ./.github/actions/install-flint
-      - name: Test the algebraic modular forms
+      # The correctness suite (as in ci_15B_genus_enumeration.yml): the
+      # programs built with the SANITY_CHECK macros, the cases of the tier
+      # CI_TIER. Over Z, over CM fields (the classes by
+      # GENUS_HermitianEnumerate, the Hecke matrices by
+      # GENUS_MPI_AlgebraicModularForms with Ring = Hermitian), with and
+      # without a level; the cases with mpi:=true also on two MPI processes.
+      - name: Build with the SANITY_CHECK macros
         run: |
-          make -C src_genera GENUS_MPI_AlgebraicModularForms
-          echo "After compilation of GENUS_MPI_AlgebraicModularForms"
+          make -C src_genera CDEFS="-DGMP_POOL -DSANITY_CHECK" GENUS_MPI_AlgebraicModularForms GENUS_HermitianEnumerate
 
-          # Running the test
-          cd CI_tests/19B_AlgebraicModularForms
-          rm -f CI_CONCLUSION
-          ../../gap.sh < TestAlgebraicModularForms.g
-          if [ ! -f "CI_CONCLUSION" ]; then
-            echo "The algebraic modular forms test has not created the expected file" >&2
-            exit 1
-          fi
-          cd ../..
+      - name: The algebraic modular forms over Z
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestAlgebraicModularForms
 
-      # Over CM fields: the classes by GENUS_HermitianEnumerate, the Hecke
-      # matrices by GENUS_MPI_AlgebraicModularForms (Ring = Hermitian), over
-      # imaginary quadratic fields (the values of the former
-      # GENUS_AlgebraicModularForms), two quartic fields and a sextic one,
-      # with and without a level, prime or composite.
-      - name: Test the algebraic modular forms over CM fields
-        run: |
-          make -C src_genera GENUS_HermitianEnumerate
-          cd CI_tests/19B_AlgebraicModularForms
-          rm -f CI_CONCLUSION
-          ../../gap.sh < TestHermitianAlgebraicModularForms.g
-          if [ ! -f "CI_CONCLUSION" ]; then
-            echo "The Hermitian algebraic modular forms test has not created the expected file" >&2
-            exit 1
-          fi
-          cd ../..
-
-      # The same, with the checks in the code: the Hecke matrices
-      # self-adjoint (adjoint to the conjugate operator at a split prime)
-      # and commuting, the recognition of the classes of the family, the
-      # isometries of the level structure. The runs on two MPI processes are skipped.
-      - name: Test the algebraic modular forms with the SANITY_CHECK macros
-        run: |
-          make -C src_genera -B GENUS_MPI_AlgebraicModularForms CDEFS="-DGMP_POOL -DSANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z -DSANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z_EXTENSIVE -DSANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_HERM -DSANITY_CHECK_LATTICE_INVARIANT_FAMILY"
-          cd CI_tests/19B_AlgebraicModularForms
-          rm -f CI_CONCLUSION
-          AMF_MPI=0 ../../gap.sh < TestAlgebraicModularForms.g
-          if [ ! -f "CI_CONCLUSION" ]; then
-            echo "The algebraic modular forms sanity test has not created the expected file" >&2
-            exit 1
-          fi
-          rm -f CI_CONCLUSION
-          AMF_MPI=0 ../../gap.sh < TestHermitianAlgebraicModularForms.g
-          if [ ! -f "CI_CONCLUSION" ]; then
-            echo "The Hermitian algebraic modular forms sanity test has not created the expected file" >&2
-            exit 1
-          fi
-          cd ../..
+      - name: The algebraic modular forms over CM fields
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestHermitianAlgebraicModularForms

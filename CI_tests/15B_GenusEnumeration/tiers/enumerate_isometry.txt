@@ -1,0 +1,69 @@
+# name	tier	sel	seconds: the cases of enumerate_isometry by their time under the SANITY_CHECK build (MakeTiers.py)
+run_case E8E8 mI16 2	10sec	a	1.3
+run_case d25 mI8 3	10sec	a	0.1
+run_case E8E8 refl16 2	10sec	a	2.8
+run_case E8E8 ord3 2	10sec	a	2.6
+run_case d25 refl8 4	10sec	a	0.7
+run_case E8E8 klein16 4	30sec	a	12.5
+run_case d25 klein8 6	10sec	a	0.9
+run_case E8E8 c6 3	30sec	a	11.8
+run_case E8E8 S3 2	10sec	a	3.3
+run_case E6diag A2diag 1	10sec	a	0.0
+run_case E6x2 A2diagx2 2	10sec	a	0.6
+run_case A6x3 F21x3 2	10sec	a	1.4
+run_case E8i C4S5 2	10sec	a	9.6
+run_case E8w C3S5 1	10sec	a	6.3
+run_case A2x4s13 G48_15s13 7	10sec	a	0.7
+run_case R2w6s5 G48_15R2s5 34	5min	a	34.5
+run_case G80s3 G80_15s3 5	10sec	a	7.6
+run_case qD4x2 qD4x2Q8 1	10sec	a	0.1
+run_case qE8h qE8hQ8 1	10sec	a	0.1
+run_case qZ4 qZ4Q8 1	10sec	a	0.0
+run_case qE8ico qE8ico2I 1	10sec	a	0.4
+run_case qD4x4 qD4x4Q8 2	10sec	a	1.2
+run_case qIcoLam qIcoLam2I 3	5min	a	49.0
+run_case qD4A2 qD4A2QS 1	10sec	a	0.2
+run_case qD4A2x2 qD4A2x2QS 1	10sec	a	1.2
+run_case qD4W2glue qD4W2glueQS 3	10sec	a	2.9
+run_case qD4A2W2 qD4A2W2QS 2	10sec	a	2.3
+run_case qD4Ideal qD4IdealQS 1	10sec	a	0.2
+run_case qDic4 qDic4Dic 1	10sec	a	0.1
+run_case qDic5 qDic5Dic 1	10sec	a	0.1
+run_case qDic6 qDic6Dic 1	10sec	a	0.1
+run_case qDic9 qDic9Dic 1	10sec	a	0.3
+run_case qDic7 qDic7Dic 1	10sec	a	0.3
+run_case bg0007c3 bg0007c3G 2	10sec	a	0.2
+run_case bg1235c4 bg1235c4G 1	10sec	a	0.1
+run_case bg0555c2 bg0555c2G 33	10sec	a	2.9
+run_case bg2129p242 bg2129p242G 1	10sec	a	0.1
+run_case bg2141p1441 bg2141p1441G 1	10sec	a	0.5
+run_case bg0502p192 bg0502p192G 1	10sec	a	0.9
+run_case bg0578p72 bg0578p72G 1	10sec	a	0.4
+run_case bg1577p576 bg1577p576G 1	10sec	a	2.3
+run_case bg0806p576 bg0806p576G 1	10sec	a	3.1
+run_case A10x2 F55x2 2	10sec	a	2.7
+run_case E8E8 S3diag2 3	30sec	a	25.7
+run_case A8 F21A8 2	10sec	a	0.2
+run_case E8E8D5 D5 2	10sec	a	2.8
+run_case Ico2 Ico2_2I 1	10sec	a	1.9
+run_case Ico3 Ico3_2I 2	30sec	a	27.0
+run_case IcoE8w IcoE8w_G 1	10sec	a	7.1
+run_case A4x4 A4x4_C5 2	10sec	a	1.0
+run_case lit_E8x1 lit_w_E8x1 1	10sec	a	0.1
+run_case lit_E8x2 lit_w_E8x2 1	10sec	a	0.3
+run_case lit_E8x1 lit_i_E8x1 1	10sec	a	0.1
+run_case lit_E8x2 lit_i_E8x2 3	10sec	a	5.6
+opt_case E8E8 klein16 4 recognition=isomorphism	10sec	a	9.1
+opt_case d25 klein8 6 recognition=isomorphism	10sec	a	0.8
+opt_case qIcoLam qIcoLam2I 3 recognition=isomorphism	5min	a	48.5
+opt_case lit_E8x2 lit_i_E8x2 3 recognition=isomorphism	10sec	a	3.4
+opt_case E8E8 refl16 2 recognition=isomorphism isomorphism_method=graph	10sec	a	2.1
+opt_case d25 klein8 6 recognition=isomorphism isomorphism_method=graph	10sec	a	4.2
+opt_case d25 klein8 6 recognition=canonical canonical_method=graph	10sec	a	1.8
+opt_case E8E8 klein16 4 recognition=isomorphism isomorphism_method=plesken_souvignier:zspan_closure automorphism_method=graph	10sec	a	6.9
+refuse_weyl_chamber	10sec	a	0.0
+p2_case A8 F21A8 2	10sec	a	0.1
+p2_case A6x3 F21x3 2	10sec	a	1.3
+refuse_p2_S3	10sec	a	0.3
+status_case E8E8 mI16 eiso_mass_wrong_tiny.txt 2 3 mass exceeded = true	10sec	a	0.2
+status_case d25 mI8 eiso_mass_mI8_double.txt 2 2 complete = false	10sec	a	0.2

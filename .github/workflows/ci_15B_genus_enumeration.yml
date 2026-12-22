@@ -4,8 +4,12 @@ on:
   # One time every two months, alternating with ci_15A
   schedule:
     - cron: "0 0 15 2,4,6,8,10,12 *"
-  # Manually triggered
+  # Manually triggered, with the tiers of the cases (Tiers.sh) to run
   workflow_dispatch:
+    inputs:
+      tier:
+        description: "CI_TIER: 10sec_a (the correctness suite), 10sec, 30sec_a, ..., all"
+        default: "10sec_a"
 jobs:
   build-linux:
     timeout-minutes: 120  # 2 hours
@@ -46,199 +50,79 @@ jobs:
       - uses: ./.github/actions/install-bliss
       - uses: ./.github/actions/install-eigen
       - uses: ./.github/actions/install-gap
-      - name: Test genus enumeration
+      # The correctness suite: every program built with the SANITY_CHECK
+      # macros (the build under which the tiers of the cases were timed,
+      # MakeTiers.py), the cases of the tier CI_TIER (by default 10sec_a: one
+      # case per kind among those of at most 10 s). The larger cases are in
+      # the benchmark suite (ci_20B_genus_benchmark.yml).
+      - name: Build with the SANITY_CHECK macros
         run: |
-          make -C src_genera
-          pwd
-          echo "After compilation of the genus enumeration code"
+          make -C src_genera CDEFS="-DGMP_POOL -DSANITY_CHECK"
 
-          # Running the test
-          cd CI_tests/15B_GenusEnumeration
-          ./RunTests.sh
-          if [ ! -f "CI_CONCLUSION" ]; then
-            echo "The genus enumeration test has not created the expected file" >&2
-            exit 1
-          fi
-          cd ../..
+      - name: The genus enumeration
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh RunTests
 
-      - name: Test the mass of a genus with an isometry
-        run: |
-          cd CI_tests/15B_GenusEnumeration
-          rm -f CI_CONCLUSION
-          ./RunIsometryMassTests.sh
-          if [ ! -f "CI_CONCLUSION" ]; then
-            echo "The isometry mass test has not created the expected file" >&2
-            exit 1
-          fi
-          cd ../..
+      - name: The masses of a genus with an isometry
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh RunIsometryMassTests
 
-      - name: Test the enumeration of the lattices with an isometry
-        run: |
-          cd CI_tests/15B_GenusEnumeration
-          rm -f CI_CONCLUSION
-          ./RunEnumerateIsometryTests.sh
-          if [ ! -f "CI_CONCLUSION" ]; then
-            echo "The isometry enumeration test has not created the expected file" >&2
-            exit 1
-          fi
-          cd ../..
+      - name: The enumeration of the lattices with an isometry
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh RunEnumerateIsometryTests
 
-      - name: Test the seeds of the lattices with an isometry by gluing
-        run: |
-          cd CI_tests/15B_GenusEnumeration
-          rm -f CI_CONCLUSION
-          ./RunGlueIsometryTests.sh
-          if [ ! -f "CI_CONCLUSION" ]; then
-            echo "The gluing test has not created the expected file" >&2
-            exit 1
-          fi
-          cd ../..
+      - name: The seeds of the lattices with an isometry by gluing
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh RunGlueIsometryTests
 
-      - name: Test the genera of pairs by characteristic polynomial
-        run: |
-          cd CI_tests/15B_GenusEnumeration
-          rm -f CI_CONCLUSION
-          ./RunCharPolyTests.sh
-          if [ ! -f "CI_CONCLUSION" ]; then
-            echo "The characteristic polynomial test has not created the expected file" >&2
-            exit 1
-          fi
-          cd ../..
+      - name: The genera of pairs by characteristic polynomial
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh CharPoly
 
-      - name: Test the genera of pairs of finite groups (GroupOracle.g)
-        run: |
-          cd CI_tests/15B_GenusEnumeration
-          rm -f CI_CONCLUSION
-          ./RunCharPolyTests.sh group_tests_ci.txt
-          if [ ! -f "CI_CONCLUSION" ]; then
-            echo "The group test has not created the expected file" >&2
-            exit 1
-          fi
-          cd ../..
+      - name: The genera of pairs of finite groups (GroupOracle.g)
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh Group
 
-      - name: Test the target masses computed in C++ (target=auto)
-        run: |
-          cd CI_tests/15B_GenusEnumeration
-          rm -f CI_CONCLUSION
-          TARGET=auto ./RunCharPolyTests.sh homcount_tests.txt
-          if [ ! -f "CI_CONCLUSION" ]; then
-            echo "The target mass test has not created the expected file" >&2
-            exit 1
-          fi
-          cd ../..
+      - name: The target masses computed in C++ (target=auto)
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh HomCount
 
-      - name: Test the local densities
-        run: |
-          cd CI_tests/15B_GenusEnumeration
-          rm -f CI_CONCLUSION
-          ../../gap.sh < TestLocalDensity.g
-          if [ ! -f "CI_CONCLUSION" ]; then
-            echo "The local density test has not created the expected file" >&2
-            exit 1
-          fi
-          cd ../..
+      - name: The pairs that reach the checks of the gluing
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh Sanity
 
-      - name: Test the enumeration of genera of Hermitian lattices
-        run: |
-          cd CI_tests/15B_GenusEnumeration
-          rm -f CI_CONCLUSION
-          ../../gap.sh < TestHermitianEnumeration.g
-          if [ ! -f "CI_CONCLUSION" ]; then
-            echo "The Hermitian enumeration test has not created the expected file" >&2
-            exit 1
-          fi
-          cd ../..
+      - name: The local densities
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestLocalDensity
 
-      # the checks in the code (SANITY_CHECK_*), on cases that reach them;
-      # it rebuilds the programs it runs
-      - name: Test with the SANITY_CHECK macros
-        run: |
-          make -C src_genera -B GENUS_IsometryMass GENUS_ComponentMass GENUS_MaximalOrder GENUS_GlueIsometry GENUS_HermitianPieces GENUS_QuadraticEnumerate CDEFS="-DGMP_POOL -DSANITY_CHECK -DSANITY_CHECK_FINITE_FIELD -DSANITY_CHECK_POLYQ -DSANITY_CHECK_MAXIMAL_ORDERS_EXTENSIVE -DSANITY_CHECK_HOWELL_FORM_EXTENSIVE -DSANITY_CHECK_LOCAL_IMAGE_EXTENSIVE -DSANITY_CHECK_ISOMETRY_GLUE_FACTORS -DSANITY_CHECK_ISOMETRY_GLUE_FACTORS_EXTENSIVE -DSANITY_CHECK_HERMITIAN_GENUS"
-          cd CI_tests/15B_GenusEnumeration
-          rm -f CI_CONCLUSION
-          ./RunSanityChecks.sh
-          if [ ! -f "CI_CONCLUSION" ]; then
-            echo "The sanity checks have not created the expected file" >&2
-            exit 1
-          fi
-          cd ../..
+      - name: The enumeration of genera of Hermitian lattices
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestHermitianEnumeration
 
-      # The Hermitian enumeration with its checks: every neighbor (at the
-      # dyadic ramified primes too) has the local symbols of its lattice, the
-      # seeds and the neighbors are verified.
-      - name: Test the Hermitian enumeration with the SANITY_CHECK macros
-        run: |
-          make -C src_genera -B GENUS_HermitianEnumerate CDEFS="-DGMP_POOL -DSANITY_CHECK"
-          cd CI_tests/15B_GenusEnumeration
-          rm -f CI_CONCLUSION
-          ../../gap.sh < TestHermitianEnumeration.g
-          if [ ! -f "CI_CONCLUSION" ]; then
-            echo "The Hermitian sanity test has not created the expected file" >&2
-            exit 1
-          fi
-          cd ../..
+      - name: The listing of the Hermitian genera
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestHermitianGenera
 
-      # The genera of Hermitian lattices of a rank and determinant, against
-      # the lists of Hecke.jl, a lattice built in each.
-      - name: Test the listing of the Hermitian genera
-        run: |
-          make -C src_genera GENUS_HermitianGenera
-          cd CI_tests/15B_GenusEnumeration
-          rm -f CI_CONCLUSION
-          ../../gap.sh < TestHermitianGenera.g
-          if [ ! -f "CI_CONCLUSION" ]; then
-            echo "The Hermitian genera test has not created the expected file" >&2
-            exit 1
-          fi
-          cd ../..
+      - name: The representatives of indefinite Hermitian genera
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestHermitianIndefinite
 
-      # The classes of indefinite Hermitian genera over imaginary quadratic
-      # fields (one per special genus), against Hecke.jl, with and without
-      # the SANITY_CHECK macros (every neighbor in the genus).
-      - name: Test the representatives of indefinite Hermitian genera
-        run: |
-          make -C src_genera GENUS_HermitianIndefinite
-          cd CI_tests/15B_GenusEnumeration
-          rm -f CI_CONCLUSION
-          ../../gap.sh < TestHermitianIndefinite.g
-          if [ ! -f "CI_CONCLUSION" ]; then
-            echo "The indefinite Hermitian test has not created the expected file" >&2
-            exit 1
-          fi
-          cd ../..
-          make -C src_genera -B GENUS_HermitianIndefinite CDEFS="-DGMP_POOL -DSANITY_CHECK"
-          cd CI_tests/15B_GenusEnumeration
-          rm -f CI_CONCLUSION
-          ../../gap.sh < TestHermitianIndefinite.g
-          if [ ! -f "CI_CONCLUSION" ]; then
-            echo "The indefinite Hermitian sanity test has not created the expected file" >&2
-            exit 1
-          fi
-          cd ../..
-
-      # The classes of indefinite genera of rank >= 3 (one per improper
-      # spinor genus), with and without the SANITY_CHECK macros (every
-      # neighbor in the genus).
-      - name: Test the representatives of indefinite genera
-        run: |
-          make -C src_genera GENUS_IndefiniteRepresentatives
-          cd CI_tests/15B_GenusEnumeration
-          rm -f CI_CONCLUSION
-          ../../gap.sh < TestIndefiniteRepresentatives.g
-          if [ ! -f "CI_CONCLUSION" ]; then
-            echo "The indefinite representatives test has not created the expected file" >&2
-            exit 1
-          fi
-          cd ../..
-          make -C src_genera -B GENUS_IndefiniteRepresentatives CDEFS="-DGMP_POOL -DSANITY_CHECK"
-          cd CI_tests/15B_GenusEnumeration
-          rm -f CI_CONCLUSION
-          ../../gap.sh < TestIndefiniteRepresentatives.g
-          if [ ! -f "CI_CONCLUSION" ]; then
-            echo "The indefinite representatives sanity test has not created the expected file" >&2
-            exit 1
-          fi
-          cd ../..
+      - name: The representatives of indefinite genera
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestIndefiniteRepresentatives
 
       # last, as it rebuilds the programs with the boost types as well
       - name: Test the programs of the pairs with every arithmetic

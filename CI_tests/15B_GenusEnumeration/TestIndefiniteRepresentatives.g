@@ -10,8 +10,9 @@ Print("Beginning of TestIndefiniteRepresentatives\n");
 
 FullTest:=function()
     local ListCase, eCase, R, M;
-    ListCase:=ReadAsFunction("indefinite_cases.g")();
+    ListCase:=CI_TierCases("indefinite", ReadAsFunction("indefinite_cases.g")());
     for eCase in ListCase do
+        CI_CaseStart("indefinite", eCase.name);
         Print("Case ", eCase.name, "\n");
         R:=get_indefinite_representatives(eCase.gram);
         if is_error(R) then
@@ -38,6 +39,7 @@ FullTest:=function()
 end;
 
 result:=FullTest();
+CI_CaseEnd();
 CI_Decision_Reset();
 if result<>true then
     # Error case

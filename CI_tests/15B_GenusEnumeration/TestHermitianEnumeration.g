@@ -11,8 +11,9 @@ Print("Beginning of TestHermitianEnumeration\n");
 # with Arb, the CI being built with flint).
 FullTest:=function()
     local ListCase, eCase, mass_in, R;
-    ListCase:=CI_QuickCases(ReadAsFunction("hermitian_enumeration_cases.g")());
+    ListCase:=CI_TierCases("hermitian_enumeration", ReadAsFunction("hermitian_enumeration_cases.g")());
     for eCase in ListCase do
+        CI_CaseStart("hermitian_enumeration", eCase.name);
         Print("Case ", eCase.name, "\n");
         if IsBound(eCase.field.conductor) or IsBound(eCase.compute_mass) then
             mass_in:=fail;
@@ -45,6 +46,7 @@ FullTest:=function()
 end;
 
 result:=FullTest();
+CI_CaseEnd();
 CI_Decision_Reset();
 if result<>true then
     # Error case

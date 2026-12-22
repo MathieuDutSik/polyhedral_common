@@ -13,9 +13,10 @@ Read("amf_checks.g");
 
 FullTest:=function()
     local ListCase, use_mpi, eCase, ListGram, expected, R, R2;
-    ListCase:=ReadAsFunction("cases.g")();
+    ListCase:=CI_TierCases("amf", ReadAsFunction("cases.g")());
     use_mpi:=not (IsBound(GAPInfo.SystemEnvironment.AMF_MPI) and GAPInfo.SystemEnvironment.AMF_MPI = "0");
     for eCase in ListCase do
+        CI_CaseStart("amf", eCase.name);
         Print("Case ", eCase.name, "\n");
         ListGram:=ReadListMatrixFile(eCase.classes);
         expected:=ReadAsFunction(Concatenation("expected_", eCase.name, ".g"))();
@@ -48,6 +49,7 @@ FullTest:=function()
 end;
 
 result:=FullTest();
+CI_CaseEnd();
 CI_Decision_Reset();
 if result<>true then
     # Error case

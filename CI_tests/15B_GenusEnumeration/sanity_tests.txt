@@ -1,4 +1,4 @@
-# LAT sig mass: cases for the build with the SANITY_CHECK macros (RunSanityChecks.sh),
+# LAT sig mass: the cases of the Sanity test (RunSuite.sh, RunCharPolyTests.sh),
 # reaching the residue fields F_q (Phi_8^2, Phi_10^2, Phi_12^2), the hermitian pieces and
 # the glue (E8), the odd lattices (I4, A2I2) and the groups (S3, D8, Q8, SL(2,3))
 E8 10p2 1/600

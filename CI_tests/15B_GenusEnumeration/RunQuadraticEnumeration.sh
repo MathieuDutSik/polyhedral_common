@@ -11,9 +11,12 @@
 # enumeration, independent of the mass formula, must be complete, the sum
 # of the 1/|O(L)| reaching the mass.
 set -e
+. ./Tiers.sh
+ci_tier_begin quadratic_enumeration
 TMPD=$(mktemp -d)
 trap 'rm -rf "$TMPD"' EXIT
 quadenum_case() {
+    ci_skip quadenum_case "$@" && return 0
     tag=$1
     poly=$2
     n=$3
@@ -38,6 +41,7 @@ quadenum_case() {
 # With n = 0 the field is not given as abelian and the mass comes from the
 # zeta values of K (MassTotallyRealQuadratic.h).
 quadmass_case() {
+    ci_skip quadmass_case "$@" && return 0
     tag=$1
     poly=$2
     n=$3
@@ -130,3 +134,4 @@ quadmass_case d1I5 "-1, 1" 0 1 1/3840
 quadmass_case d1I7 "-1, 1" 0 1 1/645120
 quadmass_case d1I9 "-1, 1" 0 1 17/2786918400
 quadenum_case d1I9 "-1, 1" 0 1 2 17/2786918400
+ci_tier_end

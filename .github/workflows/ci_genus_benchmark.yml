@@ -1,0 +1,161 @@
+name: CI of the benchmark of the genus enumeration
+
+on:
+  # Manually triggered only (no calendar day), when working on performance,
+  # with the tiers of the cases (Tiers.sh) to run
+  workflow_dispatch:
+    inputs:
+      tier:
+        description: "CI_TIER of the benchmark: 30sec,5min,long by default"
+        default: "30sec,5min,long"
+jobs:
+  build-linux:
+    timeout-minutes: 360  # 6 hours
+    runs-on: ubuntu-latest
+    env:
+      GMP_INCDIR: /usr/include
+      GMP_CXX_LINK: "-lm -lgmp -lgmpxx"
+      BOOST_INCDIR: "/usr/include"
+      BOOST_LINK: "/usr/lib/x86_64-linux-gnu/libboost_serialization.a"
+      EIGEN_PATH: /home/runner/work/opt/eigen
+      NAUTY_PATH: /home/runner/work/opt/nauty
+      NAUTY_INCLUDE: "-I/home/runner/work/opt/nauty/include"
+      NAUTY_LINK: "/home/runner/work/opt/nauty/lib/libnauty.a"
+      LIBBLISS_PATH: /home/runner/opt/libbliss
+      LIBBLISS_INCDIR: /home/runner/opt/libbliss/include
+      LIBBLISS_LINK: "-L/home/runner/opt/libbliss/lib -lbliss -Wl,-rpath,/home/runner/opt/libbliss/lib"
+      # Boost.MPI, for GENUS_MPI_AlgebraicModularForms
+      MPI_LINK_CPP: "-lboost_mpi"
+      # flint, for Arb: the masses of the Hermitian genera from certified
+      # L-values
+      ENABLE_FLINT_SUPPORT: "1"
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      # MPFR, which the src_genera Makefile links (QuadraticHeckeL.h)
+      - name: Install MPFR
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libmpfr-dev
+
+      - uses: ./.github/actions/install-boost
+      - uses: ./.github/actions/install-mpi
+      - uses: ./.github/actions/install-nauty
+      - uses: ./.github/actions/install-bliss
+      - uses: ./.github/actions/install-eigen
+      - uses: ./.github/actions/install-gap
+      - uses: ./.github/actions/install-flint
+      # The benchmark suite: the cases beyond 10 s under the SANITY_CHECK
+      # build (CI_TIER 30sec, 5min and long, MakeTiers.py), the large
+      # instances, with the default build (no DEBUG, no SANITY_CHECK). The
+      # small cases are the correctness suite of ci_15B_genus_enumeration.yml
+      # and ci_19B_algebraic_modular_forms.yml. A test step does not stop the
+      # next ones, so that every time is measured.
+      - name: Build
+        run: |
+          make -C src_genera
+
+      - name: The genus enumeration
+        if: ${{ !cancelled() }}
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh RunTests
+
+      - name: The masses of a genus with an isometry
+        if: ${{ !cancelled() }}
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh RunIsometryMassTests
+
+      - name: The enumeration of the lattices with an isometry
+        if: ${{ !cancelled() }}
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh RunEnumerateIsometryTests
+
+      - name: The seeds of the lattices with an isometry by gluing
+        if: ${{ !cancelled() }}
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh RunGlueIsometryTests
+
+      - name: The genera of pairs by characteristic polynomial
+        if: ${{ !cancelled() }}
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh CharPoly
+
+      - name: The genera of pairs of finite groups
+        if: ${{ !cancelled() }}
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh Group
+
+      - name: The target masses computed in C++
+        if: ${{ !cancelled() }}
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh HomCount
+
+      - name: The pairs that reach the checks of the gluing
+        if: ${{ !cancelled() }}
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh Sanity
+
+      - name: The local densities
+        if: ${{ !cancelled() }}
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestLocalDensity
+
+      - name: The enumeration of genera of Hermitian lattices
+        if: ${{ !cancelled() }}
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestHermitianEnumeration
+
+      - name: The listing of the Hermitian genera
+        if: ${{ !cancelled() }}
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestHermitianGenera
+
+      - name: The representatives of indefinite Hermitian genera
+        if: ${{ !cancelled() }}
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestHermitianIndefinite
+
+      - name: The representatives of indefinite genera
+        if: ${{ !cancelled() }}
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestIndefiniteRepresentatives
+
+      - name: The algebraic modular forms over Z
+        if: ${{ !cancelled() }}
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestAlgebraicModularForms
+
+      - name: The algebraic modular forms over CM fields
+        if: ${{ !cancelled() }}
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestHermitianAlgebraicModularForms
+
+      # The expensive checks (SANITY_CHECK_*_EXTENSIVE: the maximal orders
+      # by the search, the Howell forms and the local images by brute force,
+      # the glue factors, the Hecke matrices by a second method), on the
+      # small cases of the programs that have them.
+      - name: The extensive checks
+        if: ${{ !cancelled() }}
+        env:
+          CI_TIER: "10sec_a"
+        run: |
+          make -C src_genera -B GENUS_IsometryMass GENUS_ComponentMass GENUS_MaximalOrder GENUS_GlueIsometry GENUS_HermitianPieces GENUS_MPI_AlgebraicModularForms CDEFS="-DGMP_POOL -DSANITY_CHECK -DSANITY_CHECK_MAXIMAL_ORDERS_EXTENSIVE -DSANITY_CHECK_HOWELL_FORM_EXTENSIVE -DSANITY_CHECK_LOCAL_IMAGE_EXTENSIVE -DSANITY_CHECK_ISOMETRY_GLUE_FACTORS_EXTENSIVE -DSANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z_EXTENSIVE"
+          CI_tests/15B_GenusEnumeration/RunSuite.sh RunIsometryMassTests RunGlueIsometryTests Sanity TestAlgebraicModularForms

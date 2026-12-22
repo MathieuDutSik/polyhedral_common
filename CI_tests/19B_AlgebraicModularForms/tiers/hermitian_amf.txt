@@ -1,0 +1,28 @@
+# name	tier	sel	seconds: the cases of hermitian_amf by their time under the SANITY_CHECK build (MakeTiers.py)
+I3 over Q(sqrt-7)	10sec	a	0.8
+I4 over Q(sqrt-7)	10sec	a	1.3
+I3 over Q(sqrt-11)	10sec	a	0.7
+I3 over Z[sqrt-5]	10sec	a	2.6
+I3 over Q(sqrt-7), level 3 (inert)	10sec	a	3.1
+I3 over Q(sqrt-7), level (2,0) (split)	10sec	a	0.7
+I3 over Q(sqrt-7), level (2,1) (split)	10sec	a	0.7
+I3 over Q(sqrt-11), level 2 (inert)	10sec	a	1.1
+theta^4+6theta^2+7 over Q(sqrt2)	30sec	a	10.4
+theta^4+6theta^2+6 over Q(sqrt3)	5min	a	51.7
+sextic over the cubic of discriminant 229	5min	a	151.3
+I3 over Z[i], level (1+i) (dyadic ramified)	10sec	a	0.7
+I3 over Z[i], level (1+i)^4 = 4	10sec	a	0.9
+I2 over Z[i], level (1+i) (anisotropic at 2)	10sec	a	0.9
+I3 over Z[i], level 5 = (2+i)(2-i)	10sec	a	1.0
+I3 over Z[i], level 3(1+i)	10sec	a	3.3
+I3 over Q(sqrt-7), level 2 (split pair)	10sec	a	0.7
+I3 over Q(sqrt-7), level 4	10sec	a	0.9
+I3 over Q(sqrt-7), level sqrt-7 (ramified)	10sec	a	1.8
+I3 over Z[i], the dyadic prime (1+i)	10sec	a	0.7
+I4 over Z[i], the dyadic prime (1+i)	10sec	a	1.5
+Q(sqrt-2) rank 4 odd, the dyadic prime	10sec	a	2.2
+Q(sqrt-2) rank 4 even, the dyadic prime	10sec	a	4.5
+Q(sqrt-5) rank 3, the dyadic prime	10sec	a	2.3
+Q(sqrt-6) rank 4 even, the dyadic prime	10sec	a	8.8
+Q(sqrt-14) rank 2, the dyadic prime	10sec	a	1.7
+I4 over Q(sqrt-2), level (sqrt-2) (dyadic ramified, Tr(P) = 4 Z, I = 2 Z)	30sec	a	27.5

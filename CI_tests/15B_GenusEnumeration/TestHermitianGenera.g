@@ -9,8 +9,9 @@ Print("Beginning of TestHermitianGenera\n");
 
 FullTest:=function()
     local ListCase, eCase, R;
-    ListCase:=CI_QuickCases(ReadAsFunction("hermitian_genera_cases.g")());
+    ListCase:=CI_TierCases("hermitian_genera", ReadAsFunction("hermitian_genera_cases.g")());
     for eCase in ListCase do
+        CI_CaseStart("hermitian_genera", eCase.name);
         Print("Case ", eCase.name, "\n");
         R:=get_hermitian_genera(eCase);
         if is_error(R) then
@@ -27,6 +28,7 @@ FullTest:=function()
 end;
 
 result:=FullTest();
+CI_CaseEnd();
 CI_Decision_Reset();
 if result<>true then
     # Error case

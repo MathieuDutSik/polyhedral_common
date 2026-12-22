@@ -1240,38 +1240,50 @@ test_large_determinants:=function(arith)
     return n_error;
 end;
 
+# The cases: a test with an arithmetic, named "test arith", of the family
+# local_density (CI_TierCases of ../common.g).
+ListTest:=[["bernoulli", test_bernoulli],
+          ["generalized_bernoulli", test_generalized_bernoulli],
+          ["euler_value", test_euler_value],
+          ["generic_part", test_generic_part],
+          ["siegel_series", test_siegel_series],
+          ["alpha_unimodular", test_alpha_unimodular],
+          ["representation_numbers", test_representation_numbers],
+          ["rank_one_density", test_rank_one_density],
+          ["unit_chain", test_unit_chain],
+          ["certified_mass_ratio", test_certified_mass_ratio],
+          ["enumerated_genera", test_enumerated_genera],
+          ["reduction_vs_counting", test_reduction_vs_counting],
+          ["overlattice_vs_brute_force", test_overlattice_vs_brute_force],
+          ["overlattice_vs_reduction", test_overlattice_vs_reduction],
+          ["certified_mass_ratio_even", test_certified_mass_ratio_even],
+          ["genus_mass", test_genus_mass],
+          ["certified_high_rank", test_certified_high_rank],
+          ["full_rank_enumerated", test_full_rank_enumerated],
+          ["root_embedding", test_root_embedding],
+          ["root_free_mass", test_root_free_mass],
+          ["large_determinants", test_large_determinants]];
+
 FullTest:=function()
-    local n_error, arith, eTest, n_err;
+    local n_error, ListCase, arith, eTest, eCase, n_err;
     n_error:=0;
+    ListCase:=[];
     for arith in ListArith
     do
-        for eTest in [["bernoulli", test_bernoulli],
-                      ["generalized_bernoulli", test_generalized_bernoulli],
-                      ["euler_value", test_euler_value],
-                      ["generic_part", test_generic_part],
-                      ["siegel_series", test_siegel_series],
-                      ["alpha_unimodular", test_alpha_unimodular],
-                      ["representation_numbers", test_representation_numbers],
-                      ["rank_one_density", test_rank_one_density],
-                      ["unit_chain", test_unit_chain],
-                      ["certified_mass_ratio", test_certified_mass_ratio],
-                      ["enumerated_genera", test_enumerated_genera],
-                      ["reduction_vs_counting", test_reduction_vs_counting],
-                      ["overlattice_vs_brute_force", test_overlattice_vs_brute_force],
-                      ["overlattice_vs_reduction", test_overlattice_vs_reduction],
-                      ["certified_mass_ratio_even", test_certified_mass_ratio_even],
-                      ["genus_mass", test_genus_mass],
-                      ["certified_high_rank", test_certified_high_rank],
-                      ["full_rank_enumerated", test_full_rank_enumerated],
-                      ["root_embedding", test_root_embedding],
-                      ["root_free_mass", test_root_free_mass],
-                      ["large_determinants", test_large_determinants]]
+        for eTest in ListTest
         do
-            n_err:=eTest[2](arith);
-            Print("arith=", arith, " test=", eTest[1], " n_error=", n_err, "\n");
-            n_error:=n_error + n_err;
+            Add(ListCase, rec(name:=Concatenation(eTest[1], " ", arith),
+                              test:=eTest[2], arith:=arith));
         od;
     od;
+    for eCase in CI_TierCases("local_density", ListCase)
+    do
+        CI_CaseStart("local_density", eCase.name);
+        n_err:=eCase.test(eCase.arith);
+        Print("arith=", eCase.arith, " test=", eCase.name, " n_error=", n_err, "\n");
+        n_error:=n_error + n_err;
+    od;
+    CI_CaseEnd();
     return n_error;
 end;
 

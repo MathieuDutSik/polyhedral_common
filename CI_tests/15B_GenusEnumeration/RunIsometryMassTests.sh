@@ -17,23 +17,25 @@
 # 1/6 or 1/4, glued to orthogonal ones.
 set -e
 . ./MassPrograms.sh
-. ./QuickMode.sh
+. ./Tiers.sh
+ci_tier_begin isometry_mass
 MAXORD=../../src_genera/GENUS_MaximalOrder
 
 # The maximal orders (MaximalOrders.h) of the orders Z[x] / (f): the
 # discriminant of the field
-grep -v '^#' maximal_order_tests.txt | while read -r f disc; do
+while read -r f disc; do
     [ -z "$f" ] && continue
+    ci_skip maximal_order "$f" && continue
     out=$($MAXORD $f 2>/dev/null)
     if [ "${out##* }" != "$disc" ]; then
         echo "ERROR: the maximal order of Z[x] / ($f) gave '$out', expected $disc" >&2
         exit 1
     fi
-done
+done < <(grep -v '^#' maximal_order_tests.txt)
 echo "--- the maximal orders of $(grep -vc '^#' maximal_order_tests.txt) orders have the discriminants of their fields ---"
 
 mass_case() {
-    is_slow_case mass_case "$1" "$2" && return 0
+    ci_skip mass_case "$@" && return 0
     lat=$1
     isom=$2
     expected=$3
@@ -53,7 +55,7 @@ mass_case() {
 }
 
 check_case() {
-    is_slow_case check_case "$1" "$2" && return 0
+    ci_skip check_case "$@" && return 0
     lat=$1
     isom=$2
     echo "--- check of ($lat, $isom) ---"
@@ -108,6 +110,7 @@ check_case E6 E6_g24
 # to be all of them. Here for D5_g5 and E6_g24, and for the isometry of
 # order 19 of the determinant-30 genus (rank 19, glue Z/19).
 image_case() {
+    ci_skip image_case "$@" && return 0
     lat=$1
     isom=$2
     expected=$3
@@ -130,6 +133,7 @@ image_case det30_L557 det30_g19 1/38
 # number 695 for 47), a power of 2 (the dyadic prime), composite d (no
 # ramified prime) and rank two.
 herm_case() {
+    ci_skip herm_case "$@" && return 0
     d=$1
     m=$2
     key=$3
@@ -148,6 +152,7 @@ herm_case() {
 # 9.3 10^10 in the determinant, and the ramified prime of Q(zeta_7) and
 # Q(zeta_9) in rank 2.
 herm_lattice_case() {
+    ci_skip herm_lattice_case "$@" && return 0
     name=$1
     d=$2
     expected=$3
@@ -178,6 +183,7 @@ herm_lattice_case dy37 16 28824005/32
 # 3), Q(i, sqrt 5) (dyadic, residue field F_4), and Q(sqrt 5, sqrt -7),
 # where 2 is a common index divisor.
 hab_case() {
+    ci_skip hab_case "$@" && return 0
     tag=$1
     n=$2
     H=$3
@@ -223,6 +229,7 @@ hab_case c31i_one2 124 89 63/8
 # (local_mass): odd primes ramified or split, the dyadic primes unramified
 # (Cho) and ramified (maximal, modular, chain) over 2.
 quad_case() {
+    ci_skip quad_case "$@" && return 0
     tag=$1
     n=$2
     H=$3
@@ -259,7 +266,7 @@ quad_case s17s33m3 561 2,25 3645/16
 # The masses of quadratic lattices over totally real abelian fields, as
 # given by Hecke.jl (mass), with E = K(sqrt D) for the even ranks.
 quadmass_case() {
-    is_slow_case quadmass_case "$1" "$2" && return 0
+    ci_skip quadmass_case "$@" && return 0
     tag=$1
     n=$2
     H=$3
@@ -343,6 +350,7 @@ quadmass_case z16pdybem4b 16 1 365/32
 # the latter skipped when the programs are built without flint
 # (make ENABLE_FLINT_SUPPORT=1)
 quadmass_method_case() {
+    ci_skip quadmass_method_case "$@" && return 0
     method=$1
     tag=$2
     n=$3
@@ -382,7 +390,7 @@ herm_case 16 2 standard_mass 5/768
 # reflection, and two orthogonal reflections of the genus of determinant
 # 25. The masses are those closed by GENUS_EnumerateIsometry from one seed.
 group_mass_case() {
-    is_slow_case group_mass_case "$1" "$2" && return 0
+    ci_skip group_mass_case "$@" && return 0
     lat=$1
     gens=$2
     expected=$3
@@ -555,6 +563,7 @@ group_mass_case A4x4 C5 13/720000
 for c in "A2x4w6 1/2" "A2x4w3 1/6" "A2x4s5 1" "A2x4s5b 1/2" "A2x4s13 7/2" \
          "A2x4s2 1/2"; do
     set -- $c
+    ci_skip G48_15_loop "$@" && continue
     echo "--- mass of (G48_15 on $1), expecting $2 ---"
     out=$(isometry_mass GramFile=isom_G48_15_$1.txt GeneratorsFile=isom_G48_15_$1_G.txt 2>/dev/null)
     mass=$(echo "$out" | sed -n 's/^  mass:=\(.*\));$/\1/p')
@@ -571,7 +580,7 @@ done
 # GENUS_EnumerateIsometry (1 and 5 classes).
 for c in "G80_15 G80_15_G 1/2" "G80_15_s3 G80_15_s3_G 5/2"; do
     set -- $c
-    is_slow_case G80_loop "$1" "$2" && continue
+    ci_skip G80_loop "$@" && continue
     echo "--- mass of ($1, <G>) over Q(sqrt 5), expecting $3 ---"
     out=$(isometry_mass GramFile=isom_$1.txt GeneratorsFile=isom_$2.txt 2>/dev/null)
     mass=$(echo "$out" | sed -n 's/^  mass:=\(.*\));$/\1/p')
@@ -590,7 +599,7 @@ done
 # primes.
 for c in "G48_1_s2 G48_1_s2_G 1/16"; do
     set -- $c
-    is_slow_case G48_1_loop "$1" "$2" && continue
+    ci_skip G48_1_loop "$@" && continue
     echo "--- mass of ($1, <G>), Schur index 2 over a CM center, expecting $3 ---"
     out=$(isometry_mass GramFile=isom_$1.txt GeneratorsFile=isom_$2.txt 2>/dev/null)
     mass=$(echo "$out" | sed -n 's/^  mass:=\(.*\));$/\1/p')
@@ -609,7 +618,7 @@ done
 for c in "G 1/48" "R2w3w6_G 1/12" "R2w6w6_G 1/4" "R2w3w3_G 1/72" \
          "R2w6s5_G 15"; do
     set -- $c
-    is_slow_case G48_15_rank2_loop "$1" "$2" && continue
+    ci_skip G48_15_rank2_loop "$@" && continue
     lat=isom_G48_15.txt
     if [ "$1" != "G" ]; then
         lat=isom_G48_15_${1%_G}.txt
@@ -629,6 +638,7 @@ group_mass_case IcoE8w G 1/18662400
 # ratios are integers but not 1, as (g, tau) and (g, g tau) generate the
 # same group.
 group_check_case() {
+    ci_skip group_check_case "$@" && return 0
     lat=$1
     isom=$2
     echo "--- group check of ($lat, $isom) ---"
@@ -660,4 +670,5 @@ mass_case lit_E8x3 lit_i_E8x3 589874455867/1974522179663953920
 mass_case lit_Ls lit_w_Ls 705203027519/49651534371225600
 
 echo "All isometry mass tests passed"
+ci_tier_end
 touch CI_CONCLUSION

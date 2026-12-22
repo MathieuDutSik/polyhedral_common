@@ -29,9 +29,10 @@ end;
 
 FullTest:=function()
     local ListCase, use_mpi, eCase, R, R2, operators;
-    ListCase:=ReadAsFunction("hermitian_cases.g")();
+    ListCase:=CI_TierCases("hermitian_amf", ReadAsFunction("hermitian_cases.g")());
     use_mpi:=not (IsBound(GAPInfo.SystemEnvironment.AMF_MPI) and GAPInfo.SystemEnvironment.AMF_MPI = "0");
     for eCase in ListCase do
+        CI_CaseStart("hermitian_amf", eCase.name);
         Print("Case ", eCase.name, "\n");
         R:=get_hermitian_algebraic_modular_forms(eCase.field, eCase.symbol, eCase.primes, eCase.level);
         if is_error(R) then
@@ -90,6 +91,7 @@ FullTest:=function()
 end;
 
 result:=FullTest();
+CI_CaseEnd();
 CI_Decision_Reset();
 if result<>true then
     # Error case

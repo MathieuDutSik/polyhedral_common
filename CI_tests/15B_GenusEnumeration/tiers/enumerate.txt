@@ -1,0 +1,20 @@
+# name	tier	sel	seconds: the cases of enumerate by their time under the SANITY_CHECK build (MakeTiers.py)
+run_case E8 1	10sec	a	0.7
+run_case rank8_det9 2	10sec	a	0.1
+run_case rank8_det25 3	10sec	a	0.2
+run_case I12_odd 3	10sec	a	0.3
+run_case spinor_two 3	10sec	a	0.1
+run_case spinor_two_jumps 3	10sec	a	0.0
+run_case spinor_four_jumps 38	10sec	a	9.6
+spinor_disconnected	10sec	a	0.0
+run_case_no_mass E8 1	10sec	a	0.1
+run_case_no_mass rank8_det25 3	10sec	a	0.2
+run_case_no_mass I12_odd 3	10sec	a	2.6
+run_case_no_mass spinor_two 3	10sec	a	0.1
+run_case_no_mass spinor_two_jumps 3	10sec	a	0.1
+run_case_no_mass spinor_four_jumps 38	30sec	a	23.6
+run_case_no_mass spinor_disconnected 1 false	10sec	a	0.1
+spinor_genera	10sec	a	0.4
+invalid_symbols	10sec	a	0.2
+invalid_fields	10sec	a	0.5
+large_primes	10sec	a	1.2

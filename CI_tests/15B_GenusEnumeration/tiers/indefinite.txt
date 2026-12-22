@@ -1,0 +1,16 @@
+# name	tier	sel	seconds: the cases of indefinite by their time under the SANITY_CHECK build (MakeTiers.py)
+Hecke.jl, signature (2,1), det -128	10sec	a	0.7
+Hecke.jl, signature (2,1), det -250	10sec	a	0.0
+Hecke.jl, signature (2,1), det -256	10sec	a	0.0
+Hecke.jl, signature (1,2), det 128	10sec	a	0.0
+Hecke.jl, signature (1,2), det 250	10sec	a	0.0
+Hecke.jl, signature (1,2), det 256	10sec	a	0.0
+T = diag(1, -P^2, P^4), P = 17*89	10sec	a	0.0
+Y = diag(1, -P^2, P^4), P = 17*89*409	10sec	a	0.0
+diag(1, -17^2, 17^4, -17^6)	10sec	a	0.0
+diag(1, -P^2, P^4, -P^6), P = 17*89	10sec	a	0.0
+T doubled, even	10sec	a	0.0
+I_{2,1}	10sec	a	0.0
+I_{2,2}	10sec	a	0.0
+diag(1, -P^2, P^4, -1, 1)	10sec	a	0.0
+II_{9,1} = E8 + U	10sec	a	0.0

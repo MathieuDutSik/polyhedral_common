@@ -15,10 +15,12 @@
 # - D4+D4 with 1 and with -1, determinant 1: glue (Z/2)^4, one class.
 # In every case all the genera must close their mass: complete = true.
 set -e
-. ./QuickMode.sh
+. ./Tiers.sh
+ci_tier_begin glue
 BIN=../../src_genera/GENUS_GlueIsometry
 
 glue_case() {
+    ci_skip glue_case "$@" && return 0
     l1=$1
     i1=$2
     l2=$3
@@ -55,6 +57,7 @@ glue_case D4D4 D4D4_id D4D4 D4D4_mI 1 1 1
 # in GAP (W(E8) for E8; the two classes A2^4 and its neighbour of
 # determinant 81).
 invol_case() {
+    ci_skip invol_case "$@" && return 0
     lat=$1
     r=$2
     expected=$3
@@ -89,6 +92,7 @@ invol_case A2x4 7 13/82944
 # 1 / |O(Lambda)| over the classes Lambda of the genus and the elements of
 # O(Lambda) of that char poly (GAP).
 herm_case() {
+    ci_skip herm_case "$@" && return 0
     lat=$1
     d=$2
     b=$3
@@ -125,37 +129,45 @@ herm_case A2x4 3 4 0 19/31104
 # The genera of even lattices of rank n and determinant d against
 # SageMath, for n <= 8 and d <= 64
 TSE=../../src_genera/GENUS_GenusSymbols
-ours=$(for n in 1 2 3 4 5 6 7 8; do $TSE count $n 1 64; done)
-if [ "$ours" != "$(grep -v '^#' genus_symbol_counts_sage.txt)" ]; then
-    echo "ERROR: the numbers of genera differ from those of SageMath" >&2
-    exit 1
+if ! ci_skip genus_symbol_counts; then
+    ours=$(for n in 1 2 3 4 5 6 7 8; do $TSE count $n 1 64; done)
+    if [ "$ours" != "$(grep -v '^#' genus_symbol_counts_sage.txt)" ]; then
+        echo "ERROR: the numbers of genera differ from those of SageMath" >&2
+        exit 1
+    fi
+    echo "--- the numbers of genera of 512 (rank, determinant) agree with SageMath ---"
 fi
-echo "--- the numbers of genera of 512 (rank, determinant) agree with SageMath ---"
-ours=$(for n in 1 2 3 4 5 6 7 8; do $TSE countodd $n 1 64; done)
-if [ "$ours" != "$(grep -v '^#' genus_symbol_counts_odd_sage.txt)" ]; then
-    echo "ERROR: the numbers of odd genera differ from those of SageMath" >&2
-    exit 1
+if ! ci_skip genus_symbol_counts_odd; then
+    ours=$(for n in 1 2 3 4 5 6 7 8; do $TSE countodd $n 1 64; done)
+    if [ "$ours" != "$(grep -v '^#' genus_symbol_counts_odd_sage.txt)" ]; then
+        echo "ERROR: the numbers of odd genera differ from those of SageMath" >&2
+        exit 1
+    fi
+    echo "--- the numbers of odd genera of 512 (rank, determinant) agree with SageMath ---"
 fi
-echo "--- the numbers of odd genera of 512 (rank, determinant) agree with SageMath ---"
 
 # The genera of hermitian lattices over Q(zeta_d) / Q(zeta_d)^+ against
 # hermitian_genera of Hecke.jl (HermitianGenusCounts.jl), d = 4, 8, 16 (a
 # dyadic ramified prime) included
 THP=../../src_genera/GENUS_HermitianPieces
-ours=$(grep -v '^#' hermitian_genus_counts_hecke.txt | while read -r d b N c; do $THP genera $d $b $N 2>/dev/null; done)
-theirs=$(grep -v '^#' hermitian_genus_counts_hecke.txt | awk '{print $1, $2, $3, $4}')
-if [ "$ours" != "$theirs" ]; then
-    echo "ERROR: the numbers of hermitian genera differ from those of Hecke" >&2
-    exit 1
+if ! ci_skip hermitian_genus_counts; then
+    ours=$(grep -v '^#' hermitian_genus_counts_hecke.txt | while read -r d b N c; do $THP genera $d $b $N 2>/dev/null; done)
+    theirs=$(grep -v '^#' hermitian_genus_counts_hecke.txt | awk '{print $1, $2, $3, $4}')
+    if [ "$ours" != "$theirs" ]; then
+        echo "ERROR: the numbers of hermitian genera differ from those of Hecke" >&2
+        exit 1
+    fi
+    echo "--- the numbers of hermitian genera of $(echo "$theirs" | wc -l | tr -d ' ') cases agree with Hecke ---"
 fi
-echo "--- the numbers of hermitian genera of $(echo "$theirs" | wc -l | tr -d ' ') cases agree with Hecke ---"
 # The primes of Q(zeta_d)^+ and their type in Q(zeta_d), from the Dirichlet
 # characters (ScalarAbelianField.h), against the table of the explicit formulas
-if [ "$($THP primes 150 100 2>/dev/null)" != "$(grep -v '^#' hermitian_primes_150_100.txt)" ]; then
-    echo "ERROR: the prime decompositions differ from hermitian_primes_150_100.txt" >&2
-    exit 1
+if ! ci_skip prime_decompositions; then
+    if [ "$($THP primes 150 100 2>/dev/null)" != "$(grep -v '^#' hermitian_primes_150_100.txt)" ]; then
+        echo "ERROR: the prime decompositions differ from hermitian_primes_150_100.txt" >&2
+        exit 1
+    fi
+    echo "--- the prime decompositions of $(grep -vc '^#' hermitian_primes_150_100.txt) cases agree with the formulas ---"
 fi
-echo "--- the prime decompositions of $(grep -vc '^#' hermitian_primes_150_100.txt) cases agree with the formulas ---"
 
 # The pieces of GENUS_HermitianPieces (HermitianLattice.h, without Hecke)
 # against those of Hecke.jl: every genus of each file must be found
@@ -163,8 +175,7 @@ THL=../../src_genera/GENUS_HermitianPieces
 n_cmp=0
 while read -r d b N f; do
     case "$d" in ''|'#'*) continue ;; esac
-    # the quick check compares the first three files only
-    is_slow_case hermitian_pieces_compare all && [ $n_cmp -ge 3 ] && break
+    ci_skip hermitian_pieces "$f" && continue
     r=$($THL compare "$f" "$d" "$b" "$N" 2>/dev/null | tail -1)
     if [ "${r##*missing=}" != "0" ]; then
         echo "ERROR: the hermitian pieces of $f: $r" >&2
@@ -174,5 +185,6 @@ while read -r d b N f; do
 done < hermitian_pieces_compare_ci.txt
 echo "--- the hermitian pieces of $n_cmp files of Hecke are all found ---"
 
+ci_tier_end
 echo "All gluing tests passed"
 touch CI_CONCLUSION

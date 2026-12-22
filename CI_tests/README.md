@@ -68,7 +68,7 @@ whole job adds the installation of the dependencies (nauty, GAP, ...).
   GitHub CI: build and run 7 min, whole job 10 min, 2026-11-13.
 * `15A_LinearProgramming` -- `ci_15A_linear_programming`: Linear programming and LinearDetermineByInequalities.
   GitHub CI: build and run 54 s, whole job 4 min, 2026-11-15.
-* `15B_GenusEnumeration` -- `ci_15B_genus_enumeration`: Genus enumeration by Kneser neighbours, checked by the mass.
+* `15B_GenusEnumeration` -- `ci_15B_genus_enumeration`: Genus enumeration by Kneser neighbours, checked by the mass. The correctness suite of `src_genera`: the SANITY_CHECK build, the cases of the tier `CI_TIER=10sec_a` (`15B_GenusEnumeration/Tiers.sh`, `RunSuite.sh`).
   GitHub CI: build and run 2 min, whole job 3 min, 2026-10-15.
 * `16A_EquivDualDesc` -- `ci_16A_equiv_dual_desc`: Equivariant computation of dual description.
   GitHub CI: build and run 3 min, whole job 6 min, 2026-11-16.
@@ -80,7 +80,8 @@ whole job adds the installation of the dependencies (nauty, GAP, ...).
   GitHub CI: `TestErdahl_centered8` build and run 19 min, whole job 25 min; `TestErdahl_full7` build and run 23 min, whole job 29 min (jobs in parallel), 2026-10-17.
 * `19A_IndefiniteComp` -- `ci_19A_indefinite_comp`: Stabilizers, equivalences and orbits of indefinite forms, on flint.
   GitHub CI: build and run 1.8 h, whole job 1.8 h, 2026-11-19.
-* `19B_AlgebraicModularForms` -- `ci_19B_algebraic_modular_forms`: Hecke matrices of algebraic modular forms.
+* `19B_AlgebraicModularForms` -- `ci_19B_algebraic_modular_forms`: Hecke matrices of algebraic modular forms, the correctness suite as for 15B.
+  Its benchmark suite, with that of 15B, is `ci_genus_benchmark`, run by hand only (no calendar day): the default build, the cases of the tiers `30sec,5min,long`, and the extensive checks on the small cases.
 * `20_Reflective` -- `ci_20_reflective`: Allcock's edgewalk: reflective Lorentzian lattices, their isometries, the 2-dimensional case.
   GitHub CI: build and run 45 min, whole job 48 min, 2026-11-20.
 * `21A_SamplingFacets` -- `ci_21A_sampling_facets`: Sampling facets of polytopes.

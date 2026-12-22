@@ -14,11 +14,12 @@
 # - groups <r, r'> of two orthogonal reflections.
 # In every case the mass must close: complete = true.
 set -e
-. ./QuickMode.sh
+. ./Tiers.sh
+ci_tier_begin enumerate_isometry
 BIN=../../src_genera/GENUS_EnumerateIsometry
 
 run_case() {
-    is_slow_case run_case "$1" "$2" && return 0
+    ci_skip run_case "$@" && return 0
     lat=$1
     isom=$2
     expected=$3
@@ -123,7 +124,7 @@ run_case lit_E8x2 lit_i_E8x2 3
 # canonical form of the graph method; a lattice method that reads the first
 # form only is refused for pairs.
 opt_case() {
-    is_slow_case opt_case "$1" "$2" && return 0
+    ci_skip opt_case "$@" && return 0
     lat=$1
     isom=$2
     expected=$3
@@ -149,20 +150,23 @@ opt_case d25 klein8 6 recognition=canonical canonical_method=graph
 opt_case E8E8 klein16 4 recognition=isomorphism \
          isomorphism_method=plesken_souvignier:zspan_closure \
          automorphism_method=graph
-echo "--- isomorphism_method=weyl_chamber must be refused ---"
-rc=0
-$BIN eiso_E8E8.txt eiso_refl16.txt eiso_mass_refl16.txt Summary stdout \
-     recognition=isomorphism isomorphism_method=weyl_chamber > /dev/null 2>&1 \
-     || rc=$?
-if [ "$rc" != "1" ]; then
-    echo "ERROR: isomorphism_method=weyl_chamber was not refused (exit $rc)" >&2
-    exit 1
+if ! ci_skip refuse_weyl_chamber; then
+    echo "--- isomorphism_method=weyl_chamber must be refused ---"
+    rc=0
+    $BIN eiso_E8E8.txt eiso_refl16.txt eiso_mass_refl16.txt Summary stdout \
+         recognition=isomorphism isomorphism_method=weyl_chamber > /dev/null 2>&1 \
+         || rc=$?
+    if [ "$rc" != "1" ]; then
+        echo "ERROR: isomorphism_method=weyl_chamber was not refused (exit $rc)" >&2
+        exit 1
+    fi
 fi
 
 # The module neighbors at p = 2, for groups of odd order on lattices of odd
 # determinant: F21 on A8 and on A6^3, at the prime 2 alone; and the prime 2
 # refused for a group of even order (S3 = W(A2) on E8+E8)
 p2_case() {
+    ci_skip p2_case "$@" && return 0
     lat=$1
     isom=$2
     expected=$3
@@ -179,13 +183,15 @@ p2_case() {
 }
 p2_case A8 F21A8 2
 p2_case A6x3 F21x3 2
-echo "--- (E8E8, S3) at p = 2 must be refused ---"
-rc=0
-$BIN eiso_E8E8.txt eiso_S3.txt eiso_mass_S3.txt Summary stdout 2 1 \
-     > /dev/null 2>&1 || rc=$?
-if [ "$rc" != "1" ]; then
-    echo "ERROR: p = 2 was not refused for S3 (exit $rc)" >&2
-    exit 1
+if ! ci_skip refuse_p2_S3; then
+    echo "--- (E8E8, S3) at p = 2 must be refused ---"
+    rc=0
+    $BIN eiso_E8E8.txt eiso_S3.txt eiso_mass_S3.txt Summary stdout 2 1 \
+         > /dev/null 2>&1 || rc=$?
+    if [ "$rc" != "1" ]; then
+        echo "ERROR: p = 2 was not refused for S3 (exit $rc)" >&2
+        exit 1
+    fi
 fi
 
 # The exit status: a target mass that the seed alone exceeds must stop the
@@ -193,6 +199,7 @@ fi
 # at the single prime 2 with status 2 (incomplete), so that neither can pass
 # for a complete enumeration.
 status_case() {
+    ci_skip status_case "$@" && return 0
     lat=$1
     isom=$2
     massfile=$3
@@ -212,5 +219,6 @@ status_case() {
 status_case E8E8 mI16 eiso_mass_wrong_tiny.txt 2 3 "mass exceeded = true"
 status_case d25 mI8 eiso_mass_mI8_double.txt 2 2 "complete = false"
 
+ci_tier_end
 echo "All isometry enumeration tests passed"
 touch CI_CONCLUSION

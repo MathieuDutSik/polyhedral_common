@@ -1,0 +1,22 @@
+# name	tier	sel	seconds: the cases of local_density by their time under the SANITY_CHECK build (MakeTiers.py)
+bernoulli gmp	10sec	a	0.0
+generalized_bernoulli gmp	10sec	a	0.5
+euler_value gmp	10sec	a	0.3
+generic_part gmp	10sec	a	0.4
+siegel_series gmp	10sec	a	0.2
+alpha_unimodular gmp	10sec	a	0.1
+representation_numbers gmp	30sec	a	19.9
+rank_one_density gmp	10sec	a	1.7
+unit_chain gmp	10sec	a	1.0
+certified_mass_ratio gmp	10sec	a	0.2
+enumerated_genera gmp	10sec	a	8.6
+reduction_vs_counting gmp	long	a	325.9
+overlattice_vs_brute_force gmp	30sec	a	18.4
+overlattice_vs_reduction gmp	10sec	a	0.9
+certified_mass_ratio_even gmp	10sec	a	0.2
+genus_mass gmp	10sec	a	4.1
+certified_high_rank gmp	10sec	a	4.0
+full_rank_enumerated gmp	5min	a	264.3
+root_embedding gmp	30sec	a	14.2
+root_free_mass gmp	5min	a	56.4
+large_determinants gmp	long	a	647.3

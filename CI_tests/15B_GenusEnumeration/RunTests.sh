@@ -11,6 +11,8 @@
 #
 # The expected class numbers come from Hecke and DefLatDB.
 set -e
+. ./Tiers.sh
+ci_tier_begin enumerate
 BIN=../../src_genera/GENUS_Enumerate
 
 # The namelist of a case: its DATA and METHOD blocks (name.nml) and a SYSTEM
@@ -29,6 +31,7 @@ run_nml() {
 # sum of the 1/|Aut| must be the mass. With a third argument "false", the
 # prime does not connect the genus and it must not be reported as complete.
 run_case_no_mass() {
+    ci_skip run_case_no_mass "$@" && return 0
     name=$1
     expected=$2
     complete_expected=${3:-true}
@@ -52,6 +55,7 @@ run_case_no_mass() {
 }
 
 run_case() {
+    ci_skip run_case "$@" && return 0
     name=$1
     expected=$2
     echo "--- $name (expecting $expected classes) ---"
@@ -107,14 +111,16 @@ run_case spinor_four_jumps 38
 # report the enumeration as INCOMPLETE. Reporting completeness here, or
 # looping, would mean the mass certificate is not doing its job, and every
 # result of the program rests on that certificate.
-echo "--- spinor_disconnected (expecting complete = false) ---"
-out=$(run_nml spinor_disconnected)
-echo "$out"
-complete=$(echo "$out" | sed -n 's/^complete = //p')
-if [ "$complete" != "false" ]; then
-    echo "ERROR: a genus missing a spinor genus was reported as" \
-         "complete=$complete" >&2
-    exit 1
+if ! ci_skip spinor_disconnected; then
+    echo "--- spinor_disconnected (expecting complete = false) ---"
+    out=$(run_nml spinor_disconnected)
+    echo "$out"
+    complete=$(echo "$out" | sed -n 's/^complete = //p')
+    if [ "$complete" != "false" ]; then
+        echo "ERROR: a genus missing a spinor genus was reported as" \
+             "complete=$complete" >&2
+        exit 1
+    fi
 fi
 
 # Without the mass: the same genera, even and odd, at one prime and with jump
@@ -134,30 +140,34 @@ run_case_no_mass spinor_disconnected 1 false
 # 32 I_3, and of diag(32, 32, 128), have the spinor norm 3, so there is one
 # spinor genus where the first component alone would leave two. In the third
 # one no four scales have three dimensions and there are two spinor genera.
-echo "--- spinor_genera ---"
-out=$(../../src_genera/GENUS_SpinorGenera list spinor_genera_list.txt 2>/dev/null)
-echo "$out"
-if [ "$out" != "$(cat spinor_genera_expected.txt)" ]; then
-    echo "ERROR: wrong numbers of spinor genera, expected:" >&2
-    cat spinor_genera_expected.txt >&2
-    exit 1
+if ! ci_skip spinor_genera; then
+    echo "--- spinor_genera ---"
+    out=$(../../src_genera/GENUS_SpinorGenera list spinor_genera_list.txt 2>/dev/null)
+    echo "$out"
+    if [ "$out" != "$(cat spinor_genera_expected.txt)" ]; then
+        echo "ERROR: wrong numbers of spinor genera, expected:" >&2
+        cat spinor_genera_expected.txt >&2
+        exit 1
+    fi
 fi
 
 # The genus symbols that no lattice has, or that cannot be read, one per line
 # of invalid_symbols.txt: each must be refused by the parsing, with its
 # message and the exit status 1 (a crash has another one).
-echo "--- invalid_symbols ---"
-while read -r symbol; do
-    status=0
-    out=$(../../src_genera/GENUS_SpinorGenera symbol "$symbol" 2>&1) || status=$?
-    if [ "$status" != 1 ] || ! echo "$out" | grep -q "^GSYM:"; then
-        echo "ERROR: the invalid symbol $symbol is not refused, status" \
-             "$status:" >&2
-        echo "$out" >&2
-        exit 1
-    fi
-    echo "$out" | grep "^GSYM:"
-done < invalid_symbols.txt
+if ! ci_skip invalid_symbols; then
+    echo "--- invalid_symbols ---"
+    while read -r symbol; do
+        status=0
+        out=$(../../src_genera/GENUS_SpinorGenera symbol "$symbol" 2>&1) || status=$?
+        if [ "$status" != 1 ] || ! echo "$out" | grep -q "^GSYM:"; then
+            echo "ERROR: the invalid symbol $symbol is not refused, status" \
+                 "$status:" >&2
+            echo "$out" >&2
+            exit 1
+        fi
+        echo "$out" | grep "^GSYM:"
+    done < invalid_symbols.txt
+fi
 
 # The fields that GENUS_HermitianEnumerate must refuse, one per line of
 # invalid_fields.txt: the polynomial of theta, the image of theta by the
@@ -165,40 +175,47 @@ done < invalid_symbols.txt
 # with the identity, the product (x^2 + 1)(x^2 + 4) with theta -> -theta).
 # The exit status must be 1, a crash or a run that does not end giving
 # another one.
-echo "--- invalid_fields ---"
-while IFS='|' read -r poly conj message; do
-    printf '&DATA\n FieldPolynomial = %s\n FieldConjugate = %s\n GenusSymbol = "m=2"\n/\n\n&SYSTEM\n OutFile = "stderr"\n/\n' \
-        "$poly" "$conj" > $TMPD/field.nml
-    status=0
-    out=$(../../src_genera/GENUS_HermitianEnumerate $TMPD/field.nml 2>&1) || status=$?
-    if [ "$status" != 1 ] || ! echo "$out" | grep -qF "$message"; then
-        echo "ERROR: the field $poly / $conj is not refused with" \
-             "\"$message\", status $status:" >&2
-        echo "$out" >&2
-        exit 1
-    fi
-    echo "$poly: $message"
-done < invalid_fields.txt
+if ! ci_skip invalid_fields; then
+    echo "--- invalid_fields ---"
+    while IFS='|' read -r poly conj message; do
+        printf '&DATA\n FieldPolynomial = %s\n FieldConjugate = %s\n GenusSymbol = "m=2"\n/\n\n&SYSTEM\n OutFile = "stderr"\n/\n' \
+            "$poly" "$conj" > $TMPD/field.nml
+        status=0
+        out=$(../../src_genera/GENUS_HermitianEnumerate $TMPD/field.nml 2>&1) || status=$?
+        if [ "$status" != 1 ] || ! echo "$out" | grep -qF "$message"; then
+            echo "ERROR: the field $poly / $conj is not refused with" \
+                 "\"$message\", status $status:" >&2
+            echo "$out" >&2
+            exit 1
+        fi
+        echo "$poly: $message"
+    done < invalid_fields.txt
+fi
 
 # The quadratic lattices over a totally real field (RunQuadraticEnumeration.sh)
+# its cases are timed by the script itself
+ci_close
 echo "--- quadratic_enumeration ---"
 bash RunQuadraticEnumeration.sh
 
 # A lattice in each genus of a determinant with a prime above 2^32, whose
 # symbol must be the given one (3 * 4294967311).
-echo "--- large_primes ---"
-for spec in "list 4" "listodd 3"; do
-    read -r mode rank <<< "$spec"
-    out=$(../../src_genera/GENUS_GenusSymbols "$mode" "$rank" 12884901933 build \
-          2>/dev/null)
-    echo "$out"
-    n_genus=$(echo "$out" | grep -c .)
-    n_built=$(echo "$out" | grep -c " built$" || true)
-    if [ "$n_built" = 0 ] || [ "$n_built" != "$n_genus" ]; then
-        echo "ERROR: $n_built lattices built for $n_genus genera" >&2
-        exit 1
-    fi
-done
+if ! ci_skip large_primes; then
+    echo "--- large_primes ---"
+    for spec in "list 4" "listodd 3"; do
+        read -r mode rank <<< "$spec"
+        out=$(../../src_genera/GENUS_GenusSymbols "$mode" "$rank" 12884901933 build \
+              2>/dev/null)
+        echo "$out"
+        n_genus=$(echo "$out" | grep -c .)
+        n_built=$(echo "$out" | grep -c " built$" || true)
+        if [ "$n_built" = 0 ] || [ "$n_built" != "$n_genus" ]; then
+            echo "ERROR: $n_built lattices built for $n_genus genera" >&2
+            exit 1
+        fi
+    done
+fi
 
+ci_tier_end
 echo "All genus enumeration tests passed"
 touch CI_CONCLUSION
