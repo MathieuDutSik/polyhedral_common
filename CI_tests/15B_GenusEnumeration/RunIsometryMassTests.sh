@@ -669,6 +669,36 @@ mass_case lit_E8x2 lit_i_E8x2 61/35672555520
 mass_case lit_E8x3 lit_i_E8x3 589874455867/1974522179663953920
 mass_case lit_Ls lit_w_Ls 705203027519/49651534371225600
 
+# A lattice over any number field with involution (field = order, the
+# description file cm_tag.txt, MassOfOrderLattice): the masses must be
+# those of the other formulas, which the SANITY build computes too and
+# compares (Conway-Sloane over Z, the abelian characters with n > 0):
+# <1, 1, 1, 2> over Z (1/96), <1, 1, 1, 3> over Q(sqrt 5) with its local
+# factors (1/40), <1, 1, 1, 2> over the cubic field of discriminant 229,
+# not abelian (661/48, closed by RunQuadraticEnumeration.sh), and the
+# Hermitian I_2 over Z[i], one class with |Aut| = 32.
+order_mass_case() {
+    ci_skip order_mass_case "$@" && return 0
+    tag=$1
+    output=$2
+    expected=$3
+    shift 3
+    out=$(component_mass field=order output=$output LatticeFile=cm_${tag}.txt "$@" \
+              2>/dev/null)
+    echo "--- the lattice $tag ($output $*): $out ---"
+    if [ "$out" != "$expected" ]; then
+        echo "ERROR: the lattice $tag gave $out, expected $expected" >&2
+        exit 1
+    fi
+}
+order_mass_case d1d1112 mass 'return rec(mass:=1/96, origin:="totally real field");'
+order_mass_case d1d1112 local_factors 'return rec(mass:=1/96, origin:="totally real field", local_mass:=1/2, factors:=[[2, 1/2]]);'
+order_mass_case s5d1113 local_factors 'return rec(mass:=1/40, origin:="abelian field", local_mass:=1/4, factors:=[[2, 1/2], [3, 1/2], [5, 1]]);' n=5 H=1
+order_mass_case s5d1113 mass 'return rec(mass:=1/40, origin:="totally real field");'
+order_mass_case d3d1112 local_factors 'return rec(mass:=661/48, origin:="totally real field", local_mass:=1/4, factors:=[[2, 1/4], [229, 1]]);'
+order_mass_case gI2 mass 'return rec(mass:=1/32, origin:="exact, abelian field");' n=4 H=1
+order_mass_case gI2 mass 'return rec(mass:=1/32, origin:="standard mass from numerical L-values");'
+
 echo "All isometry mass tests passed"
 ci_tier_end
 touch CI_CONCLUSION

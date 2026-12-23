@@ -1,195 +1,202 @@
 # name	tier	sel	seconds: the cases of isometry_mass by their time under the SANITY_CHECK build (MakeTiers.py)
-maximal_order -5,0,1	10sec	a	0.6
+maximal_order -5,0,1	10sec	a	0.1
 maximal_order 3,0,1	10sec	a	0.0
 maximal_order 16,0,1	10sec	a	0.0
 maximal_order -2,0,0,1	10sec	a	0.0
 maximal_order 8,-2,1,1	10sec	a	0.0
-maximal_order 1,0,0,1,0,0,1	10sec	a	0.0
+maximal_order 1,0,0,1,0,0,1	10sec	a	0.1
 maximal_order 1,0,-10,0,1	10sec	a	0.0
-maximal_order 16,8,4,2,1	10sec	a	0.0
-mass_case A1A1 swap 1/4	10sec	a	0.5
+maximal_order 16,8,4,2,1	10sec	a	0.1
+mass_case A1A1 swap 1/4	10sec	a	0.1
 mass_case E8 minusI 1/696729600	10sec	a	0.1
-mass_case E8 refl 1/5806080	10sec	a	0.0
-mass_case E8 E8_inv2 1/184320	10sec	a	0.0
+mass_case E8 refl 1/5806080	10sec	a	0.1
+mass_case E8 E8_inv2 1/184320	10sec	a	0.1
 mass_case E8 E8_inv3 1/18432	10sec	a	0.1
 mass_case E8E8_16 swap16 1/1393459200	30sec	a	19.1
-check_case A2A2 A2A2_inv2	10sec	a	0.1
-check_case D4 D4_inv1	10sec	a	0.1
-check_case D4 D4_inv2	10sec	a	0.2
-check_case D5 D5_inv2	10sec	a	0.6
-check_case A2 A2_w01	10sec	a	0.0
-check_case D4 D4_w01	10sec	a	0.1
-check_case D4 D4_w012	10sec	a	0.2
-check_case D4 D4_w0123	10sec	a	0.2
+check_case A2A2 A2A2_inv2	10sec	a	0.2
+check_case D4 D4_inv1	10sec	a	0.3
+check_case D4 D4_inv2	10sec	a	0.3
+check_case D5 D5_inv2	10sec	a	1.3
+check_case A2 A2_w01	10sec	a	0.1
+check_case D4 D4_w01	10sec	a	0.3
+check_case D4 D4_w012	10sec	a	0.4
+check_case D4 D4_w0123	10sec	a	0.3
 check_case E6 E6_w01	30sec	a	24.6
-check_case D5 D5_g5	10sec	a	0.7
+check_case D5 D5_g5	10sec	a	1.3
 check_case E6 E6_g24	5min	a	31.0
-image_case D5 D5_g5 1/64	10sec	a	0.0
-image_case E6 E6_g24 1/144	10sec	a	0.0
-image_case det30_L557 det30_g19 1/38	10sec	a	0.1
+image_case D5 D5_g5 1/64	10sec	a	0.1
+image_case E6 E6_g24 1/144	10sec	a	0.1
+image_case det30_L557 det30_g19 1/38	10sec	a	0.2
 herm_lattice_case cases7 12 52486783453/384	10sec	a	0.1
-herm_lattice_case cases12 15 1244881/900	10sec	a	0.1
+herm_lattice_case cases12 15 1244881/900	10sec	a	0.2
 herm_lattice_case ram11 7 691590/49	10sec	a	0.1
 herm_lattice_case ram15 9 1200500/81	10sec	a	0.1
-herm_lattice_case dy21 8 1741/96	10sec	a	0.0
+herm_lattice_case dy21 8 1741/96	10sec	a	0.1
 herm_lattice_case dy10 4 1333/16	10sec	a	0.1
-herm_lattice_case dy37 16 28824005/32	10sec	a	0.1
-hab_case q7r3 7 1,2,4 4802/3	10sec	a	0.5
-hab_case q15r3 15 1,2,4,8 426720	10sec	a	0.0
-hab_case s5m7r2 35 1,4,9,11,16,29 25	10sec	a	0.1
-hab_case s5m7r3 35 1,4,9,11,16,29 257985	10sec	a	0.2
-hab_case q2r3 8 1,3 564375/32	10sec	a	0.0
-hab_case q6r2 24 1,5,7,11 16	10sec	a	0.0
-hab_case i5r2 20 1,9 300	10sec	a	0.1
-hab_case s5m11 55 4 5/12	10sec	a	0.0
-hab_case s13m3 39 4 5/9	10sec	a	0.1
+herm_lattice_case dy37 16 28824005/32	10sec	a	0.3
+hab_case q7r3 7 1,2,4 4802/3	10sec	a	0.8
+hab_case q15r3 15 1,2,4,8 426720	10sec	a	0.1
+hab_case s5m7r2 35 1,4,9,11,16,29 25	10sec	a	0.2
+hab_case s5m7r3 35 1,4,9,11,16,29 257985	10sec	a	0.3
+hab_case q2r3 8 1,3 564375/32	10sec	a	0.1
+hab_case q6r2 24 1,5,7,11 16	10sec	a	0.1
+hab_case i5r2 20 1,9 300	10sec	a	0.2
+hab_case s5m11 55 4 5/12	10sec	a	0.1
+hab_case s13m3 39 4 5/9	10sec	a	0.2
 hab_case s17m1 68 9 3/4	10sec	a	0.1
 hab_case s17m2 136 9,19 1950	10sec	a	0.1
-hab_case s5m19 95 4 500	10sec	a	0.1
-hab_case c13one2 13 1,3,9 7/24	10sec	a	0.0
-hab_case c13neg2 13 1,3,9 7/24	10sec	a	0.1
-hab_case c13neg3 13 1,3,9 111/208	10sec	a	0.2
-hab_case c31i_one1 124 89 1/4	10sec	a	0.0
-hab_case c31i_one2 124 89 63/8	10sec	a	5.0
-quad_case s5m2 5 1 9/2	10sec	a	0.0
-quad_case z7pm4 7 1 1183	10sec	a	0.1
-quad_case z15pm4 15 1 19113046875/2	10sec	a	0.2
-quad_case z9pm3 9 1 567	10sec	a	0.0
+hab_case s5m19 95 4 500	10sec	a	0.2
+hab_case c13one2 13 1,3,9 7/24	10sec	a	0.1
+hab_case c13neg2 13 1,3,9 7/24	10sec	a	0.2
+hab_case c13neg3 13 1,3,9 111/208	10sec	a	0.4
+hab_case c31i_one1 124 89 1/4	10sec	a	0.1
+hab_case c31i_one2 124 89 63/8	10sec	a	9.9
+quad_case s5m2 5 1 9/2	10sec	a	0.1
+quad_case z7pm4 7 1 1183	10sec	a	0.2
+quad_case z15pm4 15 1 19113046875/2	10sec	a	0.4
+quad_case z9pm3 9 1 567	10sec	a	0.1
 quad_case s2m4 8 7 8760960	10sec	a	0.1
-quad_case s3m4 12 11 6417840	10sec	a	0.3
-quad_case s2s5m4 40 9,31 74880000000	10sec	a	0.2
-quad_case z16pm4 16 1 5164032	10sec	a	0.1
-quad_case z24pm4 24 1 503884800	10sec	a	0.3
-quad_case z32pm3 32 1 9375024	10sec	a	1.0
+quad_case s3m4 12 11 6417840	10sec	a	0.5
+quad_case s2s5m4 40 9,31 74880000000	10sec	a	0.3
+quad_case z16pm4 16 1 5164032	10sec	a	0.2
+quad_case z24pm4 24 1 503884800	10sec	a	0.5
+quad_case z32pm3 32 1 9375024	10sec	a	1.9
 quad_case s6m2 24 5,19 1/4	10sec	a	0.1
-quad_case s7m3 28 3,9 155370096	10sec	a	0.0
-quad_case s6m2b 24 5,19 1/8	10sec	a	0.2
-quad_case s17s41m2 697 2,21 1	10sec	a	0.4
-quad_case s17s41m3 697 2,21 27720225/16	10sec	a	0.6
-quad_case s17s33m2 561 2,25 1/16	10sec	a	0.7
-quad_case s17s33m3 561 2,25 3645/16	10sec	a	0.6
-quadmass_case s5m2 5 1 1	10sec	a	0.0
-quadmass_case s2m2 8 7 45/4	10sec	a	0.0
+quad_case s7m3 28 3,9 155370096	10sec	a	0.1
+quad_case s6m2b 24 5,19 1/8	10sec	a	0.4
+quad_case s17s41m2 697 2,21 1	10sec	a	0.7
+quad_case s17s41m3 697 2,21 27720225/16	10sec	a	1.2
+quad_case s17s33m2 561 2,25 1/16	10sec	a	1.3
+quad_case s17s33m3 561 2,25 3645/16	10sec	a	1.1
+quadmass_case s5m2 5 1 1	10sec	a	0.1
+quadmass_case s2m2 8 7 45/4	10sec	a	0.1
 quadmass_case s3m2 12 11 36	10sec	a	0.1
-quadmass_case z7pm2 7 1 7/4	10sec	a	0.1
-quadmass_case z9pm2 9 1 21/4	10sec	a	0.1
-quadmass_case z15pm2 15 1 75/4	10sec	a	0.1
+quadmass_case z7pm2 7 1 7/4	10sec	a	0.2
+quadmass_case z9pm2 9 1 21/4	10sec	a	0.2
+quadmass_case z15pm2 15 1 75/4	10sec	a	0.2
 quadmass_case z16pm2 16 1 1/8	10sec	a	0.1
-quadmass_case s5m3 5 1 15925/4	10sec	a	0.0
+quadmass_case s5m3 5 1 15925/4	10sec	a	0.1
 quadmass_case z7pm3 7 1 245245/12	10sec	a	0.1
-quadmass_case z16pm3 16 1 5197365/16	10sec	a	0.1
+quadmass_case z16pm3 16 1 5197365/16	10sec	a	0.2
 quadmass_case s5abm2 5 1 1/4	10sec	a	0.1
 quadmass_case s5abm4 5 1 205/32	10sec	a	0.1
 quadmass_case s2abm2 8 7 1/4	10sec	a	0.1
 quadmass_case s2abm4 8 7 205/192	10sec	a	0.1
-quadmass_case q3x54 5 2 1/4	10sec	a	0.0
-quadmass_case q5x250 5 2 3/4	10sec	a	0.0
-quadmass_case s13nabm2 13 4 99/4	10sec	a	0.2
-quadmass_case z15pnabm2 15 1 1/2	10sec	a	1.2
-quadmass_case s5s17m3 85 1,4,9,16,19,21,26,36,49,59,64,66,69,76,81,84 3375/2	10sec	a	0.3
-quadmass_case s13s17m2 221 1,4,9,16,25,30,35,36,38,42,43,49,53,55,64,66,69,77,81,87,94,100,101,103,118,120,121,127,134,140,144,152,155,157,166,168,172,178,179,183,185,186,191,196,205,212,217,220 5	10sec	a	0.4
+quadmass_case q3x54 5 2 1/4	10sec	a	0.1
+quadmass_case q5x250 5 2 3/4	10sec	a	0.1
+quadmass_case s13nabm2 13 4 99/4	10sec	a	0.4
+quadmass_case z15pnabm2 15 1 1/2	10sec	a	1.5
+quadmass_case s5s17m3 85 1,4,9,16,19,21,26,36,49,59,64,66,69,76,81,84 3375/2	10sec	a	0.5
+quadmass_case s13s17m2 221 1,4,9,16,25,30,35,36,38,42,43,49,53,55,64,66,69,77,81,87,94,100,101,103,118,120,121,127,134,140,144,152,155,157,166,168,172,178,179,183,185,186,191,196,205,212,217,220 5	10sec	a	0.7
 quadmass_case s3c31m2 372 1,23,35,47,61,85,95,97,109,157,215,263,275,277,287,311,325,337,349,371 3	30sec	a	15.5
-quadmass_case s2s5dy17m2 40 9,31 3/2	10sec	a	0.1
-quadmass_case z16pdy13m2 16 1 1/2	10sec	a	0.1
-quadmass_case z16pdy17m2 16 1 1	10sec	a	0.1
-quadmass_case s2dy3bm6 8 7 253/768	10sec	a	0.1
-quadmass_case z16pdy3am4 16 1 11795/4	10sec	a	0.2
-quadmass_case z16pdy3bm4 16 1 11795/4	10sec	a	0.2
-quadmass_case z16pdybem4a 16 1 11125/4	10sec	a	0.2
-quadmass_case z16pdybem4b 16 1 365/32	10sec	a	0.2
-quadmass_method_case double s13nabm2 13 4 99/4	10sec	a	0.2
-quadmass_method_case double z15pnabm2 15 1 1/2	10sec	a	0.8
-quadmass_method_case arb s13nabm2 13 4 99/4	10sec	a	0.0
-quadmass_method_case arb z15pnabm2 15 1 1/2	10sec	a	0.0
-herm_case 47 1 mass 695/94	10sec	a	0.1
-herm_case 19 1 mass 1/38	10sec	a	0.0
-herm_case 16 1 mass 1/16	10sec	a	0.0
-herm_case 12 1 mass 1/12	10sec	a	0.0
-herm_case 39 1 mass 1/39	10sec	a	0.0
-herm_case 3 2 standard_mass 1/72	10sec	a	0.0
-herm_case 16 2 standard_mass 5/768	10sec	a	0.0
+quadmass_case s2s5dy17m2 40 9,31 3/2	10sec	a	0.2
+quadmass_case z16pdy13m2 16 1 1/2	10sec	a	0.2
+quadmass_case z16pdy17m2 16 1 1	10sec	a	0.2
+quadmass_case s2dy3bm6 8 7 253/768	10sec	a	0.2
+quadmass_case z16pdy3am4 16 1 11795/4	10sec	a	0.3
+quadmass_case z16pdy3bm4 16 1 11795/4	10sec	a	0.3
+quadmass_case z16pdybem4a 16 1 11125/4	10sec	a	0.3
+quadmass_case z16pdybem4b 16 1 365/32	10sec	a	0.3
+quadmass_method_case double s13nabm2 13 4 99/4	10sec	a	0.3
+quadmass_method_case double z15pnabm2 15 1 1/2	10sec	a	1.5
+quadmass_method_case arb s13nabm2 13 4 99/4	10sec	a	0.1
+quadmass_method_case arb z15pnabm2 15 1 1/2	10sec	a	0.1
+herm_case 47 1 mass 695/94	10sec	a	0.2
+herm_case 19 1 mass 1/38	10sec	a	0.1
+herm_case 16 1 mass 1/16	10sec	a	0.1
+herm_case 12 1 mass 1/12	10sec	a	0.1
+herm_case 39 1 mass 1/39	10sec	a	0.1
+herm_case 3 2 standard_mass 1/72	10sec	a	0.1
+herm_case 16 2 standard_mass 5/768	10sec	a	0.1
 group_mass_case E8E8_16 mIrefl 691/1156946589646848000	10sec	a	0.1
-group_mass_case E8E8_16 klein1 42151/385648863215616000	10sec	a	0.1
+group_mass_case E8E8_16 klein1 42151/385648863215616000	10sec	a	0.2
 group_mass_case E8E8_16 klein2 42151/385648863215616000	10sec	a	0.1
-group_mass_case E8E8_16 c6 691/397303087104000	10sec	a	0.1
-group_mass_case d25 klein 155/9216	10sec	a	0.0
-group_mass_case E8E8_16 S3 691/20659760529408000	10sec	a	0.1
-group_mass_case E8E8_16 S4 691/765176315904000	10sec	a	0.2
-group_mass_case E6diag A2diag 1/12	10sec	a	0.0
-group_mass_case E6x2 A2diag 7/1152	10sec	a	0.3
-group_mass_case E6x3 A2diag 697/124416	10sec	a	1.9
+group_mass_case E8E8_16 c6 691/397303087104000	10sec	a	0.2
+group_mass_case d25 klein 155/9216	10sec	a	0.1
+group_mass_case E8E8_16 S3 691/20659760529408000	10sec	a	0.2
+group_mass_case E8E8_16 S4 691/765176315904000	10sec	a	0.3
+group_mass_case E6diag A2diag 1/12	10sec	a	0.1
+group_mass_case E6x2 A2diag 7/1152	10sec	a	0.5
+group_mass_case E6x3 A2diag 697/124416	10sec	a	3.1
 group_mass_case A6 F21 1/2	10sec	a	0.1
 group_mass_case A8 F21 1/2	10sec	a	0.1
-group_mass_case A6A6 F21 1/8	10sec	a	0.1
-group_mass_case A6x3 F21 1/42	10sec	a	0.6
-group_mass_case A6x4 F21 5/1008	10sec	a	3.1
-group_mass_case E8i C4S5 3/16	10sec	a	9.8
-group_mass_case E8w C3S5 1/12	10sec	a	7.5
+group_mass_case A6A6 F21 1/8	10sec	a	0.3
+group_mass_case A6x3 F21 1/42	10sec	a	1.1
+group_mass_case A6x4 F21 5/1008	10sec	a	5.2
+group_mass_case E8i C4S5 3/16	30sec	a	18.7
+group_mass_case E8w C3S5 1/12	30sec	a	15.2
 group_mass_case qD4x1 Q8 1/24	10sec	a	0.1
-group_mass_case qD4x2 Q8 1/1152	10sec	a	0.2
-group_mass_case qE8h Q8 1/1920	10sec	a	0.2
+group_mass_case qD4x2 Q8 1/1152	10sec	a	0.4
+group_mass_case qE8h Q8 1/1920	10sec	a	0.4
 group_mass_case qZ4 Q8 1/8	10sec	a	0.1
-group_mass_case qE8ico 2I 1/120	10sec	a	0.9
+group_mass_case qE8ico 2I 1/120	10sec	a	1.7
 group_mass_case qD4x4 Q8 17/39813120	5min	a	34.4
 group_mass_case qIcoLam 2I 17/1800	5min	a	182.5
-group_mass_case qE8hD4 Q8 1/46080	10sec	a	1.9
-group_mass_case qD4x3 Q8 1/82944	10sec	a	2.2
-group_mass_case qZ4x2 Q8 1/128	10sec	a	0.4
-group_mass_case qD4A2 QS 1/24	10sec	a	0.2
-group_mass_case qD4A2x2 QS 1/1152	10sec	a	1.6
-group_mass_case qD4W2glue QS 5/64	10sec	a	1.6
-group_mass_case qD4A2W2 QS 5/576	10sec	a	1.4
-group_mass_case qD4Ideal QS 1/6	10sec	a	0.2
-group_mass_case qDic4 Dic 1/16	10sec	a	0.9
-group_mass_case qDic5 Dic 1/20	10sec	a	3.2
-group_mass_case qDic6 Dic 1/24	10sec	a	0.2
-group_mass_case qDic9 Dic 1/36	10sec	a	3.4
+group_mass_case qE8hD4 Q8 1/46080	10sec	a	3.5
+group_mass_case qD4x3 Q8 1/82944	10sec	a	4.1
+group_mass_case qZ4x2 Q8 1/128	10sec	a	0.7
+group_mass_case qD4A2 QS 1/24	10sec	a	0.4
+group_mass_case qD4A2x2 QS 1/1152	10sec	a	2.8
+group_mass_case qD4W2glue QS 5/64	10sec	a	3.0
+group_mass_case qD4A2W2 QS 5/576	10sec	a	2.7
+group_mass_case qD4Ideal QS 1/6	10sec	a	0.4
+group_mass_case qDic4 Dic 1/16	10sec	a	1.8
+group_mass_case qDic5 Dic 1/20	10sec	a	6.1
+group_mass_case qDic6 Dic 1/24	10sec	a	0.5
+group_mass_case qDic9 Dic 1/36	10sec	a	6.5
 group_mass_case qDic7 Dic 1/28	30sec	a	18.5
-group_mass_case bg0007c3 G 1/72	10sec	a	0.2
-group_mass_case bg1235c4 G 1/16	10sec	a	0.3
+group_mass_case bg0007c3 G 1/72	10sec	a	0.3
+group_mass_case bg1235c4 G 1/16	10sec	a	0.5
 group_mass_case bg0555c2 G 403/768	10sec	a	0.1
-group_mass_case bg2129p242 G 1/6	10sec	a	0.0
-group_mass_case bg2141p1441 G 1/24	10sec	a	0.8
-group_mass_case bg0502p192 G 1/16	10sec	a	1.6
-group_mass_case bg0578p72 G 1/6	10sec	a	0.4
+group_mass_case bg2129p242 G 1/6	10sec	a	0.1
+group_mass_case bg2141p1441 G 1/24	10sec	a	1.4
+group_mass_case bg0502p192 G 1/16	10sec	a	2.5
+group_mass_case bg0578p72 G 1/6	10sec	a	0.7
 group_mass_case bg1577p576 G 1/8	30sec	a	12.2
 group_mass_case bg0806p576 G 1/64	30sec	a	14.0
 group_mass_case bg0840c8 G 1/256	30sec	a	16.7
-group_mass_case A10x2 F55 5/24	10sec	a	1.2
-group_mass_case E8E8_16 S3diag2 143/1203948748800	10sec	a	0.1
+group_mass_case A10x2 F55 5/24	10sec	a	2.0
+group_mass_case E8E8_16 S3diag2 143/1203948748800	10sec	a	0.2
 group_mass_case A4A4 D5 1/8	10sec	a	0.1
-group_mass_case E8E8D5 D5 13/921600	10sec	a	5.9
-group_mass_case A4A4A4 D5 1/48	10sec	a	0.1
-group_mass_case E8A4 D5 1/8	10sec	a	0.3
-group_mass_case Ico2 2I 1/28800	10sec	a	4.4
+group_mass_case E8E8D5 D5 13/921600	10sec	a	9.8
+group_mass_case A4A4A4 D5 1/48	10sec	a	0.3
+group_mass_case E8A4 D5 1/8	10sec	a	0.7
+group_mass_case Ico2 2I 1/28800	10sec	a	7.2
 group_mass_case Ico3 2I 67/72576000	30sec	a	18.1
-group_mass_case A4x2 C5 1/200	10sec	a	0.0
-group_mass_case A4x3 C5 1/6000	10sec	a	0.0
+group_mass_case A4x2 C5 1/200	10sec	a	0.1
+group_mass_case A4x3 C5 1/6000	10sec	a	0.1
 group_mass_case A4x4 C5 13/720000	10sec	a	0.1
-G48_15_loop A2x4w6 1/2	10sec	a	0.2
-G48_15_loop A2x4w3 1/6	10sec	a	0.2
-G48_15_loop A2x4s5 1	10sec	a	0.3
-G48_15_loop A2x4s5b 1/2	10sec	a	0.3
-G48_15_loop A2x4s13 7/2	10sec	a	0.4
-G48_15_loop A2x4s2 1/2	10sec	a	0.3
-G80_loop G80_15 G80_15_G 1/2	10sec	a	9.1
+G48_15_loop A2x4w6 1/2	10sec	a	0.4
+G48_15_loop A2x4w3 1/6	10sec	a	0.3
+G48_15_loop A2x4s5 1	10sec	a	0.5
+G48_15_loop A2x4s5b 1/2	10sec	a	0.5
+G48_15_loop A2x4s13 7/2	10sec	a	0.6
+G48_15_loop A2x4s2 1/2	10sec	a	0.4
+G80_loop G80_15 G80_15_G 1/2	30sec	a	13.6
 G80_loop G80_15_s3 G80_15_s3_G 5/2	5min	a	37.1
 G48_1_loop G48_1_s2 G48_1_s2_G 1/16	long	a	483.2
-G48_15_rank2_loop G 1/48	10sec	a	1.5
+G48_15_rank2_loop G 1/48	10sec	a	2.0
 G48_15_rank2_loop R2w3w6_G 1/12	30sec	a	11.9
-G48_15_rank2_loop R2w6w6_G 1/4	10sec	a	3.1
-G48_15_rank2_loop R2w3w3_G 1/72	10sec	a	1.3
-G48_15_rank2_loop R2w6s5_G 15	10sec	a	4.9
+G48_15_rank2_loop R2w6w6_G 1/4	10sec	a	4.2
+G48_15_rank2_loop R2w3w3_G 1/72	10sec	a	1.8
+G48_15_rank2_loop R2w6s5_G 15	10sec	a	6.4
 group_mass_case IcoE8w G 1/18662400	30sec	a	10.3
-group_check_case D4 D4_inv1	10sec	a	0.2
-group_check_case D4 D4_w01	10sec	a	0.1
-group_check_case D5 D5_inv2	10sec	a	1.5
+group_check_case D4 D4_inv1	10sec	a	0.3
+group_check_case D4 D4_w01	10sec	a	0.2
+group_check_case D5 D5_inv2	10sec	a	2.0
 mass_case lit_A2x14 lit_w_A2x14 689532652191539/53623657120923648000	10sec	a	0.2
-mass_case lit_A2x15 lit_w_A2x15 4366489808207046403/965225828176625664000	10sec	a	0.2
-mass_case lit_E8x1 lit_w_E8x1 1/155520	10sec	a	0.0
+mass_case lit_A2x15 lit_w_A2x15 4366489808207046403/965225828176625664000	10sec	a	0.3
+mass_case lit_E8x1 lit_w_E8x1 1/155520	10sec	a	0.1
 mass_case lit_E8x2 lit_w_E8x2 1/48372940800	10sec	a	0.1
-mass_case lit_E8x3 lit_w_E8x3 1032508093/67774344416722944000	10sec	a	0.1
-mass_case lit_E8x1 lit_i_E8x1 1/46080	10sec	a	0.0
-mass_case lit_E8x2 lit_i_E8x2 61/35672555520	10sec	a	0.1
-mass_case lit_E8x3 lit_i_E8x3 589874455867/1974522179663953920	10sec	a	2.4
-mass_case lit_Ls lit_w_Ls 705203027519/49651534371225600	10sec	a	0.1
+mass_case lit_E8x3 lit_w_E8x3 1032508093/67774344416722944000	10sec	a	0.2
+mass_case lit_E8x1 lit_i_E8x1 1/46080	10sec	a	0.1
+mass_case lit_E8x2 lit_i_E8x2 61/35672555520	10sec	a	0.2
+mass_case lit_E8x3 lit_i_E8x3 589874455867/1974522179663953920	10sec	a	2.9
+mass_case lit_Ls lit_w_Ls 705203027519/49651534371225600	10sec	a	0.2
+order_mass_case d1d1112 mass return rec(mass:=1/96, origin:="totally real field");	10sec	a	0.0
+order_mass_case d1d1112 local_factors return rec(mass:=1/96, origin:="totally real field", local_mass:=1/2, factors:=[[2, 1/2]]);	10sec	a	0.0
+order_mass_case s5d1113 local_factors return rec(mass:=1/40, origin:="abelian field", local_mass:=1/4, factors:=[[2, 1/2], [3, 1/2], [5, 1]]); n=5 H=1	10sec	a	0.1
+order_mass_case s5d1113 mass return rec(mass:=1/40, origin:="totally real field");	10sec	a	0.1
+order_mass_case d3d1112 local_factors return rec(mass:=661/48, origin:="totally real field", local_mass:=1/4, factors:=[[2, 1/4], [229, 1]]);	10sec	a	9.2
+order_mass_case gI2 mass return rec(mass:=1/32, origin:="exact, abelian field"); n=4 H=1	10sec	a	0.1
+order_mass_case gI2 mass return rec(mass:=1/32, origin:="standard mass from numerical L-values");	10sec	a	0.1
