@@ -128,6 +128,11 @@ template <typename T>
 SmallGram<T> ReadFieldGram(std::istream &is, int n, NumberField<T> const &K,
                            std::string const &FileIn) {
   int d = K.deg;
+  if (n < 1) {
+    std::cerr << "GENUS_LocalDensity: a Gram matrix over the field of "
+              << "dimension " << n << " in " << FileIn << "\n";
+    throw TerminalException{1};
+  }
   SmallGram<T> G(n, std::vector<ElemE<T>>(n, ElemE<T>(d, T(0))));
   for (int k = 0; k < d; k++) {
     MyMatrix<T> M = ReadSquareMatrixEntries<T>(is, n);

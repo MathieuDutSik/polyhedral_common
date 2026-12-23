@@ -1540,6 +1540,37 @@ test_field_dyadic_over_Q:=function(arith)
     return n_error;
 end;
 
+# The start level of field_counting: S with unit entries and a large
+# elementary divisor, [[2, 1], [1, (1 + 3^e) / 2]] of determinant 3^e at p = 3,
+# T = 2 I_4 over Q. Started at the largest valuation of an entry (0), the
+# counting saw two equal levels before the density was stable and gave 88/81
+# for e = 6, the density being 848/729; started at the largest Jordan scale
+# of S, it is beyond the budget. A value that is not fail must be that of
+# field_density, and field_density that of the reduction formula.
+test_field_counting_start:=function(arith)
+    local T2, ListS, ListD, ListC, ListZ, n_error, i;
+    T2:=2 * IdentityMat(4);
+    ListS:=List([1, 2, 6], e->[[2, 1], [1, (1 + 3^e) / 2]]);
+    ListD:=List(ListS, S->field_record([0, 1], 3, 0, [T2], [S]));
+    ListC:=get_genus_local_density(arith, "field_counting", ListD);
+    ListD:=get_genus_local_density(arith, "field_density", ListD);
+    ListZ:=get_genus_local_density(arith, "reduction",
+        List(ListS, S->Concatenation([3, 4], Flat(T2), [2], Flat(S))));
+    if is_error(ListC) or is_error(ListD) or is_error(ListZ) then
+        return 1;
+    fi;
+    n_error:=0;
+    for i in [1..Length(ListS)]
+    do
+        if ListD[i] <> ListZ[i] or (ListC[i] <> fail and ListC[i] <> ListD[i]) then
+            Print("  counting start, S=", ListS[i], ": counting ", ListC[i],
+                  " density ", ListD[i], " reduction ", ListZ[i], "\n");
+            n_error:=n_error + 1;
+        fi;
+    od;
+    return n_error;
+end;
+
 # The cases: a test with an arithmetic, named "test arith", of the family
 # local_density (CI_TierCases of ../common.g).
 ListTest:=[["bernoulli", test_bernoulli],
@@ -1568,7 +1599,8 @@ ListTest:=[["bernoulli", test_bernoulli],
           ["field_split", test_field_split],
           ["field_ramified_small", test_field_ramified_small],
           ["field_ramified_dyadic", test_field_ramified_dyadic],
-          ["field_dyadic_over_Q", test_field_dyadic_over_Q]];
+          ["field_dyadic_over_Q", test_field_dyadic_over_Q],
+          ["field_counting_start", test_field_counting_start]];
 
 FullTest:=function()
     local n_error, ListCase, arith, eTest, eCase, n_err;

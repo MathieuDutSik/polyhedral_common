@@ -452,7 +452,7 @@ FieldCountAtLevel(FieldResidueRing const &R, int m,
   (LocalJordanSplit, pieces of rank one and two), and the distribution of
   the values of the pieces on (O_P / ell^c)^{r x m} is convolved, the
   states being the m (m + 1) / 2 values in O_P / ell^c. The level c is
-  raised, from a start beyond the valuations of S, T and 4, until two
+  raised, from a start beyond the Jordan scales of S and T and 4, until two
   consecutive levels give the same density (checked, not proven, as for
   RankOneDensityCounting over Z). Nothing when T or S is not even at P,
   when a level would cost more than budget operations or have more than
@@ -525,16 +525,20 @@ std::optional<T> FieldCountingDensity(SmallGram<T> const &S, SmallGram<T> const 
     }
   }
 #endif
+  // the largest scale of a Jordan splitting of S, its largest elementary
+  // divisor: not that of an entry, S = [[2, 1], [1, (1 + p^6) / 2]] has
+  // unit entries and the elementary divisors 1 and p^6, and a start below
+  // it can see two equal levels before the density is stable
   int vS = 0;
+  for (auto const &C : LocalJordanSplit(S, P, JordanForm::Quadratic)) {
+    vS = std::max(vS, C.s);
+  }
   int k_max = 0;
   auto note_den = [&](ElemE<T> const &x) -> void {
     k_max = std::max(k_max, IntegerValuation(ClearDenominators(x).second, ell));
   };
   for (auto const &row : S) {
     for (auto const &x : row) {
-      if (!x.is_zero()) {
-        vS = std::max(vS, LocalVal(x, P));
-      }
       note_den(x);
       note_den(x * (T(1) / T(2)));
     }

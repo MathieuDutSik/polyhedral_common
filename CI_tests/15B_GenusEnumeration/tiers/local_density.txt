@@ -26,3 +26,4 @@ field_split gmp	10sec	a	0.4
 field_ramified_small gmp	10sec	a	9.0
 field_ramified_dyadic gmp	5min	a	52.3
 field_dyadic_over_Q gmp	10sec	a	6.3
+field_counting_start gmp	10sec	a	1.5
