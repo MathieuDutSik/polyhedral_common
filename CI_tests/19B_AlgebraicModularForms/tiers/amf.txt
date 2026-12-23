@@ -1,6 +1,14 @@
 # name	tier	sel	seconds: the cases of amf by their time under the SANITY_CHECK build (MakeTiers.py)
-E8_L1	10sec	a	3.9
+E8_L1	10sec	a	0.3
 E8_L5	10sec	a	0.3
 II16_L1	10sec	a	1.1
 c04293_L1	10sec	a	0.7
-c04293_L11	10sec	a	9.9
+c04293_L11	30sec	a	15.6
+T11_L1	10sec	a	0.3
+T37_L1	10sec	a	0.2
+T11_L3	10sec	a	0.5
+c04293_L13	10sec	a	0.7
+E8_L1_p1113	5min	a	30.4
+E8_L13	5min	a	37.8
+II16_L1_p3	5min	a	52.0
+II16_L3	5min	a	189.3

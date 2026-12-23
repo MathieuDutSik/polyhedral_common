@@ -45,9 +45,7 @@
   LocalFactorDyadic).
 
   The mass is nothing when no formula applies: a local factor that is not
-  computed (QuadraticLocalFactorsField gives none), or a quadratic
-  lattice of rank m divisible by 4 whose discriminant is not a square in
-  K and K not given as abelian.
+  computed (QuadraticLocalFactorsField gives none).
  */
 
 template <typename T> struct OrderLatticeMass {

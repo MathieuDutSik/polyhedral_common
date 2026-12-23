@@ -7,6 +7,7 @@
 # include "NumberTheoryFlint.h"
 #endif
 #include "AlgebraicModularFormsHerm.h"
+#include "MassOrderLattice.h"
 #include "MPI_functionality.h"
 #include "Arithmetic_dispatch_types.h"
 #include "ScalarNumberField_parsing.h"
@@ -20,10 +21,12 @@
 /*
   GENUS_MPI_AlgebraicModularForms: the Hecke matrices of the algebraic
   modular forms of trivial weight of a genus of positive definite even
-  lattices over Z (AlgebraicModularFormsZ.h), or of positive definite
+  lattices over Z (AlgebraicModularFormsZ.h), of positive definite
   Hermitian lattices over a CM field (Ring = Hermitian,
-  AlgebraicModularFormsHerm.h), with or without a level structure at a
-  prime, from the list of its classes. The input is a namelist, with the
+  AlgebraicModularFormsHerm.h), or of positive definite quadratic lattices
+  over a totally real field (Ring = Quadratic, the same code with the
+  identity involution: odd Hecke primes, no level), with or without a level
+  structure, from the list of its classes. The input is a namelist, with the
   arithmetic in its DATA block (gmp by default, flint without GMP). With a
   single process it is the serial computation.
 
@@ -407,8 +410,8 @@ void RunAmfZ(boost::mpi::communicator &comm, FullNamelist const &eFull,
 }
 
 template <typename T, typename Tint>
-void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
-                std::ostream &os) {
+void RunAmfOrder(boost::mpi::communicator &comm, FullNamelist const &eFull,
+                 bool quadratic, std::ostream &os) {
   int i_rank = comm.rank();
   int n_proc = comm.size();
   SingleBlock const &BlockDATA = eFull.get_block("DATA");
@@ -436,9 +439,19 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
     throw TerminalException{1};
   }
   NumberFieldOrder<T, Tint> ord = *opt_ord;
-  if (ord.conj == IdentityMat<Tint>(ord.deg)) {
+  bool identity = ord.conj == IdentityMat<Tint>(ord.deg);
+  if (identity && !quadratic) {
     std::cerr << "AMFH: the involution is the identity; a Hermitian "
-                 "lattice needs a CM field with its complex conjugation\n";
+                 "lattice needs a CM field with its complex conjugation "
+                 "(Ring = Quadratic for a quadratic lattice)\n";
+    throw TerminalException{1};
+  }
+  if (!identity && quadratic) {
+    std::cerr << "AMFH: Ring = Quadratic needs the identity involution\n";
+    throw TerminalException{1};
+  }
+  if (quadratic && LevelIdeal != "1") {
+    std::cerr << "AMFH: a level of a quadratic lattice over K is not done\n";
     throw TerminalException{1};
   }
   RealifiedRing<T, Tint> ring = NumberFieldOrderRealifiedRing<T, Tint>(ord, cls.m, cls.h);
@@ -447,6 +460,11 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
     if (!IsSmallPrime(p) || !OrderLatticeIsUnimodularAt(L0, p)) {
       std::cerr << "AMFH: the " << what << " " << p << " must be a prime "
                 << "where the genus is unimodular\n";
+      throw TerminalException{1};
+    }
+    if (quadratic && p == 2) {
+      std::cerr << "AMFH: the dyadic neighbors of a quadratic lattice are "
+                   "not done\n";
       throw TerminalException{1};
     }
   };
@@ -524,7 +542,8 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
   }
   if (i_rank == 0) {
     std::cerr << "GENUS_MPI_AlgebraicModularForms: " << n_proc
-              << " processes, " << h << " Hermitian classes of rank "
+              << " processes, " << h << (quadratic ? " quadratic" : " Hermitian")
+              << " classes of rank "
               << cls.m << " over a field of degree " << cls.K.deg << ", "
               << l_np.size() << " Hecke operators, level "
               << (N ? N->name : std::string("1")) << "\n";
@@ -550,9 +569,14 @@ void RunAmfHerm(boost::mpi::communicator &comm, FullNamelist const &eFull,
       }
     }
   }
-  // The mass of the genus (HermitianGenusMass.h).
-  Tmass mass_formula = UniversalScalarConversion<Tmass, T>(
-      HermMassAnyField<T, Tint, Tgroup>(L0, os));
+  // The mass of the genus (MassOrderLattice.h).
+  OrderLatticeMass<T> om = MassOfOrderLattice<T, Tint, Tgroup>(
+      L0, std::nullopt, QuadLValueMethod::Mpfr, os);
+  if (!om.mass) {
+    std::cerr << "AMFH: the mass of the genus is not computed\n";
+    throw TerminalException{1};
+  }
+  Tmass mass_formula = UniversalScalarConversion<Tmass, T>(*om.mass);
   auto f_class = [&](size_t i) -> AmfClassData<Tint> {
     IntAutomorphismGroup<Tint, Tgroup> aut =
         ArithmeticAutomorphismGroupMultiple<T, Tint, Tgroup>(
@@ -636,9 +660,9 @@ int main(int argc, char *argv[]) {
     }
     NAMELIST_ReadNamelistFile(argv[1], eFull);
     std::string Ring = eFull.get_block("DATA").get_string("Ring");
-    if (Ring != "Z" && Ring != "Hermitian") {
-      std::cerr << "GENUS_MPI_AlgebraicModularForms: Ring is Z or "
-                   "Hermitian, not " << Ring << "\n";
+    if (Ring != "Z" && Ring != "Hermitian" && Ring != "Quadratic") {
+      std::cerr << "GENUS_MPI_AlgebraicModularForms: Ring is Z, Hermitian "
+                   "or Quadratic, not " << Ring << "\n";
       throw TerminalException{1};
     }
     std::string arith = GetNamelistStringEntry(eFull, "DATA", "arithmetic");
@@ -648,7 +672,7 @@ int main(int argc, char *argv[]) {
           if (Ring == "Z") {
             RunAmfZ<T, Tint>(comm, eFull, os);
           } else {
-            RunAmfHerm<T, Tint>(comm, eFull, os);
+            RunAmfOrder<T, Tint>(comm, eFull, Ring == "Quadratic", os);
           }
         });
     dispatch.run(arith);

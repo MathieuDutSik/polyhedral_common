@@ -62,6 +62,16 @@
   of the states is T_conj(P): T_P is self-adjoint at an inert or ramified
   prime, and T_P, T_conj(P) are both computed at a split one.
 
+  The same code computes the algebraic modular forms of the orthogonal
+  group of a genus of positive definite quadratic lattices over a totally
+  real field K (GENUS_MPI_AlgebraicModularForms with Ring = Quadratic): the
+  order O_K with the identity involution, every prime of type Trivial and
+  T_P self-adjoint. The neighbors are those of Kneser at the odd primes
+  (OrderLatticeNeighbors); the dyadic primes and the levels are not done.
+  Over Q it is the computation of AlgebraicModularFormsZ.h, which it
+  reproduces (checked under SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z_EXTENSIVE
+  and by the ternary genera of the CI).
+
   References:
   - B. H. Gross, Algebraic modular forms, Israel J. Math. 113 (1999), 61-93.
     (algebraic modular forms)

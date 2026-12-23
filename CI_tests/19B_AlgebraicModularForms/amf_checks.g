@@ -92,3 +92,28 @@ CheckAmfResult:=function(R)
     od;
     return true;
 end;
+
+# The eigenvalues of the Hecke matrices of R are those of the list
+# l_eigen (one list per operator, with multiplicity): the characteristic
+# polynomial is the product of the x - lambda.
+AmfEigenvaluesAre:=function(R, l_eigen)
+    local x, i, H, M, e;
+    x:=Indeterminate(Rationals, 1);
+    if Length(R.ListHecke) <> Length(l_eigen) then
+        return false;
+    fi;
+    for i in [1..Length(R.ListHecke)] do
+        H:=R.ListHecke[i];
+        M:=NullMat(R.n_state, R.n_state);
+        for e in H.entries do
+            M[e[1]][e[2]]:=e[3];
+        od;
+        if CoefficientsOfUnivariatePolynomial(CharacteristicPolynomial(M))
+           <> CoefficientsOfUnivariatePolynomial(Product(l_eigen[i], l -> x - l)) then
+            Print("The operator at ", H.prime, " has the characteristic polynomial ",
+                  CharacteristicPolynomial(M), "\n");
+            return false;
+        fi;
+    od;
+    return true;
+end;

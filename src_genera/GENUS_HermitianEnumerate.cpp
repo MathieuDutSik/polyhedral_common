@@ -82,33 +82,6 @@ The output file, or stdout / stderr";
   return FullNamelist(ListBlock);
 }
 
-/*
-  The CPP format: deg, the coefficients of the polynomial of theta, those of
-  its conjugate; m and the deg matrices h_k (h = sum_k theta^k h_k); the
-  number of classes and their bases (n x n, rows in the ambient space).
- */
-template <typename T, typename Tint>
-void WriteHermEnumResultCPP(std::ostream &os, NumberField<T> const &K,
-                            std::vector<MyMatrix<T>> const &h,
-                            HermEnumResult<T, Tint> const &res) {
-  os << K.deg << "\n";
-  for (size_t k = 0; k < K.Phi.size(); k++) {
-    os << (k > 0 ? " " : "") << K.Phi[k];
-  }
-  os << "\n";
-  for (int k = 0; k < K.deg; k++) {
-    os << (k > 0 ? " " : "") << K.conj[k];
-  }
-  os << "\n" << h[0].rows() << "\n";
-  for (auto const &hk : h) {
-    WriteMatrix(os, hk);
-  }
-  os << res.l_class.size() << "\n";
-  for (auto const &cl : res.l_class) {
-    WriteMatrix(os, cl.basis);
-  }
-}
-
 template <typename T, typename Tint>
 void WriteHermEnumResult(std::ostream &os, NumberField<T> const &K,
                          HermSeed<T, Tint> const &seed,
@@ -216,7 +189,7 @@ void process(FullNamelist const &eFull) {
   }
   auto f = [&](std::ostream &os_out) -> void {
     if (OutFormat == "CPP") {
-      WriteHermEnumResultCPP(os_out, K, h, res);
+      WriteOrderClassesCPP(os_out, K, h, res);
     } else {
       WriteHermEnumResult(os_out, K, seed, h, res);
     }

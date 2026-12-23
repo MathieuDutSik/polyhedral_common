@@ -13,7 +13,8 @@ TESTS_15B="RunTests RunIsometryMassTests RunEnumerateIsometryTests
 RunGlueIsometryTests CharPoly Group HomCount Sanity
 TestIndefiniteRepresentatives TestHermitianIndefinite TestHermitianEnumeration
 TestHermitianGenera TestLocalDensity"
-TESTS_19B="TestAlgebraicModularForms TestHermitianAlgebraicModularForms"
+TESTS_19B="TestAlgebraicModularForms TestHermitianAlgebraicModularForms
+TestQuadraticAlgebraicModularForms"
 # RunArithmeticTests.sh is not in it: it wants the build with every
 # arithmetic (ENABLE_BOOST_TYPES=1).
 #

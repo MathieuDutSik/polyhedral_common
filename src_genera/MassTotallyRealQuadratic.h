@@ -31,8 +31,9 @@
   integer as the others; for r odd, E is a CM field, and the L-value is
   computed numerically from the prime ideals of its maximal order
   (CMQuadHeckeLData of HermitianGenusMass.h), the mass being made exact
-  as for the Hermitian masses (ExactMassFromLValues). The case r even with
-  a discriminant that is not a square (E totally real) is not done.
+  as for the Hermitian masses (ExactMassFromLValues); for r even, E is
+  totally real and L(1 - r, chi_{E/K}) = zeta_E(1 - r) / zeta_K(1 - r),
+  both exact by Siegel's formula.
 
   References:
   - G. Shimura, An exact mass formula for orthogonal groups, Duke Math. J. 97
@@ -59,17 +60,20 @@ UniformPrimeDecomposition(NumberFieldOrder<T, Tint> const &ord, Tint const &q) {
 }
 
 /*
-  The maximal order of the CM field E = K(sqrt d), d in K totally negative
-  (coordinates on the powers of theta), with the complex conjugation
-  sqrt d -> -sqrt d: E = Q(alpha), alpha = theta + c sqrt d for the first c
-  >= 1 of degree 2 [K : Q], alpha integral as d is made integral (times a
-  square), and conj(alpha) = 2 theta - alpha. The Q-basis of E is theta^i,
-  theta^i sqrt d (i < n), on which alpha acts by S.
+  The maximal order of the quadratic extension E = K(sqrt d) of K, d in K
+  not a square (coordinates on the powers of theta): E = Q(alpha), alpha =
+  theta + c sqrt d for the first c >= 1 of degree 2 [K : Q], alpha
+  integral as d is made integral (times a square). The Q-basis of E is
+  theta^i, theta^i sqrt d (i < n), on which alpha acts by S. For cm, d is
+  totally negative, E is a CM field and the involution is the complex
+  conjugation sqrt d -> -sqrt d, conj(alpha) = 2 theta - alpha; otherwise
+  d is totally positive, E is totally real and the involution is the
+  identity.
  */
 template <typename T, typename Tint>
 NumberFieldOrder<T, Tint>
-CMOrderOfQuadraticExtension(NumberFieldOrder<T, Tint> const &ordK,
-                            ElemE<T> const &d_in, std::ostream &os) {
+OrderOfQuadraticExtension(NumberFieldOrder<T, Tint> const &ordK,
+                          ElemE<T> const &d_in, bool cm, std::ostream &os) {
   NumberField<T> const &K = ordK.field;
   int n = K.deg;
   auto [y, den] = ClearDenominators(d_in);
@@ -125,10 +129,14 @@ CMOrderOfQuadraticExtension(NumberFieldOrder<T, Tint> const &ordK,
     }
 #endif
     ElemE<T> conj(2 * n, T(0));
-    for (int k = 0; k < 2 * n; k++) {
-      conj[k] = T(2) * (*sol)(k);
+    if (cm) {
+      for (int k = 0; k < 2 * n; k++) {
+        conj[k] = T(2) * (*sol)(k);
+      }
+      conj[1] -= T(1);
+    } else {
+      conj[1] = T(1);
     }
-    conj[1] -= T(1);
     NumberField<T> E = NumberFieldOfPolynomial<T>(Phi, conj);
     return NumberFieldOrderOfField<T, Tint>(E, true, os);
   }
@@ -143,8 +151,7 @@ CMOrderOfQuadraticExtension(NumberFieldOrder<T, Tint> const &ordK,
   The mass, with B the Gram matrix of the trace form Tr_{K/Q} phi on the
   Z-lattice, Omega the actions of the Z-basis of O_K of ord and disc the
   discriminant (-1)^{m (m - 1) / 2} det of the form on a K-basis (on the
-  powers of theta). Nothing when a local factor is not computed or, for m
-  divisible by 4, the discriminant is not a square in K.
+  powers of theta). Nothing when a local factor is not computed.
  */
 template <typename T, typename Tint>
 std::optional<T>
@@ -176,9 +183,6 @@ QuadraticMassTotallyRealLattice(MyMatrix<T> const &B,
     throw TerminalException{1};
   }
 #endif
-  if (m % 2 == 0 && !square && r % 2 == 0) {
-    return {};
-  }
   T res(1);
   for (int64_t i = 0; i < static_cast<int64_t>(deg) * r; i++) {
     res /= 2;
@@ -194,8 +198,18 @@ QuadraticMassTotallyRealLattice(MyMatrix<T> const &B,
   if (m % 2 == 1 || square) {
     return T_abs(res) * local;
   }
+  if (r % 2 == 0) {
+    // L(1 - r, chi_{E/K}) = zeta_E(1 - r) / zeta_K(1 - r), E = K(sqrt disc)
+    // totally real
+    NumberFieldOrder<T, Tint> ordE =
+        OrderOfQuadraticExtension(ord, disc, false, os);
+    res *= DedekindZetaTotallyRealExact<T, Tint>(ordE, r / 2, os) /
+           DedekindZetaTotallyRealExact<T, Tint>(ord, r / 2, os);
+    return T_abs(res) * local;
+  }
   // r odd: L(1 - r, chi_{E/K}), E = K(sqrt disc) a CM field
-  NumberFieldOrder<T, Tint> ordE = CMOrderOfQuadraticExtension(ord, disc, os);
+  NumberFieldOrder<T, Tint> ordE =
+      OrderOfQuadraticExtension(ord, disc, true, os);
   Tint M = MinkowskiBoundGL<Tint>(deg * m);
   T factor = res * local * UniversalScalarConversion<T, Tint>(M);
   std::vector<QuadHeckeLData<T>> l_data =

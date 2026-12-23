@@ -442,6 +442,35 @@ HermitianEnumeration(NumberFieldOrder<T, Tint> const &ord,
   return res;
 }
 
+/*
+  The classes of an enumeration in the CPP format, the input of
+  GENUS_MPI_AlgebraicModularForms (Ring = Hermitian or Quadratic): deg, the
+  coefficients of the polynomial of theta, those of its image by the
+  involution; m and the deg matrices h_k (h = sum_k theta^k h_k); the
+  number of classes and their bases (n x n, rows in the ambient space).
+ */
+template <typename T, typename Tint>
+void WriteOrderClassesCPP(std::ostream &os, NumberField<T> const &K,
+                          std::vector<MyMatrix<T>> const &h,
+                          HermEnumResult<T, Tint> const &res) {
+  os << K.deg << "\n";
+  for (size_t k = 0; k < K.Phi.size(); k++) {
+    os << (k > 0 ? " " : "") << K.Phi[k];
+  }
+  os << "\n";
+  for (int k = 0; k < K.deg; k++) {
+    os << (k > 0 ? " " : "") << K.conj[k];
+  }
+  os << "\n" << h[0].rows() << "\n";
+  for (auto const &hk : h) {
+    WriteMatrix(os, hk);
+  }
+  os << res.l_class.size() << "\n";
+  for (auto const &cl : res.l_class) {
+    WriteMatrix(os, cl.basis);
+  }
+}
+
 // clang-format off
 #endif  // SRC_GENERA_HERMITIANENUMERATION_H_
 // clang-format on

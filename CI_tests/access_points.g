@@ -3815,6 +3815,85 @@ get_hermitian_algebraic_modular_forms:=function(arg)
     return U;
 end;
 
+# The algebraic modular forms of a genus of quadratic lattices over a
+# totally real field K = Q(theta): the classes by GENUS_QuadraticEnumerate
+# (poly the minimal polynomial of theta by increasing degree, forms the
+# matrices B_0, ..., B_{d-1}, B = sum_k theta^k B_k, the lattice O_K^m, the
+# mass from the zeta values of K), then the Hecke matrices by
+# GENUS_MPI_AlgebraicModularForms with Ring = Quadratic, at every prime of K
+# above the odd rational primes of ListPrime, without a level. The option np
+# is that of get_algebraic_modular_forms. The result is the record of the
+# program.
+get_quadratic_algebraic_modular_forms:=function(arg)
+    local poly, forms, ListPrime, np, options, TmpDir, FileF, FileC, FileN, FileN2, FileO, FileE, eProg, strOut, binary, list_arg, status, U, B, i;
+    poly:=arg[1];
+    forms:=arg[2];
+    ListPrime:=arg[3];
+    np:=1;
+    if Length(arg) >= 4 then
+        options:=arg[4];
+        if IsBound(options.np) then
+            np:=options.np;
+        fi;
+    fi;
+    TmpDir:=DirectoryTemporary();
+    FileF:=Filename(TmpDir, "QuadAmf.form");
+    FileC:=Filename(TmpDir, "QuadAmf.classes");
+    FileN:=Filename(TmpDir, "QuadAmf_enum.nml");
+    FileN2:=Filename(TmpDir, "QuadAmf.nml");
+    FileO:=Filename(TmpDir, "QuadAmf.out");
+    FileE:=Filename(TmpDir, "QuadAmf.err");
+    strOut:="";
+    for B in forms do
+        strOut:=Concatenation(strOut, String(Length(B)), " ", String(Length(B)), "\n");
+        for i in [1..Length(B)] do
+            strOut:=Concatenation(strOut, JoinStringsWithSeparator(List(B[i], String), " "), "\n");
+        od;
+    od;
+    WriteStringFile(FileF, strOut);
+    strOut:=Concatenation("&DATA\n FieldPolynomial = ", JoinStringsWithSeparator(List(poly, String), ", "), "\n",
+                          " FormFile = \"", FileF, "\"\n/\n\n&METHOD\n max_prime = 100\n/\n\n",
+                          "&SYSTEM\n OutFormat = \"CPP\"\n OutFile = \"", FileC, "\"\n/\n");
+    WriteStringFile(FileN, strOut);
+    eProg:=GetBinaryFilename("GENUS_QuadraticEnumerate");
+    list_arg:=[FileN];
+    status:=run_binary(eProg, list_arg, FileE);
+    if status <> 0 then
+        return binary_failure(eProg, list_arg, status, FileE);
+    fi;
+    if IsExistingFile(FileC)=false then
+        return "program failure: GENUS_QuadraticEnumerate wrote no output";
+    fi;
+    strOut:=Concatenation("&DATA\n Ring = \"Quadratic\"\n ClassesFile = \"", FileC, "\"\n",
+                          " ListPrime = ", JoinStringsWithSeparator(List(ListPrime, String), ", "), "\n/\n\n",
+                          "&METHOD\n/\n\n",
+                          "&SYSTEM\n OutFormat = \"GAP\"\n OutFile = \"", FileO, "\"\n/\n");
+    WriteStringFile(FileN2, strOut);
+    eProg:=GetBinaryFilename("GENUS_MPI_AlgebraicModularForms");
+    if np = 1 then
+        binary:=eProg;
+        list_arg:=[FileN2];
+    else
+        binary:="/usr/bin/env";
+        list_arg:=["mpirun", "-np", String(np), "--oversubscribe", eProg, FileN2];
+    fi;
+    status:=run_binary(binary, list_arg, FileE);
+    if status <> 0 then
+        return binary_failure(binary, list_arg, status, FileE);
+    fi;
+    if IsExistingFile(FileO)=false then
+        return "program failure: GENUS_MPI_AlgebraicModularForms wrote no output";
+    fi;
+    U:=ReadAsFunction(FileO)();
+    RemoveFile(FileF);
+    RemoveFile(FileC);
+    RemoveFile(FileN);
+    RemoveFile(FileN2);
+    RemoveFile(FileO);
+    RemoveFile(FileE);
+    return U;
+end;
+
 # The algorithms of Section 8 of Allcock on the 2-dimensional Lorentzian
 # forms of the file FileCases, in the mode "anisotropic" or "first_next" of
 # LORENTZ_TwoDimAnisotropic_Allcock: the list of the result records.

@@ -6,8 +6,12 @@ Print("Beginning of TestAlgebraicModularForms\n");
 # cases.g. For every case: the result is the expected one, every row of a
 # Hecke matrix sums to the number of neighbors, the matrices are
 # self-adjoint for the inner product of the states, |O| / |Aut(L_j)| for
-# the state (L_j, O), and the matrices at two primes commute. With the
-# environment variable AMF_MPI=0 the runs on two MPI processes are skipped.
+# the state (L_j, O), and the matrices at two primes commute. With
+# eigenvalues (a list per prime of ListPrime), the eigenvalues of the
+# Hecke matrices are those given (a check independent of the code: the
+# modular forms of weight 2 of Birch's correspondence for the ternary
+# genera). With the environment variable AMF_MPI=0 the runs on two MPI
+# processes are skipped.
 
 Read("amf_checks.g");
 
@@ -30,6 +34,10 @@ FullTest:=function()
         fi;
         if CheckAmfResult(R) = false then
             Print("The checks of ", eCase.name, " failed\n");
+            return false;
+        fi;
+        if IsBound(eCase.eigenvalues) and AmfEigenvaluesAre(R, eCase.eigenvalues) = false then
+            Print("The eigenvalues of ", eCase.name, " are not the expected ones\n");
             return false;
         fi;
         if eCase.mpi and use_mpi then

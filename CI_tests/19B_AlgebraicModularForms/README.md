@@ -1,11 +1,26 @@
 The Hecke matrices of the algebraic modular forms over Z
 (GENUS_MPI_AlgebraicModularForms), from the classes of a genus, with and
 without a level structure: E8 at levels 1 and 5, II_16, and a genus of 25
-classes of DefLatDB at levels 1 and 11 (1365 states). Each result is
-compared with the expected one and checked in GAP: rows summing to the
-number of neighbors, self-adjoint for the mass inner product, the operators
-at two primes commuting; one case also on two MPI processes, and the whole
-again with the SANITY_CHECK macros.
+classes of DefLatDB at levels 1 and 11 (1365 states), and the even ternary
+genera of discriminants 11 and 37, whose eigenvalues are checked against
+the weight 2 newforms of Birch's correspondence (p + 1 and a_p of the
+curves 11a, for the primes up to 47, and 37b; at level 3, the old form of
+11a twice and the newform of 33a): a check independent of the code. Each
+result is compared with the expected one and checked in GAP: rows summing
+to the number of neighbors, self-adjoint for the mass inner product, the
+operators at two primes commuting; some cases also on two MPI processes,
+and the whole again with the SANITY_CHECK macros.
+
+Over totally real fields (TestQuadraticAlgebraicModularForms.g,
+quadratic_cases.g): the classes of a genus of quadratic lattices by
+GENUS_QuadraticEnumerate, then the Hecke matrices by
+GENUS_MPI_AlgebraicModularForms with Ring = Quadratic (the code of the
+Hermitian lattices with the identity involution), at every prime above the
+given odd primes. Over Q it gives the operators of the Z code (the ternary
+genus of discriminant 11 against 11a, E8); over Q(sqrt 5), Q(zeta_9)^+ and
+the non-Galois cubic field of discriminant 229, genera of ranks 2 to 4,
+checked by amf_checks.g. The larger cases (I_4 over the cubic field, a
+genus of 34 classes over Q(sqrt 5)) are in the benchmark tiers.
 
 Over CM fields (TestHermitianAlgebraicModularForms.g, hermitian_cases.g):
 the classes of a Hermitian genus by GENUS_HermitianEnumerate, then the

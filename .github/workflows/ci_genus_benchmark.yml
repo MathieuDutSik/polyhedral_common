@@ -148,6 +148,12 @@ jobs:
           CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
         run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestHermitianAlgebraicModularForms
 
+      - name: The algebraic modular forms over totally real fields
+        if: ${{ !cancelled() }}
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestQuadraticAlgebraicModularForms
+
       # The expensive checks (SANITY_CHECK_*_EXTENSIVE: the maximal orders
       # by the search, the Howell forms and the local images by brute force,
       # the glue factors, the Hecke matrices by a second method), on the

@@ -55,10 +55,12 @@ jobs:
       # CI_TIER. Over Z, over CM fields (the classes by
       # GENUS_HermitianEnumerate, the Hecke matrices by
       # GENUS_MPI_AlgebraicModularForms with Ring = Hermitian), with and
-      # without a level; the cases with mpi:=true also on two MPI processes.
+      # without a level, and over totally real fields (the classes by
+      # GENUS_QuadraticEnumerate, Ring = Quadratic); the cases with
+      # mpi:=true also on two MPI processes.
       - name: Build with the SANITY_CHECK macros
         run: |
-          make -C src_genera CDEFS="-DGMP_POOL -DSANITY_CHECK" GENUS_MPI_AlgebraicModularForms GENUS_HermitianEnumerate
+          make -C src_genera CDEFS="-DGMP_POOL -DSANITY_CHECK" GENUS_MPI_AlgebraicModularForms GENUS_HermitianEnumerate GENUS_QuadraticEnumerate
 
       - name: The algebraic modular forms over Z
         env:
@@ -69,3 +71,8 @@ jobs:
         env:
           CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
         run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestHermitianAlgebraicModularForms
+
+      - name: The algebraic modular forms over totally real fields
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestQuadraticAlgebraicModularForms

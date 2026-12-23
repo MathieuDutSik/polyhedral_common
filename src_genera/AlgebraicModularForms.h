@@ -442,17 +442,21 @@ inline FullNamelist NAMELIST_GetStandard_AMF() {
         "\nThe arithmetic of the Gram matrices";
     ListStringValues_doc["Ring"] = "Default: Z\n\
 Z: lattices over Z. Hermitian: Hermitian lattices over a CM field E\n\
-(AlgebraicModularFormsHerm.h)";
+(AlgebraicModularFormsHerm.h). Quadratic: quadratic lattices over a\n\
+totally real field K (the identity involution), by the same code; the\n\
+Hecke primes odd, no level";
     ListStringValues_doc["ClassesFile"] = "Default: unset (required)\n\
 The classes of the genus. Over Z, in the CPP format of GENUS_Enumerate (the\n\
 number of classes, then their Gram matrices), positive definite and even.\n\
-Hermitian: in the CPP format of GENUS_HermitianEnumerate (the field, the\n\
-form, the bases of the classes). They must be the whole genus: the mass is\n\
+Hermitian, Quadratic: in the CPP format of GENUS_HermitianEnumerate or\n\
+GENUS_QuadraticEnumerate (the field, the form, the bases of the classes).\n\
+They must be the whole genus: the mass is\n\
 checked against the mass formula";
     ListListIntValues_doc["ListPrime"] = "Default: 2\n\
 The primes of the Hecke operators, prime to the level and to the determinant.\n\
 Hermitian: rational primes where the genus is unimodular, an operator for\n\
-every prime of E above each (the dyadic ramified ones included)";
+every prime of E above each (the dyadic ramified ones included).\n\
+Quadratic: the same, the primes odd";
     ListIntValues_doc["level"] = "Default: 1\n\
 1 for no level structure, or a prime N prime to the determinant: the states\n\
 are then the orbits of the automorphism groups on the isotropic lines mod N.\n\

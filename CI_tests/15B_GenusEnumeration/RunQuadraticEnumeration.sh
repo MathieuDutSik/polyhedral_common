@@ -127,6 +127,22 @@ quadmass_case s2dy3bm6 "-2, 0, 1" 0 1 253/768
 quadmass_case z16pdy17m2 "2, 0, -4, 0, 1" 0 1 1
 quadmass_case s2m2 "-2, 0, 1" 0 1 45/4
 quadmass_case z7pm2 "-1, -2, 1, 1" 0 1 7/4
+# A rank m = 0 mod 4 with a discriminant that is not a square:
+# L(1 - r, chi_{E/K}) = zeta_E(1 - r) / zeta_K(1 - r), E = K(sqrt disc)
+# totally real, both by Siegel's formula (DedekindZetaTotallyRealExact),
+# the lattices <1, 1, 1, 3> and <1, 1, 1, 2>: over Q(sqrt 5) the same
+# mass as from the abelian characters, over Z that of Conway-Sloane (the
+# SANITY build compares them), over the cubic fields of discriminants 229
+# and 148 the mass is closed by the enumeration
+quadmass_case s5d1113 "-1, -1, 1" 5 1 1/40
+quadenum_case s5d1113 "-1, -1, 1" 0 1 3 1/40
+quadmass_case s5d1112 "-1, -1, 1" 5 1 7/480
+quadenum_case s5d1112 "-1, -1, 1" 0 1 2 7/480
+quadenum_case d1d1112 "-1, 1" 0 1 1 1/96
+quadenum_case d3d1112 "1, -3, -1, 1" 0 1 9 27/32
+quadenum_case d3d1113 "1, -3, -1, 1" 0 1 17 253/96
+quadenum_case d3d1112 "1, -4, 0, 1" 0 1 58 661/48
+quadenum_case d3d1113 "1, -4, 0, 1" 0 1 136 499/12
 # The identity over Z, of known masses: one class of order 2^n n! for
 # n <= 8, and I_9 + E_8 + I_1 for n = 9 (17 / 2786918400); n >= 5 tests
 # the dyadic factor of an odd rank (LocalFactorDyadic, exponent (r + 1) e)

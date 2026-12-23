@@ -351,9 +351,6 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
   // the c_j, j <= N
   std::vector<T> cj(N + 1, T(0));
   if (N >= 1) {
-    CVPSolver<T, Tint> solver(TKinv, os);
-    T bound = T(N) * T(N);
-    std::vector<MyVector<Tint>> l_v = solver.at_most_norm_vectors(bound);
     std::map<Tint, std::vector<PrimeIdeal<Tint>>> cache;
     auto primes = [&](Tint const &ell) -> std::vector<PrimeIdeal<Tint>> const & {
       auto it = cache.find(ell);
@@ -362,64 +359,203 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
       }
       return it->second;
     };
-    for (auto const &v0 : l_v) {
-      for (int sgn : {1, -1}) {
-        MyVector<T> y = UniversalVectorConversion<T, Tint>(v0) * T(sgn);
-        MyVector<T> nu = elem_of(y);
-        T tr(0);
-        for (int a = 0; a < d; a++) {
-          tr += nu(a) * UniversalScalarConversion<T, Tint>(ord.trace[a]);
+    // v_P(D), once per prime
+    std::map<std::pair<Tint, size_t>, int> cache_vD;
+    T dK = DeterminantMat(TK);
+    int n0 = B0.rows();
+    MyMatrix<T> Q_T = UniversalMatrixConversion<T, Tint>(Q);
+    // nu = sum_r y_r dual_r is linear in y, and so are its trace over K_0
+    // and the Gram matrix Tnu = sum_r y_r T_r of Tr_E(nu x conj(z)) on
+    // O_{K_0} (nu is totally positive iff Tnu is positive definite). They
+    // are scaled to integers by a common denominator D, the signs and the
+    // integrality of Tr(nu) = tr / D being all that the filters use: the
+    // trace in (0, N], the diagonal and the 2 x 2 minors of Tnu positive,
+    // before the test of positive definiteness.
+    std::vector<MyMatrix<T>> l_M, l_T;
+    std::vector<T> l_tr;
+    for (int r = 0; r < n0; r++) {
+      MyMatrix<T> Mr = ZeroMatrix<T>(d, d);
+      T tr(0);
+      for (int a = 0; a < d; a++) {
+        if (Dual(r, a) != 0) {
+          Mr += Dual(r, a) * UniversalMatrixConversion<T, Tint>(ord.mult[a]);
+          tr += Dual(r, a) * UniversalScalarConversion<T, Tint>(ord.trace[a]);
         }
-        tr /= T(rel);
-        if (tr <= 0 || tr > T(N) || !IsInteger(tr)) {
-          continue;
+      }
+      l_tr.push_back(tr / T(rel));
+      l_T.push_back(B0_T * Mr * Q_T * B0_T.transpose());
+      l_M.push_back(std::move(Mr));
+    }
+    Tint D(1);
+    auto add_den = [&](T const &x) -> void {
+      D = LCMpair(D, GetDenominator_z(x));
+    };
+    for (int r = 0; r < n0; r++) {
+      add_den(l_tr[r]);
+      for (int i = 0; i < n0; i++) {
+        for (int j = 0; j < n0; j++) {
+          add_den(l_T[r](i, j));
         }
-        // totally positive: Tr(nu y^2) > 0 on O_{K_0}
-        MyMatrix<T> Mnu = ZeroMatrix<T>(d, d);
-        for (int a = 0; a < d; a++) {
-          if (nu(a) != 0) {
-            Mnu += nu(a) * UniversalMatrixConversion<T, Tint>(ord.mult[a]);
+      }
+    }
+    T D_T = UniversalScalarConversion<T, Tint>(D);
+    MyVector<Tint> tr_int(n0);
+    std::vector<MyMatrix<Tint>> l_T_int;
+    for (int r = 0; r < n0; r++) {
+      tr_int(r) = UniversalScalarConversion<Tint, T>(l_tr[r] * D_T);
+      l_T_int.push_back(UniversalMatrixConversion<Tint, T>(l_T[r] * D_T));
+    }
+    MyMatrix<Tint> Tnu_int(n0, n0);
+    // y of trace j > 0: the filters, then nu = sum_r y_r dual_r
+    auto f_vec = [&](MyVector<Tint> const &v0, int j) -> void {
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_MASS
+      Tint tr(0);
+      for (int r = 0; r < n0; r++) {
+        tr += v0(r) * tr_int(r);
+      }
+      if (tr != Tint(j) * D) {
+        std::cerr << "HERMMASS: a vector of the wrong trace\n";
+        throw TerminalException{1};
+      }
+#endif
+      for (int a = 0; a < n0; a++) {
+        for (int b = a; b < n0; b++) {
+          Tint x(0);
+          for (int r = 0; r < n0; r++) {
+            if (v0(r) != 0) {
+              x += v0(r) * l_T_int[r](a, b);
+            }
+          }
+          Tnu_int(a, b) = x;
+          Tnu_int(b, a) = x;
+        }
+        if (Tnu_int(a, a) <= 0) {
+          return;
+        }
+      }
+      for (int a = 0; a < n0; a++) {
+        for (int b = a + 1; b < n0; b++) {
+          if (Tnu_int(a, a) * Tnu_int(b, b) <= Tnu_int(a, b) * Tnu_int(a, b)) {
+            return;
           }
         }
-        MyMatrix<T> Tnu = B0_T * Mnu * UniversalMatrixConversion<T, Tint>(Q) * B0_T.transpose();
-        if (!IsPositiveDefinite(Tnu, os)) {
-          continue;
+      }
+      // Sylvester: the leading principal minors positive, by the
+      // fraction-free elimination of Bareiss (the pivot k is the minor of
+      // size k + 1)
+      MyMatrix<Tint> A = Tnu_int;
+      Tint prev(1);
+      for (int kk = 0; kk < n0; kk++) {
+        if (A(kk, kk) <= 0) {
+          return;
         }
-        int j = UniversalScalarConversion<int, T>(tr);
-        // N_{K_0}(nu)^2 = N_E(nu); a = nu d has the norm N(nu) |d_{K_0}|
-        T NE = DeterminantMat(Mnu);
-        T dK = DeterminantMat(TK);
-        T Na2 = NE * dK * dK;
-        // the primes of a: the divisors of the numerator of N(a)^2
-        Tint num = GetNumerator_z(Na2);
-        std::vector<Tint> l_ell = PrimeDivisors(num);
-        T sigma(1);
-        for (Tint const &ell : l_ell) {
-          std::vector<PrimeIdeal<Tint>> const &lp = primes(ell);
-          for (size_t i = 0; i < lp.size(); i++) {
-            if (HermK0Representative(lp, i) != i) {
-              continue;
-            }
-            int e_rel = (lp[i].type == PrimeIdealType::Ramified) ? 2 : 1;
-            int v_nu = PrimeIdealVal(ord, lp[i], nu) / e_rel;
+        for (int a = kk + 1; a < n0; a++) {
+          for (int b = kk + 1; b < n0; b++) {
+            A(a, b) = (A(a, b) * A(kk, kk) - A(a, kk) * A(kk, b)) / prev;
+          }
+        }
+        prev = A(kk, kk);
+      }
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_MASS
+      if (!IsPositiveDefinite(UniversalMatrixConversion<T, Tint>(Tnu_int),
+                              os)) {
+        std::cerr << "HERMMASS: the Bareiss minors and IsPositiveDefinite "
+                     "disagree\n";
+        throw TerminalException{1};
+      }
+#endif
+      MyVector<T> y = UniversalVectorConversion<T, Tint>(v0);
+      MyVector<T> nu = elem_of(y);
+      MyMatrix<T> Mnu = ZeroMatrix<T>(d, d);
+      for (int r = 0; r < n0; r++) {
+        if (y(r) != 0) {
+          Mnu += y(r) * l_M[r];
+        }
+      }
+      // N_{K_0}(nu)^2 = N_E(nu); a = nu d has the norm N(nu) |d_{K_0}|
+      T NE = DeterminantMat(Mnu);
+      T Na2 = NE * dK * dK;
+      // the primes of a: the divisors of the numerator of N(a)^2
+      Tint num = GetNumerator_z(Na2);
+      std::vector<Tint> l_ell = PrimeDivisors(num);
+      T sigma(1);
+      for (Tint const &ell : l_ell) {
+        std::vector<PrimeIdeal<Tint>> const &lp = primes(ell);
+        for (size_t i = 0; i < lp.size(); i++) {
+          if (HermK0Representative(lp, i) != i) {
+            continue;
+          }
+          int e_rel = (lp[i].type == PrimeIdealType::Ramified) ? 2 : 1;
+          int v_nu = PrimeIdealVal(ord, lp[i], nu) / e_rel;
+          auto it = cache_vD.find({ell, i});
+          if (it == cache_vD.end()) {
             int v_D = 1 << 28;
             for (int r = 0; r < Dual.rows(); r++) {
               v_D = std::min(v_D, PrimeIdealVal(ord, lp[i], MyVector<T>(GetMatrixRow(Dual, r))) / e_rel);
             }
-            int v = v_nu - v_D;
-            T Np = UniversalScalarConversion<T, Tint>(HermK0Norm(lp[i]));
-            T term(0), pw(1), step(1);
-            for (int t = 0; t < 2 * k - 1; t++) {
-              step *= Np;
-            }
-            for (int t = 0; t <= v; t++) {
-              term += pw;
-              pw *= step;
-            }
-            sigma *= term;
+            it = cache_vD.emplace(std::make_pair(ell, i), v_D).first;
           }
+          int v = v_nu - it->second;
+          T Np = UniversalScalarConversion<T, Tint>(HermK0Norm(lp[i]));
+          T term(0), pw(1), step(1);
+          for (int t = 0; t < 2 * k - 1; t++) {
+            step *= Np;
+          }
+          for (int t = 0; t <= v; t++) {
+            term += pw;
+            pw *= step;
+          }
+          sigma *= term;
         }
-        cj[j] += sigma;
+      }
+      cj[j] += sigma;
+    };
+    // The totally positive nu of trace j (sum_i nu_i = j over the real
+    // embeddings, nu_i > 0) satisfy sum_i (nu_i - j / n)^2 = Tr(nu^2) - j^2 /
+    // n < j^2 (1 - 1 / n): they are the vectors y = j y0 + z Ker of the
+    // hyperplane of trace j (y0 of trace 1, Ker a basis of the kernel of the
+    // trace) at most that far from the element j / n, of coordinates c_r =
+    // Tr(j / n b_r) on the dual basis. Tr(d^{-1}) = Z, 1 being primitive in
+    // O_{K_0}, so y0 exists.
+    MyMatrix<Tint> TrCol(n0, 1);
+    for (int r = 0; r < n0; r++) {
+      TrCol(r, 0) = tr_int(r);
+    }
+    MyMatrix<Tint> Ker = NullspaceIntMat(TrCol);
+    MyVector<Tint> target(1);
+    target(0) = D;
+    std::optional<MyVector<Tint>> opt_y0 = SolutionIntMat(TrCol, target);
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_MASS
+    if (!opt_y0) {
+      std::cerr << "HERMMASS: no element of trace 1 in the inverse different\n";
+      throw TerminalException{1};
+    }
+#endif
+    MyVector<T> y0_T = UniversalVectorConversion<T, Tint>(*opt_y0);
+    MyVector<T> tr1(n0);
+    for (int r = 0; r < n0; r++) {
+      T t(0);
+      for (int a = 0; a < d; a++) {
+        t += B0_T(r, a) * UniversalScalarConversion<T, Tint>(ord.trace[a]);
+      }
+      tr1(r) = t / T(rel);
+    }
+    MyMatrix<T> Ker_T = UniversalMatrixConversion<T, Tint>(Ker);
+    MyMatrix<T> GK = Ker_T * TKinv * Ker_T.transpose();
+    CVPSolver<T, Tint> solver(GK, os);
+    for (int j = 1; j <= N; j++) {
+      MyVector<T> t = tr1 * T(j) / T(n) - y0_T * T(j);
+      std::optional<MyVector<T>> opt_zc = SolutionMat(Ker_T, t);
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_MASS
+      if (!opt_zc) {
+        std::cerr << "HERMMASS: the center is not in the hyperplane\n";
+        throw TerminalException{1};
+      }
+#endif
+      T radius = T(j) * T(j) * (T(1) - T(1) / T(n));
+      for (auto const &z : solver.at_most_dist_vectors(*opt_zc, radius)) {
+        MyVector<Tint> y = *opt_y0 * Tint(j) + Ker.transpose() * z;
+        f_vec(y, j);
       }
     }
   }
