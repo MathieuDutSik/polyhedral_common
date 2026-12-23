@@ -1240,6 +1240,167 @@ test_large_determinants:=function(arith)
     return n_error;
 end;
 
+#
+# Densities over a number field K = Q(theta) at an odd prime P
+# (field_density, LocalDensityField.h).
+#
+
+# A field record: the polynomial f (coefficients c_0, ..., c_d), the prime
+# p, the index of P (or the level k), T and S as lists of d matrices.
+field_record:=function(f, p, i, ListT, ListS)
+    return Concatenation([Length(f) - 1], f, [p, i, Length(ListT[1])],
+                         Concatenation(List(ListT, Flat)), [Length(ListS[1])],
+                         Concatenation(List(ListS, Flat)));
+end;
+
+# Over Q (f = x), the density of the field code and that of the Z code (the
+# reduction formula) on the records of density_unit_chain.g.
+test_field_over_Q:=function(arith)
+    local ListRef, ListZ, ListF, n_error, i;
+    ListRef:=ReadAsFunction("density_unit_chain.g")();
+    ListZ:=get_genus_local_density(arith, "reduction",
+        List(ListRef, x->Concatenation([x[1], x[2]], x[3], [x[4]], x[5])));
+    ListF:=get_genus_local_density(arith, "field_density",
+        List(ListRef, x->Concatenation([1, 0, 1, x[1], 0, x[2]], x[3], [x[4]], x[5])));
+    if is_error(ListZ) or is_error(ListF) then
+        return 1;
+    fi;
+    n_error:=0;
+    for i in [1..Length(ListRef)]
+    do
+        if ListF[i] <> ListZ[i] then
+            Print("  field over Q, record ", i, ": ", ListF[i], " and ", ListZ[i], "\n");
+            n_error:=n_error + 1;
+        fi;
+    od;
+    Print("  field_density over Q: ", Length(ListRef), " cases\n");
+    return n_error;
+end;
+
+# At an inert prime: the density against exhaustive counting modulo p^k,
+# over Q(i) at 3 (q = 9, where every unit of Z_3 is a square) and over
+# Q(sqrt 2) at 5 (q = 25), T of rank 2 and 3 and S of rank 1, with theta
+# in the entries. The counting fails when it does not stabilize at k; at
+# least one case of each field must be compared.
+test_field_inert:=function(arith)
+    local n_error, ListCase, eCase, ListD, ListB, i, n_cmp;
+    n_error:=0;
+    ListCase:=[
+      rec(f:=[1, 0, 1], p:=3, k:=3,
+          ListT:=[[[[1,0],[0,3]], [[0,0],[0,0]]],
+                  [[[1,0],[0,0]], [[1,0],[0,3]]],
+                  [[[2,0],[0,6]], [[0,1],[1,0]]],
+                  [[[3,0],[0,1]], [[0,0],[0,3]]]],
+          ListS:=[[[[2]], [[0]]], [[[3]], [[0]]], [[[0]], [[1]]],
+                  [[[6]], [[0]]], [[[9]], [[0]]], [[[1]], [[1]]],
+                  [[[0]], [[3]]]]),
+      rec(f:=[1, 0, 1], p:=3, k:=2,
+          ListT:=[[[[1,0,0],[0,1,0],[0,0,3]], [[0,0,0],[0,0,0],[0,0,0]]],
+                  [[[1,0,0],[0,0,0],[0,0,1]], [[0,0,0],[0,1,0],[0,0,1]]]],
+          ListS:=[[[[1]], [[0]]], [[[0]], [[1]]], [[[3]], [[0]]]]),
+      rec(f:=[-2, 0, 1], p:=5, k:=2,
+          ListT:=[[[[1,0],[0,0]], [[0,0],[0,1]]],
+                  [[[1,0],[0,5]], [[0,0],[0,0]]],
+                  [[[2,0],[0,0]], [[0,1],[1,0]]]],
+          ListS:=[[[[1]], [[0]]], [[[0]], [[1]]], [[[5]], [[0]]],
+                  [[[3]], [[0]]]])];
+    for eCase in ListCase
+    do
+        ListD:=[];
+        ListB:=[];
+        for i in Cartesian(eCase.ListT, eCase.ListS)
+        do
+            Add(ListD, field_record(eCase.f, eCase.p, 0, i[1], i[2]));
+            Add(ListB, field_record(eCase.f, eCase.p, eCase.k, i[1], i[2]));
+        od;
+        ListD:=get_genus_local_density(arith, "field_density", ListD);
+        ListB:=get_genus_local_density(arith, "field_brute_force", ListB);
+        if is_error(ListD) or is_error(ListB) then
+            return 1;
+        fi;
+        n_cmp:=0;
+        for i in [1..Length(ListD)]
+        do
+            if ListB[i] <> fail then
+                n_cmp:=n_cmp + 1;
+                if ListB[i] <> ListD[i] then
+                    Print("  inert prime ", eCase.p, " of ", eCase.f, ", record ", i,
+                          ": density ", ListD[i], " counting ", ListB[i], "\n");
+                    n_error:=n_error + 1;
+                fi;
+            fi;
+        od;
+        Print("  inert prime ", eCase.p, " of ", eCase.f, ": ", n_cmp, " of ",
+              Length(ListD), " cases counted\n");
+        if n_cmp = 0 then
+            n_error:=n_error + 1;
+        fi;
+    od;
+    return n_error;
+end;
+
+# At a split prime p of a quadratic field, K_P = Q_p with theta -> r, r a
+# root of f modulo p^N: the densities at the two primes over p are those of
+# the Z code on T and S with theta replaced by the two roots (as a set, the
+# order of the primes being that of the factors modulo p). And a prime where
+# Z_p[theta] is not maximal gives fail.
+test_field_split:=function(arith)
+    local n_error, ListCase, eCase, N, pN, roots, subst, ListF, ListZ, eT, eS,
+          i, j, val;
+    n_error:=0;
+    N:=8;
+    ListCase:=[
+      rec(f:=[1, 0, 1], p:=5, a:=-1,
+          ListT:=[[[[1,0],[0,5]], [[0,1],[1,0]]],
+                  [[[1,0,0],[0,5,0],[0,0,25]], [[0,0,0],[0,1,0],[0,0,0]]]],
+          ListS:=[[[[5]], [[0]]], [[[1]], [[1]]], [[[2,0],[0,0]], [[0,0],[0,5]]]]),
+      rec(f:=[1, 0, 1], p:=13, a:=-1,
+          ListT:=[[[[1,0,0],[0,13,0],[0,0,1]], [[0,0,0],[0,0,0],[0,0,1]]]],
+          ListS:=[[[[13]], [[0]]], [[[0]], [[13]]]]),
+      rec(f:=[-7, 0, 1], p:=3, a:=7,
+          ListT:=[[[[1,0],[0,3]], [[0,0],[0,1]]]],
+          ListS:=[[[[3]], [[0]]], [[[0]], [[1]]], [[[1]], [[0]]]])];
+    for eCase in ListCase
+    do
+        pN:=eCase.p^N;
+        roots:=RootsMod(eCase.a, 2, pN);
+        subst:=function(L, r)
+            return List(L[1] + r * L[2], row->List(row, x->x mod pN));
+        end;
+        for eT in eCase.ListT
+        do
+            for eS in eCase.ListS
+            do
+                if Length(eS[1]) > Length(eT[1]) then
+                    continue;
+                fi;
+                ListF:=get_genus_local_density(arith, "field_density",
+                    List([0, 1], i->field_record(eCase.f, eCase.p, i, eT, eS)));
+                ListZ:=get_genus_local_density(arith, "reduction",
+                    List(roots, r->Concatenation([eCase.p, Length(eT[1])],
+                        Flat(subst(eT, r)), [Length(eS[1])], Flat(subst(eS, r)))));
+                if is_error(ListF) or is_error(ListZ) then
+                    return 1;
+                fi;
+                if SortedList(ListF) <> SortedList(ListZ) then
+                    Print("  split prime ", eCase.p, " of ", eCase.f, ", T=", eT,
+                          " S=", eS, ": ", ListF, " and ", ListZ, "\n");
+                    n_error:=n_error + 1;
+                fi;
+            od;
+        od;
+    od;
+    # theta = 3 sqrt 2: Z_3[theta] is not maximal at 3
+    val:=get_genus_local_density(arith, "field_density",
+        [field_record([-18, 0, 1], 3, 0, [[[1]], [[0]]], [[[1]], [[0]]])]);
+    if is_error(val) or val <> [fail] then
+        Print("  the non maximal Z_3[3 sqrt 2] gave ", val, "\n");
+        n_error:=n_error + 1;
+    fi;
+    Print("  split primes and a non maximal order: done\n");
+    return n_error;
+end;
+
 # The cases: a test with an arithmetic, named "test arith", of the family
 # local_density (CI_TierCases of ../common.g).
 ListTest:=[["bernoulli", test_bernoulli],
@@ -1262,7 +1423,10 @@ ListTest:=[["bernoulli", test_bernoulli],
           ["full_rank_enumerated", test_full_rank_enumerated],
           ["root_embedding", test_root_embedding],
           ["root_free_mass", test_root_free_mass],
-          ["large_determinants", test_large_determinants]];
+          ["large_determinants", test_large_determinants],
+          ["field_over_Q", test_field_over_Q],
+          ["field_inert", test_field_inert],
+          ["field_split", test_field_split]];
 
 FullTest:=function()
     local n_error, ListCase, arith, eTest, eCase, n_err;

@@ -6,6 +6,7 @@
 #include "CheckedArithmetic.h"
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
+#include "LocalDensityOddPrime.h"
 #include "SymmetricOrbitCounting.h"
 #include "hash_functions.h"
 #include "ResidueArithmetic.h"
@@ -360,81 +361,29 @@ T CountRepresentationsModPk(ResidueClasses const &rc,
   return total[rc.class_of[a_res]];
 }
 
-// #{x in F_p^r : Q(x) = c} for a non-degenerate quadratic form Q of rank r
-// and determinant class d over F_p, p odd (Lidl-Niederreiter, Theorems
-// 6.26 and 6.27).
+// The Z_p classes of LocalDensityOddPrime.h: the residue field F_p and the
+// Legendre symbol of a unit.
 template <typename T, typename Tint>
-T QuadraticFormValueCount(int r, Tint const &d, Tint const &c_in,
-                          Tint const &p) {
-  T p_T = UniversalScalarConversion<T, Tint>(p);
-  Tint c = ResInt(c_in, p);
-  if (r == 0) {
-    return (c == 0) ? T(1) : T(0);
-  }
-  T base = MyPowSigned(p_T, r - 1);
-  if (r % 2 == 0) {
-    int eta = jacobi_symbol(SignedPower(r / 2, d), p);
-    T nu = (c == 0) ? p_T - T(1) : T(-1);
-    return base + nu * MyPowSigned(p_T, r / 2 - 1) * T(eta);
-  }
-  if (c == 0) {
-    return base;
-  }
-  int eta = jacobi_symbol(SignedPower((r - 1) / 2, Tint(c * d)), p);
-  return base + MyPowSigned(p_T, (r - 1) / 2) * T(eta);
+OddSquareClass OddSquareClassOf(PadicClass<Tint> const &c, Tint const &p) {
+  return {c.val, jacobi_symbol(ResInt(c.unit, p), p)};
 }
 
-/*
-  alpha_p(a, T), p odd, T = T_0 + p T_1 + p^2 T_2 + ... diagonal (the
-  levels given by rank and unit product), a = p^v u, with no counting
-  modulo p^k. A solution x has x_0 = 0 mod p or not. If not, Hensel lifts
-  it from T_0[x_0] = a mod p (the gradient 2 T_0 x_0 is non-zero), which
-  gives #{x_0 : T_0[x_0] = a} / p^{r-1}, r = rank T_0 (the non-zero x_0 when
-  p | a). If x_0 = p y, then T[x] = p T'[(y, x_+)] with T' = p T_0 + T_1 +
-  p T_2 + ..., and the measure gives p^{1-r} alpha(a / p, T'). So
-      alpha(u, T) = #{T_0 = u} / p^{r-1},
-      alpha(p a', T) = (#{T_0 = 0} - 1) / p^{r-1} + p^{1-r} alpha(a', T').
- */
 template <typename T, typename Tint>
-T RankOneDensityOddLevels(std::map<int, std::pair<int, Tint>> const &levels,
-                          int v, Tint const &u, Tint const &p) {
-  int r0 = 0;
-  Tint d0(1);
-  auto iter = levels.find(0);
-  if (iter != levels.end()) {
-    r0 = iter->second.first;
-    d0 = iter->second.second;
+std::vector<OddSquareClass>
+OddSquareClassesOf(std::vector<PadicClass<Tint>> const &D, Tint const &p) {
+  std::vector<OddSquareClass> res;
+  for (auto const &c : D) {
+    res.push_back(OddSquareClassOf<T, Tint>(c, p));
   }
-  T p_T = UniversalScalarConversion<T, Tint>(p);
-  if (v == 0) {
-    if (r0 == 0) {
-      return T(0);
-    }
-    return QuadraticFormValueCount<T, Tint>(r0, d0, u, p) / MyPowSigned(p_T, r0 - 1);
-  }
-  T c0(0);
-  if (r0 > 0) {
-    c0 = (QuadraticFormValueCount<T, Tint>(r0, d0, Tint(0), p) - T(1)) /
-         MyPowSigned(p_T, r0 - 1);
-  }
-  std::map<int, std::pair<int, Tint>> next;
-  for (auto const &kv : levels) {
-    int e = (kv.first == 0) ? 1 : kv.first - 1;
-    auto &lv = next[e];
-    if (lv.first == 0) {
-      lv.second = 1;
-    }
-    lv.first += kv.second.first;
-    lv.second = ResidueProduct(lv.second, kv.second.second, p);
-  }
-  return c0 + MyPowSigned(p_T, 1 - r0) *
-                  RankOneDensityOddLevels<T, Tint>(next, v - 1, u, p);
+  return res;
 }
 
+// alpha_p(a, T), p odd, T = T_0 + p T_1 + ... diagonal, with no counting
+// modulo p^k (RankOneDensityOddSq of LocalDensityOddPrime.h).
 template <typename T, typename Tint>
 T RankOneDensityOdd(SiegelJordanBlocks<Tint> const &q, PadicClass<Tint> const &a) {
   Tint const &p = q.p;
-  std::map<int, std::pair<int, Tint>> levels;
+  std::vector<OddSquareClass> D;
   for (auto const &b : q.blocks) {
 #ifdef SANITY_CHECK_LOCAL_DENSITY_BAD_PRIMES
     if (b.kind != SiegelBlockKind::Unit) {
@@ -442,14 +391,10 @@ T RankOneDensityOdd(SiegelJordanBlocks<Tint> const &q, PadicClass<Tint> const &a
       throw TerminalException{1};
     }
 #endif
-    auto &lv = levels[b.e];
-    if (lv.first == 0) {
-      lv.second = 1;
-    }
-    lv.first++;
-    lv.second = ResidueProduct(lv.second, b.unit, p);
+    D.push_back(OddSquareClassOf<T, Tint>({b.e, b.unit}, p));
   }
-  return RankOneDensityOddLevels<T, Tint>(levels, a.val, a.unit, p);
+  return RankOneDensityOddSq<T>(D, OddSquareClassOf<T, Tint>(a, p),
+                                MakeOddResidueField<T, Tint>(p));
 }
 
 template <typename T, typename Tint>
@@ -659,132 +604,18 @@ SiegelJordanBlocks<Tint> BlocksOfDiagonal(std::vector<PadicClass<Tint>> const &D
 //
 
 /*
-  The number of totally isotropic subspaces of dimension w of a
-  non-degenerate quadratic space of dimension r over F_p, p odd, whose
-  determinant has Legendre symbol det_leg:
-    r = 2m+1:  prod_{i<w} (p^{2(m-i)} - 1) / (p^{i+1} - 1),
-    r = 2m:    prod_{i<w} (p^{m-i} - eps)(p^{m-i-1} + eps) / (p^{i+1} - 1),
-               eps = Legendre((-1)^m det), +1 for the split space.
+  alpha_p(Sigma, C) for diagonal Sigma and C given by p-adic classes, p odd,
+  any number of non-unit entries: the unit entries of Sigma by the unit
+  chain, the others by the reduction formula (DensityOddDiagonalSq of
+  LocalDensityOddPrime.h, over F_p).
  */
-template <typename T, typename Tint>
-T IsotropicSubspaceCount(int r, int det_leg, int w, Tint const &p) {
-  if (w == 0) {
-    return T(1);
-  }
-  if (2 * w > r) {
-    return T(0);
-  }
-  T p_T = UniversalScalarConversion<T, Tint>(p);
-  T res(1);
-  if (r % 2 == 1) {
-    int m = (r - 1) / 2;
-    for (int i = 0; i < w; i++) {
-      res *= MyPowSigned(p_T, 2 * (m - i)) - T(1);
-      res /= MyPowSigned(p_T, i + 1) - T(1);
-    }
-    return res;
-  }
-  int m = r / 2;
-  int eps = det_leg * (((m % 2) == 0 || ResInt(p, Tint(4)) == 1) ? 1 : -1);
-  for (int i = 0; i < w; i++) {
-    res *= (MyPowSigned(p_T, m - i) - T(eps)) * (MyPowSigned(p_T, m - i - 1) + T(eps));
-    res /= MyPowSigned(p_T, i + 1) - T(1);
-  }
-  return res;
-}
-
 template <typename T, typename Tint>
 T DensityOddDiagonal(std::vector<PadicClass<Tint>> const &Sigma,
                      std::vector<PadicClass<Tint>> const &Cdiag, Tint const &p,
-                     BadPrimeDensityCache<T, Tint> &cache);
-
-/*
-  alpha_p(Sigma, C) for Sigma = diag(s_1, ..., s_j) with every s_i divisible
-  by p, C = C_0 + p C_1 diagonal, C_0 unimodular of rank r, p odd.
-
-  A representation X maps Z_p^j into L; its image modulo p L_0 + L_+ is a
-  totally isotropic subspace W of the quadratic space L_0 / p L_0 over F_p,
-  since Sigma = 0 mod p. The representations whose image lies over a FIXED
-  isotropic W of dimension w are the representations into
-  L^W = {x : x_0 mod p in W}; lifting W to a hyperbolic basis (e, f) of
-  L_0 = H^w + L_0'', L^W has Gram matrix p (H^w + p C_0'' + C_1), so they are
-  the representations of Sigma / p by G'_w = H^w + p C_0'' + C_1 (rank n),
-  det C_0'' = (-1)^w det C_0. With M_w the count over L^W and N_w the count
-  of the representations whose image is exactly a given W of dimension w
-  (both depend only on w, by Witt), M_w = sum_{w' <= w} [w w']_p N_{w'}, which
-  Mobius inversion on the lattice of subspaces turns around, and the total is
-  sum_w I_w(r) N_w. In densities, with d = n j - j(j+1)/2,
-      M_{w'} -> p^{(n - r + w') j - d} alpha(Sigma / p, G'_{w'}).
-  The valuations of Sigma drop by one at each step, so the recursion
-  (through DensityOddDiagonal, which splits the units of Sigma / p off by the
-  unit chain) terminates.
- */
-template <typename T, typename Tint>
-T DensityOddNonUnits(std::vector<PadicClass<Tint>> const &Sigma,
-                     std::vector<PadicClass<Tint>> const &Cdiag, Tint const &p,
-                     BadPrimeDensityCache<T, Tint> &cache) {
-  int j = static_cast<int>(Sigma.size());
-  int n = static_cast<int>(Cdiag.size());
-  int d = n * j - j * (j + 1) / 2;
-  std::vector<PadicClass<Tint>> C0, C1;
-  Tint det0(1);
-  for (auto const &c : Cdiag) {
-    if (c.val == 0) {
-      C0.push_back(c);
-      det0 = ResidueProduct(det0, c.unit, p);
-    } else {
-      C1.push_back({c.val - 1, c.unit});
-    }
-  }
-  int r = static_cast<int>(C0.size());
-  int det_leg = jacobi_symbol(det0, p);
-  std::vector<PadicClass<Tint>> SigmaRed;
-  for (auto const &s : Sigma) {
-    SigmaRed.push_back({s.val - 1, s.unit});
-  }
-  T p_T = UniversalScalarConversion<T, Tint>(p);
-  int w_max = std::min(j, r / 2);
-  std::vector<T> I(w_max + 1);
-  for (int w = 0; w <= w_max; w++) {
-    I[w] = IsotropicSubspaceCount<T, Tint>(r, det_leg, w, p);
-  }
-  T total(0);
-  for (int wp = 0; wp <= w_max; wp++) {
-    if (I[wp] == 0) {
-      continue;
-    }
-    T coef(0);
-    for (int w = wp; w <= w_max; w++) {
-      int t = w - wp;
-      T mu = MyPowSigned(p_T, t * (t - 1) / 2);
-      if (t % 2 == 1) {
-        mu = -mu;
-      }
-      coef += I[w] * mu * GaussianBinomial(w, wp, p_T);
-    }
-    if (coef == 0) {
-      continue;
-    }
-    // G'_{wp} = H^{wp} + p C_0'' + C_1
-    std::vector<PadicClass<Tint>> G;
-    for (int i = 0; i < wp; i++) {
-      G.push_back({0, 1});
-      G.push_back({0, Tint(p - 1)});
-    }
-    int r2 = r - 2 * wp;
-    if (r2 > 0) {
-      // det C_0'' = (-1)^{wp} det C_0
-      Tint target = ResInt(SignedPower(wp, det0), p);
-      for (int i = 0; i < r2 - 1; i++) {
-        G.push_back({1, 1});
-      }
-      G.push_back({1, target});
-    }
-    G.insert(G.end(), C1.begin(), C1.end());
-    T beta = MyPowSigned(p_T, (n - r + wp) * j - d) *
-             DensityOddDiagonal<T, Tint>(SigmaRed, G, p, cache);
-    total += coef * beta;
-  }
+                     [[maybe_unused]] BadPrimeDensityCache<T, Tint> &cache) {
+  T total = DensityOddDiagonalSq<T>(OddSquareClassesOf<T, Tint>(Sigma, p),
+                                    OddSquareClassesOf<T, Tint>(Cdiag, p),
+                                    MakeOddResidueField<T, Tint>(p));
 #ifdef SANITY_CHECK_LOCAL_DENSITY_BAD_PRIMES_EXTENSIVE
   std::cerr << "LDBP: SANITY_CHECK_LOCAL_DENSITY_BAD_PRIMES_EXTENSIVE, "
                "the reduction formula against counting\n";
@@ -797,65 +628,6 @@ T DensityOddNonUnits(std::vector<PadicClass<Tint>> const &Sigma,
   std::cerr << "LDBP: SANITY_CHECK_LOCAL_DENSITY_BAD_PRIMES_EXTENSIVE, done\n";
 #endif
   return total;
-}
-
-/*
-  alpha_p(Sigma, C) for diagonal Sigma and C given by p-adic classes, p odd,
-  any number of non-unit entries: the unit entries of Sigma by the unit
-  chain, the others by the reduction formula.
- */
-template <typename T, typename Tint>
-T DensityOddDiagonal(std::vector<PadicClass<Tint>> const &Sigma,
-                     std::vector<PadicClass<Tint>> const &Cdiag, Tint const &p,
-                     BadPrimeDensityCache<T, Tint> &cache) {
-  std::vector<PadicClass<Tint>> units, nonunits;
-  for (auto const &s : Sigma) {
-    if (s.val == 0) {
-      units.push_back(s);
-    } else {
-      nonunits.push_back(s);
-    }
-  }
-  std::vector<PadicClass<Tint>> D = Cdiag;
-  T alpha(1);
-  for (auto const &s : units) {
-    alpha *= RankOneDensity<T, Tint>(BlocksOfDiagonal(D, p), s, cache);
-    if (alpha == 0) {
-      return alpha;
-    }
-    std::vector<PadicClass<Tint>> uni, rest;
-    for (auto const &c : D) {
-      if (c.val == 0) {
-        uni.push_back(c);
-      } else {
-        rest.push_back(c);
-      }
-    }
-    if (uni.size() < 2) {
-      D = rest;
-      continue;
-    }
-    Tint prod(1);
-    for (auto const &c : uni) {
-      prod = ResidueProduct(prod, c.unit, p);
-    }
-    std::vector<PadicClass<Tint>> keep(uni.begin(), uni.end() - 2);
-    Tint prod_keep(1);
-    for (auto const &c : keep) {
-      prod_keep = ResidueProduct(prod_keep, c.unit, p);
-    }
-    keep.push_back(
-        {0, ResidueProduct(prod, mod_inv(ResidueProduct(s.unit, prod_keep, p), p), p)});
-    D = keep;
-    D.insert(D.end(), rest.begin(), rest.end());
-  }
-  if (nonunits.empty()) {
-    return alpha;
-  }
-  if (nonunits.size() == 1) {
-    return alpha * RankOneDensity<T, Tint>(BlocksOfDiagonal(D, p), nonunits[0], cache);
-  }
-  return alpha * DensityOddNonUnits<T, Tint>(nonunits, D, p, cache);
 }
 
 //

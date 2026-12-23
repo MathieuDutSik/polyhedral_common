@@ -7,6 +7,8 @@
 #include "LocalDensity.h"
 #include "Mass.h"
 #include "LocalDensityOverlattice.h"
+#include "LocalDensityField.h"
+#include "factorizations.h"
 #include "RootEmbeddings.h"
 #include "Arithmetic_dispatch_types.h"
 #include "RootEmbeddings_parsing.h"
@@ -82,6 +84,22 @@
                             value: M_S itself (not divided by the mass):
                                    the number of even overlattices of S in
                                    the genus of T
+    field_density           record: d c_0 ... c_d p i n T m S
+                            value: alpha_P(S, T) over the number field
+                                   K = Q(theta), f = c_0 + ... + c_d x^d
+                                   (monic) the minimal polynomial of theta,
+                                   at the odd prime P = (p, g_i(theta)), g_i
+                                   the factor i (from 0) of f modulo p; T
+                                   and S given by d matrices each (n*n and
+                                   m*m entries, T = sum_k theta^k T_k),
+                                   non-degenerate (LocalDensityField.h); or
+                                   fail when Z_p[theta] is not maximal at P
+    field_brute_force       record: d c_0 ... c_d p k n T m S
+                            value: alpha_P(S, T) at P = (p) inert in K by
+                                   exhaustive counting at the levels k - 1
+                                   and k (tiny cases only), or fail when
+                                   they differ, when p is not inert or the
+                                   count is beyond 2^24 matrices
  */
 
 template <typename T> MyMatrix<T> ReadSquareMatrixEntries(std::istream &is, int m) {
@@ -92,6 +110,73 @@ template <typename T> MyMatrix<T> ReadSquareMatrixEntries(std::istream &is, int 
     }
   }
   return S;
+}
+
+// A Gram matrix over K = Q(theta), given by deg matrices of n*n entries,
+// G = sum_k theta^k G_k; the input must be symmetric and non-degenerate.
+template <typename T>
+SmallGram<T> ReadFieldGram(std::istream &is, int n, NumberField<T> const &K,
+                           std::string const &FileIn) {
+  int d = K.deg;
+  SmallGram<T> G(n, std::vector<ElemE<T>>(n, ElemE<T>(d, T(0))));
+  for (int k = 0; k < d; k++) {
+    MyMatrix<T> M = ReadSquareMatrixEntries<T>(is, n);
+    for (int i = 0; i < n; i++) {
+      for (int j = 0; j < n; j++) {
+        G[i][j][k] = M(i, j);
+      }
+    }
+  }
+  // the determinant of the regular representation, N_{K/Q}(det G)
+  MyMatrix<T> R(n * d, n * d);
+  for (int i = 0; i < n; i++) {
+    for (int j = 0; j < n; j++) {
+      if (G[i][j] != G[j][i]) {
+        std::cerr << "GENUS_LocalDensity: a Gram matrix over the field is "
+                  << "not symmetric in " << FileIn << "\n";
+        throw TerminalException{1};
+      }
+      R.block(i * d, j * d, d, d) = EMulMatrix(G[i][j], K);
+    }
+  }
+  if (DeterminantMat(R) == 0) {
+    std::cerr << "GENUS_LocalDensity: a Gram matrix over the field is "
+              << "degenerate in " << FileIn << "\n";
+    throw TerminalException{1};
+  }
+  return G;
+}
+
+// The field of a record: d c_0 ... c_d, f monic, then the odd prime p.
+template <typename T, typename Tint>
+std::pair<NumberField<T>, Tint> ReadFieldAndPrime(std::istream &is,
+                                                  std::string const &FileIn) {
+  int d;
+  is >> d;
+  if (d < 1) {
+    std::cerr << "GENUS_LocalDensity: a field of degree " << d << " in "
+              << FileIn << "\n";
+    throw TerminalException{1};
+  }
+  PolyZ<Tint> f(d + 1);
+  for (int k = 0; k <= d; k++) {
+    std::string c;
+    is >> c;
+    f[k] = ParseScalar<Tint>(c);
+  }
+  if (f[d] != 1) {
+    std::cerr << "GENUS_LocalDensity: the polynomial of the field is not "
+              << "monic in " << FileIn << "\n";
+    throw TerminalException{1};
+  }
+  Tint p;
+  is >> p;
+  if (p == 2 || !IsPrime(p)) {
+    std::cerr << "GENUS_LocalDensity: " << p << " is not an odd prime in "
+              << FileIn << "\n";
+    throw TerminalException{1};
+  }
+  return {NumberFieldOfPolynomial<T>(f), p};
 }
 
 template <typename T> std::string PolynomialToGAP(UnivariatePolynomial<T> const &P) {
@@ -327,6 +412,44 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
       MyMatrix<T> Tg = ReadSquareMatrixEntries<T>(is, n);
       MyMatrix<T> S = ReadSquareMatrixEntries<T>(is, n);
       push(FullRankRepresentationMass<T, Tint>(S, Tg, full_rank_cache));
+    } else if (task == "field_density") {
+      auto [K, p] = ReadFieldAndPrime<T, Tint>(is, FileIn);
+      size_t i_fac;
+      int n, m;
+      is >> i_fac >> n;
+      SmallGram<T> Tg = ReadFieldGram<T>(is, n, K, FileIn);
+      is >> m;
+      SmallGram<T> S = ReadFieldGram<T>(is, m, K, FileIn);
+      std::vector<std::pair<PolyQ, int>> fac = FieldPrimeFactors(K.Phi, p);
+      if (i_fac >= fac.size()) {
+        std::cerr << "GENUS_LocalDensity: there are " << fac.size()
+                  << " primes over " << p << ", not " << i_fac + 1 << "\n";
+        throw TerminalException{1};
+      }
+      std::optional<PrimeIdealLocal<T>> P = FieldOddPrime(K, fac, i_fac, p);
+      if (P) {
+        push(FieldOddDensity(S, Tg, *P));
+      } else {
+        emit("fail");
+      }
+    } else if (task == "field_brute_force") {
+      auto [K, p] = ReadFieldAndPrime<T, Tint>(is, FileIn);
+      int k, n, m;
+      is >> k >> n;
+      if (k < 1) {
+        std::cerr << "GENUS_LocalDensity: field_brute_force needs k >= 1\n";
+        throw TerminalException{1};
+      }
+      SmallGram<T> Tg = ReadFieldGram<T>(is, n, K, FileIn);
+      is >> m;
+      SmallGram<T> S = ReadFieldGram<T>(is, m, K, FileIn);
+      std::optional<T> opt =
+          FieldBruteForceDensity(S, Tg, K, p, k, int64_t(1) << 24);
+      if (opt) {
+        push(*opt);
+      } else {
+        emit("fail");
+      }
     } else if (task == "alpha_unimodular") {
       Tint p;
       int k, xi_T, m;
@@ -387,6 +510,8 @@ int main(int argc, char *argv[]) {
       std::cerr << "  two_adic_symbol        records: n T\n";
       std::cerr << "  genus_mass             records: n T\n";
       std::cerr << "  full_rank_mass         records: n T S\n";
+      std::cerr << "  field_density          records: d c_0 ... c_d p i n T m S\n";
+      std::cerr << "  field_brute_force      records: d c_0 ... c_d p k n T m S\n";
       std::cerr << "FileOut: a GAP list, or stdout / stderr\n";
       return -1;
     }
