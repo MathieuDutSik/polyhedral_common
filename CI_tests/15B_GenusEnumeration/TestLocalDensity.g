@@ -1401,6 +1401,145 @@ test_field_split:=function(arith)
     return n_error;
 end;
 
+# At a dyadic prime, and at an odd ramified prime: field_density (by the
+# formula at an odd prime, by counting at a dyadic one), field_counting
+# and field_brute_force, which counts in O_K / p^k = (Z / p^k)[x] / (f) at a
+# prime alone over p (independent of the Hensel factor and of the Jordan
+# splitting). The dyadic primes: (1 + i) of Q(i) and (sqrt 2) of Q(sqrt 2),
+# ramified, and 2 inert in Q(sqrt 5) (q = 4); T and S even. The odd
+# ramified primes: (sqrt 3) of Q(sqrt 3) and (sqrt 5) of Q(sqrt 5). A value
+# that is not fail must agree with the others, and at least one case of
+# each field must be compared.
+# The comparison on a list of cases.
+compare_field_cases:=function(arith, ListCase)
+    local n_error, eCase, ListD, ListC, ListB, i, n_cmp;
+    n_error:=0;
+    for eCase in ListCase
+    do
+        ListD:=[];
+        ListB:=[];
+        for i in Cartesian(eCase.ListT, eCase.ListS)
+        do
+            Add(ListD, field_record(eCase.f, eCase.p, 0, i[1], i[2]));
+            Add(ListB, field_record(eCase.f, eCase.p, eCase.k, i[1], i[2]));
+        od;
+        # at p = 2 field_density is the counting itself
+        if eCase.p = 2 then
+            ListC:=List(ListD, x->fail);
+        else
+            ListC:=get_genus_local_density(arith, "field_counting", ListD);
+        fi;
+        ListD:=get_genus_local_density(arith, "field_density", ListD);
+        ListB:=get_genus_local_density(arith, "field_brute_force", ListB);
+        if is_error(ListD) or is_error(ListC) or is_error(ListB) then
+            return 1;
+        fi;
+        n_cmp:=0;
+        for i in [1..Length(ListD)]
+        do
+            if ListD[i] <> fail and ListC[i] <> fail and ListD[i] <> ListC[i] then
+                Print("  prime ", eCase.p, " of ", eCase.f, ", record ", i,
+                      ": density ", ListD[i], " counting ", ListC[i], "\n");
+                n_error:=n_error + 1;
+            fi;
+            if ListB[i] <> fail and ListD[i] <> fail then
+                n_cmp:=n_cmp + 1;
+                if ListB[i] <> ListD[i] then
+                    Print("  prime ", eCase.p, " of ", eCase.f, ", record ", i,
+                          ": density ", ListD[i], " brute force ", ListB[i], "\n");
+                    n_error:=n_error + 1;
+                fi;
+            fi;
+        od;
+        Print("  prime ", eCase.p, " of ", eCase.f, ": ", n_cmp, " of ",
+              Length(ListD), " cases against the brute force\n");
+        if n_cmp = 0 then
+            n_error:=n_error + 1;
+        fi;
+    od;
+    return n_error;
+end;
+
+# The dyadic and odd ramified cases, all of them (the benchmark).
+test_field_ramified_dyadic:=function(arith)
+    return compare_field_cases(arith, [
+      rec(f:=[1, 0, 1], p:=2, k:=5,
+          ListT:=[[[[2,1],[1,2]], [[0,0],[0,0]]],
+                  [[[2,0],[0,0]], [[0,0],[0,2]]],
+                  [[[2,1],[1,2]], [[0,1],[1,0]]]],
+          ListS:=[[[[2]], [[0]]], [[[0]], [[2]]], [[[2]], [[2]]], [[[6]], [[0]]]]),
+      rec(f:=[-2, 0, 1], p:=2, k:=5,
+          ListT:=[[[[2,1],[1,2]], [[0,0],[0,0]]],
+                  [[[2,0],[0,0]], [[0,0],[0,2]]]],
+          ListS:=[[[[2]], [[0]]], [[[0]], [[2]]], [[[4]], [[0]]]]),
+      rec(f:=[-1, -1, 1], p:=2, k:=5,
+          ListT:=[[[[2,1],[1,2]], [[0,0],[0,0]]],
+                  [[[2,0],[0,0]], [[0,0],[0,2]]]],
+          ListS:=[[[[2]], [[0]]], [[[0]], [[2]]], [[[2]], [[2]]]]),
+      rec(f:=[-3, 0, 1], p:=3, k:=3,
+          ListT:=[[[[1,0],[0,0]], [[0,0],[0,1]]],
+                  [[[1,0],[0,1]], [[0,1],[1,0]]],
+                  [[[0,0],[0,3]], [[1,0],[0,0]]]],
+          ListS:=[[[[1]], [[0]]], [[[0]], [[1]]], [[[3]], [[0]]], [[[2]], [[1]]]]),
+      rec(f:=[-1, -1, 1], p:=5, k:=2,
+          ListT:=[[[[1,0],[0,0]], [[0,0],[0,1]]],
+                  [[[2,0],[0,5]], [[0,1],[1,0]]]],
+          ListS:=[[[[1]], [[0]]], [[[0]], [[1]]], [[[5]], [[0]]], [[[2]], [[1]]]])]);
+end;
+
+# A few of them, a dyadic case of each field and the odd ramified primes
+# (the correctness suite).
+test_field_ramified_small:=function(arith)
+    return compare_field_cases(arith, [
+      rec(f:=[1, 0, 1], p:=2, k:=5,
+          ListT:=[[[[2,1],[1,2]], [[0,1],[1,0]]]],
+          ListS:=[[[[0]], [[2]]]]),
+      rec(f:=[-2, 0, 1], p:=2, k:=5,
+          ListT:=[[[[2,0],[0,0]], [[0,0],[0,2]]]],
+          ListS:=[[[[2]], [[0]]]]),
+      rec(f:=[-1, -1, 1], p:=2, k:=5,
+          ListT:=[[[[2,1],[1,2]], [[0,0],[0,0]]]],
+          ListS:=[[[[2]], [[2]]]]),
+      rec(f:=[-3, 0, 1], p:=3, k:=3,
+          ListT:=[[[[1,0],[0,1]], [[0,1],[1,0]]]],
+          ListS:=[[[[1]], [[0]]], [[[3]], [[0]]]]),
+      rec(f:=[-1, -1, 1], p:=5, k:=2,
+          ListT:=[[[[1,0],[0,0]], [[0,0],[0,1]]]],
+          ListS:=[[[[0]], [[1]]], [[[5]], [[0]]]])]);
+end;
+
+# Over Q at p = 2, the counting against the rank one densities of Sage
+# (density_rank_one_density.g, alpha_2(a, T) = alpha_2(2 a, T) with S = (2 a)),
+# one record in ten; a value that is not fail must be the reference.
+test_field_dyadic_over_Q:=function(arith)
+    local ListRef, ListF, n_error, n_cmp, i;
+    ListRef:=Filtered(ReadAsFunction("density_rank_one_density.g")(), x->x[1] = 2);
+    ListRef:=ListRef{Filtered([1..Length(ListRef)], i->i mod 10 = 1)};
+    ListF:=get_genus_local_density(arith, "field_density",
+        List(ListRef, x->Concatenation([1, 0, 1, 2, 0, x[2]], x[3], [1, 2 * x[4]])));
+    if is_error(ListF) then
+        return 1;
+    fi;
+    n_error:=0;
+    n_cmp:=0;
+    for i in [1..Length(ListRef)]
+    do
+        if ListF[i] <> fail then
+            n_cmp:=n_cmp + 1;
+            if ListF[i] <> ListRef[i][5] then
+                Print("  dyadic over Q, record ", i, ": ", ListF[i], " expected ",
+                      ListRef[i][5], "\n");
+                n_error:=n_error + 1;
+            fi;
+        fi;
+    od;
+    Print("  field_density at 2 over Q: ", n_cmp, " of ", Length(ListRef), " cases\n");
+    if n_cmp = 0 then
+        n_error:=n_error + 1;
+    fi;
+    return n_error;
+end;
+
 # The cases: a test with an arithmetic, named "test arith", of the family
 # local_density (CI_TierCases of ../common.g).
 ListTest:=[["bernoulli", test_bernoulli],
@@ -1426,7 +1565,10 @@ ListTest:=[["bernoulli", test_bernoulli],
           ["large_determinants", test_large_determinants],
           ["field_over_Q", test_field_over_Q],
           ["field_inert", test_field_inert],
-          ["field_split", test_field_split]];
+          ["field_split", test_field_split],
+          ["field_ramified_small", test_field_ramified_small],
+          ["field_ramified_dyadic", test_field_ramified_dyadic],
+          ["field_dyadic_over_Q", test_field_dyadic_over_Q]];
 
 FullTest:=function()
     local n_error, ListCase, arith, eTest, eCase, n_err;

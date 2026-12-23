@@ -525,6 +525,98 @@ inline bool DedekindMaximalAt(PolyZ<Tint> const &f,
 }
 
 /*
+  The factor F of f over Z_ell of the prime (ell, g) of ramification index
+  e, modulo ell^N: f = F H over Z_ell with F = g^e and H prime to g modulo
+  ell, F monic of degree e deg g. Hensel's lifting, one ell-adic digit at a
+  time: from s G_0 + t H_0 = 1 modulo ell and f = G H modulo ell^k, D =
+  (f - G H) / ell^k modulo ell is written t D = Q G_0 + r, D = (s D + Q
+  H_0) G_0 + r H_0, and G + ell^k r, H + ell^k (s D + Q H_0) agree with f
+  modulo ell^{k+1}. Z_ell[x] / (F) is the completion of Z_ell[theta] at the
+  prime, O_P itself when Z_ell[theta] is maximal at P (DedekindMaximalAt).
+ */
+template <typename Tint>
+inline PolyZ<Tint> HenselPrimeFactor(PolyZ<Tint> const &f,
+                                     std::vector<std::pair<PolyQ, int>> const &fac,
+                                     size_t i, Tint const &ell, int N) {
+  T_small_prime q = fac[i].first.q;
+  PolyQ G0(q, {1}), H0(q, {1});
+  for (size_t j = 0; j < fac.size(); j++) {
+    for (int k = 0; k < fac[j].second; k++) {
+      if (j == i) {
+        G0 = G0 * fac[j].first;
+      } else {
+        H0 = H0 * fac[j].first;
+      }
+    }
+  }
+  PolyQ t = PolyInverseModQ(H0, G0);
+  PolyQ s = (PolyQ(q, {1}) - t * H0) / G0;
+  PolyZ<Tint> G = PolyZOfPolyQ<Tint>(G0);
+  PolyZ<Tint> H = PolyZOfPolyQ<Tint>(H0);
+  auto add_scaled = [](PolyZ<Tint> &A, PolyQ const &B, Tint const &pk) -> void {
+    if (A.size() < B.size()) {
+      A.resize(B.size(), Tint(0));
+    }
+    for (size_t a = 0; a < B.size(); a++) {
+      A[a] += pk * UniversalScalarConversion<Tint, int64_t>(ResToSigned(B[a]));
+    }
+  };
+  auto reduce = [](PolyZ<Tint> &A, Tint const &Q) -> void {
+    for (auto &x : A) {
+      x = ResInt(x, Q);
+      if (x < 0) {
+        x += Q;
+      }
+    }
+  };
+  Tint pk = ell;
+  for (int k = 1; k < N; k++) {
+    PolyZ<Tint> GH = PolyZMul(G, H);
+    std::vector<T_residue> Dc;
+    for (size_t a = 0; a < f.size(); a++) {
+      Tint c = f[a];
+      if (a < GH.size()) {
+        c -= GH[a];
+      }
+      // exact: f = G H modulo ell^k
+      Dc.push_back(ResModOf(QuoInt(c, pk), q));
+    }
+#ifdef SANITY_CHECK_PRIME_DECOMPOSITION
+    for (size_t a = f.size(); a < GH.size(); a++) {
+      if (ResInt(GH[a], pk) != 0) {
+        std::cerr << "PRIMEDEC: the Hensel product has a degree above f\n";
+        throw TerminalException{1};
+      }
+    }
+#endif
+    PolyQ D(q, std::move(Dc));
+    std::pair<PolyQ, PolyQ> qr = PolyDivModQ(t * D, G0);
+    add_scaled(G, qr.second, pk);
+    add_scaled(H, s * D + qr.first * H0, pk);
+    pk *= ell;
+    reduce(G, pk);
+    reduce(H, pk);
+  }
+#ifdef SANITY_CHECK_PRIME_DECOMPOSITION
+  {
+    PolyZ<Tint> GH = PolyZMul(G, H);
+    for (size_t a = 0; a < std::max(f.size(), GH.size()); a++) {
+      Tint c = (a < f.size()) ? f[a] : Tint(0);
+      if (a < GH.size()) {
+        c -= GH[a];
+      }
+      if (ResInt(c, pk) != 0) {
+        std::cerr << "PRIMEDEC: the Hensel factorization is not that of f\n";
+        throw TerminalException{1};
+      }
+    }
+  }
+#endif
+  G.resize(G0.size(), Tint(0));
+  return G;
+}
+
+/*
   A common index divisor q: no generator of O_K has q prime to its index,
   but at a single prime P over q it suffices that the factor of f_theta
   modulo q belonging to P be g^e with Z_q[theta] maximal at P (Dedekind's

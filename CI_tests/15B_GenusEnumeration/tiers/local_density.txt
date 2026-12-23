@@ -23,3 +23,6 @@ large_determinants gmp	long	a	647.3
 field_over_Q gmp	10sec	a	2.8
 field_inert gmp	30sec	a	17.6
 field_split gmp	10sec	a	0.4
+field_ramified_small gmp	10sec	a	9.0
+field_ramified_dyadic gmp	5min	a	52.3
+field_dyadic_over_Q gmp	10sec	a	6.3

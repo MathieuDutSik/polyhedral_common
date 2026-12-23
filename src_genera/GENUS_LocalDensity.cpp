@@ -88,18 +88,28 @@
                             value: alpha_P(S, T) over the number field
                                    K = Q(theta), f = c_0 + ... + c_d x^d
                                    (monic) the minimal polynomial of theta,
-                                   at the odd prime P = (p, g_i(theta)), g_i
-                                   the factor i (from 0) of f modulo p; T
-                                   and S given by d matrices each (n*n and
-                                   m*m entries, T = sum_k theta^k T_k),
-                                   non-degenerate (LocalDensityField.h); or
-                                   fail when Z_p[theta] is not maximal at P
+                                   at the prime P = (p, g_i(theta)), g_i the
+                                   factor i (from 0) of f modulo p; T and S
+                                   given by d matrices each (n*n and m*m
+                                   entries, T = sum_k theta^k T_k),
+                                   non-degenerate (LocalDensityField.h); at
+                                   an odd P by the formula, at a dyadic P by
+                                   counting (as field_counting); fail when
+                                   Z_p[theta] is not maximal at P, or at a
+                                   dyadic P when T or S is not even or the
+                                   counting is beyond its budget
+    field_counting          record: d c_0 ... c_d p i n T m S
+                            value: alpha_P(S, T) by counting modulo p^c in
+                                   O_P, at any prime, c raised until two
+                                   levels agree; fail as field_density
     field_brute_force       record: d c_0 ... c_d p k n T m S
-                            value: alpha_P(S, T) at P = (p) inert in K by
-                                   exhaustive counting at the levels k - 1
-                                   and k (tiny cases only), or fail when
-                                   they differ, when p is not inert or the
-                                   count is beyond 2^24 matrices
+                            value: alpha_P(S, T) at the prime P alone
+                                   over p (inert or totally ramified,
+                                   Z_p[theta] maximal) by exhaustive
+                                   counting at the levels k - 1 and k (tiny
+                                   cases only), or fail when they differ,
+                                   when P is not alone over p or the count
+                                   is beyond 2^24 matrices
  */
 
 template <typename T> MyMatrix<T> ReadSquareMatrixEntries(std::istream &is, int m) {
@@ -147,7 +157,7 @@ SmallGram<T> ReadFieldGram(std::istream &is, int n, NumberField<T> const &K,
   return G;
 }
 
-// The field of a record: d c_0 ... c_d, f monic, then the odd prime p.
+// The field of a record: d c_0 ... c_d, f monic, then the prime p.
 template <typename T, typename Tint>
 std::pair<NumberField<T>, Tint> ReadFieldAndPrime(std::istream &is,
                                                   std::string const &FileIn) {
@@ -171,8 +181,8 @@ std::pair<NumberField<T>, Tint> ReadFieldAndPrime(std::istream &is,
   }
   Tint p;
   is >> p;
-  if (p == 2 || !IsPrime(p)) {
-    std::cerr << "GENUS_LocalDensity: " << p << " is not an odd prime in "
+  if (p < 2 || !IsPrime(p)) {
+    std::cerr << "GENUS_LocalDensity: " << p << " is not a prime in "
               << FileIn << "\n";
     throw TerminalException{1};
   }
@@ -412,7 +422,7 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
       MyMatrix<T> Tg = ReadSquareMatrixEntries<T>(is, n);
       MyMatrix<T> S = ReadSquareMatrixEntries<T>(is, n);
       push(FullRankRepresentationMass<T, Tint>(S, Tg, full_rank_cache));
-    } else if (task == "field_density") {
+    } else if (task == "field_density" || task == "field_counting") {
       auto [K, p] = ReadFieldAndPrime<T, Tint>(is, FileIn);
       size_t i_fac;
       int n, m;
@@ -426,9 +436,17 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
                   << " primes over " << p << ", not " << i_fac + 1 << "\n";
         throw TerminalException{1};
       }
-      std::optional<PrimeIdealLocal<T>> P = FieldOddPrime(K, fac, i_fac, p);
+      std::optional<PrimeIdealLocal<T>> P = FieldPrime(K, fac, i_fac, p);
+      std::optional<T> val;
       if (P) {
-        push(FieldOddDensity(S, Tg, *P));
+        if (p != 2 && task == "field_density") {
+          val = FieldOddDensity(S, Tg, *P);
+        } else {
+          val = FieldCountingDensity(S, Tg, *P, fac, i_fac, int64_t(1) << 26);
+        }
+      }
+      if (val) {
+        push(*val);
       } else {
         emit("fail");
       }
@@ -511,6 +529,7 @@ int main(int argc, char *argv[]) {
       std::cerr << "  genus_mass             records: n T\n";
       std::cerr << "  full_rank_mass         records: n T S\n";
       std::cerr << "  field_density          records: d c_0 ... c_d p i n T m S\n";
+      std::cerr << "  field_counting         records: d c_0 ... c_d p i n T m S\n";
       std::cerr << "  field_brute_force      records: d c_0 ... c_d p k n T m S\n";
       std::cerr << "FileOut: a GAP list, or stdout / stderr\n";
       return -1;
