@@ -13,7 +13,9 @@
   lattice over an order with involution, given by a description file
   (read_number_field_realified_ring of NumberFieldOrder.h): a Hermitian
   lattice over a CM field; a quadratic lattice over a totally real field
-  (the identity involution), at its odd primes only; a lattice over Z
+  (the identity involution), with at a dyadic prime the invariants of
+  O'Meara 93:28 (QuadDyadicSymbolOfOrderLattice; such a symbol is compared
+  by QuadDyadicSymbolEquivalent, not as a text); a lattice over Z
   (NumberField 1 0 1 conj 0), with the Conway-Sloane 2-adic symbol (the
   norm of a block, its scale for type I and its scale + 1 for type II, and
   its oddity o). The description:

@@ -15,6 +15,7 @@
 #include "GenusSymbol.h"
 #include "LocalGramOverOK.h"
 #include "LocalJordan.h"
+#include "QuadraticDyadicSymbol.h"
 #include <map>
 #include <sstream>
 #include <string>
@@ -418,6 +419,73 @@ ElemE<T> OrderLatticeDiscriminant(OrderLattice<T, Tint> const &L,
 }
 
 /*
+  The local symbol (qdyadic set, LocalSymbol.h) of the quadratic lattice L
+  over K at the dyadic prime l_prime[i_P]. A generator theta = sum_i c_i e_i
+  of O_K at 2 (FindLocalGenerator, from the basis of O_K alone, the same for
+  every lattice over the order) gives O_K (x) Z_2 = Z_2[theta] = prod_P O_P,
+  L (x) Z_2 a basis over it with Gram matrix H over K (LocalOKGram), and the
+  primes over 2 as (2, g(theta)) for the factors g of its minimal
+  polynomial modulo 2: that of l_prime[i_P] is the one with g(theta) in it
+  (g(theta) is a unit at the other primes, the factors being coprime). A
+  field where no small combination generates O_K at 2 is not done.
+ */
+template <typename T, typename Tint>
+LocalSymbol QuadDyadicSymbolOfOrderLattice(
+    OrderLattice<T, Tint> const &L,
+    std::vector<PrimeIdeal<Tint>> const &l_prime, size_t i_P) {
+  NumberFieldOrder<T, Tint> const &ord = *L.ord;
+  MyMatrix<T> B = UniversalMatrixConversion<T, Tint>(L.G);
+  std::vector<MyMatrix<T>> Omega;
+  for (auto const &O : L.Omega) {
+    Omega.push_back(UniversalMatrixConversion<T, Tint>(O));
+  }
+  Tint two(2);
+  std::optional<LocalGenerator<T>> lg = FindLocalGenerator(B, Omega, two);
+  if (!lg) {
+    std::cerr << "HERMSYM: the local symbol of a quadratic lattice at a "
+                 "dyadic prime of a field without a small generator of O_K "
+                 "at 2 is not done\n";
+    throw TerminalException{1};
+  }
+  MyVector<Tint> theta = ZeroVector<Tint>(ord.deg);
+  for (int i = 0; i < ord.deg; i++) {
+    theta(i) = lg->c[i];
+  }
+  PrimeIdeal<Tint> const &Pq = l_prime[i_P];
+  std::vector<std::pair<PolyQ, int>> fac =
+      FactorModQWithMultiplicity(PolyReduceSigned(lg->f, T_small_prime(2)));
+  for (auto const &[g, e] : fac) {
+    // g(theta) on the basis e, e_0 = 1
+    MyVector<Tint> y = ZeroVector<Tint>(ord.deg);
+    for (int k = g.degree(); k >= 0; k--) {
+      y = ord.product(y, theta);
+      y(0) += UniversalScalarConversion<Tint, int64_t>(
+          static_cast<int64_t>(g.coeff(k)));
+    }
+    if (PrimeIdealVal(ord, Pq, UniversalVectorConversion<T, Tint>(y)) == 0) {
+      continue;
+    }
+    PrimeIdealLocal<T> P = MakePrimeIdealLocal(*lg, g, e, two);
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
+    if (P.e != Pq.e || P.f_res != Pq.f) {
+      std::cerr << "HERMSYM: the dyadic prime of the local generator has "
+                   "other e, f\n";
+      throw TerminalException{1};
+    }
+#endif
+    KMat<T> H = LocalOKGram(B, *lg, two);
+    DyadicSquareClasses<T> C = MakeDyadicSquareClasses(P);
+    return QuadDyadicLocalSymbol(H, P, C);
+  }
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
+  std::cerr << "HERMSYM: no factor modulo 2 of the local generator is in "
+            << Pq.name << "\n";
+  throw TerminalException{1};
+#endif
+  __builtin_unreachable();
+}
+
+/*
   The local symbol of L at the prime of K_0 under l_prime[i_P].
  */
 template <typename T, typename Tint>
@@ -430,9 +498,7 @@ LocalSymbol LocalSymbolOfOrderLattice(
   bool dyadic_ram = P.type == PrimeIdealType::Ramified && P.ell == 2;
   bool trivial = P.type == PrimeIdealType::Trivial;
   if (trivial && P.ell == 2) {
-    std::cerr << "HERMSYM: the local symbol of a quadratic lattice at a "
-                 "dyadic prime is not done\n";
-    throw TerminalException{1};
+    return QuadDyadicSymbolOfOrderLattice(L, l_prime, i_P);
   }
   std::vector<MyVector<Tint>> l_v = HermLocalBasis(L, P.ell);
   int m = static_cast<int>(l_v.size());
@@ -563,12 +629,16 @@ LocalSymbol LocalSymbolOfOrderLattice(
   Over the order Z it is the Conway-Sloane symbol (GenusSymbol.h), which
   has the 2-adic symbol; its odd local symbols are checked against those
   of LocalSymbolOfOrderLattice under SANITY_CHECK_HERMITIAN_GENUS_SYMBOL.
+  With conway_sloane false it is, over Z too, the symbol of the general
+  code, with the dyadic symbol of a quadratic lattice over a field
+  (QuadDyadicSymbolOfOrderLattice), to compare the two.
  */
 template <typename T, typename Tint>
-OrderGenusSymbol<Tint> GenusSymbolOfOrderLattice(OrderLattice<T, Tint> const &L) {
+OrderGenusSymbol<Tint> GenusSymbolOfOrderLattice(OrderLattice<T, Tint> const &L,
+                                                 bool conway_sloane = true) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
   int m = L.n() / ord.deg;
-  if (ord.deg == 1) {
+  if (ord.deg == 1 && conway_sloane) {
     OrderGenusSymbol<Tint> res = OrderGenusSymbolOfGenusSymbol<Tint>(
         GenusSymbolOfGram<T, Tint>(UniversalMatrixConversion<T, Tint>(L.G)));
 #ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL

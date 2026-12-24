@@ -125,12 +125,15 @@ inline ElemE<T> ConjugateOfGenerator(MyMatrix<T> const &B,
 /*
   A generator theta of E in O_E with q prime to the index, its matrix S on
   X, its minimal polynomial f and the conjugate of theta as a polynomial in
-  theta. Nothing when no small combination works.
+  theta; for one found by FindLocalGenerator, theta = sum_i c_i e_i on the
+  basis e of O_E of the matrices Omega_i (empty otherwise). Nothing when no
+  small combination works.
  */
 template <typename T> struct LocalGenerator {
   MyMatrix<T> S;
   PolyZ<typename underlying_z_ring<T>::ring_type> f;
   ElemE<T> conj;
+  std::vector<int> c = {};
 };
 
 template <typename T>
@@ -205,7 +208,7 @@ FindLocalGenerator(MyMatrix<T> const &B,
     if (RationalValuation(DeterminantMat(PowerTraceMatrix(f)), q) != vdisc) {
       continue;
     }
-    return LocalGenerator<T>{S, f, ConjugateOfGenerator(B, S, kd)};
+    return LocalGenerator<T>{S, f, ConjugateOfGenerator(B, S, kd), c};
   }
   return {};
 }

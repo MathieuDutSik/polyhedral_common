@@ -171,4 +171,48 @@ zsymbol_case() {
 zsymbol_case "2 1 1 1 2 1 1 1 2" "m=3; 2: (0,2,-,1,o0)(2,1,-,2,o3)"
 zsymbol_case "1 0 0 0 1 0 0 0 1" "m=3; 2: (0,3,+,0,o3)"
 zsymbol_case "2 0 0 0 6 0 0 0 30" "m=3; 2: (1,3,-,1,o3); 3: (0,1,-)(1,2,-); 5: (0,2,-)(1,1,+)"
+# The genera of lists of quadratic lattices over totally real fields and
+# over Z (GENUS_GenusSymbols same_genus, the dyadic symbols compared by
+# O'Meara 93:28): the case CASE of same_genus_cases.txt, the partition
+# expected on its line "expect CASE", and over Z the partition by the
+# Conway-Sloane symbols equal to it.
+samegenus_case() {
+    ci_skip samegenus_case "$@" && return 0
+    name=$1
+    rm -f $TMPD/sg_*.txt
+    awk -v name="$name" -v dir="$TMPD" '
+        $1 == name {
+            n = split($2, c, ","); d = n - 1; m = $3
+            conj = "0"
+            if (d > 1) { conj = "0 1"; for (i = 3; i <= d; i++) conj = conj " 0" }
+            line = "ring NumberField " d
+            for (i = 1; i <= n; i++) line = line " " c[i]
+            line = line " conj " conj "\ndimension " m "\nform"
+            p = 4
+            for (k = 0; k < d; k++) {
+                line = line " " m " " m
+                for (i = 0; i < m * m; i++) { line = line " " $p; p++ }
+            }
+            k_lat++
+            printf "%s\n", line > sprintf("%s/sg_%03d.txt", dir, k_lat)
+        }' same_genus_cases.txt
+    expected=$(awk -v name="$name" '$1 == "expect" && $2 == name {
+        $1 = ""; $2 = ""; sub(/^ +/, ""); print }' same_genus_cases.txt)
+    out=$(../../src_genera/GENUS_GenusSymbols same_genus $TMPD/sg_*.txt 2>/dev/null)
+    got=$(echo "$out" | awk '$1 == "genus" { $1 = ""; sub(/^ +/, ""); print }')
+    got_cs=$(echo "$out" | awk '$1 == "genus_conway_sloane" { $1 = ""; sub(/^ +/, ""); print }')
+    echo "$name: $got"
+    if [ -z "$expected" ] || [ "$got" != "$expected" ]; then
+        echo "ERROR: the genera of $name are \"$got\", expected \"$expected\"" >&2
+        exit 1
+    fi
+    if [ -n "$got_cs" ] && [ "$got_cs" != "$got" ]; then
+        echo "ERROR: the genera of $name by the Conway-Sloane symbols are" \
+             "\"$got_cs\", by the general code \"$got\"" >&2
+        exit 1
+    fi
+}
+for name in $(awk '$1 == "expect" { print $2 }' same_genus_cases.txt); do
+    samegenus_case "$name"
+done
 ci_tier_end

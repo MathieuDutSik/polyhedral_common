@@ -362,13 +362,19 @@ HermitianEnumeration(NumberFieldOrder<T, Tint> const &ord,
 #ifdef SANITY_CHECK_HERMITIAN_ENUMERATION
   // The primes of the determinant, where the neighbors at the other primes
   // do not change the lattice: every class has the local symbols of the
-  // seed there (the dyadic primes of a quadratic lattice are not done). A
-  // neighbor has the local symbols of its lattice at the primes above its
-  // ell.
+  // seed there, and so at the dyadic primes of a quadratic lattice, where
+  // no neighbors are taken. A neighbor has the local symbols of its lattice
+  // at the primes above its ell.
   OrderLattice<T, Tint> L_seed = OrderLatticeOfBasis(ord, ring, seed.basis);
   std::vector<std::vector<PrimeIdeal<Tint>>> l_bad_prime;
   for (Tint const &ell : OddPrimeDivisors(Tint(T_abs(DeterminantMat(L_seed.G))))) {
     l_bad_prime.push_back(PrimeIdealsAbove(ord, ell));
+  }
+  {
+    std::vector<PrimeIdeal<Tint>> l_two = PrimeIdealsAbove(ord, Tint(2));
+    if (l_two[0].type == PrimeIdealType::Trivial) {
+      l_bad_prime.push_back(l_two);
+    }
   }
   od.f_check_class = [&](OrderLattice<T, Tint> const &L_new) -> void {
     for (auto const &l_prime : l_bad_prime) {

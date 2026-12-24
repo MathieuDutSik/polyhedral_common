@@ -4,6 +4,9 @@
 #include "GenusSymbol.h"
 #include "Arithmetic_dispatch_types.h"
 #include "GenusSymbol_parsing.h"
+#include "HermitianGenusSymbol.h"
+#include "HermitianGenusSymbol_parsing.h"
+#include <algorithm>
 #include <chrono>
 #include <fstream>
 #include <sstream>
@@ -31,12 +34,24 @@
         compared with the parsed label and a lattice of the genus is built
         from the label alone: a line "OK label time" or "FAIL label stage
         time", then the counts
+    GENUS_GenusSymbols same_genus D_1 ... D_k
+        the genera of the quadratic lattices over a totally real field
+        given by the description files D_i (as for
+        GENUS_HermitianGenusOfLattice, the identity involution): the
+        symbol of each (GenusSymbolOfOrderLattice) on stderr, and on
+        stdout the line "genus g_1 ... g_k", g_i the index of the first
+        D_j in the genus of D_i (QuadOrderGenusSymbolEquivalent, the
+        dyadic symbols compared by O'Meara 93:28). Over Z (NumberField 1 0
+        1) the symbols are those of the general code, and a second line
+        "genus_conway_sloane ..." gives the genera by the Conway-Sloane
+        symbols, which must be the same.
  */
 
 void PrintUsage() {
   std::cerr << "GENUS_GenusSymbols count|countodd n dmin dmax\n";
   std::cerr << "GENUS_GenusSymbols list|listodd n d [build [gram]]\n";
   std::cerr << "GENUS_GenusSymbols labels File\n";
+  std::cerr << "GENUS_GenusSymbols same_genus D_1 ... D_k\n";
   std::cerr << "  with optionally arithmetic=NAME anywhere on the command "
                "line\n";
   std::cerr << "  arithmetic (default "
@@ -96,11 +111,84 @@ void ProcessLabels(std::string const &file) {
   std::cout << "n_ok=" << n_ok << " n_fail=" << n_fail << "\n";
 }
 
+// The index of the first element equivalent to each, by eq.
+template <typename Tsym, typename F>
+std::vector<size_t> FirstEquivalentIndices(std::vector<Tsym> const &l, F eq) {
+  std::vector<size_t> res;
+  for (size_t i = 0; i < l.size(); i++) {
+    size_t j = 0;
+    while (j < i && !(res[j] == j && eq(l[j], l[i]))) {
+      j++;
+    }
+    res.push_back(j);
+  }
+  return res;
+}
+
+template <typename T, typename Tint>
+void ProcessSameGenus(std::vector<std::string> const &files) {
+  std::vector<OrderGenusSymbol<Tint>> l_sym, l_sym_cs;
+  bool over_z = false;
+  for (auto const &file : files) {
+    DescriptionTokenReader<Tint> tr{read_description_tokens(file)};
+    auto [ring, opt_ord] = read_number_field_realified_ring<T, Tint>(tr, std::cerr);
+    if (!opt_ord) {
+      std::cerr << "GENUS_GenusSymbols: the ring of " << file
+                << " must be given as a NumberField\n";
+      throw TerminalException{1};
+    }
+    NumberFieldOrder<T, Tint> const &ord = *opt_ord;
+    if (ord.conj != IdentityMat<Tint>(ord.deg)) {
+      std::cerr << "GENUS_GenusSymbols: the involution of " << file
+                << " is not the identity\n";
+      throw TerminalException{1};
+    }
+    MyMatrix<T> A = read_herm_lattice_basis<T, Tint>(tr, ord, ring);
+    OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, A);
+    l_sym.push_back(GenusSymbolOfOrderLattice(L, false));
+    std::cerr << file << ": " << OrderGenusSymbolString(l_sym.back()) << "\n";
+    if (ord.deg == 1) {
+      over_z = true;
+      l_sym_cs.push_back(GenusSymbolOfOrderLattice(L, true));
+    }
+  }
+  auto print = [](std::string const &name, std::vector<size_t> const &v) {
+    std::cout << name;
+    for (size_t x : v) {
+      std::cout << " " << (x + 1);
+    }
+    std::cout << "\n";
+  };
+  print("genus", FirstEquivalentIndices(l_sym, [](auto const &a, auto const &b) {
+          return QuadOrderGenusSymbolEquivalent(a, b);
+        }));
+  if (over_z) {
+    if (l_sym_cs.size() != l_sym.size()) {
+      std::cerr << "GENUS_GenusSymbols: the lattices of same_genus are not "
+                   "all over Z or all over a larger field\n";
+      throw TerminalException{1};
+    }
+    print("genus_conway_sloane",
+          FirstEquivalentIndices(l_sym_cs, [](auto const &a, auto const &b) {
+            return a.m == b.m && a.entries.size() == b.entries.size() &&
+                   std::equal(a.entries.begin(), a.entries.end(),
+                              b.entries.begin(), [](auto const &x, auto const &y) {
+                                return x.ell == y.ell && x.sym == y.sym;
+                              });
+          }));
+  }
+}
+
 // Returns false when the arguments match no mode.
 template <typename T, typename Tint> bool process(int argc, char *argv[]) {
   std::string mode = argv[1];
   if (mode == "labels") {
     ProcessLabels<T, Tint>(argv[2]);
+    return true;
+  }
+  if (mode == "same_genus") {
+    std::vector<std::string> files(argv + 2, argv + argc);
+    ProcessSameGenus<T, Tint>(files);
     return true;
   }
   bool even = true;

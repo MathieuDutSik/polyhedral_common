@@ -1268,10 +1268,11 @@ bool HermSameLocalSymbolsAbove(OrderLattice<T, Tint> const &L,
       continue;
     }
     if (l_prime[jp].type == PrimeIdealType::Trivial) {
-      // a quadratic lattice at an odd prime: the symbols are equal
-      // (HermLocalNormClass)
-      if (!(LocalSymbolOfOrderLattice(L2, l_prime, jp) ==
-            LocalSymbolOfOrderLattice(L, l_prime, jp))) {
+      // a quadratic lattice: at an odd prime the symbols are equal
+      // (HermLocalNormClass), at a dyadic one equivalent
+      LocalSymbol s2 = LocalSymbolOfOrderLattice(L2, l_prime, jp);
+      LocalSymbol s1 = LocalSymbolOfOrderLattice(L, l_prime, jp);
+      if (s1.qdyadic ? !QuadDyadicSymbolEquivalent(s1, s2) : !(s1 == s2)) {
         return false;
       }
       continue;

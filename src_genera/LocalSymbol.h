@@ -4,10 +4,96 @@
 
 // clang-format off
 #include "LocalJordanBlock.h"
+#include "ExceptionsFunc.h"
+#include <bit>
+#include <compare>
+#include <cstdint>
+#include <iostream>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
 // clang-format on
+
+#ifdef SANITY_CHECK
+# define SANITY_CHECK_LOCAL_SYMBOL
+#endif
+
+// The order of the quadratic defect of a square (and an infinite valuation).
+constexpr int QD_INF = 1 << 28;
+
+/*
+  The square classes of K_P^* at a dyadic prime P (see the head of the
+  file QuadraticDyadicSymbol.h): bit 0 the class of pi, the bit 1 + k f + j
+  that of 1 + theta^j pi^{2k+1}, the bit 1 + e f that of 1 + 4 delta; the
+  Hilbert pairing, hilbert[b] having its bit c set when (rep_b, rep_c)_P =
+  -1.
+ */
+struct DyadicSquareClassData {
+  int e = 0;
+  int f = 0;
+  std::vector<uint64_t> hilbert;
+  int dim() const { return e * f + 2; }
+  auto operator<=>(DyadicSquareClassData const &) const = default;
+};
+
+// The bit of the class of 1 + theta^j pi^{2k+1}, and that of 1 + 4 delta.
+inline int DyadicLevelBit(int f, int k, int j) { return 1 + k * f + j; }
+inline int DyadicTraceBit(int e, int f) { return 1 + e * f; }
+
+// The Hilbert symbol of two classes.
+inline int DyadicHilbert(DyadicSquareClassData const &D, uint64_t x,
+                         uint64_t y) {
+  int par = 0;
+  for (int b = 0; b < D.dim(); b++) {
+    if ((x >> b) & 1) {
+      par += std::popcount(D.hilbert[b] & y);
+    }
+  }
+  return (par % 2 == 0) ? 1 : -1;
+}
+
+/*
+  The order of the quadratic defect of a unit class x (bit 0 not set):
+  the least odd level with a bit, else 2 e for the bit of 1 + 4 delta, else
+  QD_INF (a square).
+ */
+inline int DyadicUnitDefect(DyadicSquareClassData const &D, uint64_t x) {
+#ifdef SANITY_CHECK_LOCAL_SYMBOL
+  if (x & 1) {
+    std::cerr << "LOCSYM: the defect of a class of odd valuation\n";
+    throw TerminalException{1};
+  }
+#endif
+  for (int k = 0; k < D.e; k++) {
+    for (int j = 0; j < D.f; j++) {
+      if ((x >> DyadicLevelBit(D.f, k, j)) & 1) {
+        return 2 * k + 1;
+      }
+    }
+  }
+  if ((x >> DyadicTraceBit(D.e, D.f)) & 1) {
+    return 2 * D.e;
+  }
+  return QD_INF;
+}
+
+/*
+  The local symbol at a dyadic prime of a quadratic lattice as integer data
+  (LocalSymbol.h): per Jordan component the scale s_i and the rank; the
+  u_i = v(a_i) (norms), the weights w_i, the f_i; the classes of the norm
+  generators a_i and of the determinants d_i of the components, and the
+  Hasse invariant of each component; the square classes of P.
+ */
+struct QuadDyadicData {
+  std::vector<int> weights;
+  std::vector<int> fvals;
+  std::vector<uint64_t> normgen_cls;
+  std::vector<uint64_t> det_cls;
+  std::vector<int> hasse;
+  DyadicSquareClassData sq;
+  auto operator<=>(QuadDyadicData const &) const = default;
+};
 
 /*
   The local symbol of a lattice at a prime p of K_0, the field fixed by the
@@ -25,7 +111,13 @@
   - oddities: over Z at 2, the oddity of each block, that of a compartment
     on its first block (Conway-Sloane, Chapter 15, 7.3-7.6), the det of a
     block being its sign (+1 for a unit part of +-1 mod 8). Empty
-    elsewhere.
+    elsewhere;
+  - qdyadic: at a dyadic prime of a quadratic lattice over K, the
+    invariants of O'Meara 93:28 (QuadDyadicData), the norms being the u_i
+    and the det of a block 0 (its class is in qdyadic). Such a symbol is
+    not canonical, the norm generators a_i and the determinants being
+    classes of one Jordan splitting: two are compared by
+    QuadDyadicSymbolEquivalent, not by ==.
   Over Z, the symbol at 2 is the canonical 2-adic symbol (GenusSymbol.h);
   at an odd prime the det of a block is its Legendre symbol, as for a
   quadratic block over K (the square class of the determinant).
@@ -48,6 +140,7 @@ struct LocalSymbol {
   std::vector<LocalJordanBlock> blocks;
   std::vector<int> norms;
   std::vector<int> oddities;
+  std::optional<QuadDyadicData> qdyadic;
   int det() const {
     int res = 1;
     for (auto const &b : blocks) {
@@ -63,10 +156,28 @@ struct LocalSymbol {
   The text of a local symbol: (s,r,+-) per block, with ,n the norm and ,o
   the oddity when the symbol carries them. It is read back by
   ParseHermSymbol (HermitianGenusSeed_parsing.h) for the symbols without
-  oddities.
+  oddities. At a dyadic prime of a quadratic lattice: (s,r,u,w,a,d,h) per
+  block, the classes a of the norm generator and d of the determinant in
+  hexadecimal, h the Hasse invariant, then f=[...].
  */
 inline std::string LocalSymbolString(LocalSymbol const &sym) {
   std::ostringstream os;
+  if (sym.qdyadic) {
+    QuadDyadicData const &Q = *sym.qdyadic;
+    for (size_t i = 0; i < sym.blocks.size(); i++) {
+      auto const &b = sym.blocks[i];
+      os << "(" << b.scale << "," << b.rank << "," << sym.norms[i] << ","
+         << Q.weights[i] << "," << std::hex << Q.normgen_cls[i] << ","
+         << Q.det_cls[i] << std::dec << "," << (Q.hasse[i] == 1 ? "+" : "-")
+         << ")";
+    }
+    os << "f=[";
+    for (size_t i = 0; i < Q.fvals.size(); i++) {
+      os << (i > 0 ? "," : "") << Q.fvals[i];
+    }
+    os << "]";
+    return os.str();
+  }
   for (size_t i = 0; i < sym.blocks.size(); i++) {
     auto const &b = sym.blocks[i];
     os << "(" << b.scale << "," << b.rank << "," << (b.det == 1 ? "+" : "-");
@@ -81,6 +192,97 @@ inline std::string LocalSymbolString(LocalSymbol const &sym) {
   return os.str();
 }
 
+/*
+  Whether two local symbols at the same dyadic prime of quadratic lattices
+  over K (qdyadic set, the same square classes) are those of isometric
+  lattices: the spaces are isometric (the same rank, determinant class and
+  Hasse invariant, O'Meara 63:20), and the conditions of O'Meara 93:28 hold
+  (Kirschmer, Theorem 3.3.13; Hecke.jl, == of QuadLocalGenus): the same
+  ranks, scales, u_i and w_i; d(a_i / b_i) >= w_i - u_i for the norm
+  generators a_i, b_i; and for the partial determinants d_i, e_i of the
+  first i + 1 components, d(d_i / e_i) >= f_i, with, when f_i > 2 e + u_i -
+  w_i (or with i + 1 for i), the space of the first i + 1 components of
+  the first lattice embedded in that of the second plus <b_i> (resp.
+  <b_{i+1}>), here by the equality of the Hasse invariants of the spaces
+  L^(i) + <c> and M^(i) + <b>, c the class making their determinants
+  equal. The Hasse invariant of an orthogonal sum is h(X) h(Y) (dX, dY).
+ */
+inline bool QuadDyadicSymbolEquivalent(LocalSymbol const &a,
+                                       LocalSymbol const &b) {
+#ifdef SANITY_CHECK_LOCAL_SYMBOL
+  if (!a.qdyadic || !b.qdyadic || a.qdyadic->sq != b.qdyadic->sq) {
+    std::cerr << "LOCSYM: two dyadic quadratic symbols of different square "
+                 "classes\n";
+    throw TerminalException{1};
+  }
+#endif
+  QuadDyadicData const &A = *a.qdyadic;
+  QuadDyadicData const &B = *b.qdyadic;
+  DyadicSquareClassData const &D = A.sq;
+  size_t t = a.blocks.size();
+  if (t != b.blocks.size()) {
+    return false;
+  }
+  for (size_t i = 0; i < t; i++) {
+    if (a.blocks[i].scale != b.blocks[i].scale ||
+        a.blocks[i].rank != b.blocks[i].rank) {
+      return false;
+    }
+  }
+  if (a.norms != b.norms || A.weights != B.weights) {
+    return false;
+  }
+  // the spaces
+  auto hasse_det = [&](QuadDyadicData const &Q,
+                       size_t n_comp) -> std::pair<int, uint64_t> {
+    int h = 1;
+    uint64_t d = 0;
+    for (size_t i = 0; i < n_comp; i++) {
+      h *= Q.hasse[i] * DyadicHilbert(D, d, Q.det_cls[i]);
+      d ^= Q.det_cls[i];
+    }
+    return {h, d};
+  };
+  if (hasse_det(A, t) != hasse_det(B, t)) {
+    return false;
+  }
+  for (size_t k = 0; k < t; k++) {
+    uint64_t r = A.normgen_cls[k] ^ B.normgen_cls[k];
+    if (DyadicUnitDefect(D, r) < A.weights[k] - b.norms[k]) {
+      return false;
+    }
+  }
+  int e = D.e;
+  for (size_t i = 0; i + 1 < t; i++) {
+    auto [h1, d1] = hasse_det(A, i + 1);
+    auto [h2, d2] = hasse_det(B, i + 1);
+    uint64_t dq = d1 ^ d2;
+#ifdef SANITY_CHECK_LOCAL_SYMBOL
+    if (dq & 1) {
+      std::cerr << "LOCSYM: partial determinants of different valuations\n";
+      throw TerminalException{1};
+    }
+#endif
+    if (DyadicUnitDefect(D, dq) < A.fvals[i]) {
+      return false;
+    }
+    // L^(i) + <d1 d2 c> against M^(i) + <c>
+    auto embeds = [&](uint64_t c) -> bool {
+      return h1 * DyadicHilbert(D, d1, d1 ^ d2 ^ c) ==
+             h2 * DyadicHilbert(D, d2, c);
+    };
+    if (A.fvals[i] > 2 * e + a.norms[i + 1] - B.weights[i + 1] &&
+        !embeds(B.normgen_cls[i + 1])) {
+      return false;
+    }
+    if (A.fvals[i] > 2 * e + a.norms[i] - B.weights[i] &&
+        !embeds(B.normgen_cls[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // A prime of K_0 of a genus symbol: its rational prime, its name and its
 // local symbol.
 template <typename Tint> struct GenusSymbolEntry {
@@ -93,6 +295,36 @@ template <typename Tint> struct OrderGenusSymbol {
   int m;
   std::vector<GenusSymbolEntry<Tint>> entries;
 };
+
+/*
+  Whether two genus symbols of quadratic lattices over the same order (or
+  over Z) are those of one genus: the same rank and primes, and at each
+  prime equal symbols, or equivalent ones at a dyadic prime of K
+  (QuadDyadicSymbolEquivalent). Not for Hermitian lattices, whose symbols
+  at the ramified primes are compared by HermLocalSymbolEquivalent.
+ */
+template <typename Tint>
+bool QuadOrderGenusSymbolEquivalent(OrderGenusSymbol<Tint> const &a,
+                                    OrderGenusSymbol<Tint> const &b) {
+  if (a.m != b.m || a.entries.size() != b.entries.size()) {
+    return false;
+  }
+  for (size_t i = 0; i < a.entries.size(); i++) {
+    GenusSymbolEntry<Tint> const &x = a.entries[i];
+    GenusSymbolEntry<Tint> const &y = b.entries[i];
+    if (x.ell != y.ell || x.name != y.name) {
+      return false;
+    }
+    if (x.sym.qdyadic) {
+      if (!y.sym.qdyadic || !QuadDyadicSymbolEquivalent(x.sym, y.sym)) {
+        return false;
+      }
+    } else if (!(x.sym == y.sym)) {
+      return false;
+    }
+  }
+  return true;
+}
 
 template <typename Tint>
 std::string OrderGenusSymbolString(OrderGenusSymbol<Tint> const &G) {
