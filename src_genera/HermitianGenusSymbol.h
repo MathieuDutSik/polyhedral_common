@@ -419,18 +419,25 @@ ElemE<T> OrderLatticeDiscriminant(OrderLattice<T, Tint> const &L,
 }
 
 /*
-  The local symbol (qdyadic set, LocalSymbol.h) of the quadratic lattice L
-  over K at the dyadic prime l_prime[i_P]. A generator theta = sum_i c_i e_i
-  of O_K at 2 (FindLocalGenerator, from the basis of O_K alone, the same for
-  every lattice over the order) gives O_K (x) Z_2 = Z_2[theta] = prod_P O_P,
-  L (x) Z_2 a basis over it with Gram matrix H over K (LocalOKGram), and the
+  The local data of the quadratic lattice L over K at the dyadic prime
+  l_prime[i_P]. A generator theta = sum_i c_i e_i of O_K at 2
+  (FindLocalGenerator, from the basis of O_K alone, the same for every
+  lattice over the order) gives O_K (x) Z_2 = Z_2[theta] = prod_P O_P, L (x)
+  Z_2 a basis over it with Gram matrix H over K (LocalOKGram), and the
   primes over 2 as (2, g(theta)) for the factors g of its minimal
   polynomial modulo 2: that of l_prime[i_P] is the one with g(theta) in it
-  (g(theta) is a unit at the other primes, the factors being coprime). A
-  field where no small combination generates O_K at 2 is not done.
+  (g(theta) is a unit at the other primes, the factors being coprime); and
+  the square classes at that prime (MakeDyadicSquareClasses). A field
+  where no small combination generates O_K at 2 is not done.
  */
+template <typename T> struct QuadDyadicLocalData {
+  KMat<T> H;
+  PrimeIdealLocal<T> P;
+  DyadicSquareClasses<T> C;
+};
+
 template <typename T, typename Tint>
-LocalSymbol QuadDyadicSymbolOfOrderLattice(
+QuadDyadicLocalData<T> QuadDyadicLocalDataOfOrderLattice(
     OrderLattice<T, Tint> const &L,
     std::vector<PrimeIdeal<Tint>> const &l_prime, size_t i_P) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
@@ -475,7 +482,7 @@ LocalSymbol QuadDyadicSymbolOfOrderLattice(
 #endif
     KMat<T> H = LocalOKGram(B, *lg, two);
     DyadicSquareClasses<T> C = MakeDyadicSquareClasses(P);
-    return QuadDyadicLocalSymbol(H, P, C);
+    return {std::move(H), std::move(P), std::move(C)};
   }
 #ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
   std::cerr << "HERMSYM: no factor modulo 2 of the local generator is in "
@@ -483,6 +490,16 @@ LocalSymbol QuadDyadicSymbolOfOrderLattice(
   throw TerminalException{1};
 #endif
   __builtin_unreachable();
+}
+
+// The local symbol (qdyadic set, LocalSymbol.h) of the quadratic lattice L
+// over K at the dyadic prime l_prime[i_P].
+template <typename T, typename Tint>
+LocalSymbol QuadDyadicSymbolOfOrderLattice(
+    OrderLattice<T, Tint> const &L,
+    std::vector<PrimeIdeal<Tint>> const &l_prime, size_t i_P) {
+  QuadDyadicLocalData<T> D = QuadDyadicLocalDataOfOrderLattice(L, l_prime, i_P);
+  return QuadDyadicLocalSymbol(D.H, D.P, D.C);
 }
 
 /*

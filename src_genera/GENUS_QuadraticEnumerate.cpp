@@ -9,6 +9,7 @@
 #include "HermitianEnumeration.h"
 #include "MassOrderLattice.h"
 #include "MassAbelianQuadraticLocal_parsing.h"
+#include "NumberFieldOrder_parsing.h"
 #include "Arithmetic_dispatch_types.h"
 #include "Namelist.h"
 #include <fstream>
@@ -139,26 +140,10 @@ void process(FullNamelist const &eFull) {
   for (int c : BlockDATA.get_list_int("FieldPolynomial")) {
     l_poly.push_back(std::to_string(c));
   }
-  int d = static_cast<int>(l_poly.size()) - 1;
-  if (d < 1) {
-    std::cerr << prog << ": FieldPolynomial needs at least 2 coefficients\n";
-    throw TerminalException{1};
-  }
-  std::vector<std::string> l_conj(d, "0");
-  if (d > 1) {
-    l_conj[1] = "1";
-  } else {
-    l_conj[0] = l_poly[0][0] == '-' ? l_poly[0].substr(1) : "-" + l_poly[0];
-  }
-  NumberField<T> K = ParseNumberField<T>(l_poly, l_conj, "FieldPolynomial");
-  std::string error;
-  std::optional<NumberFieldOrder<T, Tint>> opt_ord =
-      NumberFieldOrderOfInput<T, Tint>(K, std::cerr, error);
-  if (!opt_ord) {
-    std::cerr << prog << ": " << error << "\n";
-    throw TerminalException{1};
-  }
-  NumberFieldOrder<T, Tint> ord = *opt_ord;
+  NumberFieldOrder<T, Tint> ord =
+      TotallyRealOrderOfPolynomial<T, Tint>(l_poly, prog + ": FieldPolynomial");
+  NumberField<T> const &K = ord.field;
+  int d = ord.deg;
   // the form
   std::string FormFile = BlockDATA.get_string("FormFile");
   std::ifstream is(FormFile);
@@ -225,6 +210,7 @@ void process(FullNamelist const &eFull) {
               << "done): give TotalMass\n";
     throw TerminalException{1};
   }
+  std::string error;
   std::optional<OrderEnumOptions<Tint>> opt_method =
       ReadOrderEnumOptions<Tint>(BlockMETHOD, error);
   if (!opt_method) {

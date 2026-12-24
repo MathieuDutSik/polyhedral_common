@@ -215,4 +215,28 @@ samegenus_case() {
 for name in $(awk '$1 == "expect" { print $2 }' same_genus_cases.txt); do
     samegenus_case "$name"
 done
+# The numbers of local genera at the primes over p (GENUS_GenusSymbols
+# local_genera): the lines of local_genera_counts.txt.
+localgen_case() {
+    ci_skip localgen_case "$@" && return 0
+    name=$1
+    poly=$2
+    p=$3
+    m=$4
+    dv=$5
+    shift 5
+    expected="$*"
+    got=$(../../src_genera/GENUS_GenusSymbols local_genera "$poly" "$p" "$m" "$dv" "$dv" 2>/dev/null \
+          | awk '$3 == "local" { print $2 }' | sort -n | tr '\n' ' ' | sed 's/ $//')
+    echo "$name p=$p m=$m dv=$dv: $got"
+    if [ "$got" != "$expected" ]; then
+        echo "ERROR: the local genera of $name at $p, rank $m, dv $dv: \"$got\"," \
+             "expected \"$expected\"" >&2
+        exit 1
+    fi
+}
+while read -r name poly p m dv counts; do
+    case "$name" in \#*|"") continue ;; esac
+    localgen_case "$name" "$poly" "$p" "$m" "$dv" $counts
+done < local_genera_counts.txt
 ci_tier_end

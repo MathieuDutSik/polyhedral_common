@@ -66,6 +66,39 @@ read_number_field_realified_ring(DescriptionTokenReader<Tint> &tr, std::ostream 
   return {NumberFieldOrderRealifiedRing<T, Tint>(ord, m, h), ord};
 }
 
+/*
+  The maximal order of the totally real field K = Q(theta), theta a root of
+  the monic integral c_0 + c_1 x + ... + c_d x^d given by its coefficients,
+  with the identity involution (the quadratic lattices over K); name
+  names the input in the messages. An input that is not such a field is an
+  error (NumberFieldOrderOfInput).
+ */
+template <typename T, typename Tint>
+NumberFieldOrder<T, Tint>
+TotallyRealOrderOfPolynomial(std::vector<std::string> const &l_poly,
+                             std::string const &name) {
+  int d = static_cast<int>(l_poly.size()) - 1;
+  if (d < 1) {
+    std::cerr << name << " needs at least 2 coefficients\n";
+    throw TerminalException{1};
+  }
+  std::vector<std::string> l_conj(d, "0");
+  if (d > 1) {
+    l_conj[1] = "1";
+  } else {
+    l_conj[0] = l_poly[0][0] == '-' ? l_poly[0].substr(1) : "-" + l_poly[0];
+  }
+  NumberField<T> K = ParseNumberField<T>(l_poly, l_conj, name);
+  std::string error;
+  std::optional<NumberFieldOrder<T, Tint>> opt_ord =
+      NumberFieldOrderOfInput<T, Tint>(K, std::cerr, error);
+  if (!opt_ord) {
+    std::cerr << name << ": " << error << "\n";
+    throw TerminalException{1};
+  }
+  return *opt_ord;
+}
+
 // clang-format off
 #endif  // SRC_GENERA_NUMBERFIELDORDER_PARSING_H_
 // clang-format on
