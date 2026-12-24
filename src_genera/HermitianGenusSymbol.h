@@ -428,12 +428,15 @@ ElemE<T> OrderLatticeDiscriminant(OrderLattice<T, Tint> const &L,
   polynomial modulo 2: that of l_prime[i_P] is the one with g(theta) in it
   (g(theta) is a unit at the other primes, the factors being coprime); and
   the square classes at that prime (MakeDyadicSquareClasses). A field
-  where no small combination generates O_K at 2 is not done.
+  where no small combination generates O_K at 2 is not done. The elements
+  of P and C are on the powers of theta; e_to_local maps the coordinates
+  of an element of K on the basis e (a row vector) to them.
  */
 template <typename T> struct QuadDyadicLocalData {
   KMat<T> H;
   PrimeIdealLocal<T> P;
   DyadicSquareClasses<T> C;
+  MyMatrix<T> e_to_local;
 };
 
 template <typename T, typename Tint>
@@ -482,7 +485,17 @@ QuadDyadicLocalData<T> QuadDyadicLocalDataOfOrderLattice(
 #endif
     KMat<T> H = LocalOKGram(B, *lg, two);
     DyadicSquareClasses<T> C = MakeDyadicSquareClasses(P);
-    return {std::move(H), std::move(P), std::move(C)};
+    // the rows theta^k on the basis e
+    MyMatrix<T> Pw(ord.deg, ord.deg);
+    MyVector<Tint> pw = ZeroVector<Tint>(ord.deg);
+    pw(0) = 1;
+    for (int k = 0; k < ord.deg; k++) {
+      for (int a = 0; a < ord.deg; a++) {
+        Pw(k, a) = UniversalScalarConversion<T, Tint>(pw(a));
+      }
+      pw = ord.product(pw, theta);
+    }
+    return {std::move(H), std::move(P), std::move(C), Inverse(Pw)};
   }
 #ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
   std::cerr << "HERMSYM: no factor modulo 2 of the local generator is in "

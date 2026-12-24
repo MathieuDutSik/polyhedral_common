@@ -5,8 +5,8 @@ quadenum_case s5abm4 -1, -1, 1 5 1 34 205/32	5min	a	40.9
 quadenum_case s2m2 -2, 0, 1 8 7 23 45/4	10sec	a	2.1
 quadenum_case s3m2 -3, 0, 1 12 11 73 36	30sec	a	21.0
 quadenum_case s5abm4 -1, -1, 1 5 1 34 205/32  order = "deficit"	5min	a	32.6
-quadenum_case s3m2 -3, 0, 1 12 11 73 36  strategy = "random_walk"	30sec	a	29.4
-quadenum_case s3m2 -3, 0, 1 12 11 73 36  strategy = "random_walk"  order = "mixed"  seed = 7	30sec	a	21.2
+quadenum_case s3m2 -3, 0, 1 12 11 73 36  strategy = "random_walk"	5min	a	57.1
+quadenum_case s3m2 -3, 0, 1 12 11 73 36  strategy = "random_walk"  order = "mixed"  seed = 7	5min	a	45.5
 quadenum_case z7pm2 -1, -2, 1, 1 7 1 4 7/4	10sec	a	1.4
 quadenum_case z9pm2 1, -3, 0, 1 9 1 11 21/4	10sec	a	1.8
 quadenum_case s5d13 -1, -1, 1 5 1 1 1/4	10sec	a	0.3
@@ -75,34 +75,34 @@ localgen_case q 0,1 2 2 0 8	10sec	a	0.0
 localgen_case q 0,1 2 2 1 8	10sec	a	0.0
 localgen_case q 0,1 2 2 2 16	10sec	a	0.0
 localgen_case q 0,1 2 2 3 24	10sec	a	0.0
-localgen_case q 0,1 2 3 0 4	10sec	a	0.0
+localgen_case q 0,1 2 3 0 8	10sec	a	0.0
 localgen_case q 0,1 2 3 1 12	10sec	a	0.1
 localgen_case q 0,1 2 3 2 32	10sec	a	0.1
-localgen_case q 0,1 2 3 3 44	10sec	a	0.1
+localgen_case q 0,1 2 3 3 48	10sec	a	0.1
 localgen_case q 0,1 3 1 0 2	10sec	a	0.0
 localgen_case q 0,1 3 1 1 2	10sec	a	0.0
 localgen_case q 0,1 3 1 2 2	10sec	a	0.0
-localgen_case q 0,1 3 1 3 2	10sec	a	0.0
-localgen_case q 0,1 3 2 0 2	10sec	a	0.0
-localgen_case q 0,1 3 2 1 4	10sec	a	0.0
-localgen_case q 0,1 3 2 2 6	10sec	a	0.0
+localgen_case q 0,1 3 1 3 2	10sec	a	0.1
+localgen_case q 0,1 3 2 0 2	10sec	a	0.1
+localgen_case q 0,1 3 2 1 4	10sec	a	0.1
+localgen_case q 0,1 3 2 2 6	10sec	a	0.1
 localgen_case q 0,1 3 2 3 8	10sec	a	0.0
-localgen_case q 0,1 3 3 0 2	10sec	a	0.0
+localgen_case q 0,1 3 3 0 2	10sec	a	0.1
 localgen_case q 0,1 3 3 1 4	10sec	a	0.0
 localgen_case q 0,1 3 3 2 8	10sec	a	0.0
-localgen_case q 0,1 3 3 3 14	10sec	a	0.0
-localgen_case s2 -2,0,1 2 1 0 8	10sec	a	0.0
-localgen_case s2 -2,0,1 2 1 1 8	10sec	a	0.0
+localgen_case q 0,1 3 3 3 14	10sec	a	0.1
+localgen_case s2 -2,0,1 2 1 0 8	10sec	a	0.1
+localgen_case s2 -2,0,1 2 1 1 8	10sec	a	0.1
 localgen_case s2 -2,0,1 2 1 2 8	10sec	a	0.0
 localgen_case s2 -2,0,1 2 1 3 8	10sec	a	0.0
 localgen_case s2 -2,0,1 2 2 0 24	10sec	a	0.1
 localgen_case s2 -2,0,1 2 2 1 16	10sec	a	0.1
-localgen_case s2 -2,0,1 2 2 2 48	10sec	a	0.2
+localgen_case s2 -2,0,1 2 2 2 48	10sec	a	0.1
 localgen_case s2 -2,0,1 2 2 3 48	10sec	a	0.2
 localgen_case s2 -2,0,1 2 3 0 24	10sec	a	0.1
-localgen_case s2 -2,0,1 2 3 1 32	10sec	a	0.4
-localgen_case s2 -2,0,1 2 3 2 96	10sec	a	0.8
-localgen_case s2 -2,0,1 2 3 3 128	10sec	a	1.7
+localgen_case s2 -2,0,1 2 3 1 32	10sec	a	0.3
+localgen_case s2 -2,0,1 2 3 2 96	10sec	a	0.6
+localgen_case s2 -2,0,1 2 3 3 128	10sec	a	1.4
 localgen_case s2 -2,0,1 3 1 0 2	10sec	a	0.0
 localgen_case s2 -2,0,1 3 1 1 2	10sec	a	0.0
 localgen_case s2 -2,0,1 3 1 2 2	10sec	a	0.0
@@ -121,12 +121,12 @@ localgen_case s3 -3,0,1 2 1 2 8	10sec	a	0.0
 localgen_case s3 -3,0,1 2 1 3 8	10sec	a	0.0
 localgen_case s3 -3,0,1 2 2 0 24	10sec	a	0.1
 localgen_case s3 -3,0,1 2 2 1 16	10sec	a	0.1
-localgen_case s3 -3,0,1 2 2 2 48	10sec	a	0.2
+localgen_case s3 -3,0,1 2 2 2 48	10sec	a	0.1
 localgen_case s3 -3,0,1 2 2 3 48	10sec	a	0.2
 localgen_case s3 -3,0,1 2 3 0 24	10sec	a	0.1
-localgen_case s3 -3,0,1 2 3 1 32	10sec	a	0.4
-localgen_case s3 -3,0,1 2 3 2 96	10sec	a	0.8
-localgen_case s3 -3,0,1 2 3 3 128	10sec	a	1.6
+localgen_case s3 -3,0,1 2 3 1 32	10sec	a	0.3
+localgen_case s3 -3,0,1 2 3 2 96	10sec	a	0.6
+localgen_case s3 -3,0,1 2 3 3 128	10sec	a	1.3
 localgen_case s3 -3,0,1 3 1 0 2	10sec	a	0.0
 localgen_case s3 -3,0,1 3 1 1 2	10sec	a	0.0
 localgen_case s3 -3,0,1 3 1 2 2	10sec	a	0.0
@@ -143,14 +143,14 @@ localgen_case s5 -1,-1,1 2 1 0 8	10sec	a	0.0
 localgen_case s5 -1,-1,1 2 1 1 8	10sec	a	0.0
 localgen_case s5 -1,-1,1 2 1 2 8	10sec	a	0.0
 localgen_case s5 -1,-1,1 2 1 3 8	10sec	a	0.0
-localgen_case s5 -1,-1,1 2 2 0 16	10sec	a	0.1
+localgen_case s5 -1,-1,1 2 2 0 16	10sec	a	0.0
 localgen_case s5 -1,-1,1 2 2 1 16	10sec	a	0.1
 localgen_case s5 -1,-1,1 2 2 2 48	10sec	a	0.1
 localgen_case s5 -1,-1,1 2 2 3 80	10sec	a	0.2
-localgen_case s5 -1,-1,1 2 3 0 8	10sec	a	0.0
+localgen_case s5 -1,-1,1 2 3 0 16	10sec	a	0.1
 localgen_case s5 -1,-1,1 2 3 1 24	10sec	a	0.2
-localgen_case s5 -1,-1,1 2 3 2 96	10sec	a	0.5
-localgen_case s5 -1,-1,1 2 3 3 152	10sec	a	1.4
+localgen_case s5 -1,-1,1 2 3 2 96	10sec	a	0.4
+localgen_case s5 -1,-1,1 2 3 3 160	10sec	a	1.1
 localgen_case s5 -1,-1,1 3 1 0 2	10sec	a	0.0
 localgen_case s5 -1,-1,1 3 1 1 2	10sec	a	0.0
 localgen_case s5 -1,-1,1 3 1 2 2	10sec	a	0.0
@@ -167,14 +167,14 @@ localgen_case s17 -4,-1,1 2 1 0 4 4	10sec	a	0.0
 localgen_case s17 -4,-1,1 2 1 1 4 4	10sec	a	0.0
 localgen_case s17 -4,-1,1 2 1 2 4 4	10sec	a	0.0
 localgen_case s17 -4,-1,1 2 1 3 4 4	10sec	a	0.0
-localgen_case s17 -4,-1,1 2 2 0 8 8	10sec	a	0.1
+localgen_case s17 -4,-1,1 2 2 0 8 8	10sec	a	0.0
 localgen_case s17 -4,-1,1 2 2 1 8 8	10sec	a	0.1
 localgen_case s17 -4,-1,1 2 2 2 16 16	10sec	a	0.1
 localgen_case s17 -4,-1,1 2 2 3 24 24	10sec	a	0.1
-localgen_case s17 -4,-1,1 2 3 0 4 4	10sec	a	0.1
+localgen_case s17 -4,-1,1 2 3 0 8 8	10sec	a	0.1
 localgen_case s17 -4,-1,1 2 3 1 12 12	10sec	a	0.1
 localgen_case s17 -4,-1,1 2 3 2 32 32	10sec	a	0.2
-localgen_case s17 -4,-1,1 2 3 3 44 44	10sec	a	0.4
+localgen_case s17 -4,-1,1 2 3 3 48 48	10sec	a	0.3
 localgen_case s17 -4,-1,1 3 1 0 2	10sec	a	0.0
 localgen_case s17 -4,-1,1 3 1 1 2	10sec	a	0.0
 localgen_case s17 -4,-1,1 3 1 2 2	10sec	a	0.0
@@ -189,19 +189,19 @@ localgen_case s17 -4,-1,1 3 3 2 8	10sec	a	0.0
 localgen_case s17 -4,-1,1 3 3 3 14	10sec	a	0.0
 localgen_case c49 1,-2,-1,1 2 1 0 16	10sec	a	0.1
 localgen_case c49 1,-2,-1,1 2 1 1 16	10sec	a	0.1
-localgen_case c49 1,-2,-1,1 2 1 2 16	10sec	a	0.1
+localgen_case c49 1,-2,-1,1 2 1 2 16	10sec	a	0.0
 localgen_case c49 1,-2,-1,1 2 1 3 16	10sec	a	0.1
 localgen_case c49 1,-2,-1,1 2 2 0 32	10sec	a	0.1
-localgen_case c49 1,-2,-1,1 2 2 1 32	10sec	a	0.7
-localgen_case c49 1,-2,-1,1 2 2 2 160	10sec	a	0.8
-localgen_case c49 1,-2,-1,1 2 2 3 288	10sec	a	1.3
-localgen_case c49 1,-2,-1,1 2 3 0 16	10sec	a	0.1
-localgen_case c49 1,-2,-1,1 2 3 1 48	10sec	a	1.6
-localgen_case c49 1,-2,-1,1 2 3 2 320	10sec	a	3.5
-localgen_case c49 1,-2,-1,1 2 3 3 560	30sec	a	19.2
+localgen_case c49 1,-2,-1,1 2 2 1 32	10sec	a	0.5
+localgen_case c49 1,-2,-1,1 2 2 2 160	10sec	a	0.6
+localgen_case c49 1,-2,-1,1 2 2 3 288	10sec	a	1.1
+localgen_case c49 1,-2,-1,1 2 3 0 32	10sec	a	0.1
+localgen_case c49 1,-2,-1,1 2 3 1 48	10sec	a	1.3
+localgen_case c49 1,-2,-1,1 2 3 2 320	10sec	a	2.8
+localgen_case c49 1,-2,-1,1 2 3 3 576	30sec	a	15.4
 localgen_case c49 1,-2,-1,1 3 1 0 2	10sec	a	0.0
 localgen_case c49 1,-2,-1,1 3 1 1 2	10sec	a	0.0
-localgen_case c49 1,-2,-1,1 3 1 2 2	10sec	a	0.1
+localgen_case c49 1,-2,-1,1 3 1 2 2	10sec	a	0.0
 localgen_case c49 1,-2,-1,1 3 1 3 2	10sec	a	0.0
 localgen_case c49 1,-2,-1,1 3 2 0 2	10sec	a	0.0
 localgen_case c49 1,-2,-1,1 3 2 1 4	10sec	a	0.0
@@ -216,22 +216,550 @@ localgen_case c148 1,-3,-1,1 2 1 1 16	10sec	a	0.1
 localgen_case c148 1,-3,-1,1 2 1 2 16	10sec	a	0.1
 localgen_case c148 1,-3,-1,1 2 1 3 16	10sec	a	0.1
 localgen_case c148 1,-3,-1,1 2 2 0 64	10sec	a	0.2
-localgen_case c148 1,-3,-1,1 2 2 1 32	10sec	a	0.8
-localgen_case c148 1,-3,-1,1 2 2 2 128	10sec	a	1.2
-localgen_case c148 1,-3,-1,1 2 2 3 96	10sec	a	1.7
-localgen_case c148 1,-3,-1,1 2 3 0 48	10sec	a	0.3
-localgen_case c148 1,-3,-1,1 2 3 1 80	10sec	a	4.6
-localgen_case c148 1,-3,-1,1 2 3 2 256	30sec	a	10.1
-localgen_case c148 1,-3,-1,1 2 3 3 304	5min	a	27.5
-localgen_case c148 1,-3,-1,1 3 1 0 2	10sec	a	0.0
-localgen_case c148 1,-3,-1,1 3 1 1 2	10sec	a	0.0
-localgen_case c148 1,-3,-1,1 3 1 2 2	10sec	a	0.0
-localgen_case c148 1,-3,-1,1 3 1 3 2	10sec	a	0.0
-localgen_case c148 1,-3,-1,1 3 2 0 2	10sec	a	0.0
-localgen_case c148 1,-3,-1,1 3 2 1 4	10sec	a	0.0
-localgen_case c148 1,-3,-1,1 3 2 2 6	10sec	a	0.0
-localgen_case c148 1,-3,-1,1 3 2 3 8	10sec	a	0.0
-localgen_case c148 1,-3,-1,1 3 3 0 2	10sec	a	0.0
-localgen_case c148 1,-3,-1,1 3 3 1 4	10sec	a	0.0
-localgen_case c148 1,-3,-1,1 3 3 2 8	10sec	a	0.0
-localgen_case c148 1,-3,-1,1 3 3 3 14	10sec	a	0.0
+localgen_case c148 1,-3,-1,1 2 2 1 32	10sec	a	0.7
+localgen_case c148 1,-3,-1,1 2 2 2 128	10sec	a	1.0
+localgen_case c148 1,-3,-1,1 2 2 3 96	10sec	a	1.4
+localgen_case c148 1,-3,-1,1 2 3 0 64	10sec	a	0.2
+localgen_case c148 1,-3,-1,1 2 3 1 80	10sec	a	3.5
+localgen_case c148 1,-3,-1,1 2 3 2 256	10sec	a	7.6
+localgen_case c148 1,-3,-1,1 2 3 3 320	5min	a	36.8
+localgen_case c148 1,-3,-1,1 3 1 0 2	10sec	a	0.1
+localgen_case c148 1,-3,-1,1 3 1 1 2	10sec	a	0.1
+localgen_case c148 1,-3,-1,1 3 1 2 2	10sec	a	0.1
+localgen_case c148 1,-3,-1,1 3 1 3 2	10sec	a	0.1
+localgen_case c148 1,-3,-1,1 3 2 0 2	10sec	a	0.1
+localgen_case c148 1,-3,-1,1 3 2 1 4	10sec	a	0.1
+localgen_case c148 1,-3,-1,1 3 2 2 6	10sec	a	0.1
+localgen_case c148 1,-3,-1,1 3 2 3 8	10sec	a	0.1
+localgen_case c148 1,-3,-1,1 3 3 0 2	10sec	a	0.1
+localgen_case c148 1,-3,-1,1 3 3 1 4	10sec	a	0.1
+localgen_case c148 1,-3,-1,1 3 3 2 8	10sec	a	0.1
+localgen_case c148 1,-3,-1,1 3 3 3 14	10sec	a	0.1
+genera_case q 0,1 2 1 0 1	10sec	a	0.1
+genera_case q 0,1 2 1 1 2	10sec	a	0.0
+genera_case q 0,1 2 2 0 1	10sec	a	0.0
+genera_case q 0,1 2 2 1 1	10sec	a	0.0
+genera_case q 0,1 2 3 0 2	10sec	a	0.0
+genera_case q 0,1 2 3 1 2	10sec	a	0.0
+genera_case q 0,1 2 4 0 2	10sec	a	0.0
+genera_case q 0,1 2 4 1 4	10sec	a	0.0
+genera_case q 0,1 2 5 0 2	10sec	a	0.0
+genera_case q 0,1 2 5 1 2	10sec	a	0.0
+genera_case q 0,1 2 6 0 2	10sec	a	0.0
+genera_case q 0,1 2 6 1 2	10sec	a	0.0
+genera_case q 0,1 2 7 0 2	10sec	a	0.0
+genera_case q 0,1 2 7 1 2	10sec	a	0.0
+genera_case q 0,1 2 8 0 3	10sec	a	0.0
+genera_case q 0,1 2 8 1 3	10sec	a	0.1
+genera_case q 0,1 4 1 0 1	10sec	a	0.1
+genera_case q 0,1 4 1 1 1	10sec	a	0.0
+genera_case q 0,1 4 2 0 1	10sec	a	0.1
+genera_case q 0,1 4 2 1 1	10sec	a	0.1
+genera_case q 0,1 4 3 0 2	10sec	a	0.1
+genera_case q 0,1 4 3 1 3	10sec	a	0.1
+genera_case q 0,1 4 4 0 4	10sec	a	0.2
+genera_case q 0,1 4 4 1 5	10sec	a	0.1
+genera_case s2 -2,0,1 2 1 0,0 2	10sec	a	0.1
+genera_case s2 -2,0,1 2 1 1,1 4	10sec	a	0.1
+genera_case s2 -2,0,1 2 1 2,2 2	10sec	a	0.1
+genera_case s2 -2,0,1 2 1 1,0 1	10sec	a	0.1
+genera_case s2 -2,0,1 2 1 2,0 2	10sec	a	0.1
+genera_case s2 -2,0,1 2 2 0,0 3	10sec	a	0.2
+genera_case s2 -2,0,1 2 2 1,1 6	10sec	a	0.2
+genera_case s2 -2,0,1 2 2 2,2 3	10sec	a	0.2
+genera_case s2 -2,0,1 2 2 1,0 3	10sec	a	0.2
+genera_case s2 -2,0,1 2 2 2,0 3	10sec	a	0.2
+genera_case s2 -2,0,1 2 3 0,0 4	10sec	a	0.1
+genera_case s2 -2,0,1 2 3 1,1 4	10sec	a	0.1
+genera_case s2 -2,0,1 2 3 2,2 4	10sec	a	0.1
+genera_case s2 -2,0,1 2 3 1,0 2	10sec	a	0.1
+genera_case s2 -2,0,1 2 3 2,0 4	10sec	a	0.1
+genera_case s2 -2,0,1 2 4 0,0 5	10sec	a	0.3
+genera_case s2 -2,0,1 2 4 1,1 10	10sec	a	0.3
+genera_case s2 -2,0,1 2 4 2,2 5	10sec	a	0.3
+genera_case s2 -2,0,1 2 4 1,0 5	10sec	a	0.3
+genera_case s2 -2,0,1 2 4 2,0 5	10sec	a	0.3
+genera_case s2 -2,0,1 2 5 0,0 4	10sec	a	0.1
+genera_case s2 -2,0,1 2 5 1,1 4	10sec	a	0.1
+genera_case s2 -2,0,1 2 5 2,2 4	10sec	a	0.1
+genera_case s2 -2,0,1 2 5 1,0 2	10sec	a	0.1
+genera_case s2 -2,0,1 2 5 2,0 4	10sec	a	0.1
+genera_case s2 -2,0,1 2 6 0,0 6	10sec	a	0.2
+genera_case s2 -2,0,1 2 6 1,1 6	10sec	a	0.2
+genera_case s2 -2,0,1 2 6 2,2 6	10sec	a	0.2
+genera_case s2 -2,0,1 2 6 1,0 6	10sec	a	0.2
+genera_case s2 -2,0,1 2 6 2,0 6	10sec	a	0.2
+genera_case s2 -2,0,1 2 7 0,0 8	10sec	a	0.1
+genera_case s2 -2,0,1 2 7 1,1 8	10sec	a	0.1
+genera_case s2 -2,0,1 2 7 2,2 8	10sec	a	0.1
+genera_case s2 -2,0,1 2 7 1,0 4	10sec	a	0.1
+genera_case s2 -2,0,1 2 7 2,0 8	10sec	a	0.1
+genera_case s2 -2,0,1 2 8 0,0 9	10sec	a	0.4
+genera_case s2 -2,0,1 2 8 1,1 18	10sec	a	0.4
+genera_case s2 -2,0,1 2 8 2,2 9	10sec	a	0.4
+genera_case s2 -2,0,1 2 8 1,0 9	10sec	a	0.4
+genera_case s2 -2,0,1 2 8 2,0 9	10sec	a	0.4
+genera_case s2 -2,0,1 4 1 0,0 5	10sec	a	0.2
+genera_case s2 -2,0,1 4 1 1,1 3	10sec	a	0.2
+genera_case s2 -2,0,1 4 1 2,2 5	10sec	a	0.2
+genera_case s2 -2,0,1 4 1 1,0 1	10sec	a	0.2
+genera_case s2 -2,0,1 4 1 2,0 2	10sec	a	0.2
+genera_case s2 -2,0,1 4 2 0,0 13	10sec	a	2.2
+genera_case s2 -2,0,1 4 2 1,1 11	10sec	a	2.2
+genera_case s2 -2,0,1 4 2 2,2 13	10sec	a	2.2
+genera_case s2 -2,0,1 4 2 1,0 7	10sec	a	2.2
+genera_case s2 -2,0,1 4 2 2,0 9	10sec	a	2.2
+genera_case s2 -2,0,1 4 3 0,0 6	10sec	a	0.2
+genera_case s2 -2,0,1 4 3 1,1 7	10sec	a	0.2
+genera_case s2 -2,0,1 4 3 2,2 6	10sec	a	0.2
+genera_case s2 -2,0,1 4 3 1,0 2	10sec	a	0.2
+genera_case s2 -2,0,1 4 3 2,0 6	10sec	a	0.2
+genera_case s2 -2,0,1 4 4 0,0 40	30sec	a	12.5
+genera_case s2 -2,0,1 4 4 1,1 32	30sec	a	13.4
+genera_case s2 -2,0,1 4 4 2,2 40	30sec	a	13.1
+genera_case s2 -2,0,1 4 4 1,0 24	30sec	a	12.5
+genera_case s2 -2,0,1 4 4 2,0 24	30sec	a	10.4
+genera_case s3 -3,0,1 2 1 0,0 4	10sec	a	0.1
+genera_case s3 -3,0,1 2 1 1,1 5	10sec	a	0.1
+genera_case s3 -3,0,1 2 1 2,2 4	10sec	a	0.1
+genera_case s3 -3,0,1 2 1 1,0 0	10sec	a	0.1
+genera_case s3 -3,0,1 2 1 2,0 2	10sec	a	0.1
+genera_case s3 -3,0,1 2 2 0,0 6	10sec	a	0.1
+genera_case s3 -3,0,1 2 2 1,1 9	10sec	a	0.2
+genera_case s3 -3,0,1 2 2 2,2 6	10sec	a	0.1
+genera_case s3 -3,0,1 2 2 1,0 0	10sec	a	0.1
+genera_case s3 -3,0,1 2 2 2,0 6	10sec	a	0.2
+genera_case s3 -3,0,1 2 3 0,0 10	10sec	a	0.1
+genera_case s3 -3,0,1 2 3 1,1 15	10sec	a	0.1
+genera_case s3 -3,0,1 2 3 2,2 10	10sec	a	0.1
+genera_case s3 -3,0,1 2 3 1,0 0	10sec	a	0.1
+genera_case s3 -3,0,1 2 3 2,0 8	10sec	a	0.1
+genera_case s3 -3,0,1 2 4 0,0 12	10sec	a	0.2
+genera_case s3 -3,0,1 2 4 1,1 15	10sec	a	0.3
+genera_case s3 -3,0,1 2 4 2,2 12	10sec	a	0.3
+genera_case s3 -3,0,1 2 4 1,0 0	10sec	a	0.2
+genera_case s3 -3,0,1 2 4 2,0 8	10sec	a	0.3
+genera_case s3 -3,0,1 2 5 0,0 6	10sec	a	0.1
+genera_case s3 -3,0,1 2 5 1,1 6	10sec	a	0.1
+genera_case s3 -3,0,1 2 5 2,2 6	10sec	a	0.1
+genera_case s3 -3,0,1 2 5 1,0 0	10sec	a	0.1
+genera_case s3 -3,0,1 2 5 2,0 6	10sec	a	0.1
+genera_case s3 -3,0,1 2 6 0,0 18	10sec	a	0.2
+genera_case s3 -3,0,1 2 6 1,1 27	10sec	a	0.1
+genera_case s3 -3,0,1 2 6 2,2 18	10sec	a	0.1
+genera_case s3 -3,0,1 2 6 1,0 0	10sec	a	0.1
+genera_case s3 -3,0,1 2 6 2,0 18	10sec	a	0.1
+genera_case s3 -3,0,1 2 7 0,0 6	10sec	a	0.1
+genera_case s3 -3,0,1 2 7 1,1 6	10sec	a	0.1
+genera_case s3 -3,0,1 2 7 2,2 6	10sec	a	0.1
+genera_case s3 -3,0,1 2 7 1,0 0	10sec	a	0.1
+genera_case s3 -3,0,1 2 7 2,0 6	10sec	a	0.1
+genera_case s3 -3,0,1 2 8 0,0 20	10sec	a	0.4
+genera_case s3 -3,0,1 2 8 1,1 27	10sec	a	0.4
+genera_case s3 -3,0,1 2 8 2,2 20	10sec	a	0.4
+genera_case s3 -3,0,1 2 8 1,0 0	10sec	a	0.4
+genera_case s3 -3,0,1 2 8 2,0 16	10sec	a	0.4
+genera_case s3 -3,0,1 4 1 0,0 6	10sec	a	0.2
+genera_case s3 -3,0,1 4 1 1,1 6	10sec	a	0.2
+genera_case s3 -3,0,1 4 1 2,2 6	10sec	a	0.2
+genera_case s3 -3,0,1 4 1 1,0 0	10sec	a	0.2
+genera_case s3 -3,0,1 4 1 2,0 3	10sec	a	0.2
+genera_case s3 -3,0,1 4 2 0,0 20	10sec	a	2.0
+genera_case s3 -3,0,1 4 2 1,1 19	10sec	a	2.0
+genera_case s3 -3,0,1 4 2 2,2 20	10sec	a	2.0
+genera_case s3 -3,0,1 4 2 1,0 0	10sec	a	2.0
+genera_case s3 -3,0,1 4 2 2,0 16	10sec	a	2.1
+genera_case s3 -3,0,1 4 3 0,0 21	10sec	a	0.2
+genera_case s3 -3,0,1 4 3 1,1 21	10sec	a	0.2
+genera_case s3 -3,0,1 4 3 2,2 21	10sec	a	0.2
+genera_case s3 -3,0,1 4 3 1,0 0	10sec	a	0.2
+genera_case s3 -3,0,1 4 3 2,0 15	10sec	a	0.2
+genera_case s3 -3,0,1 4 4 0,0 64	30sec	a	11.6
+genera_case s3 -3,0,1 4 4 1,1 60	30sec	a	12.0
+genera_case s3 -3,0,1 4 4 2,2 64	30sec	a	12.1
+genera_case s3 -3,0,1 4 4 1,0 0	30sec	a	13.0
+genera_case s3 -3,0,1 4 4 2,0 48	5min	a	86.9
+genera_case s5 -1,-1,1 2 1 0,0 1	10sec	a	0.1
+genera_case s5 -1,-1,1 2 1 1,1 2	10sec	a	0.1
+genera_case s5 -1,-1,1 2 1 2,2 1	10sec	a	0.1
+genera_case s5 -1,-1,1 2 1 1,0 1	10sec	a	0.1
+genera_case s5 -1,-1,1 2 1 2,0 1	10sec	a	0.1
+genera_case s5 -1,-1,1 2 2 0,0 1	10sec	a	0.2
+genera_case s5 -1,-1,1 2 2 1,1 1	10sec	a	0.2
+genera_case s5 -1,-1,1 2 2 2,2 1	10sec	a	0.2
+genera_case s5 -1,-1,1 2 2 1,0 1	10sec	a	0.2
+genera_case s5 -1,-1,1 2 2 2,0 1	10sec	a	0.2
+genera_case s5 -1,-1,1 2 3 0,0 2	10sec	a	0.1
+genera_case s5 -1,-1,1 2 3 1,1 2	10sec	a	0.1
+genera_case s5 -1,-1,1 2 3 2,2 2	10sec	a	0.1
+genera_case s5 -1,-1,1 2 3 1,0 2	10sec	a	0.1
+genera_case s5 -1,-1,1 2 3 2,0 2	10sec	a	0.1
+genera_case s5 -1,-1,1 2 4 0,0 3	10sec	a	0.3
+genera_case s5 -1,-1,1 2 4 1,1 6	10sec	a	0.3
+genera_case s5 -1,-1,1 2 4 2,2 3	10sec	a	0.3
+genera_case s5 -1,-1,1 2 4 1,0 3	10sec	a	0.3
+genera_case s5 -1,-1,1 2 4 2,0 3	10sec	a	0.3
+genera_case s5 -1,-1,1 2 5 0,0 3	10sec	a	0.1
+genera_case s5 -1,-1,1 2 5 1,1 6	10sec	a	0.1
+genera_case s5 -1,-1,1 2 5 2,2 3	10sec	a	0.1
+genera_case s5 -1,-1,1 2 5 1,0 3	10sec	a	0.1
+genera_case s5 -1,-1,1 2 5 2,0 3	10sec	a	0.1
+genera_case s5 -1,-1,1 2 6 0,0 2	10sec	a	0.2
+genera_case s5 -1,-1,1 2 6 1,1 2	10sec	a	0.2
+genera_case s5 -1,-1,1 2 6 2,2 2	10sec	a	0.2
+genera_case s5 -1,-1,1 2 6 1,0 2	10sec	a	0.2
+genera_case s5 -1,-1,1 2 6 2,0 2	10sec	a	0.2
+genera_case s5 -1,-1,1 2 7 0,0 2	10sec	a	0.1
+genera_case s5 -1,-1,1 2 7 1,1 2	10sec	a	0.1
+genera_case s5 -1,-1,1 2 7 2,2 2	10sec	a	0.1
+genera_case s5 -1,-1,1 2 7 1,0 2	10sec	a	0.1
+genera_case s5 -1,-1,1 2 7 2,0 2	10sec	a	0.1
+genera_case s5 -1,-1,1 2 8 0,0 5	10sec	a	0.3
+genera_case s5 -1,-1,1 2 8 1,1 5	10sec	a	0.3
+genera_case s5 -1,-1,1 2 8 2,2 5	10sec	a	0.3
+genera_case s5 -1,-1,1 2 8 1,0 5	10sec	a	0.3
+genera_case s5 -1,-1,1 2 8 2,0 5	10sec	a	0.4
+genera_case s5 -1,-1,1 4 1 0,0 2	10sec	a	0.2
+genera_case s5 -1,-1,1 4 1 1,1 1	10sec	a	0.2
+genera_case s5 -1,-1,1 4 1 2,2 2	10sec	a	0.2
+genera_case s5 -1,-1,1 4 1 1,0 1	10sec	a	0.2
+genera_case s5 -1,-1,1 4 1 2,0 1	10sec	a	0.2
+genera_case s5 -1,-1,1 4 2 0,0 1	10sec	a	0.5
+genera_case s5 -1,-1,1 4 2 1,1 1	10sec	a	0.5
+genera_case s5 -1,-1,1 4 2 2,2 1	10sec	a	0.5
+genera_case s5 -1,-1,1 4 2 1,0 1	10sec	a	0.5
+genera_case s5 -1,-1,1 4 2 2,0 1	10sec	a	0.5
+genera_case s5 -1,-1,1 4 3 0,0 2	10sec	a	0.2
+genera_case s5 -1,-1,1 4 3 1,1 3	10sec	a	0.2
+genera_case s5 -1,-1,1 4 3 2,2 2	10sec	a	0.2
+genera_case s5 -1,-1,1 4 3 1,0 2	10sec	a	0.2
+genera_case s5 -1,-1,1 4 3 2,0 2	10sec	a	0.2
+genera_case s5 -1,-1,1 4 4 0,0 8	10sec	a	1.4
+genera_case s5 -1,-1,1 4 4 1,1 7	10sec	a	1.3
+genera_case s5 -1,-1,1 4 4 2,2 8	10sec	a	1.3
+genera_case s5 -1,-1,1 4 4 1,0 7	10sec	a	1.3
+genera_case s5 -1,-1,1 4 4 2,0 6	10sec	a	1.8
+genera_case s17 -4,-1,1 2 1 0,0 2	10sec	a	0.1
+genera_case s17 -4,-1,1 2 1 1,1 4	10sec	a	0.1
+genera_case s17 -4,-1,1 2 1 2,2 2	10sec	a	0.1
+genera_case s17 -4,-1,1 2 1 1,0 2	10sec	a	0.1
+genera_case s17 -4,-1,1 2 1 2,0 2	10sec	a	0.1
+genera_case s17 -4,-1,1 2 2 0,0 2	10sec	a	0.1
+genera_case s17 -4,-1,1 2 2 1,1 2	10sec	a	0.1
+genera_case s17 -4,-1,1 2 2 2,2 2	10sec	a	0.1
+genera_case s17 -4,-1,1 2 2 1,0 2	10sec	a	0.1
+genera_case s17 -4,-1,1 2 2 2,0 2	10sec	a	0.1
+genera_case s17 -4,-1,1 2 3 0,0 4	10sec	a	0.1
+genera_case s17 -4,-1,1 2 3 1,1 4	10sec	a	0.1
+genera_case s17 -4,-1,1 2 3 2,2 4	10sec	a	0.1
+genera_case s17 -4,-1,1 2 3 1,0 4	10sec	a	0.1
+genera_case s17 -4,-1,1 2 3 2,0 4	10sec	a	0.1
+genera_case s17 -4,-1,1 2 4 0,0 8	10sec	a	0.1
+genera_case s17 -4,-1,1 2 4 1,1 16	10sec	a	0.1
+genera_case s17 -4,-1,1 2 4 2,2 8	10sec	a	0.1
+genera_case s17 -4,-1,1 2 4 1,0 8	10sec	a	0.1
+genera_case s17 -4,-1,1 2 4 2,0 8	10sec	a	0.1
+genera_case s17 -4,-1,1 2 5 0,0 4	10sec	a	0.1
+genera_case s17 -4,-1,1 2 5 1,1 4	10sec	a	0.1
+genera_case s17 -4,-1,1 2 5 2,2 4	10sec	a	0.1
+genera_case s17 -4,-1,1 2 5 1,0 4	10sec	a	0.1
+genera_case s17 -4,-1,1 2 5 2,0 4	10sec	a	0.1
+genera_case s17 -4,-1,1 2 6 0,0 4	10sec	a	0.1
+genera_case s17 -4,-1,1 2 6 1,1 4	10sec	a	0.1
+genera_case s17 -4,-1,1 2 6 2,2 4	10sec	a	0.1
+genera_case s17 -4,-1,1 2 6 1,0 4	10sec	a	0.1
+genera_case s17 -4,-1,1 2 6 2,0 4	10sec	a	0.1
+genera_case s17 -4,-1,1 2 7 0,0 4	10sec	a	0.1
+genera_case s17 -4,-1,1 2 7 1,1 4	10sec	a	0.1
+genera_case s17 -4,-1,1 2 7 2,2 4	10sec	a	0.1
+genera_case s17 -4,-1,1 2 7 1,0 4	10sec	a	0.1
+genera_case s17 -4,-1,1 2 7 2,0 4	10sec	a	0.1
+genera_case s17 -4,-1,1 2 8 0,0 18	10sec	a	0.1
+genera_case s17 -4,-1,1 2 8 1,1 18	10sec	a	0.1
+genera_case s17 -4,-1,1 2 8 2,2 18	10sec	a	0.1
+genera_case s17 -4,-1,1 2 8 1,0 18	10sec	a	0.1
+genera_case s17 -4,-1,1 2 8 2,0 18	10sec	a	0.1
+genera_case s17 -4,-1,1 4 1 0,0 5	10sec	a	0.1
+genera_case s17 -4,-1,1 4 1 1,1 2	10sec	a	0.1
+genera_case s17 -4,-1,1 4 1 2,2 5	10sec	a	0.1
+genera_case s17 -4,-1,1 4 1 1,0 3	10sec	a	0.1
+genera_case s17 -4,-1,1 4 1 2,0 4	10sec	a	0.1
+genera_case s17 -4,-1,1 4 2 0,0 2	10sec	a	0.2
+genera_case s17 -4,-1,1 4 2 1,1 2	10sec	a	0.2
+genera_case s17 -4,-1,1 4 2 2,2 2	10sec	a	0.2
+genera_case s17 -4,-1,1 4 2 1,0 2	10sec	a	0.2
+genera_case s17 -4,-1,1 4 2 2,0 2	10sec	a	0.2
+genera_case s17 -4,-1,1 4 3 0,0 4	10sec	a	0.1
+genera_case s17 -4,-1,1 4 3 1,1 9	10sec	a	0.1
+genera_case s17 -4,-1,1 4 3 2,2 4	10sec	a	0.1
+genera_case s17 -4,-1,1 4 3 1,0 6	10sec	a	0.1
+genera_case s17 -4,-1,1 4 3 2,0 4	10sec	a	0.1
+genera_case s17 -4,-1,1 4 4 0,0 52	10sec	a	0.5
+genera_case s17 -4,-1,1 4 4 1,1 50	10sec	a	0.5
+genera_case s17 -4,-1,1 4 4 2,2 52	10sec	a	0.5
+genera_case s17 -4,-1,1 4 4 1,0 50	10sec	a	0.5
+genera_case s17 -4,-1,1 4 4 2,0 48	10sec	a	0.5
+genera_case s10 -10,0,1 2 1 0,0 4	10sec	a	0.1
+genera_case s10 -10,0,1 2 1 1,1 7	10sec	a	0.1
+genera_case s10 -10,0,1 2 1 2,2 4	10sec	a	0.1
+genera_case s10 -10,0,1 2 1 1,0 2	10sec	a	0.1
+genera_case s10 -10,0,1 2 1 2,0 4	10sec	a	0.1
+genera_case s10 -10,0,1 2 2 0,0 6	10sec	a	0.2
+genera_case s10 -10,0,1 2 2 1,1 9	10sec	a	0.2
+genera_case s10 -10,0,1 2 2 2,2 6	10sec	a	0.2
+genera_case s10 -10,0,1 2 2 1,0 6	10sec	a	0.2
+genera_case s10 -10,0,1 2 2 2,0 6	10sec	a	0.2
+genera_case s10 -10,0,1 2 3 0,0 16	10sec	a	0.1
+genera_case s10 -10,0,1 2 3 1,1 16	10sec	a	0.1
+genera_case s10 -10,0,1 2 3 2,2 16	10sec	a	0.1
+genera_case s10 -10,0,1 2 3 1,0 8	10sec	a	0.1
+genera_case s10 -10,0,1 2 3 2,0 16	10sec	a	0.1
+genera_case s10 -10,0,1 2 4 0,0 10	10sec	a	0.3
+genera_case s10 -10,0,1 2 4 1,1 17	10sec	a	0.3
+genera_case s10 -10,0,1 2 4 2,2 10	10sec	a	0.3
+genera_case s10 -10,0,1 2 4 1,0 10	10sec	a	0.3
+genera_case s10 -10,0,1 2 4 2,0 10	10sec	a	0.3
+genera_case s10 -10,0,1 2 5 0,0 12	10sec	a	0.1
+genera_case s10 -10,0,1 2 5 1,1 19	10sec	a	0.1
+genera_case s10 -10,0,1 2 5 2,2 12	10sec	a	0.1
+genera_case s10 -10,0,1 2 5 1,0 6	10sec	a	0.1
+genera_case s10 -10,0,1 2 5 2,0 12	10sec	a	0.1
+genera_case s10 -10,0,1 2 6 0,0 24	10sec	a	0.2
+genera_case s10 -10,0,1 2 6 1,1 24	10sec	a	0.2
+genera_case s10 -10,0,1 2 6 2,2 24	10sec	a	0.2
+genera_case s10 -10,0,1 2 6 1,0 24	10sec	a	0.2
+genera_case s10 -10,0,1 2 6 2,0 24	10sec	a	0.2
+genera_case s10 -10,0,1 2 7 0,0 8	10sec	a	0.1
+genera_case s10 -10,0,1 2 7 1,1 8	10sec	a	0.1
+genera_case s10 -10,0,1 2 7 2,2 8	10sec	a	0.1
+genera_case s10 -10,0,1 2 7 1,0 4	10sec	a	0.1
+genera_case s10 -10,0,1 2 7 2,0 8	10sec	a	0.1
+genera_case s10 -10,0,1 2 8 0,0 18	10sec	a	0.4
+genera_case s10 -10,0,1 2 8 1,1 29	10sec	a	0.4
+genera_case s10 -10,0,1 2 8 2,2 18	10sec	a	0.4
+genera_case s10 -10,0,1 2 8 1,0 18	10sec	a	0.4
+genera_case s10 -10,0,1 2 8 2,0 18	10sec	a	0.4
+genera_case s10 -10,0,1 4 1 0,0 10	10sec	a	0.2
+genera_case s10 -10,0,1 4 1 1,1 6	10sec	a	0.2
+genera_case s10 -10,0,1 4 1 2,2 10	10sec	a	0.2
+genera_case s10 -10,0,1 4 1 1,0 2	10sec	a	0.2
+genera_case s10 -10,0,1 4 1 2,0 4	10sec	a	0.2
+genera_case s10 -10,0,1 4 2 0,0 25	10sec	a	2.1
+genera_case s10 -10,0,1 4 2 1,1 22	10sec	a	2.1
+genera_case s10 -10,0,1 4 2 2,2 25	10sec	a	2.0
+genera_case s10 -10,0,1 4 2 1,0 14	10sec	a	2.0
+genera_case s10 -10,0,1 4 2 2,0 19	10sec	a	2.0
+genera_case s10 -10,0,1 4 3 0,0 24	10sec	a	0.2
+genera_case s10 -10,0,1 4 3 1,1 28	10sec	a	0.2
+genera_case s10 -10,0,1 4 3 2,2 24	10sec	a	0.2
+genera_case s10 -10,0,1 4 3 1,0 8	10sec	a	0.2
+genera_case s10 -10,0,1 4 3 2,0 24	10sec	a	0.2
+genera_case s10 -10,0,1 4 4 0,0 76	30sec	a	11.0
+genera_case s10 -10,0,1 4 4 1,1 64	30sec	a	11.8
+genera_case s10 -10,0,1 4 4 2,2 76	30sec	a	17.7
+genera_case s10 -10,0,1 4 4 1,0 48	30sec	a	16.8
+genera_case s10 -10,0,1 4 4 2,0 52	30sec	a	18.0
+genera_case s15 -15,0,1 2 1 0,0 9	10sec	a	0.1
+genera_case s15 -15,0,1 2 1 1,1 9	10sec	a	0.1
+genera_case s15 -15,0,1 2 1 2,2 9	10sec	a	0.1
+genera_case s15 -15,0,1 2 1 1,0 0	10sec	a	0.1
+genera_case s15 -15,0,1 2 1 2,0 3	10sec	a	0.1
+genera_case s15 -15,0,1 2 2 0,0 15	10sec	a	0.2
+genera_case s15 -15,0,1 2 2 1,1 15	10sec	a	0.2
+genera_case s15 -15,0,1 2 2 2,2 15	10sec	a	0.2
+genera_case s15 -15,0,1 2 2 1,0 0	10sec	a	0.2
+genera_case s15 -15,0,1 2 2 2,0 9	10sec	a	0.2
+genera_case s15 -15,0,1 2 3 0,0 23	10sec	a	0.1
+genera_case s15 -15,0,1 2 3 1,1 25	10sec	a	0.1
+genera_case s15 -15,0,1 2 3 2,2 23	10sec	a	0.1
+genera_case s15 -15,0,1 2 3 1,0 0	10sec	a	0.1
+genera_case s15 -15,0,1 2 3 2,0 13	10sec	a	0.1
+genera_case s15 -15,0,1 2 4 0,0 27	10sec	a	0.3
+genera_case s15 -15,0,1 2 4 1,1 27	10sec	a	0.3
+genera_case s15 -15,0,1 2 4 2,2 27	10sec	a	0.3
+genera_case s15 -15,0,1 2 4 1,0 0	10sec	a	0.3
+genera_case s15 -15,0,1 2 4 2,0 13	10sec	a	0.3
+genera_case s15 -15,0,1 2 5 0,0 25	10sec	a	0.1
+genera_case s15 -15,0,1 2 5 1,1 25	10sec	a	0.1
+genera_case s15 -15,0,1 2 5 2,2 25	10sec	a	0.1
+genera_case s15 -15,0,1 2 5 1,0 0	10sec	a	0.1
+genera_case s15 -15,0,1 2 5 2,0 11	10sec	a	0.1
+genera_case s15 -15,0,1 2 6 0,0 39	10sec	a	0.2
+genera_case s15 -15,0,1 2 6 1,1 45	10sec	a	0.2
+genera_case s15 -15,0,1 2 6 2,2 39	10sec	a	0.2
+genera_case s15 -15,0,1 2 6 1,0 0	10sec	a	0.2
+genera_case s15 -15,0,1 2 6 2,0 33	10sec	a	0.2
+genera_case s15 -15,0,1 2 7 0,0 24	10sec	a	0.1
+genera_case s15 -15,0,1 2 7 1,1 24	10sec	a	0.1
+genera_case s15 -15,0,1 2 7 2,2 24	10sec	a	0.1
+genera_case s15 -15,0,1 2 7 1,0 0	10sec	a	0.1
+genera_case s15 -15,0,1 2 7 2,0 24	10sec	a	0.1
+genera_case s15 -15,0,1 2 8 0,0 47	10sec	a	0.5
+genera_case s15 -15,0,1 2 8 1,1 47	10sec	a	0.5
+genera_case s15 -15,0,1 2 8 2,2 47	10sec	a	0.5
+genera_case s15 -15,0,1 2 8 1,0 0	10sec	a	0.5
+genera_case s15 -15,0,1 2 8 2,0 25	10sec	a	0.5
+genera_case s15 -15,0,1 4 1 0,0 12	10sec	a	0.2
+genera_case s15 -15,0,1 4 1 1,1 12	10sec	a	0.2
+genera_case s15 -15,0,1 4 1 2,2 12	10sec	a	0.2
+genera_case s15 -15,0,1 4 1 1,0 0	10sec	a	0.2
+genera_case s15 -15,0,1 4 1 2,0 6	10sec	a	0.2
+genera_case s15 -15,0,1 4 2 0,0 39	10sec	a	2.6
+genera_case s15 -15,0,1 4 2 1,1 39	10sec	a	2.5
+genera_case s15 -15,0,1 4 2 2,2 39	10sec	a	2.4
+genera_case s15 -15,0,1 4 2 1,0 0	10sec	a	2.4
+genera_case s15 -15,0,1 4 2 2,0 33	10sec	a	2.4
+genera_case s15 -15,0,1 4 3 0,0 42	10sec	a	0.2
+genera_case s15 -15,0,1 4 3 1,1 42	10sec	a	0.2
+genera_case s15 -15,0,1 4 3 2,2 42	10sec	a	0.2
+genera_case s15 -15,0,1 4 3 1,0 0	10sec	a	0.2
+genera_case s15 -15,0,1 4 3 2,0 30	10sec	a	0.2
+genera_case s15 -15,0,1 4 4 0,0 124	30sec	a	11.7
+genera_case s15 -15,0,1 4 4 1,1 124	30sec	a	10.7
+genera_case s15 -15,0,1 4 4 2,2 124	30sec	a	12.2
+genera_case s15 -15,0,1 4 4 1,0 0	30sec	a	12.1
+genera_case s15 -15,0,1 4 4 2,0 100	5min	a	30.1
+genera_case c49 1,-2,-1,1 2 1 0,0,0 1	10sec	a	0.2
+genera_case c49 1,-2,-1,1 2 1 1,1,1 2	10sec	a	0.2
+genera_case c49 1,-2,-1,1 2 1 2,2,2 1	10sec	a	0.2
+genera_case c49 1,-2,-1,1 2 1 1,0,0 1	10sec	a	0.2
+genera_case c49 1,-2,-1,1 2 1 2,0,0 1	10sec	a	0.2
+genera_case c49 1,-2,-1,1 2 2 0,0,0 1	10sec	a	1.2
+genera_case c49 1,-2,-1,1 2 2 1,1,1 1	10sec	a	1.2
+genera_case c49 1,-2,-1,1 2 2 2,2,2 1	10sec	a	1.1
+genera_case c49 1,-2,-1,1 2 2 1,0,0 1	10sec	a	1.1
+genera_case c49 1,-2,-1,1 2 2 2,0,0 1	10sec	a	1.2
+genera_case c49 1,-2,-1,1 2 3 0,0,0 2	10sec	a	0.3
+genera_case c49 1,-2,-1,1 2 3 1,1,1 2	10sec	a	0.3
+genera_case c49 1,-2,-1,1 2 3 2,2,2 2	10sec	a	0.3
+genera_case c49 1,-2,-1,1 2 3 1,0,0 2	10sec	a	0.2
+genera_case c49 1,-2,-1,1 2 3 2,0,0 2	10sec	a	0.2
+genera_case c49 1,-2,-1,1 2 4 0,0,0 5	10sec	a	1.6
+genera_case c49 1,-2,-1,1 2 4 1,1,1 10	10sec	a	1.8
+genera_case c49 1,-2,-1,1 2 4 2,2,2 5	10sec	a	1.6
+genera_case c49 1,-2,-1,1 2 4 1,0,0 5	10sec	a	1.7
+genera_case c49 1,-2,-1,1 2 4 2,0,0 5	10sec	a	1.7
+genera_case c49 1,-2,-1,1 2 5 0,0,0 2	10sec	a	0.4
+genera_case c49 1,-2,-1,1 2 5 1,1,1 2	10sec	a	0.4
+genera_case c49 1,-2,-1,1 2 5 2,2,2 2	10sec	a	0.4
+genera_case c49 1,-2,-1,1 2 5 1,0,0 2	10sec	a	0.4
+genera_case c49 1,-2,-1,1 2 5 2,0,0 2	10sec	a	0.4
+genera_case c49 1,-2,-1,1 2 6 0,0,0 2	10sec	a	1.2
+genera_case c49 1,-2,-1,1 2 6 1,1,1 2	10sec	a	1.2
+genera_case c49 1,-2,-1,1 2 6 2,2,2 2	10sec	a	1.3
+genera_case c49 1,-2,-1,1 2 6 1,0,0 2	10sec	a	1.3
+genera_case c49 1,-2,-1,1 2 6 2,0,0 2	10sec	a	1.1
+genera_case c49 1,-2,-1,1 2 7 0,0,0 4	10sec	a	0.2
+genera_case c49 1,-2,-1,1 2 7 1,1,1 4	10sec	a	0.2
+genera_case c49 1,-2,-1,1 2 7 2,2,2 4	10sec	a	0.2
+genera_case c49 1,-2,-1,1 2 7 1,0,0 4	10sec	a	0.2
+genera_case c49 1,-2,-1,1 2 7 2,0,0 4	10sec	a	0.2
+genera_case c49 1,-2,-1,1 2 8 0,0,0 9	10sec	a	2.2
+genera_case c49 1,-2,-1,1 2 8 1,1,1 9	10sec	a	2.1
+genera_case c49 1,-2,-1,1 2 8 2,2,2 9	10sec	a	2.0
+genera_case c49 1,-2,-1,1 2 8 1,0,0 9	10sec	a	2.0
+genera_case c49 1,-2,-1,1 2 8 2,0,0 9	10sec	a	2.0
+genera_case c148 1,-3,-1,1 2 1 0,0,0 3	10sec	a	0.4
+genera_case c148 1,-3,-1,1 2 1 1,1,1 6	10sec	a	0.4
+genera_case c148 1,-3,-1,1 2 1 2,2,2 3	10sec	a	0.4
+genera_case c148 1,-3,-1,1 2 2 0,0,0 3	10sec	a	2.2
+genera_case c148 1,-3,-1,1 2 2 1,1,1 3	10sec	a	2.2
+genera_case c148 1,-3,-1,1 2 2 2,2,2 3	10sec	a	2.0
+genera_case c148 1,-3,-1,1 2 3 0,0,0 6	10sec	a	0.3
+genera_case c148 1,-3,-1,1 2 3 1,1,1 6	10sec	a	0.4
+genera_case c148 1,-3,-1,1 2 3 2,2,2 6	10sec	a	0.4
+genera_case c148 1,-3,-1,1 2 4 0,0,0 11	10sec	a	4.0
+genera_case c148 1,-3,-1,1 2 4 1,1,1 22	10sec	a	3.9
+genera_case c148 1,-3,-1,1 2 4 2,2,2 11	10sec	a	3.6
+genera_case c148 1,-3,-1,1 2 5 0,0,0 12	10sec	a	0.3
+genera_case c148 1,-3,-1,1 2 5 1,1,1 12	10sec	a	0.3
+genera_case c148 1,-3,-1,1 2 5 2,2,2 12	10sec	a	0.3
+genera_case c148 1,-3,-1,1 2 6 0,0,0 6	10sec	a	1.7
+genera_case c148 1,-3,-1,1 2 6 1,1,1 6	10sec	a	1.6
+genera_case c148 1,-3,-1,1 2 6 2,2,2 6	10sec	a	1.6
+genera_case c148 1,-3,-1,1 2 7 0,0,0 6	10sec	a	0.4
+genera_case c148 1,-3,-1,1 2 7 1,1,1 6	10sec	a	0.4
+genera_case c148 1,-3,-1,1 2 7 2,2,2 6	10sec	a	0.4
+genera_case c148 1,-3,-1,1 2 8 0,0,0 23	10sec	a	5.1
+genera_case c148 1,-3,-1,1 2 8 1,1,1 23	10sec	a	5.0
+genera_case c148 1,-3,-1,1 2 8 2,2,2 23	10sec	a	4.8
+genera_q_case 1 1	10sec	a	0.3
+genera_q_case 1 2	10sec	a	0.3
+genera_q_case 1 3	10sec	a	0.3
+genera_q_case 1 4	10sec	a	0.3
+genera_q_case 1 5	10sec	a	0.3
+genera_q_case 1 6	10sec	a	0.3
+genera_q_case 1 7	10sec	a	0.3
+genera_q_case 1 8	10sec	a	0.3
+genera_q_case 1 9	10sec	a	0.3
+genera_q_case 1 10	10sec	a	0.3
+genera_q_case 1 11	10sec	a	0.3
+genera_q_case 1 12	10sec	a	0.3
+genera_q_case 1 13	10sec	a	0.3
+genera_q_case 1 14	10sec	a	0.3
+genera_q_case 1 15	10sec	a	0.3
+genera_q_case 1 16	10sec	a	0.3
+genera_q_case 2 1	10sec	a	0.3
+genera_q_case 2 2	10sec	a	0.3
+genera_q_case 2 3	10sec	a	0.3
+genera_q_case 2 4	10sec	a	0.3
+genera_q_case 2 5	10sec	a	0.3
+genera_q_case 2 6	10sec	a	0.3
+genera_q_case 2 7	10sec	a	0.3
+genera_q_case 2 8	10sec	a	0.3
+genera_q_case 2 9	10sec	a	0.3
+genera_q_case 2 10	10sec	a	0.3
+genera_q_case 2 11	10sec	a	0.3
+genera_q_case 2 12	10sec	a	0.3
+genera_q_case 2 13	10sec	a	0.3
+genera_q_case 2 14	10sec	a	0.3
+genera_q_case 2 15	10sec	a	0.3
+genera_q_case 2 16	10sec	a	0.3
+genera_q_case 3 1	10sec	a	0.3
+genera_q_case 3 2	10sec	a	0.3
+genera_q_case 3 3	10sec	a	0.3
+genera_q_case 3 4	10sec	a	0.3
+genera_q_case 3 5	10sec	a	0.3
+genera_q_case 3 6	10sec	a	0.3
+genera_q_case 3 7	10sec	a	0.3
+genera_q_case 3 8	10sec	a	0.3
+genera_q_case 3 9	10sec	a	0.3
+genera_q_case 3 10	10sec	a	0.3
+genera_q_case 3 11	10sec	a	0.3
+genera_q_case 3 12	10sec	a	0.3
+genera_q_case 3 13	10sec	a	0.3
+genera_q_case 3 14	10sec	a	0.3
+genera_q_case 3 15	10sec	a	0.3
+genera_q_case 3 16	10sec	a	0.3
+genera_q_case 4 1	10sec	a	0.3
+genera_q_case 4 2	10sec	a	0.3
+genera_q_case 4 3	10sec	a	0.3
+genera_q_case 4 4	10sec	a	0.3
+genera_q_case 4 5	10sec	a	0.3
+genera_q_case 4 6	10sec	a	0.3
+genera_q_case 4 7	10sec	a	0.3
+genera_q_case 4 8	10sec	a	0.3
+genera_q_case 4 9	10sec	a	0.3
+genera_q_case 4 10	10sec	a	0.3
+genera_q_case 4 11	10sec	a	0.3
+genera_q_case 4 12	10sec	a	0.3
+genera_q_case 4 13	10sec	a	0.3
+genera_q_case 4 14	10sec	a	0.3
+genera_q_case 4 15	10sec	a	0.3
+genera_q_case 4 16	10sec	a	0.3
+genera_q_case 5 1	10sec	a	0.3
+genera_q_case 5 2	10sec	a	0.3
+genera_q_case 5 3	10sec	a	0.3
+genera_q_case 5 4	10sec	a	0.3
+genera_q_case 5 5	10sec	a	0.3
+genera_q_case 5 6	10sec	a	0.3
+genera_q_case 5 7	10sec	a	0.3
+genera_q_case 5 8	10sec	a	0.3
+genera_q_case 5 9	10sec	a	0.3
+genera_q_case 5 10	10sec	a	0.3
+genera_q_case 5 11	10sec	a	0.3
+genera_q_case 5 12	10sec	a	0.3
+genera_q_case 5 13	10sec	a	0.3
+genera_q_case 5 14	10sec	a	0.3
+genera_q_case 5 15	10sec	a	0.3
+genera_q_case 5 16	10sec	a	0.3

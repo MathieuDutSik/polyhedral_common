@@ -2,7 +2,13 @@
 # (GENUS_GenusSymbols local_genera, max_scale = dv) for localgen_case of
 # RunQuadraticEnumeration.sh: a line NAME c_0,...,c_d p m dv N_1 ... N_k, the
 # numbers at the primes over p in increasing order. They are those of
-# quadratic_local_genera of Hecke.jl (a cross-check).
+# quadratic_local_genera of Hecke.jl (a cross-check), except in rank 3 at a
+# prime over 2 with e = 1 (dv = 0 and 3), where Hecke.jl misses the
+# unimodular blocks of odd rank of Witt invariant -1 and weight e
+# (_unimodular_jordan_block): over Z_2 the 8 odd unimodular lattices of
+# rank 3 (Conway-Sloane symbols 1^{+-3}_t) against its 4. The lists were
+# checked by the local symbols of random lattices (local_genera with
+# description files): every one is in the list.
 q 0,1 2 1 0 4
 q 0,1 2 1 1 4
 q 0,1 2 1 2 4
@@ -11,10 +17,10 @@ q 0,1 2 2 0 8
 q 0,1 2 2 1 8
 q 0,1 2 2 2 16
 q 0,1 2 2 3 24
-q 0,1 2 3 0 4
+q 0,1 2 3 0 8
 q 0,1 2 3 1 12
 q 0,1 2 3 2 32
-q 0,1 2 3 3 44
+q 0,1 2 3 3 48
 q 0,1 3 1 0 2
 q 0,1 3 1 1 2
 q 0,1 3 1 2 2
@@ -83,10 +89,10 @@ s5 -1,-1,1 2 2 0 16
 s5 -1,-1,1 2 2 1 16
 s5 -1,-1,1 2 2 2 48
 s5 -1,-1,1 2 2 3 80
-s5 -1,-1,1 2 3 0 8
+s5 -1,-1,1 2 3 0 16
 s5 -1,-1,1 2 3 1 24
 s5 -1,-1,1 2 3 2 96
-s5 -1,-1,1 2 3 3 152
+s5 -1,-1,1 2 3 3 160
 s5 -1,-1,1 3 1 0 2
 s5 -1,-1,1 3 1 1 2
 s5 -1,-1,1 3 1 2 2
@@ -107,10 +113,10 @@ s17 -4,-1,1 2 2 0 8 8
 s17 -4,-1,1 2 2 1 8 8
 s17 -4,-1,1 2 2 2 16 16
 s17 -4,-1,1 2 2 3 24 24
-s17 -4,-1,1 2 3 0 4 4
+s17 -4,-1,1 2 3 0 8 8
 s17 -4,-1,1 2 3 1 12 12
 s17 -4,-1,1 2 3 2 32 32
-s17 -4,-1,1 2 3 3 44 44
+s17 -4,-1,1 2 3 3 48 48
 s17 -4,-1,1 3 1 0 2
 s17 -4,-1,1 3 1 1 2
 s17 -4,-1,1 3 1 2 2
@@ -131,10 +137,10 @@ c49 1,-2,-1,1 2 2 0 32
 c49 1,-2,-1,1 2 2 1 32
 c49 1,-2,-1,1 2 2 2 160
 c49 1,-2,-1,1 2 2 3 288
-c49 1,-2,-1,1 2 3 0 16
+c49 1,-2,-1,1 2 3 0 32
 c49 1,-2,-1,1 2 3 1 48
 c49 1,-2,-1,1 2 3 2 320
-c49 1,-2,-1,1 2 3 3 560
+c49 1,-2,-1,1 2 3 3 576
 c49 1,-2,-1,1 3 1 0 2
 c49 1,-2,-1,1 3 1 1 2
 c49 1,-2,-1,1 3 1 2 2
@@ -155,10 +161,10 @@ c148 1,-3,-1,1 2 2 0 64
 c148 1,-3,-1,1 2 2 1 32
 c148 1,-3,-1,1 2 2 2 128
 c148 1,-3,-1,1 2 2 3 96
-c148 1,-3,-1,1 2 3 0 48
+c148 1,-3,-1,1 2 3 0 64
 c148 1,-3,-1,1 2 3 1 80
 c148 1,-3,-1,1 2 3 2 256
-c148 1,-3,-1,1 2 3 3 304
+c148 1,-3,-1,1 2 3 3 320
 c148 1,-3,-1,1 3 1 0 2
 c148 1,-3,-1,1 3 1 1 2
 c148 1,-3,-1,1 3 1 2 2

@@ -239,4 +239,50 @@ while read -r name poly p m dv counts; do
     case "$name" in \#*|"") continue ;; esac
     localgen_case "$name" "$poly" "$p" "$m" "$dv" $counts
 done < local_genera_counts.txt
+# The numbers of genera of quadratic lattices (GENUS_GenusSymbols genera):
+# the lines of global_genera_counts.txt.
+genera_case() {
+    ci_skip genera_case "$@" && return 0
+    name=$1
+    poly=$2
+    m=$3
+    det=$4
+    sig=$5
+    expected=$6
+    got=$(../../src_genera/GENUS_GenusSymbols genera "$poly" "$m" "$det" "$sig" 2>/dev/null \
+          | awk '$2 == "genera" { print $1 }')
+    echo "$name m=$m det=$det sig=$sig: $got genera"
+    if [ "$got" != "$expected" ]; then
+        echo "ERROR: the genera of $name, rank $m, det $det, signatures $sig:" \
+             "\"$got\", expected \"$expected\"" >&2
+        exit 1
+    fi
+}
+while read -r name poly m det sig count; do
+    case "$name" in \#*|"") continue ;; esac
+    genera_case "$name" "$poly" "$m" "$det" "$sig" "$count"
+done < global_genera_counts.txt
+# Over Q the positive definite genera of rank n and determinant d are the
+# even and the odd ones of the Conway-Sloane symbols (GENUS_GenusSymbols
+# count and countodd): two independent codes.
+genera_q_case() {
+    ci_skip genera_q_case "$@" && return 0
+    n=$1
+    d=$2
+    even=$(../../src_genera/GENUS_GenusSymbols count "$n" "$d" "$d" 2>/dev/null | awk '{ print $3 }')
+    odd=$(../../src_genera/GENUS_GenusSymbols countodd "$n" "$d" "$d" 2>/dev/null | awk '{ print $3 }')
+    got=$(../../src_genera/GENUS_GenusSymbols genera 0,1 "$n" "$d" 2>/dev/null \
+          | awk '$2 == "genera" { print $1 }')
+    echo "Q n=$n d=$d: $got genera, $even even and $odd odd"
+    if [ "$got" != "$((even + odd))" ]; then
+        echo "ERROR: the genera over Q of rank $n and determinant $d:" \
+             "\"$got\", the Conway-Sloane symbols give $even + $odd" >&2
+        exit 1
+    fi
+}
+for n in 1 2 3 4 5; do
+    for d in $(seq 1 16); do
+        genera_q_case "$n" "$d"
+    done
+done
 ci_tier_end

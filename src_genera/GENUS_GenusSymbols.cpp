@@ -8,9 +8,12 @@
 #include "HermitianGenusSymbol_parsing.h"
 #include "NumberFieldOrder_parsing.h"
 #include "QuadraticLocalGenera.h"
+#include "QuadraticGenera.h"
+#include "OrderLatticeNeighbor.h"
 #include <algorithm>
 #include <chrono>
 #include <fstream>
+#include <numeric>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -47,13 +50,26 @@
         1) the symbols are those of the general code, and a second line
         "genus_conway_sloane ..." gives the genera by the Conway-Sloane
         symbols, which must be the same.
-    GENUS_GenusSymbols local_genera c_0,...,c_d p m dv max_scale
+    GENUS_GenusSymbols local_genera c_0,...,c_d p m dv max_scale [D_1 ... D_k]
         the local genera of the quadratic lattices of rank m over the
         totally real field K = Q(theta), theta a root of c_0 + ... + c_d
         x^d, at each prime P over the prime p, of determinant of
         valuation dv at P and with the scales in [0, max_scale]
         (QuadraticLocalGenera.h): a line "NAME: N local genera" per P,
-        then the N symbols.
+        then the N symbols. With description files D_i of lattices over
+        K (same_genus), the symbol at P of each of rank m, valuation dv
+        and scales in range is matched with the list: a line "NAME: not
+        listed SYMBOL" for one that is not (the exit status is then 2),
+        then "NAME: k lattices, c of the N local genera met".
+    GENUS_GenusSymbols genera c_0,...,c_d m det [n_1,...,n_d]
+        the genera of the quadratic lattices of rank m over the same K, of
+        determinant ideal det: an integer n for n O_K, or a product of
+        factors (ell,k)^v separated by spaces, (ell,k) the k-th prime above
+        ell; n_i the number of negative entries at the i-th real place, by
+        increasing real root of the polynomial (default 0, positive
+        definite). The scales are at least 0 (integral lattices)
+        (QuadraticGenera.h): a line "N genera", then the N genus symbols,
+        with the local symbols at the primes over 2 and at those of det.
  */
 
 void PrintUsage() {
@@ -61,7 +77,9 @@ void PrintUsage() {
   std::cerr << "GENUS_GenusSymbols list|listodd n d [build [gram]]\n";
   std::cerr << "GENUS_GenusSymbols labels File\n";
   std::cerr << "GENUS_GenusSymbols same_genus D_1 ... D_k\n";
-  std::cerr << "GENUS_GenusSymbols local_genera c_0,...,c_d p m dv max_scale\n";
+  std::cerr << "GENUS_GenusSymbols local_genera c_0,...,c_d p m dv max_scale "
+               "[D_1 ... D_k]\n";
+  std::cerr << "GENUS_GenusSymbols genera c_0,...,c_d m det [n_1,...,n_d]\n";
   std::cerr << "  with optionally arithmetic=NAME anywhere on the command "
                "line\n";
   std::cerr << "  arithmetic (default "
@@ -135,31 +153,49 @@ std::vector<size_t> FirstEquivalentIndices(std::vector<Tsym> const &l, F eq) {
   return res;
 }
 
+// The polynomial of the field and the genus symbol of the quadratic lattice
+// of a description file, and over Z its Conway-Sloane symbol.
+template <typename Tint> struct QuadFileSymbol {
+  PolyZ<Tint> phi;
+  OrderGenusSymbol<Tint> sym;
+  std::optional<OrderGenusSymbol<Tint>> sym_cs;
+};
+
+template <typename T, typename Tint>
+QuadFileSymbol<Tint> QuadSymbolOfFile(std::string const &file) {
+  DescriptionTokenReader<Tint> tr{read_description_tokens(file)};
+  auto [ring, opt_ord] = read_number_field_realified_ring<T, Tint>(tr, std::cerr);
+  if (!opt_ord) {
+    std::cerr << "GENUS_GenusSymbols: the ring of " << file
+              << " must be given as a NumberField\n";
+    throw TerminalException{1};
+  }
+  NumberFieldOrder<T, Tint> const &ord = *opt_ord;
+  if (ord.conj != IdentityMat<Tint>(ord.deg)) {
+    std::cerr << "GENUS_GenusSymbols: the involution of " << file
+              << " is not the identity\n";
+    throw TerminalException{1};
+  }
+  MyMatrix<T> A = read_herm_lattice_basis<T, Tint>(tr, ord, ring);
+  OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, A);
+  QuadFileSymbol<Tint> res{ord.field.Phi, GenusSymbolOfOrderLattice(L, false), {}};
+  if (ord.deg == 1) {
+    res.sym_cs = GenusSymbolOfOrderLattice(L, true);
+  }
+  return res;
+}
+
 template <typename T, typename Tint>
 void ProcessSameGenus(std::vector<std::string> const &files) {
   std::vector<OrderGenusSymbol<Tint>> l_sym, l_sym_cs;
   bool over_z = false;
   for (auto const &file : files) {
-    DescriptionTokenReader<Tint> tr{read_description_tokens(file)};
-    auto [ring, opt_ord] = read_number_field_realified_ring<T, Tint>(tr, std::cerr);
-    if (!opt_ord) {
-      std::cerr << "GENUS_GenusSymbols: the ring of " << file
-                << " must be given as a NumberField\n";
-      throw TerminalException{1};
-    }
-    NumberFieldOrder<T, Tint> const &ord = *opt_ord;
-    if (ord.conj != IdentityMat<Tint>(ord.deg)) {
-      std::cerr << "GENUS_GenusSymbols: the involution of " << file
-                << " is not the identity\n";
-      throw TerminalException{1};
-    }
-    MyMatrix<T> A = read_herm_lattice_basis<T, Tint>(tr, ord, ring);
-    OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, A);
-    l_sym.push_back(GenusSymbolOfOrderLattice(L, false));
+    QuadFileSymbol<Tint> fs = QuadSymbolOfFile<T, Tint>(file);
+    l_sym.push_back(fs.sym);
     std::cerr << file << ": " << OrderGenusSymbolString(l_sym.back()) << "\n";
-    if (ord.deg == 1) {
+    if (fs.sym_cs) {
       over_z = true;
-      l_sym_cs.push_back(GenusSymbolOfOrderLattice(L, true));
+      l_sym_cs.push_back(*fs.sym_cs);
     }
   }
   auto print = [](std::string const &name, std::vector<size_t> const &v) {
@@ -189,9 +225,11 @@ void ProcessSameGenus(std::vector<std::string> const &files) {
   }
 }
 
+// Returns false when a lattice of the files has a local symbol not listed.
 template <typename T, typename Tint>
-void ProcessLocalGenera(std::string const &str_poly, std::string const &str_p,
-                        int m, int dv, int max_scale) {
+bool ProcessLocalGenera(std::string const &str_poly, std::string const &str_p,
+                        int m, int dv, int max_scale,
+                        std::vector<std::string> const &files) {
   std::string const name = "GENUS_GenusSymbols local_genera";
   std::vector<std::string> l_poly = STRING_Split(str_poly, ",");
   NumberFieldOrder<T, Tint> ord =
@@ -211,8 +249,22 @@ void ProcessLocalGenera(std::string const &str_poly, std::string const &str_p,
   h[0](0, 0) = T(1);
   RealifiedRing<T, Tint> ring = NumberFieldOrderRealifiedRing<T, Tint>(ord, 1, h);
   OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, IdentityMat<T>(d));
+  std::vector<QuadFileSymbol<Tint>> l_file;
+  for (auto const &file : files) {
+    l_file.push_back(QuadSymbolOfFile<T, Tint>(file));
+    if (l_file.back().phi != ord.field.Phi) {
+      std::cerr << name << ": the field of " << file
+                << " is not the one of the polynomial\n";
+      throw TerminalException{1};
+    }
+  }
+  bool all_listed = true;
   std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, p);
+  // the names of the genus symbols (the involution is the identity: one
+  // per prime, in the same order)
+  std::vector<HermK0Prime<Tint>> l_k0 = HermK0PrimesAbove(ord, l_prime);
   for (size_t i = 0; i < l_prime.size(); i++) {
+    std::string const &pname = l_k0[i].name;
     std::vector<QuadLocalGenus<T>> l_gen;
     if (p == 2) {
       QuadDyadicLocalData<T> D = QuadDyadicLocalDataOfOrderLattice(L, l_prime, i);
@@ -220,23 +272,155 @@ void ProcessLocalGenera(std::string const &str_poly, std::string const &str_p,
     } else {
       l_gen = QuadLocalGeneraOdd<T>(m, dv, 0, max_scale);
     }
-    std::cout << l_prime[i].name << ": " << l_gen.size() << " local genera\n";
+    std::cout << pname << ": " << l_gen.size() << " local genera\n";
     for (auto const &g : l_gen) {
       std::cout << LocalSymbolString(g.sym) << "\n";
     }
+    if (files.empty()) {
+      continue;
+    }
+    // the lattices of rank m with a symbol of this kind at P
+    std::vector<int> met(l_gen.size(), 0);
+    size_t n_lat = 0;
+    for (auto const &fs : l_file) {
+      if (fs.sym.m != m) {
+        continue;
+      }
+      for (auto const &ent : fs.sym.entries) {
+        if (ent.ell != p || ent.name != pname) {
+          continue;
+        }
+        int v = 0;
+        bool in_range = true;
+        for (auto const &b : ent.sym.blocks) {
+          v += b.scale * b.rank;
+          if (b.scale < 0 || b.scale > max_scale) {
+            in_range = false;
+          }
+        }
+        if (v != dv || !in_range) {
+          continue;
+        }
+        n_lat++;
+        bool found = false;
+        for (size_t j = 0; j < l_gen.size(); j++) {
+          bool eq = (p == 2) ? QuadDyadicSymbolEquivalent(l_gen[j].sym, ent.sym)
+                             : l_gen[j].sym == ent.sym;
+          if (eq) {
+            met[j] = 1;
+            found = true;
+            break;
+          }
+        }
+        if (!found) {
+          all_listed = false;
+          std::cout << pname << ": not listed "
+                    << LocalSymbolString(ent.sym) << "\n";
+        }
+      }
+    }
+    std::cout << pname << ": " << n_lat << " lattices, "
+              << std::accumulate(met.begin(), met.end(), 0) << " of the "
+              << l_gen.size() << " local genera met\n";
+  }
+  return all_listed;
+}
+
+template <typename T, typename Tint>
+void ProcessGenera(std::string const &str_poly, int m, std::string const &str_det,
+                   std::string const &str_neg) {
+  std::string const name = "GENUS_GenusSymbols genera";
+  std::vector<std::string> l_poly = STRING_Split(str_poly, ",");
+  NumberFieldOrder<T, Tint> ord =
+      TotallyRealOrderOfPolynomial<T, Tint>(l_poly, name);
+  if (m < 1) {
+    std::cerr << name << ": the rank must be positive\n";
+    throw TerminalException{1};
+  }
+  // the valuations of det at its primes
+  std::vector<std::tuple<Tint, size_t, int>> l_dv;
+  if (str_det.find('(') == std::string::npos) {
+    Tint n_det = ParseScalar<Tint>(str_det);
+    if (n_det < 1) {
+      std::cerr << name << ": the determinant n must be positive\n";
+      throw TerminalException{1};
+    }
+    for (auto const &[ell, a] : FactorsIntMap(n_det)) {
+      std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, ell);
+      for (size_t k = 0; k < l_prime.size(); k++) {
+        l_dv.push_back({ell, k, static_cast<int>(a) * l_prime[k].e});
+      }
+    }
+  } else {
+    std::string error;
+    std::optional<std::vector<IdealFactor<Tint>>> opt =
+        ParseIdealFactors<Tint>(str_det, error);
+    if (!opt) {
+      std::cerr << name << ": det: " << error << "\n";
+      throw TerminalException{1};
+    }
+    std::map<std::pair<Tint, size_t>, int> val;
+    for (auto const &f : *opt) {
+      std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, f.ell);
+      if (f.k >= l_prime.size()) {
+        std::cerr << name << ": there is no prime (" << f.ell << "," << f.k
+                  << ")\n";
+        throw TerminalException{1};
+      }
+      val[{f.ell, f.k}] += f.v;
+    }
+    for (auto const &[key, v] : val) {
+      if (v < 0) {
+        std::cerr << name << ": the determinant is not integral\n";
+        throw TerminalException{1};
+      }
+      l_dv.push_back({key.first, key.second, v});
+    }
+  }
+  std::vector<int> negatives(ord.deg, 0);
+  if (!str_neg.empty()) {
+    std::vector<std::string> l = STRING_Split(str_neg, ",");
+    if (static_cast<int>(l.size()) != ord.deg) {
+      std::cerr << name << ": the signatures need " << ord.deg
+                << " entries, one per real place\n";
+      throw TerminalException{1};
+    }
+    for (int i = 0; i < ord.deg; i++) {
+      negatives[i] = std::stoi(l[i]);
+      if (negatives[i] < 0 || negatives[i] > m) {
+        std::cerr << name << ": a signature is not in [0, " << m << "]\n";
+        throw TerminalException{1};
+      }
+    }
+  }
+  std::vector<OrderGenusSymbol<Tint>> l_genus =
+      QuadraticGenera<T, Tint>(ord, m, l_dv, negatives, std::cerr);
+  std::cout << l_genus.size() << " genera\n";
+  for (auto const &G : l_genus) {
+    std::cout << OrderGenusSymbolString(G) << "\n";
   }
 }
 
 // Returns false when the arguments match no mode.
-template <typename T, typename Tint> bool process(int argc, char *argv[]) {
+template <typename T, typename Tint>
+bool process(int argc, char *argv[], int &exit_status) {
   std::string mode = argv[1];
   if (mode == "labels") {
     ProcessLabels<T, Tint>(argv[2]);
     return true;
   }
-  if (mode == "local_genera" && argc == 7) {
-    ProcessLocalGenera<T, Tint>(argv[2], argv[3], std::stoi(argv[4]),
-                                std::stoi(argv[5]), std::stoi(argv[6]));
+  if (mode == "local_genera" && argc >= 7) {
+    std::vector<std::string> files(argv + 7, argv + argc);
+    if (!ProcessLocalGenera<T, Tint>(argv[2], argv[3], std::stoi(argv[4]),
+                                     std::stoi(argv[5]), std::stoi(argv[6]),
+                                     files)) {
+      exit_status = 2;
+    }
+    return true;
+  }
+  if (mode == "genera" && (argc == 5 || argc == 6)) {
+    ProcessGenera<T, Tint>(argv[2], std::stoi(argv[3]), argv[4],
+                           argc == 6 ? std::string(argv[5]) : std::string());
     return true;
   }
   if (mode == "same_genus") {
@@ -298,17 +482,18 @@ int main(int argc, char *argv[]) {
       return -1;
     }
     bool matched = false;
+    int exit_status = 0;
     ArithmeticDispatch dispatch;
     add_rational_integer_arithmetics_by_library<false>(
         dispatch, [&]<typename T, typename Tint>() -> void {
-          matched = process<T, Tint>(argc, argv);
+          matched = process<T, Tint>(argc, argv, exit_status);
         });
     dispatch.run(arith);
     if (!matched) {
       PrintUsage();
       return -1;
     }
-    return 0;
+    return exit_status;
   } catch (TerminalException const &e) {
     std::cerr << "Error in GENUS_GenusSymbols\n";
     exit(e.eVal);
