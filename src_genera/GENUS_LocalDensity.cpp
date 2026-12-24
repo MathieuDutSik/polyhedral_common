@@ -224,6 +224,16 @@ std::pair<NumberField<T>, Tint> ReadFieldAndPrime(std::istream &is,
   }
   Tint p;
   is >> p;
+  // the residue arithmetic modulo p is in machine integers (ResToSigned),
+  // checked first since IsPrime divides up to the square root
+  Tint p_max = UniversalScalarConversion<Tint, int64_t>(
+      std::numeric_limits<int64_t>::max());
+  if (p > p_max) {
+    std::cerr << "GENUS_LocalDensity: the number " << p << " in " << FileIn
+              << " is above 2^63, the field densities at such a prime "
+              << "are not done\n";
+    throw TerminalException{1};
+  }
   if (p < 2 || !IsPrime(p)) {
     std::cerr << "GENUS_LocalDensity: " << p << " is not a prime in "
               << FileIn << "\n";
