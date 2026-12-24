@@ -10,6 +10,7 @@
 #include "ScalarPolynomialModQ.h"
 #include "PrimeType.h"
 #include "MAT_MatrixModPrime.h"
+#include "factorizations.h"
 #include <map>
 #include <memory>
 #include <optional>
@@ -614,6 +615,193 @@ inline PolyZ<Tint> HenselPrimeFactor(PolyZ<Tint> const &f,
 #endif
   G.resize(G0.size(), Tint(0));
   return G;
+}
+
+/*
+  Whether the monic f of Z[x], of degree d >= 1, is irreducible over Q
+  (Zassenhaus' algorithm, H. Cohen, A Course in Computational Algebraic
+  Number Theory, GTM 138, Springer, 1993, Section 3.5):
+  - f is squarefree when its resultant with f' is non-zero (the
+    determinant of the Sylvester matrix);
+  - f is factored modulo the first n_prime primes p not dividing that
+    resultant (f squarefree modulo p): a factor of f over Q of degree k
+    gives a subset of the factors modulo p of degrees summing to k, so f
+    is irreducible when it is modulo some p, or when no k in [1, d - 1]
+    is such a sum at every p;
+  - otherwise the factors modulo the prime with the fewest of them are
+    lifted modulo p^N (HenselPrimeFactor), p^N > 2 B with B = 2^d |f|_1
+    beyond the coefficients of the monic factors of f (Mignotte's bound
+    |g_j| <= C(m, j) |f|_2, M. Mignotte, An inequality about factors of
+    polynomials, Math. Comp. 28 (1974), 1153-1157), and every product of
+    at most half of them, of an allowed degree, its coefficients lifted to
+    (-p^N / 2, p^N / 2], is tried as a divisor of f over Z: a factor g of f
+    over Q, monic in Z[x] (Gauss), is such a product, and so is f / g, one
+    of them taking at most half of the factors.
+  The products are 2^{r - 1} at most for r factors: more than 20 at every
+  prime tried is a case not done.
+ */
+template <typename T, typename Tint>
+bool IsIrreducibleOverQ(PolyZ<Tint> const &f, int n_prime = 10) {
+  int d = static_cast<int>(f.size()) - 1;
+#ifdef SANITY_CHECK_PRIME_DECOMPOSITION
+  if (d < 1 || f[d] != 1) {
+    std::cerr << "PRIMEDEC: IsIrreducibleOverQ needs a monic polynomial of "
+              << "degree at least 1\n";
+    throw TerminalException{1};
+  }
+#endif
+  if (d == 1) {
+    return true;
+  }
+  // the resultant of f and f', d - 1 shifts of f and d of f'
+  int ns = 2 * d - 1;
+  MyMatrix<T> Syl = ZeroMatrix<T>(ns, ns);
+  for (int i = 0; i < d - 1; i++) {
+    for (int j = 0; j <= d; j++) {
+      Syl(i, i + j) = UniversalScalarConversion<T, Tint>(f[j]);
+    }
+  }
+  for (int i = 0; i < d; i++) {
+    for (int j = 0; j < d; j++) {
+      Syl(d - 1 + i, i + j) = T(j + 1) * UniversalScalarConversion<T, Tint>(f[j + 1]);
+    }
+  }
+  Tint res = UniversalScalarConversion<Tint, T>(DeterminantMat(Syl));
+  if (res == 0) {
+    return false;
+  }
+  // the degrees allowed for a factor over Q, and the best prime
+  std::vector<bool> allowed(d + 1, true);
+  Tint p_best(0);
+  std::vector<std::pair<PolyQ, int>> fac_best;
+  int n_good = 0;
+  for (Tint p(2); n_good < n_prime; p += 1) {
+    if (!IsPrime(p) || ResInt(res, p) == 0) {
+      continue;
+    }
+    n_good++;
+    T_small_prime p_s = UniversalScalarConversion<T_small_prime, Tint>(p);
+    std::vector<std::pair<PolyQ, int>> fac =
+        FactorModQWithMultiplicity(PolyReduceSigned(f, p_s));
+    if (fac.size() == 1) {
+      return true;
+    }
+    std::vector<bool> sums(d + 1, false);
+    sums[0] = true;
+    for (auto const &[g, e] : fac) {
+      int k = g.degree();
+      for (int s = d; s >= k; s--) {
+        if (sums[s - k]) {
+          sums[s] = true;
+        }
+      }
+    }
+    for (int s = 0; s <= d; s++) {
+      allowed[s] = allowed[s] && sums[s];
+    }
+    if (fac_best.empty() || fac.size() < fac_best.size()) {
+      p_best = p;
+      fac_best = fac;
+    }
+  }
+  bool any_allowed = false;
+  for (int s = 1; s < d; s++) {
+    if (allowed[s]) {
+      any_allowed = true;
+    }
+  }
+  if (!any_allowed) {
+    return true;
+  }
+  size_t r = fac_best.size();
+  if (r > 20) {
+    std::cerr << "PRIMEDEC: IsIrreducibleOverQ, " << r << " factors modulo "
+              << p_best << " at best, more than 20 is not done\n";
+    throw TerminalException{1};
+  }
+  Tint norm1(0);
+  for (auto const &c : f) {
+    norm1 += (c < 0) ? Tint(-c) : c;
+  }
+  Tint bound = Tint(2) * MyPow<Tint>(Tint(2), d) * norm1;
+  Tint pN = p_best;
+  int N = 1;
+  while (pN <= bound) {
+    pN *= p_best;
+    N++;
+  }
+  std::vector<PolyZ<Tint>> lifts;
+  for (size_t i = 0; i < r; i++) {
+    lifts.push_back(HenselPrimeFactor(f, fac_best, i, p_best, N));
+  }
+  Tint half = QuoInt(pN, Tint(2));
+  // whether the monic g of Z[x] divides f
+  auto divides = [&](PolyZ<Tint> const &g) -> bool {
+    int m = static_cast<int>(g.size()) - 1;
+    if (f[0] != 0 && (g[0] == 0 || ResInt(f[0], g[0]) != 0)) {
+      return false;
+    }
+    PolyZ<Tint> rem = f;
+    for (int k = d; k >= m; k--) {
+      Tint c = rem[k];
+      if (c != 0) {
+        for (int j = 0; j <= m; j++) {
+          rem[k - m + j] -= c * g[j];
+        }
+      }
+    }
+    for (int j = 0; j < m; j++) {
+      if (rem[j] != 0) {
+        return false;
+      }
+    }
+    return true;
+  };
+  for (size_t s = 1; 2 * s <= r; s++) {
+    std::vector<size_t> idx(s);
+    for (size_t i = 0; i < s; i++) {
+      idx[i] = i;
+    }
+    while (true) {
+      int deg = 0;
+      for (size_t i : idx) {
+        deg += fac_best[i].first.degree();
+      }
+      if (allowed[deg]) {
+        PolyZ<Tint> g{Tint(1)};
+        for (size_t i : idx) {
+          g = PolyZMul(g, lifts[i]);
+          for (auto &x : g) {
+            x = ResInt(x, pN);
+            if (x < 0) {
+              x += pN;
+            }
+          }
+        }
+        for (auto &x : g) {
+          if (x > half) {
+            x -= pN;
+          }
+        }
+        if (divides(g)) {
+          return false;
+        }
+      }
+      // the next subset of size s
+      size_t i = s;
+      while (i > 0 && idx[i - 1] == r - s + i - 1) {
+        i--;
+      }
+      if (i == 0) {
+        break;
+      }
+      idx[i - 1]++;
+      for (size_t j = i; j < s; j++) {
+        idx[j] = idx[j - 1] + 1;
+      }
+    }
+  }
+  return true;
 }
 
 /*

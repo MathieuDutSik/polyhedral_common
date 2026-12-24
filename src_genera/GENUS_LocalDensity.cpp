@@ -87,17 +87,20 @@
     field_density           record: d c_0 ... c_d p i n T m S
                             value: alpha_P(S, T) over the number field
                                    K = Q(theta), f = c_0 + ... + c_d x^d
-                                   (monic) the minimal polynomial of theta,
+                                   (monic, irreducible over Q, an input
+                                   error otherwise) the minimal polynomial
+                                   of theta,
                                    at the prime P = (p, g_i(theta)), g_i the
                                    factor i (from 0) of f modulo p; T and S
                                    given by d matrices each (n*n and m*m
                                    entries, T = sum_k theta^k T_k),
-                                   non-degenerate (LocalDensityField.h); at
-                                   an odd P by the formula, at a dyadic P by
-                                   counting (as field_counting); fail when
-                                   Z_p[theta] is not maximal at P, or at a
-                                   dyadic P when T or S is not even or the
-                                   counting is beyond its budget
+                                   non-degenerate, integral at P and even
+                                   at a dyadic P (an input error otherwise)
+                                   (LocalDensityField.h); at an odd P by the
+                                   formula, at a dyadic P by counting (as
+                                   field_counting); fail when Z_p[theta] is
+                                   not maximal at P, or at a dyadic P when
+                                   the counting is beyond its budget
     field_counting          record: d c_0 ... c_d p i n T m S
                             value: alpha_P(S, T) by counting modulo p^c in
                                    O_P, at any prime, c raised until two
@@ -162,7 +165,37 @@ SmallGram<T> ReadFieldGram(std::istream &is, int n, NumberField<T> const &K,
   return G;
 }
 
-// The field of a record: d c_0 ... c_d, f monic, then the prime p.
+// The density alpha_P(S, T) is that of lattices: the entries of T and S
+// are P-integral, and at a dyadic P their diagonal is in 2 O_P (T and S
+// even, Q(x) = x^t T x / 2 integral).
+template <typename T>
+void CheckFieldGramAtPrime(SmallGram<T> const &G, PrimeIdealLocal<T> &P,
+                           std::string const &name, std::string const &FileIn) {
+  bool dyadic = (P.ell == 2);
+  size_t n = G.size();
+  for (size_t i = 0; i < n; i++) {
+    for (size_t j = 0; j < n; j++) {
+      if (G[i][j].is_zero()) {
+        continue;
+      }
+      int v = LocalVal(G[i][j], P);
+      if (v < 0) {
+        std::cerr << "GENUS_LocalDensity: the Gram matrix " << name
+                  << " is not integral at the prime over " << P.ell << " in "
+                  << FileIn << "\n";
+        throw TerminalException{1};
+      }
+      if (dyadic && i == j && v < P.e) {
+        std::cerr << "GENUS_LocalDensity: the Gram matrix " << name
+                  << " is not even at the dyadic prime in " << FileIn << "\n";
+        throw TerminalException{1};
+      }
+    }
+  }
+}
+
+// The field of a record: d c_0 ... c_d, f monic and irreducible over Q,
+// then the prime p.
 template <typename T, typename Tint>
 std::pair<NumberField<T>, Tint> ReadFieldAndPrime(std::istream &is,
                                                   std::string const &FileIn) {
@@ -182,6 +215,11 @@ std::pair<NumberField<T>, Tint> ReadFieldAndPrime(std::istream &is,
   if (f[d] != 1) {
     std::cerr << "GENUS_LocalDensity: the polynomial of the field is not "
               << "monic in " << FileIn << "\n";
+    throw TerminalException{1};
+  }
+  if (!IsIrreducibleOverQ<T, Tint>(f)) {
+    std::cerr << "GENUS_LocalDensity: the polynomial of the field is not "
+              << "irreducible over Q in " << FileIn << "\n";
     throw TerminalException{1};
   }
   Tint p;
@@ -444,6 +482,8 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
       std::optional<PrimeIdealLocal<T>> P = FieldPrime(K, fac, i_fac, p);
       std::optional<T> val;
       if (P) {
+        CheckFieldGramAtPrime(Tg, *P, "T", FileIn);
+        CheckFieldGramAtPrime(S, *P, "S", FileIn);
         if (p != 2 && task == "field_density") {
           val = FieldOddDensity(S, Tg, *P);
         } else {
@@ -466,6 +506,14 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
       SmallGram<T> Tg = ReadFieldGram<T>(is, n, K, FileIn);
       is >> m;
       SmallGram<T> S = ReadFieldGram<T>(is, m, K, FileIn);
+      std::vector<std::pair<PolyQ, int>> fac = FieldPrimeFactors(K.Phi, p);
+      if (fac.size() == 1) {
+        std::optional<PrimeIdealLocal<T>> P = FieldPrime(K, fac, 0, p);
+        if (P) {
+          CheckFieldGramAtPrime(Tg, *P, "T", FileIn);
+          CheckFieldGramAtPrime(S, *P, "S", FileIn);
+        }
+      }
       std::optional<T> opt =
           FieldBruteForceDensity(S, Tg, K, p, k, int64_t(1) << 24);
       if (opt) {

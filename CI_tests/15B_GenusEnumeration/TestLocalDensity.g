@@ -1571,6 +1571,57 @@ test_field_counting_start:=function(arith)
     return n_error;
 end;
 
+# The input checks of the field tasks. The polynomial must be irreducible
+# over Q (IsIrreducibleOverQ of PrimeDecomposition.h, Zassenhaus): the
+# irreducible ones include x^4 + 1 and x^4 - 10 x^2 + 1, reducible modulo
+# every prime, and the reducible ones x^4 + 4 = (x^2 + 2 x + 2) (x^2 - 2 x +
+# 2) and x^3, not squarefree. The Gram matrices must be integral at P, and
+# even at a dyadic P. An accepted record gives a value, a rejected one an
+# error of the program.
+test_field_input_checks:=function(arith)
+    local one_gram, ListIrr, ListRed, ListBad, n_error, f, eRec, val, failed;
+    failed:=x->IsString(x) and starts_with(x, "program failure") <> fail;
+    # the Gram matrix (1) over K of degree d, as d matrices
+    one_gram:=d->Concatenation([[[1]]], List([2..d], i->[[0]]));
+    ListIrr:=[[1, 0, 1], [1, 1, 1], [1, 0, 0, 0, 1], [1, 0, -10, 0, 1],
+              [-2, 0, 0, 0, 0, 0, 1], [1, 0, 0, 0, 0, 0, 0, 0, 1],
+              [16, 0, 0, 0, 0, 0, 0, 0, 1]];
+    ListRed:=[[-1, 0, 1], [2, 0, 3, 0, 1], [0, 0, 0, 1], [6, 0, -5, 0, 1],
+              [4, 0, 0, 0, 1]];
+    n_error:=0;
+    val:=get_genus_local_density(arith, "field_density",
+        List(ListIrr, f->field_record(f, 3, 0, one_gram(Length(f) - 1),
+                                      one_gram(Length(f) - 1))));
+    if is_error(val) then
+        return 1;
+    fi;
+    for f in ListRed
+    do
+        val:=get_genus_local_density(arith, "field_density",
+            [field_record(f, 3, 0, one_gram(Length(f) - 1), one_gram(Length(f) - 1))]);
+        if not failed(val) then
+            Print("  the reducible ", f, " is accepted\n");
+            n_error:=n_error + 1;
+        fi;
+    od;
+    # T or S not integral at 3, not even at 2 over Q or at 1 + i of Q(i)
+    ListBad:=[["field_density", field_record([0, 1], 3, 0, [[[1/3]]], [[[2]]])],
+              ["field_density", field_record([0, 1], 3, 0, [[[2]]], [[[2/3]]])],
+              ["field_brute_force", field_record([0, 1], 3, 2, [[[1/3]]], [[[2]]])],
+              ["field_density", field_record([0, 1], 2, 0, [[[1]]], [[[2]]])],
+              ["field_density", field_record([0, 1], 2, 0, [[[2]]], [[[1]]])],
+              ["field_density", field_record([1, 0, 1], 2, 0, [[[1]], [[1]]], [[[2]], [[0]]])]];
+    for eRec in ListBad
+    do
+        val:=get_genus_local_density(arith, eRec[1], [eRec[2]]);
+        if not failed(val) then
+            Print("  the record ", eRec, " is accepted\n");
+            n_error:=n_error + 1;
+        fi;
+    od;
+    return n_error;
+end;
+
 # The cases: a test with an arithmetic, named "test arith", of the family
 # local_density (CI_TierCases of ../common.g).
 ListTest:=[["bernoulli", test_bernoulli],
@@ -1600,7 +1651,8 @@ ListTest:=[["bernoulli", test_bernoulli],
           ["field_ramified_small", test_field_ramified_small],
           ["field_ramified_dyadic", test_field_ramified_dyadic],
           ["field_dyadic_over_Q", test_field_dyadic_over_Q],
-          ["field_counting_start", test_field_counting_start]];
+          ["field_counting_start", test_field_counting_start],
+          ["field_input_checks", test_field_input_checks]];
 
 FullTest:=function()
     local n_error, ListCase, arith, eTest, eCase, n_err;
