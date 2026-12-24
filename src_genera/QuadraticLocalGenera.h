@@ -227,7 +227,8 @@ QuadUnimodularBlocksDyadic(PrimeIdealLocal<T> &P,
       for (auto const &[cls, d] : U) {
         res.push_back({w, EMul(sgn, d, K), d, 1});
         // Hecke.jl takes the Witt invariant -1 only for w != e, which
-        // misses lattices: over Z_2 (e = 1) <1, 1, 1> and <-1, -1, 1>
+        // misses lattices: over Z_2 (e = 1) it omits <1, 1, 1>, <1, 1, 5>,
+        // <3, 3, 3> and <3, 3, 7>
         if (m > 1) {
           res.push_back({w, EMul(invD, EMul(sgn, d, K), K), d, -1});
         }
