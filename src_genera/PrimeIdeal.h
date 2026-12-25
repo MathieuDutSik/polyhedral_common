@@ -197,7 +197,7 @@ std::optional<MyVector<Tint>> FirstSmallRowCombination(MyMatrix<Tint> const &B,
     MyVector<Tint> a = ZeroVector<Tint>(d);
     for (int j = 0; j < k; j++) {
       if (c[j] != 0) {
-        a += Tint(c[j]) * GetMatrixRow(B, j);
+        a += UniversalScalarConversion<Tint, int>(c[j]) * GetMatrixRow(B, j);
       }
     }
     if (!IsZeroVector(a) && pred(a)) {
@@ -358,7 +358,7 @@ MyMatrix<Tint> const &PrimeIdealPowerBasis(NumberFieldOrder<T, Tint> const &ord,
   if (P.powers.empty()) {
     P.powers.push_back(P.ideal);
   }
-  while (static_cast<int>(P.powers.size()) < k) {
+  while (UniversalScalarConversion<int, size_t>(P.powers.size()) < k) {
     P.powers.push_back(OrderIdealProduct(ord, P.powers.back(), P.ideal));
   }
   return P.powers[k - 1];
@@ -368,8 +368,8 @@ MyMatrix<Tint> const &PrimeIdealPowerBasis(NumberFieldOrder<T, Tint> const &ord,
 template <typename T, typename Tint>
 MyMatrix<Tint> const &PrimeIdealPowerHNF(NumberFieldOrder<T, Tint> const &ord,
                                          PrimeIdeal<Tint> const &P, int k) {
-  while (static_cast<int>(P.powers_hnf.size()) < k) {
-    int j = static_cast<int>(P.powers_hnf.size()) + 1;
+  while (UniversalScalarConversion<int, size_t>(P.powers_hnf.size()) < k) {
+    int j = UniversalScalarConversion<int, size_t>(P.powers_hnf.size()) + 1;
     MyMatrix<Tint> H =
         ComputeRowHermiteNormalForm(PrimeIdealPowerBasis(ord, P, j)).second;
 #ifdef SANITY_CHECK_PRIME_IDEAL
@@ -461,7 +461,7 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
   }
   // the radical: the kernel of the Frobenius power
   uint64_t qj = ell_u;
-  while (qj < static_cast<uint64_t>(d)) {
+  while (qj < UniversalScalarConversion<uint64_t, int>(d)) {
     qj *= ell_u;
   }
   std::vector<ModVector> frob;
@@ -470,7 +470,7 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
     frob.push_back(A.power(ea, qj));
   }
   MyMatrix<Tint> Rad = NullspaceMatMod(RowsToMatrix<Tint>(frob, d), ell);
-  int dim_ss = d - static_cast<int>(Rad.rows());
+  int dim_ss = d - UniversalScalarConversion<int, Eigen::Index>(Rad.rows());
   std::vector<ModVector> rad_rows;
   for (int i = 0; i < Rad.rows(); i++) {
     ModVector r(d);
@@ -483,8 +483,8 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
     if (rows.empty()) {
       return 0;
     }
-    return static_cast<int>(rows.size()) -
-           static_cast<int>(
+    return UniversalScalarConversion<int, size_t>(rows.size()) -
+           UniversalScalarConversion<int, Eigen::Index>(
                NullspaceMatMod(RowsToMatrix<Tint>(rows, d), ell).rows());
   };
   // the dimension of eps A / eps R, for an idempotent eps
@@ -507,7 +507,7 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
       MyMatrix<Tint> NSP =
           NullspaceMatMod(RowsToMatrix<Tint>(pows, d), ell);
       if (NSP.rows() > 0) {
-        int k = static_cast<int>(pows.size()) - 1;
+        int k = UniversalScalarConversion<int, size_t>(pows.size()) - 1;
         T_residue inv = ResInv(ResModOf(NSP(0, k), ell_u), ell_u);
         std::vector<T_residue> c(k + 1);
         for (int i = 0; i <= k; i++) {
@@ -578,7 +578,7 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
       sys.push_back(A.product(ea, eps));
       MyMatrix<Tint> NSP =
           NullspaceMatMod(RowsToMatrix<Tint>(sys, d), ell);
-      int last = static_cast<int>(sys.size()) - 1;
+      int last = UniversalScalarConversion<int, size_t>(sys.size()) - 1;
       std::optional<ModVector> coef;
       for (int i = 0; i < NSP.rows() && !coef; i++) {
         T_residue lv = ResModOf(NSP(i, last), ell_u);

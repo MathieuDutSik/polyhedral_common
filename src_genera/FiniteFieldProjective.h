@@ -47,7 +47,7 @@
  */
 inline size_t NumberProjectiveLines(int n, T_small_prime p) {
   size_t const max_val = std::numeric_limits<size_t>::max();
-  size_t p_s = static_cast<size_t>(p);
+  size_t p_s = UniversalScalarConversion<size_t, T_small_prime>(p);
   size_t total = 0;
   size_t power = 1;
   for (int k = 0; k < n; k++) {
@@ -71,7 +71,7 @@ inline size_t NumberProjectiveLines(int n, T_small_prime p) {
 
 // min((p^n - 1) / (p - 1), cap), for a search that stops at cap lines.
 inline size_t NumberProjectiveLinesCapped(int n, T_small_prime p, size_t cap) {
-  size_t p_s = static_cast<size_t>(p);
+  size_t p_s = UniversalScalarConversion<size_t, T_small_prime>(p);
   size_t total = 0;
   size_t power = 1;
   for (int k = 0; k < n; k++) {
@@ -90,7 +90,7 @@ inline size_t NumberProjectiveLinesCapped(int n, T_small_prime p, size_t cap) {
 }
 
 inline ModVector ProjectiveLineOfIndex(int n, T_small_prime p, size_t index) {
-  size_t p_s = static_cast<size_t>(p);
+  size_t p_s = UniversalScalarConversion<size_t, T_small_prime>(p);
   // block size p^{n-1} of the block ipos = 0
   size_t block = CheckedPow<size_t>(p_s, n - 1);
   size_t work = index;
@@ -109,7 +109,7 @@ inline ModVector ProjectiveLineOfIndex(int n, T_small_prime p, size_t index) {
   ModVector v(n, 0);
   v[ipos] = 1;
   for (int i = ipos + 1; i < n; i++) {
-    v[i] = static_cast<T_residue>(work % p_s);
+    v[i] = UniversalScalarConversion<T_residue, size_t>(work % p_s);
     work /= p_s;
   }
   return v;
@@ -118,8 +118,8 @@ inline ModVector ProjectiveLineOfIndex(int n, T_small_prime p, size_t index) {
 // The coordinates of v are in [0, p); over F_q with q not a prime v must be
 // normalized already.
 inline size_t IndexOfProjectiveLine(ModVector const &v, T_small_prime p) {
-  size_t p_s = static_cast<size_t>(p);
-  int n = static_cast<int>(v.size());
+  size_t p_s = UniversalScalarConversion<size_t, T_small_prime>(p);
+  int n = UniversalScalarConversion<int, size_t>(v.size());
   int ipos = 0;
   while (ipos < n && v[ipos] == 0) {
     ipos++;
@@ -142,7 +142,7 @@ inline size_t IndexOfProjectiveLine(ModVector const &v, T_small_prime p) {
   size_t mult = 1;
   for (int i = ipos + 1; i < n; i++) {
     T_residue val = (scal == 1) ? v[i] : ResMul(v[i], scal, p);
-    index += mult * static_cast<size_t>(val);
+    index += mult * UniversalScalarConversion<size_t, T_residue>(val);
     mult *= p_s;
   }
   return index;
@@ -207,7 +207,8 @@ inline void CheckProjectiveLineIndexing(int n, T_small_prime p) {
     }
   };
   size_t block_start = 0;
-  size_t block = n_line - (n_line - 1) / static_cast<size_t>(p);
+  size_t p_s = UniversalScalarConversion<size_t, T_small_prime>(p);
+  size_t block = n_line - (n_line - 1) / p_s;
   // block = p^{n-1}; the boundaries of every block and their neighbors
   for (int ipos = 0; ipos < n; ipos++) {
     roundtrip(block_start);
@@ -215,7 +216,7 @@ inline void CheckProjectiveLineIndexing(int n, T_small_prime p) {
       roundtrip(block_start + block - 1);
     }
     block_start += block;
-    block /= static_cast<size_t>(p);
+    block /= p_s;
   }
   size_t stride = 1 + n_line / 10000;
   for (size_t i = 0; i < n_line; i += stride) {
@@ -267,9 +268,9 @@ struct ProjectiveLineCoder {
       block /= p;
     }
     for (T_residue a = 1; a < p; a++) {
-      inv[a] = static_cast<T_coord>(ResInv(a, p));
+      inv[a] = UniversalScalarConversion<T_coord, T_residue>(ResInv(a, p));
     }
-    size_t max_sum = static_cast<size_t>(n) * (p - 1) * (p - 1);
+    size_t max_sum = UniversalScalarConversion<size_t, int>(n) * (p - 1) * (p - 1);
     small = (p <= 256 && max_sum < (size_t(1) << 24));
     if (small) {
       while (p_chunk * p <= 4096) {
@@ -280,18 +281,18 @@ struct ProjectiveLineCoder {
       for (size_t c = 0; c < p_chunk; c++) {
         size_t w = c;
         for (int t = 0; t < k_chunk; t++) {
-          digits[c * k_chunk + t] = static_cast<uint8_t>(w % p);
+          digits[c * k_chunk + t] = UniversalScalarConversion<uint8_t, uint64_t>(w % p);
           w /= p;
         }
       }
       red.resize(max_sum + 1);
       for (size_t x = 0; x <= max_sum; x++) {
-        red[x] = static_cast<uint8_t>(x % p);
+        red[x] = UniversalScalarConversion<uint8_t, uint64_t>(x % p);
       }
       mul.resize(p * p);
       for (T_residue a = 0; a < p; a++) {
         for (T_residue b = 0; b < p; b++) {
-          mul[a * p + b] = static_cast<uint8_t>((a * b) % p);
+          mul[a * p + b] = UniversalScalarConversion<uint8_t, T_residue>((a * b) % p);
         }
       }
     }
@@ -325,7 +326,7 @@ struct ProjectiveLineCoder {
       return;
     }
     for (int i = ipos + 1; i < n; i++) {
-      v[i] = static_cast<T_coord>(work % p);
+      v[i] = UniversalScalarConversion<T_coord, uint64_t>(work % p);
       work /= p;
     }
   }
@@ -348,7 +349,7 @@ struct ProjectiveLineCoder {
       return index;
     }
     for (int i = ipos + 1; i < n; i++) {
-      index += mult * ((static_cast<uint64_t>(w[i]) * scal) % p);
+      index += mult * ((UniversalScalarConversion<uint64_t, T_coord>(w[i]) * scal) % p);
       mult *= p;
     }
     return index;
@@ -382,9 +383,9 @@ struct ProjectiveLineCoder {
     for (int j = 0; j < n; j++) {
       uint64_t sum = 0;
       for (int i = 0; i < n; i++) {
-        sum += static_cast<uint64_t>(v[i]) * g[i * n + j];
+        sum += UniversalScalarConversion<uint64_t, T_coord>(v[i]) * g[i * n + j];
       }
-      w[j] = static_cast<T_coord>(sum % p);
+      w[j] = UniversalScalarConversion<T_coord, uint64_t>(sum % p);
     }
     return encode(w);
   }
@@ -413,7 +414,7 @@ inline size_t ProjectivePointBlockOffset(size_t q, int m, int lead) {
 inline std::vector<FqElt>
 ProjectivePointFqOfIndex(FiniteField const &F, int m, size_t idx) {
   // the blocks in the order i = m-1 (one point) up to i = 0
-  size_t q = static_cast<size_t>(F.q);
+  size_t q = UniversalScalarConversion<size_t, uint64_t>(F.q);
   std::vector<size_t> block(m);
   size_t pw = 1;
   for (int i = m - 1; i >= 0; i--) {
@@ -439,7 +440,7 @@ ProjectivePointFqOfIndex(FiniteField const &F, int m, size_t idx) {
 
 inline size_t IndexOfProjectivePointFq(FiniteField const &F, int m,
                                        std::vector<FqElt> x) {
-  size_t q = static_cast<size_t>(F.q);
+  size_t q = UniversalScalarConversion<size_t, uint64_t>(F.q);
   int lead = 0;
   while (lead < m && x[lead].is_zero()) {
     lead++;
@@ -451,7 +452,7 @@ inline size_t IndexOfProjectivePointFq(FiniteField const &F, int m,
   size_t offset = ProjectivePointBlockOffset(q, m, lead);
   size_t idx = 0;
   for (int j = lead + 1; j < m; j++) {
-    idx = idx * q + static_cast<size_t>(FqEncode(F, x[j]));
+    idx = idx * q + UniversalScalarConversion<size_t, uint64_t>(FqEncode(F, x[j]));
   }
   return offset + idx;
 }
@@ -465,7 +466,7 @@ inline size_t IndexOfProjectivePointFq(FiniteField const &F, int m,
 // The point of index idx as codes, x of size m.
 inline void ProjectivePointCodesOfIndex(FqTables const &tb, int m, size_t idx,
                                         std::vector<int> &x) {
-  size_t q = static_cast<size_t>(tb.q);
+  size_t q = UniversalScalarConversion<size_t, uint64_t>(tb.q);
   size_t pw = 1;
   // the block of the lead i holds q^{m-1-i} points, in the order i = m-1
   // (one point) up to i = 0
@@ -483,7 +484,7 @@ inline void ProjectivePointCodesOfIndex(FqTables const &tb, int m, size_t idx,
   }
   x[lead] = 1;
   for (int j = m - 1; j > lead; j--) {
-    x[j] = static_cast<int>(idx % q);
+    x[j] = UniversalScalarConversion<int, size_t>(idx % q);
     idx /= q;
   }
 }
@@ -491,7 +492,7 @@ inline void ProjectivePointCodesOfIndex(FqTables const &tb, int m, size_t idx,
 // The index of the point of codes x, which is normalized in place.
 inline size_t IndexOfProjectivePointCodes(FqTables const &tb, int m,
                                           std::vector<int> &x) {
-  size_t q = static_cast<size_t>(tb.q);
+  size_t q = UniversalScalarConversion<size_t, uint64_t>(tb.q);
   int lead = 0;
   while (lead < m && x[lead] == 0) {
     lead++;
@@ -503,7 +504,7 @@ inline size_t IndexOfProjectivePointCodes(FqTables const &tb, int m,
   size_t offset = ProjectivePointBlockOffset(q, m, lead);
   size_t idx = 0;
   for (int j = lead + 1; j < m; j++) {
-    idx = idx * q + static_cast<size_t>(x[j]);
+    idx = idx * q + UniversalScalarConversion<size_t, int>(x[j]);
   }
   return offset + idx;
 }
@@ -516,7 +517,7 @@ ActionOnHomCodes(FiniteField const &F,
   std::vector<int> cc(m * m);
   for (size_t i = 0; i < m; i++) {
     for (size_t j = 0; j < m; j++) {
-      cc[i * m + j] = static_cast<int>(FqEncode(F, c[i][j]));
+      cc[i * m + j] = UniversalScalarConversion<int, uint64_t>(FqEncode(F, c[i][j]));
     }
   }
   return cc;

@@ -107,7 +107,7 @@ std::optional<MyMatrix<T>> GenusIndefiniteNeighbor(MyMatrix<Tint> const &G,
     return {};
   };
   int m = 1;
-  size_t power = static_cast<size_t>(l);
+  size_t power = UniversalScalarConversion<size_t, T_small_prime>(l);
   while (m < n && power <= (std::numeric_limits<size_t>::max() / 4) / l) {
     power *= l;
     m++;
@@ -129,8 +129,8 @@ std::optional<MyMatrix<T>> GenusIndefiniteNeighbor(MyMatrix<Tint> const &G,
     ModVector v(n, 0);
     bool is_zero = true;
     for (auto &x : v) {
-      x = static_cast<T_residue>(
-          random_index(rng, static_cast<size_t>(l)));
+      x = UniversalScalarConversion<T_residue, size_t>(random_index(
+          rng, UniversalScalarConversion<size_t, T_small_prime>(l)));
       is_zero = is_zero && x == 0;
     }
     if (is_zero) {

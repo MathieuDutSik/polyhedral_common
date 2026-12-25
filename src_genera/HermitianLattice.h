@@ -171,9 +171,11 @@ template <typename T> struct HermPrimeCuts {
 // The factors of Phi_m mod l (l prime to m), all of degree ord(l mod m).
 template <typename Tint>
 std::vector<PolyQ> HermCyclotomicFactorsModL(int64_t m, int64_t l) {
-  T_small_prime q = static_cast<T_small_prime>(l);
+  T_small_prime q = UniversalScalarConversion<T_small_prime, int64_t>(l);
   return EqualDegreeFactorization(
-      PolyReduceSigned(CyclotomicPolynomial<Tint>(static_cast<int>(m)), q),
+      PolyReduceSigned(
+          CyclotomicPolynomial<Tint>(UniversalScalarConversion<int, int64_t>(m)),
+          q),
       MultiplicativeOrder(l, m));
 }
 
@@ -224,7 +226,9 @@ HermitianLocalStructure(MyMatrix<T> const &G, MyMatrix<T> const &P,
     // m: a cut of that power kills the parts at the other primes
     Tint la = PrimePowerPart(UniversalScalarConversion<Tint, int64_t>(dn), l);
     int64_t e = EulerPhi(UniversalScalarConversion<int64_t, Tint>(la));
-    int imax = static_cast<int>(e * static_cast<int64_t>(mult)) + 1;
+    int imax = UniversalScalarConversion<int, int64_t>(
+                   e * UniversalScalarConversion<int64_t, size_t>(mult)) +
+               1;
     HermPrimeCuts<T> pc = HermGetPrimeCuts(Z, dn, l, imax);
     std::vector<std::optional<MyMatrix<T>>> cuts;
     for (auto const &c : pc.cuts) {
@@ -233,7 +237,7 @@ HermitianLocalStructure(MyMatrix<T> const &G, MyMatrix<T> const &P,
     if (cuts.empty()) {
       cuts.push_back(std::nullopt);
     }
-    int f = static_cast<int>(pc.f);
+    int f = UniversalScalarConversion<int, int64_t>(pc.f);
     std::vector<std::vector<int>> structs;
     for (auto const &cut : cuts) {
       std::vector<int> logs;
@@ -246,7 +250,7 @@ HermitianLocalStructure(MyMatrix<T> const &G, MyMatrix<T> const &P,
           Ms.push_back(*cut);
         }
         Tint ord = HermKernelOrder<T, Tint>(G, Ms);
-        int v = static_cast<int>(prime_valuation(ord, l));
+        int v = UniversalScalarConversion<int, size_t>(prime_valuation(ord, l));
 #ifdef SANITY_CHECK_HERMITIAN_LATTICE
         if (v % f != 0) {
           std::cerr << "HERM_LATTICE: the kernel order is not a power of q\n";
@@ -361,7 +365,7 @@ HermPairNeighbors(MyMatrix<T> const &G, MyMatrix<T> const &P, int64_t d,
   int n = G.rows();
   int64_t dn = NormalizeCyclotomicIndex(d);
   MyMatrix<T> Z = HermPrimitiveRoot(P, d);
-  int phi = static_cast<int>(EulerPhi(dn));
+  int phi = UniversalScalarConversion<int, int64_t>(EulerPhi(dn));
   HermPrimeCuts<T> pc = HermGetPrimeCuts(Z, dn, l, 1);
   std::vector<MyMatrix<T>> parts = pc.cuts;
   if (parts.empty()) {
@@ -494,17 +498,18 @@ template <typename T, typename Tint>
 std::pair<MyMatrix<T>, MyMatrix<T>>
 HermStandardPair(int64_t d, int b, PolyZ<Tint> const &a) {
   int64_t dn = NormalizeCyclotomicIndex(d);
-  int phi = static_cast<int>(EulerPhi(dn));
+  int phi = UniversalScalarConversion<int, int64_t>(EulerPhi(dn));
   int n = b * phi;
   // a as a Laurent polynomial in zeta: sum_k c_k (zeta + zeta^-1)^k
   std::map<int64_t, Tint> lau;
   for (size_t k = 0; k < a.size(); k++) {
     // binomial expansion
     Tint binom(1);
-    int kk = static_cast<int>(k);
+    int kk = UniversalScalarConversion<int, size_t>(k);
     for (int s = 0; s <= kk; s++) {
       lau[kk - 2 * s] += a[k] * binom;
-      binom = binom * Tint(kk - s) / Tint(s + 1);
+      binom = binom * UniversalScalarConversion<Tint, int>(kk - s) /
+              UniversalScalarConversion<Tint, int>(s + 1);
     }
   }
   auto tr = [&](bool with_a, int64_t j) -> Tint {
@@ -526,7 +531,7 @@ HermStandardPair(int64_t d, int b, PolyZ<Tint> const &a) {
       }
     }
   }
-  PolyZ<Tint> cyc = CyclotomicPolynomial<Tint>(static_cast<int>(dn));
+  PolyZ<Tint> cyc = CyclotomicPolynomial<Tint>(UniversalScalarConversion<int, int64_t>(dn));
   MyMatrix<T> Z = ZeroMatrix<T>(n, n);
   for (int blk = 0; blk < b; blk++) {
     int o = blk * phi;
@@ -695,13 +700,13 @@ std::vector<std::pair<MyMatrix<T>, MyMatrix<T>>>
 HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
   using Tpair = std::pair<MyMatrix<T>, MyMatrix<T>>;
   int64_t dn = NormalizeCyclotomicIndex(d);
-  int phi = static_cast<int>(EulerPhi(dn));
+  int phi = UniversalScalarConversion<int, int64_t>(EulerPhi(dn));
   Tpair unit = HermStandardPair<T>(d, 1, PolyZ<Tint>{Tint(1)});
   MyMatrix<T> const &A = unit.first;
   MyMatrix<T> const &Z = unit.second;
   // E in the basis zeta^k (row coordinates): the multiplication by zeta,
   // the traces Tr_{E/Q}(zeta^j)
-  PolyZ<Tint> cyc = CyclotomicPolynomial<Tint>(static_cast<int>(dn));
+  PolyZ<Tint> cyc = CyclotomicPolynomial<Tint>(UniversalScalarConversion<int, int64_t>(dn));
   MyMatrix<T> Mz = ZeroMatrix<T>(phi, phi);
   for (int k = 0; k + 1 < phi; k++) {
     Mz(k, k + 1) = 1;

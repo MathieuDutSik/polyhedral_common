@@ -111,7 +111,7 @@ template <typename Tcoef>
 inline FqElt FqFromCoeffs(FiniteField const &F, std::vector<Tcoef> const &a) {
   std::vector<T_residue> r(a.size());
   for (size_t i = 0; i < a.size(); i++) {
-    r[i] = ResModSigned(static_cast<int64_t>(a[i]), F.p);
+    r[i] = ResModSigned(UniversalScalarConversion<int64_t, Tcoef>(a[i]), F.p);
   }
   return FqFromPoly(F, PolyQ(F.p, std::move(r)));
 }
@@ -426,11 +426,11 @@ inline FqTables BuildFqTables(FiniteField const &F) {
               std::vector<int>(q, 0)};
   for (uint64_t a = 0; a < q; a++) {
     for (uint64_t b = 0; b < q; b++) {
-      tb.add[a * q + b] = static_cast<int>(FqCodeAdd(F, a, b));
-      int c = static_cast<int>(FqCodeMul(F, a, b));
+      tb.add[a * q + b] = UniversalScalarConversion<int, uint64_t>(FqCodeAdd(F, a, b));
+      int c = UniversalScalarConversion<int, uint64_t>(FqCodeMul(F, a, b));
       tb.mul[a * q + b] = c;
       if (c == 1) {
-        tb.inv[a] = static_cast<int>(b);
+        tb.inv[a] = UniversalScalarConversion<int, uint64_t>(b);
       }
     }
   }

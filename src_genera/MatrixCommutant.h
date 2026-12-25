@@ -29,7 +29,7 @@
 template <typename T>
 MyMatrix<T> CommutantConditions(std::vector<MyMatrix<T>> const &gens, int k) {
   int kk = k * k;
-  MyMatrix<T> Eq = ZeroMatrix<T>(kk, kk * static_cast<int>(gens.size()));
+  MyMatrix<T> Eq = ZeroMatrix<T>(kk, kk * UniversalScalarConversion<int, size_t>(gens.size()));
   int col = 0;
   for (auto const &C : gens) {
     for (int u = 0; u < k; u++) {
@@ -58,7 +58,7 @@ MyMatrix<T> AdjointConditions(MyMatrix<T> const &B, int sign) {
     for (int v = 0; v < k; v++) {
       for (int w = 0; w < k; w++) {
         Eq(w * k + u, col) += B(w, v);
-        Eq(w * k + v, col) += T(sign) * B(u, w);
+        Eq(w * k + v, col) += UniversalScalarConversion<T, int>(sign) * B(u, w);
       }
       col++;
     }
@@ -106,7 +106,7 @@ MyMatrix<Tint> IntegralKernelOfConditions(MyMatrix<Tint> const &Eq) {
     return NullspaceIntTrMat(MyMatrix<Tint>(Eq.transpose()));
   };
   std::vector<int> cols = ColumnRankProfileModPrime(Eq);
-  int r = static_cast<int>(cols.size());
+  int r = UniversalScalarConversion<int, size_t>(cols.size());
   // the reduced echelon form modulo p of the selected conditions (rows)
   ModMatrix A(r, N);
   for (int j = 0; j < r; j++) {
@@ -127,7 +127,7 @@ MyMatrix<Tint> IntegralKernelOfConditions(MyMatrix<Tint> const &Eq) {
       freecol.push_back(u);
     }
   }
-  int d = static_cast<int>(freecol.size());
+  int d = UniversalScalarConversion<int, size_t>(freecol.size());
   if (d == 0) {
     return MyMatrix<Tint>(0, N);
   }
@@ -162,7 +162,7 @@ MyMatrix<Tint> IntegralKernelOfConditions(MyMatrix<Tint> const &Eq) {
   Tint D(1);
   for (int f = 0; f < d; f++) {
     for (size_t i = 0; i < pivcol.size(); i++) {
-      T_residue a = ResNeg(E(static_cast<int>(i), freecol[f]), p);
+      T_residue a = ResNeg(E(UniversalScalarConversion<int, size_t>(i), freecol[f]), p);
       std::optional<Fraction> opt = reconstruct(a);
       if (!opt) {
         return fallback();
@@ -321,7 +321,7 @@ std::vector<MyMatrix<T>> RationalCommutant(std::vector<MyMatrix<T>> const &gens,
  */
 template <typename T>
 MyMatrix<T> CenterConditions(std::vector<MyMatrix<T>> const &basis) {
-  int d = static_cast<int>(basis.size());
+  int d = UniversalScalarConversion<int, size_t>(basis.size());
   int k = basis[0].rows();
   int kk = k * k;
   MyMatrix<T> Eq(d, kk * d);
@@ -347,7 +347,7 @@ std::vector<MyMatrix<T>> CombinationsOfBasis(MyMatrix<Tker> const &ker,
   for (int t = 0; t < ker.rows(); t++) {
     MyMatrix<T> Z = ZeroMatrix<T>(k, k);
     for (size_t i = 0; i < basis.size(); i++) {
-      Z += UniversalScalarConversion<T, Tker>(ker(t, static_cast<int>(i))) * basis[i];
+      Z += UniversalScalarConversion<T, Tker>(ker(t, UniversalScalarConversion<int, size_t>(i))) * basis[i];
     }
     res.push_back(std::move(Z));
   }

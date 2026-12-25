@@ -209,10 +209,8 @@ int HermDyadicNormClass(NumberFieldOrder<T, Tint> const &ord,
     den = LCMpair(den, GetDenominator_z(a(c)));
   }
   T den2 = UniversalScalarConversion<T, Tint>(den * den);
-  MyVector<Tint> ai(d);
-  for (int c = 0; c < d; c++) {
-    ai(c) = UniversalScalarConversion<Tint, T>(a(c) * den2);
-  }
+  MyVector<T> a_int = a * den2;
+  MyVector<Tint> ai = UniversalVectorConversion<Tint, T>(a_int);
   int va = PrimeIdealVal(ord, P, UniversalVectorConversion<T, Tint>(ai));
   MyMatrix<Tint> const &H_test = PrimeIdealPowerHNF(ord, P, M + va);
   // Pi^v, v = v_P(a) / 2
@@ -383,7 +381,7 @@ ElemE<T> OrderLatticeDiscriminant(OrderLattice<T, Tint> const &L,
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
   NumberField<T> const &K = ord.field;
   std::vector<MyVector<Tint>> l_v = HermLocalBasis(L, ell);
-  int m = static_cast<int>(l_v.size());
+  int m = UniversalScalarConversion<int, size_t>(l_v.size());
   FieldGram<T> G(m, K);
   for (int i = 0; i < m; i++) {
     for (int j = 0; j < m; j++) {
@@ -448,7 +446,7 @@ QuadDyadicPrimeDataOf(NumberFieldOrder<T, Tint> const &ord,
   Tint two(2);
   MyVector<Tint> theta = ZeroVector<Tint>(ord.deg);
   for (int i = 0; i < ord.deg; i++) {
-    theta(i) = lg.c[i];
+    theta(i) = UniversalScalarConversion<Tint, int>(lg.c[i]);
   }
   std::vector<std::pair<PolyQ, int>> fac =
       FactorModQWithMultiplicity(PolyReduceSigned(lg.f, T_small_prime(2)));
@@ -458,7 +456,7 @@ QuadDyadicPrimeDataOf(NumberFieldOrder<T, Tint> const &ord,
     for (int k = g.degree(); k >= 0; k--) {
       y = ord.product(y, theta);
       // a residue modulo 2
-      y(0) += Tint(static_cast<int>(g.coeff(k)));
+      y(0) += UniversalScalarConversion<Tint, T_residue>(g.coeff(k));
     }
     if (PrimeIdealVal(ord, Pq, UniversalVectorConversion<T, Tint>(y)) == 0) {
       continue;
@@ -519,7 +517,7 @@ QuadDyadicLocalData<T> QuadDyadicLocalDataOfOrderLattice(
   MyMatrix<T> S = ZeroMatrix<T>(r, r);
   for (int i = 0; i < ord.deg; i++) {
     if (pd->c[i] != 0) {
-      S += Omega[i] * T(pd->c[i]);
+      S += Omega[i] * UniversalScalarConversion<T, int>(pd->c[i]);
     }
   }
   LocalGenerator<T> lg{S, pd->f, pd->conj, pd->c};
@@ -553,7 +551,7 @@ LocalSymbol LocalSymbolOfOrderLattice(
     return QuadDyadicSymbolOfOrderLattice(L, l_prime, i_P);
   }
   std::vector<MyVector<Tint>> l_v = HermLocalBasis(L, P.ell);
-  int m = static_cast<int>(l_v.size());
+  int m = UniversalScalarConversion<int, size_t>(l_v.size());
   FieldGram<T> H(m, K);
   for (int i = 0; i < m; i++) {
     for (int j = 0; j < m; j++) {

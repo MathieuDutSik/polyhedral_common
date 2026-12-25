@@ -42,8 +42,8 @@
 template <typename Tint>
 inline PolyZ<Tint> ExactMonicPolynomialDivision(PolyZ<Tint> num,
                                                 PolyZ<Tint> const &den) {
-  int dn = static_cast<int>(num.size()) - 1;
-  int dd = static_cast<int>(den.size()) - 1;
+  int dn = UniversalScalarConversion<int, size_t>(num.size()) - 1;
+  int dd = UniversalScalarConversion<int, size_t>(den.size()) - 1;
   PolyZ<Tint> quo(dn - dd + 1, Tint(0));
   for (int k = dn - dd; k >= 0; k--) {
     Tint c = num[k + dd];
@@ -73,7 +73,7 @@ template <typename Tint> inline PolyZ<Tint> CyclotomicPolynomial(int d) {
   for (int64_t e : DivisorsOf<int64_t>(d)) {
     if (e < d) {
       num = ExactMonicPolynomialDivision(
-          num, CyclotomicPolynomial<Tint>(static_cast<int>(e)));
+          num, CyclotomicPolynomial<Tint>(UniversalScalarConversion<int, int64_t>(e)));
     }
   }
   return num;
@@ -230,11 +230,16 @@ ListCharacters(DirichletGroup const &G) {
   return res;
 }
 
-/*
-  The conductor f of chi and the exponents of the primitive character on
-  the residues modulo f (-1 for the non-units).
- */
-inline std::pair<int64_t, std::vector<int64_t>>
+// The primitive character attached to a Dirichlet character chi.
+struct PrimitiveDirichletCharacter {
+  // the conductor f of chi
+  int64_t conductor;
+  // the exponents of the primitive character on the residues modulo f (-1
+  // for the non-units)
+  std::vector<int64_t> exponents;
+};
+
+inline PrimitiveDirichletCharacter
 PrimitiveCharacter(DirichletGroup const &G, std::vector<int64_t> const &t) {
   int64_t d = G.d;
   for (int64_t f : DivisorsOf<int64_t>(d)) {
@@ -282,14 +287,14 @@ PrimitiveCharacter(DirichletGroup const &G, std::vector<int64_t> const &t) {
 template <typename T> std::vector<T> CyclotomicPolynomialT(int64_t e) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   return UniversalStdVectorScalarConversion<T, Tint>(
-      CyclotomicPolynomial<Tint>(static_cast<int>(e)));
+      CyclotomicPolynomial<Tint>(UniversalScalarConversion<int, int64_t>(e)));
 }
 
 // N_{Q(zeta_e)/Q}(x), x in the power basis, as the determinant of the
 // multiplication by x.
 template <typename T>
 T NormCyclotomic(std::vector<T> const &x, std::vector<T> const &PhiT) {
-  int deg = static_cast<int>(x.size());
+  int deg = UniversalScalarConversion<int, size_t>(x.size());
   MyMatrix<T> M(deg, deg);
   std::vector<T> cur = x;
   for (int j = 0; j < deg; j++) {
@@ -354,8 +359,8 @@ inline T RationalRoot(T const &x, int r) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   Tint num = GetNumerator_z(x);
   Tint den = GetDenominator_z(x);
-  std::optional<Tint> rn = exact_integer_root(num, static_cast<size_t>(r));
-  std::optional<Tint> rd = exact_integer_root(den, static_cast<size_t>(r));
+  std::optional<Tint> rn = exact_integer_root(num, UniversalScalarConversion<size_t, int>(r));
+  std::optional<Tint> rd = exact_integer_root(den, UniversalScalarConversion<size_t, int>(r));
 #ifdef SANITY_CHECK_CYCLOTOMIC_ARITHMETIC
   if (!rn || !rd) {
     std::cerr << "CYCLO: the product of the norms is not a power\n";
@@ -382,7 +387,8 @@ inline T ProductDirichletLValues(int64_t d, int k, int parity,
   T norm_prod(1);
   std::vector<T> PhiT = CyclotomicPolynomialT<T>(e);
   // N(-B / k) = N(B) / k^{phi(e)}, phi(e) even
-  T kpow = MyPow<T>(T(k), static_cast<int>(phi_e));
+  T k_T = UniversalScalarConversion<T, int>(k);
+  T kpow = MyPow<T>(k_T, UniversalScalarConversion<int, int64_t>(phi_e));
 #ifdef DEBUG_CYCLOTOMIC_ARITHMETIC
   size_t n_char = 0;
 #endif
@@ -406,9 +412,9 @@ inline T ProductDirichletLValues(int64_t d, int k, int parity,
 #ifdef DEBUG_CYCLOTOMIC_ARITHMETIC
     n_char++;
 #endif
-    std::pair<int64_t, std::vector<int64_t>> prim = PrimitiveCharacter(G, t);
+    PrimitiveDirichletCharacter prim = PrimitiveCharacter(G, t);
     std::vector<T> Bk =
-        GeneralizedBernoulliCyclotomic<T>(k, prim.first, prim.second, e);
+        GeneralizedBernoulliCyclotomic<T>(k, prim.conductor, prim.exponents, e);
     // real when chi^2 is trivial, the values being then +-1
     bool is_real = true;
     for (size_t j = 0; j < t.size(); j++) {
@@ -421,7 +427,7 @@ inline T ProductDirichletLValues(int64_t d, int k, int parity,
       if (e % 2 == 0) {
         val -= Bk[e / 2];
       }
-      real_prod *= -val / T(k);
+      real_prod *= -val / k_T;
     } else {
       n_complex++;
       std::vector<T> Bred = PolyReduceMonic(Bk, PhiT);
@@ -436,7 +442,7 @@ inline T ProductDirichletLValues(int64_t d, int k, int parity,
     return real_prod;
   }
   // the non-real values come in conjugate pairs: their product is positive
-  return real_prod * RationalRoot(norm_prod, static_cast<int>(phi_e));
+  return real_prod * RationalRoot(norm_prod, UniversalScalarConversion<int, int64_t>(phi_e));
 }
 
 // clang-format off

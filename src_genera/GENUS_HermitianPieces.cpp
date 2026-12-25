@@ -9,6 +9,7 @@
 #include "parsing.h"
 #include <fstream>
 #include <map>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -55,6 +56,35 @@
 using Tidx = uint32_t;
 using Telt = permutalib::SingleSidedPerm<Tidx>;
 using Tgroup = permutalib::Group<Telt, mpz_class>;
+
+/*
+  The check of a case d b N: Q(zeta_d) is a CM field (d >= 3), b and N are
+  positive; the reason why not, empty when they are.
+ */
+template <typename Tint>
+std::optional<std::string> PiecesCaseError(int64_t d, int b, Tint const &N) {
+  if (d < 3) {
+    return "d = " + std::to_string(d) + ": Q(zeta_d) is Q for d <= 2, not a "
+           "CM field";
+  }
+  if (b < 1) {
+    return "the rank b = " + std::to_string(b) + " is not positive";
+  }
+  if (N < 1) {
+    return std::string("the determinant bound N is not positive");
+  }
+  return {};
+}
+
+// The case d b N checked (PiecesCaseError), what naming it in the message.
+template <typename Tint>
+void CheckPiecesCase(int64_t d, int b, Tint const &N, std::string const &what) {
+  std::optional<std::string> err = PiecesCaseError(d, b, N);
+  if (err) {
+    std::cerr << "GENUS_HermitianPieces: " << what << ": " << *err << "\n";
+    throw TerminalException{1};
+  }
+}
 
 template <typename T, typename Tint>
 void WritePieces(int64_t d, int b, Tint const &N, std::string const &out) {
@@ -111,7 +141,7 @@ void PrintGenera(std::map<int64_t, CyclotomicGeneraData<T, Tint>> &data,
   HermGeneraPrimeCache<Tint> &cache = iter->second.prime_cache;
   std::set<Tint> l_ell{Tint(2)};
   for (Tint const &f :
-       PrimeDivisors(Tint(T_abs(DeterminantMat(ord.trace_norm_form()))))) {
+       PrimeDivisors(T_abs(DeterminantMat(ord.trace_norm_form())))) {
     l_ell.insert(f);
   }
   if (N > 1) {
@@ -125,7 +155,7 @@ void PrintGenera(std::map<int64_t, CyclotomicGeneraData<T, Tint>> &data,
       cache.emplace(ell, HermGeneraEllCache<Tint>{PrimeIdealsAbove(ord, ell), {}});
     }
     std::vector<PrimeIdeal<Tint>> const &l_prime = cache.at(ell).l_prime;
-    int vN = static_cast<int>(prime_valuation(N, ell));
+    int vN = UniversalScalarConversion<int, size_t>(prime_valuation(N, ell));
     std::map<size_t, HermGeneraBounds> bmap;
     for (auto const &p : HermK0PrimesAbove(ord, l_prime)) {
       bmap[p.i_P] = HermGeneraBounds{{}, 0, l_prime[p.i_P].e * vN};
@@ -154,9 +184,10 @@ template <typename T, typename Tint> void PrintGeneraFile(std::string const &fil
     if (line.empty() || line[0] == '#' || !(ls >> d >> b >> N_s)) {
       continue;
     }
-    PrintGenera<T, Tint>(
-        data, d, b,
-        ParseCheckedScalar<Tint>(N_s, "GENUS_HermitianPieces: N of " + file));
+    Tint N =
+        ParseCheckedScalar<Tint>(N_s, "GENUS_HermitianPieces: N of " + file);
+    CheckPiecesCase(d, b, N, file + ", line " + line);
+    PrintGenera<T, Tint>(data, d, b, N);
   }
 }
 
@@ -220,14 +251,17 @@ void PrintUsage() {
 template <typename T, typename Tint> int process(int argc, char *argv[]) {
   std::string mode = (argc > 1) ? argv[1] : "";
   if (mode == "compare" && argc == 6) {
-    ComparePieces<T, Tint>(argv[2], ParseCheckedScalar<int64_t>(argv[3], "d"),
-                           ParseCheckedScalar<int>(argv[4], "b"),
-                           ParseCheckedScalar<Tint>(argv[5], "N"));
+    int64_t d = ParseCheckedScalar<int64_t>(argv[3], "d");
+    int b = ParseCheckedScalar<int>(argv[4], "b");
+    Tint N = ParseCheckedScalar<Tint>(argv[5], "N");
+    CheckPiecesCase(d, b, N, "compare");
+    ComparePieces<T, Tint>(argv[2], d, b, N);
     return 0;
   }
   if (mode == "invariants" && argc == 4) {
-    PrintInvariants<T, Tint>(argv[2],
-                             ParseCheckedScalar<int64_t>(argv[3], "d"));
+    int64_t d = ParseCheckedScalar<int64_t>(argv[3], "d");
+    CheckPiecesCase(d, 1, Tint(1), "invariants");
+    PrintInvariants<T, Tint>(argv[2], d);
     return 0;
   }
   if (mode == "primes" && argc == 4) {
@@ -237,9 +271,11 @@ template <typename T, typename Tint> int process(int argc, char *argv[]) {
   }
   if (mode == "genera" && argc == 5) {
     std::map<int64_t, CyclotomicGeneraData<T, Tint>> data;
-    PrintGenera<T, Tint>(data, ParseCheckedScalar<int64_t>(argv[2], "d"),
-                         ParseCheckedScalar<int>(argv[3], "b"),
-                         ParseCheckedScalar<Tint>(argv[4], "N"));
+    int64_t d = ParseCheckedScalar<int64_t>(argv[2], "d");
+    int b = ParseCheckedScalar<int>(argv[3], "b");
+    Tint N = ParseCheckedScalar<Tint>(argv[4], "N");
+    CheckPiecesCase(d, b, N, "genera");
+    PrintGenera<T, Tint>(data, d, b, N);
     return 0;
   }
   if (mode == "genera" && argc == 3) {
@@ -262,18 +298,19 @@ template <typename T, typename Tint> int process(int argc, char *argv[]) {
           !(ls >> d >> b >> N_s >> E_s >> out)) {
         continue;
       }
-      WritePieces<T, Tint>(
-          d, b,
-          ParseCheckedScalar<Tint>(N_s, "GENUS_HermitianPieces: N of " +
-                                            std::string(argv[2])),
-          out);
+      Tint N = ParseCheckedScalar<Tint>(
+          N_s, "GENUS_HermitianPieces: N of " + std::string(argv[2]));
+      CheckPiecesCase(d, b, N, std::string(argv[2]) + ", line " + line);
+      WritePieces<T, Tint>(d, b, N, out);
     }
     return 1;
   }
   if (argc == 5) {
-    WritePieces<T, Tint>(ParseCheckedScalar<int64_t>(argv[1], "d"),
-                         ParseCheckedScalar<int>(argv[2], "b"),
-                         ParseCheckedScalar<Tint>(argv[3], "N"), argv[4]);
+    int64_t d = ParseCheckedScalar<int64_t>(argv[1], "d");
+    int b = ParseCheckedScalar<int>(argv[2], "b");
+    Tint N = ParseCheckedScalar<Tint>(argv[3], "N");
+    CheckPiecesCase(d, b, N, "d b N");
+    WritePieces<T, Tint>(d, b, N, argv[4]);
     return 1;
   }
   return -1;

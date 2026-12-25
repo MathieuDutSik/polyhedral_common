@@ -84,11 +84,12 @@ BinaryForm<Tint> HermPrimeForm(PrimeIdeal<Tint> const &P,
     par += 2;
   }
   for (Tint b = par; b < Tint(2) * ell + par; b += 2) {
-    if (ResInt(Tint(b * b - D), four_ell) != 0) {
+    Tint b2_minus_D = b * b - D;
+    if (ResInt(b2_minus_D, four_ell) != 0) {
       continue;
     }
     for (int sgn : {1, -1}) {
-      Tint bs = Tint(sgn) * b;
+      Tint bs = UniversalScalarConversion<Tint, int>(sgn) * b;
       MyVector<T> x = sqrt_D;
       x(0) -= UniversalScalarConversion<T, Tint>(bs);
       x /= T(2);
@@ -124,7 +125,8 @@ HermIndefiniteRepresentatives(NumberFieldOrder<T, Tint> const &ord,
   MyVector<Tint> delta = ord.theta - ord.conjugate(ord.theta);
   MyVector<Tint> delta2 = ord.product(delta, delta);
   // delta^2 = f^2 D, a rational integer
-  Tint f = IntegerSquareRoot(Tint(delta2(0) / D));
+  Tint f2 = delta2(0) / D;
+  Tint f = IntegerSquareRoot(f2);
 #ifdef SANITY_CHECK_HERMITIAN_INDEFINITE
   if (f * f * D != delta2(0)) {
     std::cerr << "HERMINDEF: delta^2 is not D times a square\n";

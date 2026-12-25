@@ -93,7 +93,7 @@ std::vector<Tmask> RowMasksModTwo(MyMatrix<Tint> const &g) {
   std::vector<Tmask> rows(n, 0);
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < n; j++) {
-      if (ResModOf(g(i, j), static_cast<T_residue>(2)) != 0) {
+      if (ResModOf(g(i, j), T_residue(2)) != 0) {
         rows[i] |= Tmask(1) << j;
       }
     }
@@ -237,7 +237,7 @@ ProjectiveLineOrbitRepresentativesP2(int n,
     for (int b = 0; b < n_byte; b++) {
       for (int x = 1; x < 256; x++) {
         // x with its lowest set bit removed, plus the row of that bit
-        int low = __builtin_ctz(static_cast<unsigned>(x));
+        int low = __builtin_ctz(UniversalScalarConversion<unsigned, int>(x));
         int i = 8 * b + low;
         uint32_t row = (i < n) ? rows[i] : 0;
         table[b * 256 + x] = table[b * 256 + (x & (x - 1))] ^ row;
@@ -257,8 +257,9 @@ ProjectiveLineOrbitRepresentativesP2(int n,
     return w;
   };
   // visited[mask], for the masks 1 .. 2^n - 1
-  uint32_t n_mask = static_cast<uint32_t>((uint64_t(1) << n) - 1);
-  std::vector<uint64_t> visited((uint64_t(n_mask) >> 6) + 1, 0);
+  uint32_t n_mask =
+      UniversalScalarConversion<uint32_t, uint64_t>((uint64_t(1) << n) - 1);
+  std::vector<uint64_t> visited((n_mask >> 6) + 1, 0);
   auto is_visited = [&](uint32_t m) -> bool {
     return (visited[m >> 6] >> (m & 63)) & 1;
   };
@@ -392,8 +393,10 @@ struct OrderLineSpace {
     for (int j = 0; j < m; j++) {
       uint64_t code = 0, pw = 1;
       for (int t = 0; t < F.f; t++) {
-        code += static_cast<uint64_t>(y[n_sub + j * F.f + t]) * pw;
-        pw *= static_cast<uint64_t>(p);
+        code +=
+            UniversalScalarConversion<uint64_t, int64_t>(y[n_sub + j * F.f + t]) *
+            pw;
+        pw *= UniversalScalarConversion<uint64_t, int64_t>(p);
       }
       c[j] = code;
     }
@@ -421,13 +424,14 @@ struct OrderLineSpace {
   // the vector of coordinates c (codes of F_q) on the F_q-basis
   std::vector<int64_t> vector_of_codes(ModVector const &c) const {
     int64_t p = ell();
+    uint64_t p_u = UniversalScalarConversion<uint64_t, int64_t>(p);
     std::vector<int64_t> y(n, 0);
     for (int j = 0; j < m; j++) {
       uint64_t code = c[j];
       for (int t = 0; t < F.f; t++) {
         y[n_sub + j * F.f + t] =
-            static_cast<int64_t>(code % static_cast<uint64_t>(p));
-        code /= static_cast<uint64_t>(p);
+            UniversalScalarConversion<int64_t, uint64_t>(code % p_u);
+        code /= p_u;
       }
     }
     std::vector<int64_t> z(n);
@@ -452,8 +456,8 @@ OrderLineSpace OrderLineSpaceOf(OrderLattice<T, Tint> const &L,
     if (R.empty()) {
       return 0;
     }
-    return static_cast<int>(R.size()) -
-           static_cast<int>(
+    return UniversalScalarConversion<int, size_t>(R.size()) -
+           UniversalScalarConversion<int, Eigen::Index>(
                NullspaceMatMod(RowsToMatrix<Tint>(R, n), ell_T).rows());
   };
   for (int i = 0; i < CL.rows(); i++) {
@@ -462,11 +466,11 @@ OrderLineSpace OrderLineSpaceOf(OrderLattice<T, Tint> const &L,
       r[k] = order_residue(CL(i, k), ell);
     }
     rows.push_back(r);
-    if (rank_of(rows) < static_cast<int>(rows.size())) {
+    if (rank_of(rows) < UniversalScalarConversion<int, size_t>(rows.size())) {
       rows.pop_back();
     }
   }
-  ls.n_sub = static_cast<int>(rows.size());
+  ls.n_sub = UniversalScalarConversion<int, size_t>(rows.size());
   int f = C.f;
 #ifdef SANITY_CHECK_LINE_SPACE_ORBITS
   if ((n - ls.n_sub) % f != 0) {
@@ -476,7 +480,7 @@ OrderLineSpace OrderLineSpaceOf(OrderLattice<T, Tint> const &L,
 #endif
   ls.m = (n - ls.n_sub) / f;
   MyMatrix<Tint> Mz = L.mult_of(C.z);
-  for (int k = 0; k < n && static_cast<int>(rows.size()) < n; k++) {
+  for (int k = 0; k < n && UniversalScalarConversion<int, size_t>(rows.size()) < n; k++) {
     std::vector<std::vector<int64_t>> cand = rows;
     MyVector<Tint> v = ZeroVector<Tint>(n);
     v(k) = 1;
@@ -488,12 +492,12 @@ OrderLineSpace OrderLineSpaceOf(OrderLattice<T, Tint> const &L,
       cand.push_back(r);
       v = Mz.transpose() * v;
     }
-    if (rank_of(cand) == static_cast<int>(cand.size())) {
+    if (rank_of(cand) == UniversalScalarConversion<int, size_t>(cand.size())) {
       rows = cand;
     }
   }
 #ifdef SANITY_CHECK_LINE_SPACE_ORBITS
-  if (static_cast<int>(rows.size()) != n) {
+  if (UniversalScalarConversion<int, size_t>(rows.size()) != n) {
     std::cerr << "LINEORB: no F_q-basis of L / C L\n";
     throw TerminalException{1};
   }
@@ -508,13 +512,13 @@ OrderLineSpace OrderLineSpaceOf(OrderLattice<T, Tint> const &L,
   ModMatrix Ext = ZeroMatrix<T_residue>(n, 2 * n);
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < n; j++) {
-      Ext(i, j) = static_cast<T_residue>(rows[i][j]);
+      Ext(i, j) = UniversalScalarConversion<T_residue, int64_t>(rows[i][j]);
     }
     Ext(i, n + i) = 1;
   }
   RowSpaceModP rs = ComputeRowSpaceModP(Ext, C.F.p);
 #ifdef SANITY_CHECK_LINE_SPACE_ORBITS
-  if (rs.pivots[n - 1] != static_cast<size_t>(n - 1)) {
+  if (rs.pivots[n - 1] != UniversalScalarConversion<size_t, int>(n - 1)) {
     std::cerr << "LINEORB: the adapted basis is not invertible\n";
     throw TerminalException{1};
   }

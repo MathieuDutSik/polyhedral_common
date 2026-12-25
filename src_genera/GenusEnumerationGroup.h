@@ -237,7 +237,7 @@ std::vector<EigenspaceData> ComputeEigenspaces(MyMatrix<Tint> const &P,
     return res;
   }
   ModMatrix P2 = ModMatrixOfMatrix(P, p2);
-  uint64_t m = static_cast<uint64_t>(FiniteMatrixOrder(P));
+  uint64_t m = UniversalScalarConversion<uint64_t, size_t>(FiniteMatrixOrder(P));
   for (T_residue lambda = 1; lambda < p; lambda++) {
     if (ResPow(lambda, m, p) != 1) {
       continue;
@@ -245,7 +245,7 @@ std::vector<EigenspaceData> ComputeEigenspaces(MyMatrix<Tint> const &P,
     T_residue lambda2 = ResPow(lambda, p, p2);
     // R = (x^m - 1) / (x - lambda2) = sum_k r_k x^k, r_{m-1} = 1,
     // r_{k-1} = lambda2 r_k
-    ModVector r(static_cast<size_t>(m), 0);
+    ModVector r(UniversalScalarConversion<size_t, uint64_t>(m), 0);
     r[m - 1] = 1;
     for (uint64_t k = m - 1; k >= 1; k--) {
       r[k - 1] = ResMul(lambda2, r[k], p2);
@@ -258,7 +258,7 @@ std::vector<EigenspaceData> ComputeEigenspaces(MyMatrix<Tint> const &P,
         RP(i, i) = ResAdd(RP(i, i), r[k], p2);
       }
     }
-    T_residue Rlambda = ResMul(static_cast<T_residue>(m % p2),
+    T_residue Rlambda = ResMul(m % p2,
                                ResPow(lambda2, m - 1, p2), p2);
     T_residue inv = ResInv(Rlambda, p2);
     for (int i = 0; i < n; i++) {
@@ -319,7 +319,7 @@ MyMatrix<Tint> EigenspaceAction(EigenspaceData const &ed, MyMatrix<Tint> const &
   for (int i = 0; i < k; i++) {
     for (int j = 0; j < k; j++) {
       M(i, j) = UniversalScalarConversion<Tint, T_residue>(
-          img(i, static_cast<int>(ed.space.pivots[j])));
+          img(i, UniversalScalarConversion<int, size_t>(ed.space.pivots[j])));
     }
   }
   return M;
@@ -358,10 +358,8 @@ EigenvectorNeighborVector(EigenspaceData const &ed, ModVector const &c,
     return z;
   };
   auto bilinear = [&](ModVector const &u, ModVector const &v) -> Tint {
-    MyVector<Tint> v_T(n);
-    for (int b = 0; b < n; b++) {
-      v_T(b) = UniversalScalarConversion<Tint, T_residue>(v[b]);
-    }
+    MyVector<Tint> v_T = VectorFromStdVector(
+        UniversalStdVectorScalarConversion<Tint, T_residue>(v));
     Tint sum(0);
     for (int a = 0; a < n; a++) {
       if (u[a] != 0) {
@@ -673,9 +671,10 @@ double EigenNeighborCost(std::vector<MyMatrix<Tint>> const &ListP_int,
                          Tint const &p) {
   double cost = 0;
   T_small_prime p_u = UniversalScalarConversion<T_small_prime, Tint>(p);
-  double p_d = static_cast<double>(p_u);
+  double p_d = UniversalScalarConversion<double, T_small_prime>(p_u);
   for (auto const &ed : ComputeJointEigenspaces(ListP_int, p_u)) {
-    double k = static_cast<double>(ed.space.basis.rows());
+    double k =
+        UniversalScalarConversion<double, Eigen::Index>(ed.space.basis.rows());
     cost += (std::pow(p_d, k) - 1) / (p_d - 1);
   }
   return cost;
@@ -709,7 +708,8 @@ void GenusGroupFullySplitPrimeSecond(std::vector<Tint> &res, Tint const &m,
   }
   if (i_full > 1) {
     Tint q = res[i_full];
-    res.erase(res.begin() + static_cast<std::ptrdiff_t>(i_full));
+    res.erase(res.begin() +
+              UniversalScalarConversion<std::ptrdiff_t, size_t>(i_full));
     res.insert(res.begin() + 1, q);
   }
 }
@@ -859,7 +859,8 @@ GroupModuleAtPrime ComputeGroupModuleAtPrime(MyMatrix<T> const &A,
   gm.A = ModMatrixOfMatrix(A, (p == 2) ? 8 : p2);
   ModMatrix A_p = ModMatrixOfMatrix(A, p);
   // a fixed seed: the decomposition is deterministic for a given input
-  std::mt19937_64 rng(p * 1000003ULL + static_cast<uint64_t>(A.rows()));
+  std::mt19937_64 rng(p * 1000003ULL +
+                      UniversalScalarConversion<uint64_t, Eigen::Index>(A.rows()));
   gm.types = IrreducibleTypes(A.rows(), gm.gens, elt,
                               eltinv, A_p, p, rng);
   if (p == 2) {
@@ -886,8 +887,8 @@ GroupModuleAtPrime ComputeGroupModuleAtPrime(MyMatrix<T> const &A,
 }
 
 inline double TypeCost(IrreducibleType const &tp, T_small_prime p) {
-  double q = std::pow(static_cast<double>(p), tp.f);
-  double m = static_cast<double>(tp.Phi.size());
+  double q = std::pow(UniversalScalarConversion<double, T_small_prime>(p), tp.f);
+  double m = UniversalScalarConversion<double, size_t>(tp.Phi.size());
   return (std::pow(q, m) - 1) / (q - 1);
 }
 
@@ -1271,7 +1272,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
     if (mode != 2 && mode != 3) {
       return;
     }
-    std::mt19937_64 rng_point(static_cast<uint64_t>(pos) * 7919ULL +
+    std::mt19937_64 rng_point(UniversalScalarConversion<uint64_t, size_t>(pos) * 7919ULL +
                               p * 104729ULL + i_round);
     size_t n_draw = (mode == 3) ? n_sample_before_orbits : n_sample;
     for (size_t i_s = 0; i_s < n_draw; i_s++) {
@@ -1347,17 +1348,18 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
     Tint maxV(0), maxF(0);
     for (int j = 0; j < m; j++) {
       for (int i = 0; i < n; i++) {
-        maxV = std::max(maxV, Tint(T_abs(fam(j, i))));
+        maxV = std::max(maxV, T_abs(fam(j, i)));
       }
     }
     for (auto const &F : forms) {
       for (int i = 0; i < n; i++) {
         for (int k = 0; k < n; k++) {
-          maxF = std::max(maxF, Tint(T_abs(F(i, k))));
+          maxF = std::max(maxF, T_abs(F(i, k)));
         }
       }
     }
-    Tint bound = Tint(n) * Tint(n) * maxV * maxV * maxF;
+    Tint n_T = UniversalScalarConversion<Tint, int>(n);
+    Tint bound = n_T * n_T * maxV * maxV * maxF;
     if (bound < UniversalScalarConversion<Tint, int64_t>(int64_t(1) << 62)) {
       MyMatrix<int64_t> fam64 = UniversalMatrixConversion<int64_t, Tint>(fam);
       for (size_t iMat = 0; iMat < nbMat; iMat++) {
@@ -1400,7 +1402,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
     }
     std::vector<MyVector<Tint>> roots =
         computeLevel_GramMat<T, Tint>(GramRed, T(2), os);
-    if (static_cast<int>(roots.size()) < GramRed.rows()) {
+    if (UniversalScalarConversion<int, size_t>(roots.size()) < GramRed.rows()) {
       return false;
     }
     MyMatrix<T> M =
@@ -1464,7 +1466,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
         max_norm = std::max(max_norm, kv.first[0]);
       }
       bd.key_free = {UniversalScalarConversion<T, Tint>(max_norm),
-                     static_cast<size_t>(bd.fam->rows())};
+                     UniversalScalarConversion<size_t, Eigen::Index>(bd.fam->rows())};
     }
     return bd;
   };
@@ -1591,8 +1593,8 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
     } else if (n_can + n_iso < 6) {
       use_canonical = (n_can <= n_iso);
     } else {
-      use_canonical = (t_can / static_cast<double>(n_can) <=
-                       t_iso / static_cast<double>(n_iso));
+      use_canonical = (t_can / UniversalScalarConversion<double, size_t>(n_can) <=
+                       t_iso / UniversalScalarConversion<double, size_t>(n_iso));
     }
     auto start = std::chrono::steady_clock::now();
     bool res = use_canonical ? f_insert_canonical(A, ListP)
@@ -1660,7 +1662,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
       // the elements of F_q are coded by integers below q
       FiniteField F = MakeFiniteField(p, tp.mu);
       FqCheckCodes(F);
-      int mdim = static_cast<int>(tp.Phi.size());
+      int mdim = UniversalScalarConversion<int, size_t>(tp.Phi.size());
       std::vector<ModMatrix> theta_pow = ThetaPowers(tp, p);
       std::vector<std::vector<std::vector<FqElt>>> ListAct;
       for (auto const &h : ListCent) {
@@ -1668,7 +1670,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
       }
       size_t n_point = NumberProjectivePointsFq(mdim, F.q);
       // for a small field the products are read in tables
-      bool tables = static_cast<size_t>(F.q) <= fq_tables_max_q;
+      bool tables = UniversalScalarConversion<size_t, uint64_t>(F.q) <= fq_tables_max_q;
       FqTables tb;
       std::vector<std::vector<int>> ListActCodes;
       if (tables) {
@@ -1795,7 +1797,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
                      });
     for (size_t i_space = 0; i_space < ListEig.size(); i_space++) {
       EigenspaceData &ed = ListEig[i_space];
-      size_t k = static_cast<size_t>(ed.space.basis.rows());
+      int k = UniversalScalarConversion<int, Eigen::Index>(ed.space.basis.rows());
       std::vector<MyMatrix<Tint>> ListGenEig;
       for (auto &h : ListAutInfo[pos].ListGen) {
         ListGenEig.push_back(EigenspaceAction(ed, h, p));
@@ -1809,7 +1811,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
             n_orbit++;
 #endif
             ModVector c =
-                ProjectiveLineOfIndex(static_cast<int>(k), p, i_line);
+                ProjectiveLineOfIndex(k, p, i_line);
             std::optional<ModVector> opt_v =
                 EigenvectorNeighborVector(ed, c, G_int, p);
             if (!opt_v) {
@@ -1826,7 +1828,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
             closed = (result.accumulated_mass >= TotalMass);
             return closed;
           };
-      size_t n_line = NumberProjectiveLines(static_cast<int>(k), p);
+      size_t n_line = NumberProjectiveLines(k, p);
       int mode = visit_mode(n_line, pos, i_space);
       visit_random(mode, pos, p, n_line, visit_line);
       if (mode == 1 || (mode == 3 && !closed)) {
@@ -1840,7 +1842,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
           form = ModMatrixOfMatrix(MyMatrix<Tint>(B * G_int * B.transpose()),
                                    form_mod);
         }
-        ProjectiveLineOrbitForEach<Tint>(static_cast<int>(k), p, ListGenEig,
+        ProjectiveLineOrbitForEach<Tint>(k, p, ListGenEig,
                                          form, form_mod, visit_line);
       }
 #ifdef DEBUG_GENUS_ENUMERATION_GROUP

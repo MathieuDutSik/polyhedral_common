@@ -97,13 +97,13 @@ AbelianJordanAtPrime(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
   // delta = v_P(f'(theta)): v_q(det(f'(S) E + 1 - E)) on X is m f v_P
   PolyZ<Tint> fprime;
   for (size_t k = 1; k < f.size(); k++) {
-    fprime.push_back(UniversalScalarConversion<Tint, int64_t>(static_cast<int64_t>(k)) * f[k]);
+    fprime.push_back(UniversalScalarConversion<Tint, size_t>(k) * f[k]);
   }
   MyMatrix<T> FP = EvaluatePolynomialMatrix(fprime, lg.S);
   // the O_P-rank m
   T_small_prime q_u = UniversalScalarConversion<T_small_prime, Tint>(q);
   ModMatrix Emod = ModMatrixOfMatrix(E, q_u);
-  int rk = static_cast<int>(RankModPrime(Emod, q_u));
+  int rk = UniversalScalarConversion<int, size_t>(RankModPrime(Emod, q_u));
   int m = rk / (ap.e * f_res);
   int delta = 0;
   {
@@ -180,7 +180,7 @@ inline T AbelianLocalFactorDyadic(MyMatrix<T> const &B,
   C.pipibar = EMul(C.pi, EConj(C.pi, K), K);
   C.pipibar_inv = EInv(C.pipibar, K);
   C.d = d;
-  C.f = static_cast<int>(ap.g.size()) - 1;
+  C.f = UniversalScalarConversion<int, size_t>(ap.g.size()) - 1;
   for (int64_t u = 0; u < (int64_t(1) << C.f); u++) {
     ElemE<T> x(deg, T(0));
     for (int j = 0; j < C.f; j++) {
@@ -208,7 +208,7 @@ inline int DiscriminantValuationCharacters(DirichletGroup const &G,
   int64_t ql = UniversalScalarConversion<int64_t, Tint>(q);
   int res = 0;
   for (auto const &t : X) {
-    int64_t c = PrimitiveCharacter(G, t).first;
+    int64_t c = PrimitiveCharacter(G, t).conductor;
     while (c % ql == 0) {
       c /= ql;
       res++;
@@ -231,28 +231,50 @@ PrimeIdempotentsByRefinement(MyMatrix<T> const &B,
                              typename underlying_z_ring<T>::ring_type const &q, int n_primes) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   int r = B.rows();
-  int deg = static_cast<int>(Omega.size());
+  int deg = UniversalScalarConversion<int, size_t>(Omega.size());
   int vdet = RationalValuation(DeterminantMat(B), q);
   int N = vdet + 6;
   Tint Q = MyPow<Tint>(q, N);
   T_small_prime q_u = UniversalScalarConversion<T_small_prime, Tint>(q);
-  auto lift_idempotent = [&](MyMatrix<T> E) {
-    for (int it = 0; it < 64; it++) {
+  /*
+    The Newton step E <- 3 E^2 - 2 E^3 modulo Q = q^N: when E^2 = E modulo
+    q^k, the new E is idempotent modulo q^{2k}, and once E^2 = E modulo Q
+    the step gives E back modulo Q. The input is idempotent modulo q (a
+    polynomial in S idempotent modulo the minimal polynomial, or a product
+    of commuting such), so the loop ends by its own condition after at
+    most ceil(log2 N) + 1 steps; the count is only checked.
+   */
+  auto lift_idempotent = [&](MyMatrix<T> E) -> MyMatrix<T> {
+#ifdef SANITY_CHECK_ABELIAN_HERMITIAN_MASS
+    if (!IsZeroMatrixModInteger(MyMatrix<T>(E * E - E), q)) {
+      std::cerr << "ABHERM: lift_idempotent of a matrix not idempotent "
+                   "modulo q\n";
+      throw TerminalException{1};
+    }
+    int n_step = 0;
+#endif
+    while (true) {
       MyMatrix<T> E2 = E * E;
       MyMatrix<T> En =
           MatrixResiduesModInteger(MyMatrix<T>(E2 * T(3) - E2 * E * T(2)), Q);
       if (En == E) {
-        break;
+        return E;
       }
       E = En;
+#ifdef SANITY_CHECK_ABELIAN_HERMITIAN_MASS
+      // 2^{n_step} >= n_step, so N + 1 steps exceed ceil(log2 N) + 1
+      if (++n_step > N + 1) {
+        std::cerr << "ABHERM: the idempotent lifting does not converge\n";
+        throw TerminalException{1};
+      }
+#endif
     }
-    return E;
   };
   std::vector<MyMatrix<T>> idem{IdentityMat<T>(r)};
-  for (int i0 = 0; i0 < deg && idem.size() < static_cast<size_t>(n_primes); i0++) {
-    for (int i1 = 0; i1 < deg && idem.size() < static_cast<size_t>(n_primes);
+  for (int i0 = 0; i0 < deg && idem.size() < UniversalScalarConversion<size_t, int>(n_primes); i0++) {
+    for (int i1 = 0; i1 < deg && idem.size() < UniversalScalarConversion<size_t, int>(n_primes);
          i1++) {
-      MyMatrix<T> S = Omega[i0] + Omega[i1] * T(i1 + 1);
+      MyMatrix<T> S = Omega[i0] + Omega[i1] * UniversalScalarConversion<T, int>(i1 + 1);
       KrylovData<T> kd = KrylovMinimalPolynomial(S);
       PolyZ<Tint> f;
       for (auto const &x : kd.minpoly) {
@@ -310,7 +332,7 @@ UnramifiedFactorsByIdempotents(MyMatrix<T> const &B,
   Tint Q = MyPow<Tint>(q, N);
   std::vector<MyMatrix<T>> idem =
       PrimeIdempotentsByRefinement(B, Omega, q, dE.g);
-  if (idem.size() != static_cast<size_t>(dE.g)) {
+  if (idem.size() != UniversalScalarConversion<size_t, int>(dE.g)) {
     return {};
   }
   // the conjugation: E* = (B^{-1} E B)^T
@@ -321,7 +343,7 @@ UnramifiedFactorsByIdempotents(MyMatrix<T> const &B,
         MyMatrix<T>((Binv * idem[i] * B).transpose()), Q);
     for (size_t j = 0; j < idem.size(); j++) {
       if (IsZeroMatrixModInteger(MyMatrix<T>(Es - idem[j]), q)) {
-        conj_of[i] = static_cast<int>(j);
+        conj_of[i] = UniversalScalarConversion<int, size_t>(j);
       }
     }
     if (conj_of[i] < 0) {
@@ -336,7 +358,7 @@ UnramifiedFactorsByIdempotents(MyMatrix<T> const &B,
     if (done.count(i)) {
       continue;
     }
-    size_t j = static_cast<size_t>(conj_of[i]);
+    size_t j = UniversalScalarConversion<size_t, int>(conj_of[i]);
     done.insert(i);
     done.insert(j);
     int f_res = dE.f;
@@ -360,9 +382,9 @@ HermitianMassAbelianLattice(MyMatrix<T> const &B,
                             std::vector<MyMatrix<T>> const &Omega,
                             AbelianField const &F) {
   using Tint = typename underlying_z_ring<T>::ring_type;
-  int deg = static_cast<int>(AbelianFieldDegree(F));
+  int deg = UniversalScalarConversion<int, int64_t>(AbelianFieldDegree(F));
 #ifdef SANITY_CHECK_ABELIAN_HERMITIAN_MASS
-  if (static_cast<int>(Omega.size()) != deg) {
+  if (UniversalScalarConversion<int, size_t>(Omega.size()) != deg) {
     std::cerr << "ABHERM: " << Omega.size() << " basis elements for a field "
               << "of degree " << deg << "\n";
     throw TerminalException{1};
@@ -444,7 +466,7 @@ HermitianMassAbelianLattice(MyMatrix<T> const &B,
       done.insert(aps[i].conj_index);
       if (aps[i].type == PrimeIdealType::Ramified) {
         if (q == 2) {
-          int dexp = dyadic_different_exponent(static_cast<int>(aps.size()),
+          int dexp = dyadic_different_exponent(UniversalScalarConversion<int, size_t>(aps.size()),
                                                aps[i].f_K);
           res *= AbelianLocalFactorDyadic<T>(B, *lg, aps[i], dexp, nullptr);
         } else {

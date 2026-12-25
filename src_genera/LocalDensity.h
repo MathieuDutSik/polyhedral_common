@@ -82,7 +82,8 @@ std::vector<EulerTerm<Tint>> GoodPrimeEulerTerms(int n, int m, Tint const &detS,
   if ((n - m) % 2 == 0) {
     // W of even rank 2 rp, with the character of its discriminant
     int rp = (n - m) / 2;
-    Tint DW = FundamentalDiscriminant(SignedPower(rp, Tint(detS * detT)));
+    Tint detST = detS * detT;
+    Tint DW = FundamentalDiscriminant(SignedPower(rp, detST));
     for (int i = rp; i <= i_max; i++) {
       terms.push_back({2 * i, Tint(1), 1});
     }
@@ -104,7 +105,7 @@ T EulerValueAtPrime(std::vector<EulerTerm<Tint>> const &terms, Tint const &p) {
   for (auto const &term : terms) {
     int chi = QuadraticCharacter(term.D, p);
     T ps = MyPow<T>(p_T, term.s);
-    T factor = T(1) - T(chi) / ps;
+    T factor = T(1) - UniversalScalarConversion<T, int>(chi) / ps;
     val *= MyPowSigned<T>(factor, term.e);
   }
   return val;
@@ -138,7 +139,8 @@ Tint DeterminantTint(MyMatrix<T> const &M) {
 template <typename T, typename Tint>
 PiRadical<T> ArchimedeanFactor(int n, int m, Tint const &detS,
                                Tint const &detT) {
-  PiRadical<T> val = {T(1), T(m * (2 * n - m + 1)) / T(4), T(1)};
+  PiRadical<T> val = {
+      T(1), UniversalScalarConversion<T, int>(m * (2 * n - m + 1)) / T(4), T(1)};
   for (int j = n - m + 1; j <= n; j++) {
     val = val * PiRadicalInverse(GammaHalfInteger<T>(j));
   }

@@ -148,7 +148,7 @@ struct SymmetricOrbits {
   std::unordered_map<std::pair<int, T_residue>,
                      std::vector<std::vector<int64_t>>>
       H;
-  int n_orbit() const { return static_cast<int>(rep.size()); }
+  int n_orbit() const { return UniversalScalarConversion<int, size_t>(rep.size()); }
 };
 
 // All the orbits, with a diagonal representative of each.
@@ -170,7 +170,12 @@ inline SymmetricOrbits BuildSymmetricOrbits(T_small_prime p, int k, int j) {
           present.push_back(v);
         }
       }
-      int n_present = static_cast<int>(present.size());
+      int n_present = UniversalScalarConversion<int, size_t>(present.size());
+      if (n_present >= 64) {
+        std::cerr << "SYMORB: the 2^" << n_present
+                  << " choices of Legendre symbols of the levels are not done\n";
+        throw TerminalException{1};
+      }
       for (uint64_t mask = 0; mask < (uint64_t(1) << n_present); mask++) {
         std::vector<T_residue> M(j * j, 0);
         for (int ip = 0; ip < n_present; ip++) {

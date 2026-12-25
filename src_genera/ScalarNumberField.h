@@ -277,8 +277,8 @@ template <typename T> NumberField<T> NumberFieldCyclotomic(int64_t d) {
   using Tint = typename NumberField<T>::Tint;
   NumberField<T> K;
   K.d = d;
-  K.Phi = CyclotomicPolynomial<Tint>(static_cast<int>(d));
-  K.deg = static_cast<int>(K.Phi.size()) - 1;
+  K.Phi = CyclotomicPolynomial<Tint>(UniversalScalarConversion<int, int64_t>(d));
+  K.deg = UniversalScalarConversion<int, size_t>(K.Phi.size()) - 1;
   K.conj = EZetaPower(d - 1, K);
   return K;
 }
@@ -293,7 +293,7 @@ NumberField<T> NumberFieldOfPolynomial(PolyZ<typename NumberField<T>::Tint> cons
   NumberField<T> K;
   K.d = 0;
   K.Phi = Phi;
-  K.deg = static_cast<int>(Phi.size()) - 1;
+  K.deg = UniversalScalarConversion<int, size_t>(Phi.size()) - 1;
   K.conj = conj;
 #ifdef SANITY_CHECK_NUMBER_FIELD
   if (K.deg < 1 || Phi[K.deg] != 1) {
@@ -301,7 +301,7 @@ NumberField<T> NumberFieldOfPolynomial(PolyZ<typename NumberField<T>::Tint> cons
                  "degree at least 1\n";
     throw TerminalException{1};
   }
-  if (static_cast<int>(conj.size()) != K.deg) {
+  if (UniversalScalarConversion<int, size_t>(conj.size()) != K.deg) {
     std::cerr << "NUMBERFIELD: the image of theta has " << conj.size()
               << " coordinates for a field of degree " << K.deg << "\n";
     throw TerminalException{1};
@@ -322,7 +322,7 @@ NumberField<T> NumberFieldOfPolynomial(PolyZ<typename NumberField<T>::Tint> cons
   NumberField<T> K;
   K.d = 0;
   K.Phi = Phi;
-  K.deg = static_cast<int>(Phi.size()) - 1;
+  K.deg = UniversalScalarConversion<int, size_t>(Phi.size()) - 1;
   return NumberFieldOfPolynomial<T>(Phi, EZetaPower(1, K));
 }
 

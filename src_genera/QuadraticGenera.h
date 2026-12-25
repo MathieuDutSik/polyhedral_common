@@ -7,6 +7,7 @@
 #include "HermitianGenusSymbol.h"
 #include "PolynomialRealRoots.h"
 #include "SiegelSpecialValues.h"
+#include "COMB_Combinatorics.h"
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -143,7 +144,7 @@ struct F2Vector {
   std::optional<size_t> highest() const {
     for (size_t k = w.size(); k-- > 0;) {
       if (w[k] != 0) {
-        return 64 * k + 63 - static_cast<size_t>(__builtin_clzll(w[k]));
+        return 64 * k + 63 - UniversalScalarConversion<size_t, int>(__builtin_clzll(w[k]));
       }
     }
     return {};
@@ -200,7 +201,7 @@ struct F2Echelon {
     while (pos < pivots.size() && pivots[pos] > *h) {
       pos++;
     }
-    std::ptrdiff_t off = static_cast<std::ptrdiff_t>(pos);
+    std::ptrdiff_t off = UniversalScalarConversion<std::ptrdiff_t, size_t>(pos);
     rows.insert(rows.begin() + off, std::move(x));
     combs.insert(combs.begin() + off, c);
     pivots.insert(pivots.begin() + off, *h);
@@ -250,13 +251,13 @@ template <typename T> struct RealPlaceSigns {
       for (T const &r : roots) {
         T val(0), dbound(0);
         T ar = T_abs(r) + eps;
-        int len = static_cast<int>(g.size());
+        int len = UniversalScalarConversion<int, size_t>(g.size());
         for (int k = len - 1; k >= 0; k--) {
           val = val * r + g[k];
         }
         T pw(1);
         for (int k = 1; k < len; k++) {
-          dbound += T(k) * T_abs(g[k]) * pw;
+          dbound += UniversalScalarConversion<T, int>(k) * T_abs(g[k]) * pw;
           pw *= ar;
         }
         if (!(T_abs(val) > dbound * eps)) {
@@ -315,7 +316,8 @@ template <typename Tint> Tint QuadGeneraPrimeLimit() {
 template <typename T, typename Tint>
 std::vector<Tint> QuadGeneraNormPrimes(NumberFieldOrder<T, Tint> const &ord,
                                        MyVector<Tint> const &y) {
-  return PrimeDivisors(Tint(T_abs(DeterminantMat(ord.mult_matrix(y)))));
+  Tint norm = T_abs(DeterminantMat(ord.mult_matrix(y)));
+  return PrimeDivisors(norm);
 }
 
 /*
@@ -459,8 +461,8 @@ uint64_t QuadGeneraPlaceBits(QuadGeneraGlobalData<T, Tint> &gd,
   std::vector<PrimeIdeal<Tint>> const &l_prime = gd.above(pl.ell);
   int v = PrimeIdealVal(ord, l_prime[pl.i_P], y_T);
   int cls = HermLocalNormClass(ord, l_prime, pl.i_P, y_T);
-  return static_cast<uint64_t>(v % 2 != 0) |
-         (static_cast<uint64_t>(cls == -1) << 1);
+  return ((v % 2 != 0) ? uint64_t(1) : uint64_t(0)) |
+         ((cls == -1) ? uint64_t(2) : uint64_t(0));
 }
 
 // The Hilbert symbol at the prime of pl of two square classes.
@@ -572,7 +574,7 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd, std::ostream &os) {
     int n = ord.deg;
     Tint disc = T_abs(DeterminantMat(ord.trace_norm_form()));
     Tint nf = Factorial<Tint>(n);
-    Tint nn = MyPow<Tint>(Tint(n), n);
+    Tint nn = MyPow<Tint>(UniversalScalarConversion<Tint, int>(n), n);
     Tint rhs = nf * nf * disc;
     for (Tint ell(3); ell * ell * nn * nn <= rhs; ell += 2) {
       if (!IsPrime(ell)) {
@@ -686,7 +688,7 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd, std::ostream &os) {
   process(minus_one);
   MyMatrix<T> Q = UniversalMatrixConversion<T, Tint>(ord.trace_norm_form());
   T prev(0);
-  T bound = T(4 * ord.deg);
+  T bound = UniversalScalarConversion<T, int>(4 * ord.deg);
   size_t n_round = 0;
   while (!done()) {
     auto f_ins = [&](MyVector<Tint> const &y, T const &norm) -> bool {
@@ -786,7 +788,7 @@ QuadGeneraSetup(NumberFieldOrder<T, Tint> const &ord,
                 std::ostream &os) {
   QuadGeneraGlobalData<T, Tint> gd{&ord, {}, {}, RealPlaceSigns<T>(ord.field), 0, 0, {}, {}, {}, {}, {}, {}};
 #ifdef SANITY_CHECK_QUADRATIC_GENERA
-  if (static_cast<int>(gd.signs.n_real()) != ord.deg) {
+  if (UniversalScalarConversion<int, size_t>(gd.signs.n_real()) != ord.deg) {
     std::cerr << "QGEN: the field is not totally real\n";
     throw TerminalException{1};
   }
@@ -801,7 +803,7 @@ QuadGeneraSetup(NumberFieldOrder<T, Tint> const &ord,
       int dv = (iter == dv_of.end()) ? 0 : iter->second;
       QuadGeneraPlace<T, Tint> pl{Tint(2), k, l_k0[k].name, dv, gd.dim_V, 0, {}, false};
       pl.dyadic = QuadDyadicLocalDataOfOrderLattice(L, l2, k);
-      pl.dim = static_cast<size_t>(pl.dyadic->C.data.dim());
+      pl.dim = UniversalScalarConversion<size_t, int>(pl.dyadic->C.data.dim());
       gd.dim_V += pl.dim;
       gd.places.push_back(std::move(pl));
     }
@@ -929,8 +931,12 @@ QuadraticGenera(QuadGeneraGlobalData<T, Tint> &gd, int m,
     }
   }
   std::vector<QuadGenus<Tint>> res;
-  std::vector<size_t> idx(gd.places.size(), 0);
-  while (true) {
+  std::vector<int> sizes;
+  for (auto const &l : l_local) {
+    sizes.push_back(UniversalScalarConversion<int, size_t>(l.size()));
+  }
+  BlockIterationMultiple BlIter(sizes);
+  for (std::vector<int> const &idx : BlIter) {
     F2Vector t = t_real;
     int hasse = hasse_real;
     for (size_t i = 0; i < gd.places.size(); i++) {
@@ -972,18 +978,6 @@ QuadraticGenera(QuadGeneraGlobalData<T, Tint> &gd, int m,
         G.d_comb = dc;
         res.push_back(std::move(G));
       }
-    }
-    size_t pos = 0;
-    while (pos < idx.size()) {
-      idx[pos]++;
-      if (idx[pos] < l_local[pos].size()) {
-        break;
-      }
-      idx[pos] = 0;
-      pos++;
-    }
-    if (pos == idx.size()) {
-      break;
     }
   }
   return res;

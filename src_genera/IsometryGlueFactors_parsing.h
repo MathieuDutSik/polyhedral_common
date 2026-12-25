@@ -86,7 +86,7 @@ IsometryFactor<T> MakeFileFactor(std::string const &path,
 template <typename T>
 IsometryFactor<T> MakeIrrepFactor(std::string const &path, int c, int n_gen) {
   std::vector<MyMatrix<T>> lst = ReadListMatrixFile<T>(path);
-  if (static_cast<int>(lst.size()) != n_gen + 1 || c <= 0) {
+  if (UniversalScalarConversion<int, size_t>(lst.size()) != n_gen + 1 || c <= 0) {
     std::cerr << "ISOM_FACTORS: " << path << " must hold a Gram matrix and "
               << n_gen << " generators, and c must be positive\n";
     throw TerminalException{1};

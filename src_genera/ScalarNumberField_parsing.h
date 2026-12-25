@@ -26,15 +26,15 @@ NumberField<T> ParseNumberField(std::vector<std::string> const &l_poly,
   using Tint = typename NumberField<T>::Tint;
   PolyZ<Tint> Phi;
   for (auto const &s : l_poly) {
-    Phi.push_back(ParseScalar<Tint>(s));
+    Phi.push_back(ParseCheckedScalar<Tint>(s, input + ": a coefficient of the polynomial of theta"));
   }
-  int deg = static_cast<int>(Phi.size()) - 1;
+  int deg = UniversalScalarConversion<int, size_t>(Phi.size()) - 1;
   if (deg < 1 || Phi[deg] != 1) {
     std::cerr << input << ": the polynomial of theta must be monic of "
               << "degree at least 1\n";
     throw TerminalException{1};
   }
-  if (static_cast<int>(l_conj.size()) != deg) {
+  if (UniversalScalarConversion<int, size_t>(l_conj.size()) != deg) {
     std::cerr << input << ": the image of theta needs " << deg
               << " coordinates, " << l_conj.size() << " given\n";
     throw TerminalException{1};
@@ -45,7 +45,7 @@ NumberField<T> ParseNumberField(std::vector<std::string> const &l_poly,
   K.deg = deg;
   K.conj = ElemE<T>(deg, T(0));
   for (int k = 0; k < deg; k++) {
-    K.conj[k] = ParseScalar<T>(l_conj[k]);
+    K.conj[k] = ParseCheckedScalar<T>(l_conj[k], input + ": a coordinate of the image of theta");
   }
   // the checks of NumberFieldOfPolynomial, on the input
   if (!EIsInvolutionOfField(K)) {

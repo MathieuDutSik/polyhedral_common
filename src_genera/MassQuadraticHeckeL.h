@@ -186,7 +186,7 @@ struct QuadHeckeModRing {
       for (int t = 0; t < 4; t++) {
         sqr(res, res);
       }
-      int w = static_cast<int>((e >> sh) & 15);
+      int w = UniversalScalarConversion<int, uint64_t>((e >> sh) & 15);
       if (w != 0) {
         mul(res, tab[w], res);
       }
@@ -226,8 +226,8 @@ QuadHeckeGoodPrime(QuadHeckeModRing &R, std::vector<uint64_t> const &dq,
         static_cast<unsigned __int128>(R.from_mont(u[i])) * traces[i] % p);
     tr = (tr + prod) % p;
   }
-  int64_t S = (tr > p / 2) ? static_cast<int64_t>(tr) - static_cast<int64_t>(p)
-                           : static_cast<int64_t>(tr);
+  int64_t S = (tr > p / 2) ? UniversalScalarConversion<int64_t, uint64_t>(tr) - UniversalScalarConversion<int64_t, uint64_t>(p)
+                           : UniversalScalarConversion<int64_t, uint64_t>(tr);
   int g = n / f_p;
 #ifdef SANITY_CHECK_QUADRATIC_HECKE_L
   if (S % f_p != 0 || std::abs(S / f_p) > g) {
@@ -266,7 +266,7 @@ template <typename Tint> struct QuadHeckeGoodPrimes {
   // the primes p are those of the residue arithmetic (T_small_prime)
   int residue_degree(T_small_prime p) const {
     int f_p = 1;
-    int64_t const p_mod = ResToSigned(p % static_cast<T_small_prime>(N));
+    int64_t const p_mod = ResToSigned(p % UniversalScalarConversion<T_small_prime, int64_t>(N));
     int64_t x = p_mod;
     while (!inH[x]) {
       x = static_cast<int64_t>(static_cast<__int128>(x) * p_mod % N);
@@ -421,7 +421,7 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
   res.D_K = Tint(1);
   for (auto const &t : XK) {
     res.D_K *= UniversalScalarConversion<Tint, int64_t>(
-        PrimitiveCharacter(G, t).first);
+        PrimitiveCharacter(G, t).conductor);
   }
   res.norm_conductor = Tint(1);
   // the primes up to X (a bit sieve), then the bad primes beyond X for the
@@ -459,7 +459,7 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
     T_small_prime const p_u = UniversalScalarConversion<T_small_prime, Tint>(p_T);
     bool const is_bad = bad.count(p_T) == 1;
     std::vector<QuadHeckePrime> lp;
-    if (!is_bad && p_u > static_cast<T_small_prime>(2 * n)) {
+    if (!is_bad && p_u > UniversalScalarConversion<T_small_prime, int>(2 * n)) {
       lp = GP.local(p_u);
     } else if (!is_bad) {
       PolyQ fq = PolyReduceSigned(K.Phi, p_u);
@@ -467,7 +467,7 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
       for (auto const &[g, e] : FactorModQWithMultiplicity(fq)) {
         FiniteField F = MakeFiniteField(p_u, g);
         int chi = FqQuadraticCharacter(F, FqFromPoly(F, dq));
-        lp.push_back({static_cast<int>(g.size()) - 1, chi, 0});
+        lp.push_back({UniversalScalarConversion<int, size_t>(g.size()) - 1, chi, 0});
         (void)e;
       }
     } else {
@@ -533,7 +533,7 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
             hp.chi = 0;
             hp.cond_exp = 2 * e + 1;
           } else {
-            int dl = QuadDefectUnit(u, P, F).first;
+            int dl = QuadDefectUnit(u, P, F).defect;
             if (dl == VALUATION_OF_ZERO) {
               hp.chi = 1;
             } else if (dl == 2 * e) {
@@ -630,7 +630,7 @@ std::vector<int64_t> QuadHeckeCoefficients(QuadHeckeCharacter<T> const &C,
       e++;
     }
     auto it = local.find(p);
-    int64_t cp = (it != local.end() && e < static_cast<int>(it->second.size()))
+    int64_t cp = (it != local.end() && e < UniversalScalarConversion<int, size_t>(it->second.size()))
                      ? it->second[e]
                      : 0;
     a[k] = cp * a[y];
@@ -704,7 +704,7 @@ template <typename Tf> struct QuadHeckeKernel {
   Tf g1s;
   // q[k][j]: the coefficient of t^{delta + 2j} (log t)^k
   std::vector<std::vector<Tf>> q;
-  int J() const { return static_cast<int>(q[0].size()) - 1; }
+  int J() const { return UniversalScalarConversion<int, size_t>(q[0].size()) - 1; }
   // the bound of the j-th residue without the factor |t^{-w}|, j > J
   Tf res_const(int j) const {
     Tf pi = real_pi<Tf>();
@@ -781,9 +781,14 @@ QuadHeckeKernel<Tf> MakeQuadHeckeKernel(int n, int delta, int r, int J) {
     std::vector<Tf> a(n, real_from_int<Tf>(0));
     Tf hk = half;
     for (int k = 1; k < n; k++) {
-      Tf sk = (k == 1) ? Tf(H[1] - euler)
-                       : Tf((((k % 2 == 0) ? zeta[k] : Tf(-zeta[k])) + H[k]) /
-                            real_from_int<Tf>(k));
+      Tf sk = H[1] - euler;
+      if (k > 1) {
+        Tf zk = zeta[k];
+        if (k % 2 != 0) {
+          zk = -zk;
+        }
+        sk = (zk + H[k]) / real_from_int<Tf>(k);
+      }
       a[k] = real_from_int<Tf>(n) * sk * hk;
       hk *= half;
     }
@@ -955,7 +960,8 @@ MakeQuadHeckeInterp(QuadHeckeKernel<Tf> const &ker, double u0, double u1,
                                  std::abs(m) + h * ca, h * cb);
         Tf rb = real_from_double<Tf>(rho);
         Tf den = real_pow_int(rb, D) * (rb - real_from_int<Tf>(1));
-        Tf e = real_upper(Tf(real_from_int<Tf>(4) * M / den));
+        Tf e_val = real_from_int<Tf>(4) * M / den;
+        Tf e = real_upper(e_val);
         if (!have || real_certainly_le(e, err)) {
           err = e;
           have = true;
@@ -1019,7 +1025,7 @@ MakeQuadHeckeInterp(QuadHeckeKernel<Tf> const &ker, double u0, double u1,
 // the segment of u: the last one starting at or below it
 template <typename Tf>
 size_t QuadHeckeSegment(QuadHeckeInterp<Tf> const &I, double ud) {
-  size_t i = static_cast<size_t>(
+  size_t i = UniversalScalarConversion<size_t, std::ptrdiff_t>(
       std::upper_bound(I.lo.begin(), I.lo.end(), ud) - I.lo.begin());
   return (i == 0) ? 0 : i - 1;
 }
@@ -1032,7 +1038,7 @@ Te QuadHeckeChebyshevValue(std::vector<Te> const &c, double m, double h,
   Te x = (u - real_from_double<Te>(m)) / real_from_double<Te>(h);
   Te x2 = real_from_int<Te>(2) * x;
   Te b1 = real_from_int<Te>(0), b2 = real_from_int<Te>(0);
-  for (int k = static_cast<int>(c.size()) - 1; k >= 1; k--) {
+  for (int k = UniversalScalarConversion<int, size_t>(c.size()) - 1; k >= 1; k--) {
     Te b0 = x2 * b1 - b2 + c[k];
     b2 = b1;
     b1 = b0;
@@ -1229,7 +1235,7 @@ template <typename T> void QuadHeckeLExtend(QuadHeckeLData<T> &Ld, int64_t X) {
         rem[j] /= p;
         e++;
       }
-      Ld.a_small[j] *= (e < static_cast<int>(c.size())) ? c[e] : 0;
+      Ld.a_small[j] *= (e < UniversalScalarConversion<int, size_t>(c.size())) ? c[e] : 0;
     }
   }
   {
@@ -1237,12 +1243,12 @@ template <typename T> void QuadHeckeLExtend(QuadHeckeLData<T> &Ld, int64_t X) {
     Ld.log_small.clear();
     for (auto const &pc : Ld.small) {
       Ld.log_small.push_back(DoubleDoubleFromMpreal(
-          mpfr::log(mpfr::mpreal(static_cast<unsigned long>(pc.first)))));
+          mpfr::log(mpfr::mpreal(UniversalScalarConversion<unsigned long, int64_t>(pc.first)))));
     }
     Ld.log_j.assign(S + 1, DoubleDouble(0.0));
     for (int64_t j = 2; j <= S; j++) {
       Ld.log_j[j] = DoubleDoubleFromMpreal(
-          mpfr::log(mpfr::mpreal(static_cast<unsigned long>(j))));
+          mpfr::log(mpfr::mpreal(UniversalScalarConversion<unsigned long, int64_t>(j))));
     }
   }
   Ld.X = X;
@@ -1371,7 +1377,7 @@ std::optional<Tf> QuadHeckeLNegative(QuadHeckeLData<T> &Ld, int prec_bits,
   // |Lambda(1 - r)| = A^r gamma(r) |L(r)|, with L(r) of size about 1
   double log2_scale = r * logA / std::log(2.0) +
                       std::log2(std::abs(QuadHeckeGamma(
-                          static_cast<double>(r), n, delta)));
+                          UniversalScalarConversion<double, int>(r), n, delta)));
   double target = std::max(20.0, prec_bits - log2_scale + (is_ball ? 20 : 10));
   double X_double = 0;
   double X_limit = 0;
@@ -1432,16 +1438,16 @@ std::optional<Tf> QuadHeckeLNegative(QuadHeckeLData<T> &Ld, int prec_bits,
   double log2_peak = n * M_PI * std::exp(2.0 * xJ / n) / std::log(2.0);
   double log2_Fmax = std::max(0.0, log2_scale) + 8;
   long wprec =
-      static_cast<long>(abs_bits + std::max(log2_peak, log2_Fmax) + 64);
-  long eprec = static_cast<long>(abs_bits + log2_Fmax + 32);
+      UniversalScalarConversion<long, double>(abs_bits + std::max(log2_peak, log2_Fmax) + 64);
+  long eprec = UniversalScalarConversion<long, double>(abs_bits + log2_Fmax + 32);
   int D = is_ball ? std::clamp(
-                        static_cast<int>((log2_peak + abs_bits) / 3) + 10, 30,
+                        UniversalScalarConversion<int, double>((log2_peak + abs_bits) / 3) + 10, 30,
                         240)
                   : 30;
   double step = is_ball ? 0.25 : 1.0;
   RealPrecisionGuard<Tf> g_w(wprec);
   QuadHeckeKernel<Tf> ker = MakeQuadHeckeKernel<Tf>(n, delta, r, J);
-  Tf tol = real_pow_int(real_from_int<Tf>(2), -static_cast<long>(abs_bits));
+  Tf tol = real_pow_int(real_from_int<Tf>(2), -UniversalScalarConversion<long, double>(abs_bits));
   if constexpr (!is_ball) {
     // F is decreasing for large t: the terms where F < 2^{-abs_bits} are
     // dropped (within the margin of abs_bits), and the series is not
@@ -1473,7 +1479,7 @@ std::optional<Tf> QuadHeckeLNegative(QuadHeckeLData<T> &Ld, int prec_bits,
 #endif
     return {};
   }
-  int64_t X = static_cast<int64_t>(X_double);
+  int64_t X = UniversalScalarConversion<int64_t, double>(X_double);
 #ifdef DEBUG_QUADRATIC_HECKE_L
   std::chrono::steady_clock::time_point tc0 = std::chrono::steady_clock::now();
 #endif
@@ -1521,7 +1527,7 @@ std::optional<Tf> QuadHeckeLNegative(QuadHeckeLData<T> &Ld, int prec_bits,
     double ud = lk.hi - logA_d;
     size_t seg = QuadHeckeSegment(*I, ud);
     if (band[seg] == 2) {
-      double v = static_cast<double>(ak) *
+      double v = UniversalScalarConversion<double, int64_t>(ak) *
                  QuadHeckeChebyshevValue(coef_d[seg], I->mid[seg],
                                          I->half[seg], ud);
       sum_dd += DoubleDouble(v);
@@ -1530,7 +1536,7 @@ std::optional<Tf> QuadHeckeLNegative(QuadHeckeLData<T> &Ld, int prec_bits,
 #endif
     } else if (band[seg] == 1) {
       DoubleDouble u = lk - logA_dd;
-      sum_dd += DoubleDouble(static_cast<double>(ak)) *
+      sum_dd += DoubleDouble(UniversalScalarConversion<double, int64_t>(ak)) *
                 QuadHeckeChebyshevValue(coef_dd[seg], I->mid[seg],
                                         I->half[seg], u);
 #ifdef DEBUG_QUADRATIC_HECKE_L
@@ -1699,7 +1705,7 @@ std::optional<T> QuadraticMassNonAbelianE(
   RealPrecisionGuard<mpreal> prec_guard(256);
   double log2_b =
       mpfr::log2(mpfr::abs(mpreal_from_rational(factor, 256) * *L0)).toDouble();
-  int bits = std::max(48, static_cast<int>(std::ceil(log2_b)) + 24);
+  int bits = std::max(48, UniversalScalarConversion<int, double>(std::ceil(log2_b)) + 24);
   if (all_double) {
     // about 50 bits in double precision: b of at most about 26 bits
     if (log2_b + 24 > 50) {

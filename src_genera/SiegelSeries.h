@@ -79,7 +79,8 @@ template <typename Tint> Tint UnitModulus(Tint const &p) {
 // x y modulo m, in [0, m), for residues x and y.
 template <typename Tint>
 Tint ResidueProduct(Tint const &x, Tint const &y, Tint const &m) {
-  return ResInt(Tint(x * y), m);
+  Tint prod = x * y;
+  return ResInt(prod, m);
 }
 
 // The least quadratic non-residue modulo the odd prime p.
@@ -100,7 +101,8 @@ template <typename Tint> struct PadicClass {
 
 // The class of -1.
 template <typename Tint> PadicClass<Tint> PadicMinusOne(Tint const &p) {
-  return {0, Tint(UnitModulus(p) - 1)};
+  Tint unit = UnitModulus(p) - 1;
+  return {0, unit};
 }
 
 template <typename Tint>
@@ -297,7 +299,8 @@ PadicClass<Tint> PadicSignedPower(int r, PadicClass<Tint> const &x,
   if (r % 2 == 0) {
     return x;
   }
-  return {x.val, Tint(UnitModulus(p) - x.unit)};
+  Tint unit = UnitModulus(p) - x.unit;
+  return {x.val, unit};
 }
 
 // The invariants of Katsurada, Section 3.
@@ -773,7 +776,7 @@ UnivariatePolynomial<T> SiegelSeriesDim2(SiegelJordanBlocks<Tint> const &q) {
   RationalFunction<T> A = SiegelSeriesDim2Kernel<T, Tint>(p, c, f + 1);
   RationalFunction<T> B = SiegelSeriesDim2Kernel<T, Tint>(p, c, f);
   RationalFunction<T> coefB =
-      RatFromPoly(PolyMonomial<T>(T(-kron_fd) * p_T, 1));
+      RatFromPoly(PolyMonomial<T>(UniversalScalarConversion<T, int>(-kron_fd) * p_T, 1));
   return RatToPolynomial(A + coefB * B);
 }
 
@@ -784,12 +787,12 @@ RationalFunction<T> KatsuradaC1(SiegelJordanBlocks<Tint> const &q,
   int n = q.dim();
   if (n % 2 == 0) {
     int xi = XiInvariant(q);
-    return {OneMinus<T>(MyPowSigned(p_T, n / 2) * T(xi), 1),
+    return {OneMinus<T>(MyPowSigned(p_T, n / 2) * UniversalScalarConversion<T, int>(xi), 1),
             OneMinus<T>(MyPowSigned(p_T, n + 1), 2)};
   }
   int xi_tilde = (n > 1) ? XiInvariant(q2) : 1;
   return {PolyConstant<T>(T(1)),
-          OneMinus<T>(MyPowSigned(p_T, (n + 1) / 2) * T(xi_tilde), 1)};
+          OneMinus<T>(MyPowSigned(p_T, (n + 1) / 2) * UniversalScalarConversion<T, int>(xi_tilde), 1)};
 }
 
 template <typename T, typename Tint>
@@ -805,10 +808,10 @@ RationalFunction<T> KatsuradaC0(SiegelJordanBlocks<Tint> const &q,
     int delta_tilde = DeltaInvariant(q2);
     int expt = delta - delta_tilde + xi * xi;
     CheckNonNegative(expt);
-    T coef = T(MinusOnePower(xi + 1) * xi_dash * eta_tilde) *
+    T coef = UniversalScalarConversion<T, int>(MinusOnePower(xi + 1) * xi_dash * eta_tilde) *
              MyPowSigned(p_T, (n / 2) * expt + CheckedHalf(delta));
     UnivariatePolynomial<T> num =
-        OneMinus<T>(MyPowSigned(p_T, n / 2 + 1) * T(xi), 1) *
+        OneMinus<T>(MyPowSigned(p_T, n / 2 + 1) * UniversalScalarConversion<T, int>(xi), 1) *
         PolyMonomial<T>(coef, expt);
     return {num, OneMinus<T>(MyPowSigned(p_T, n + 1), 2)};
   }
@@ -822,11 +825,11 @@ RationalFunction<T> KatsuradaC0(SiegelJordanBlocks<Tint> const &q,
   }
   int expt = delta - delta_tilde + 2 - xi_tilde * xi_tilde;
   CheckNonNegative(expt);
-  T coef = T(MinusOnePower(xi_tilde) * xi_tilde_dash * eta) *
+  T coef = UniversalScalarConversion<T, int>(MinusOnePower(xi_tilde) * xi_tilde_dash * eta) *
            MyPowSigned(p_T, ((n - 1) / 2) * expt +
                              CheckedHalf(2 * delta - delta_tilde + 2));
   return {PolyMonomial<T>(coef, expt),
-          OneMinus<T>(MyPowSigned(p_T, (n + 1) / 2) * T(xi_tilde), 1)};
+          OneMinus<T>(MyPowSigned(p_T, (n + 1) / 2) * UniversalScalarConversion<T, int>(xi_tilde), 1)};
 }
 
 template <typename Tint>
@@ -902,47 +905,47 @@ KatsuradaTheorem42Coefficients(std::vector<SiegelJordanBlock<Tint>> const &b1,
     } else {
       eta_tilde = 1;
     }
-    c11 = {OneMinus<T>(MyPowSigned(two, n / 2) * T(xi), 1),
+    c11 = {OneMinus<T>(MyPowSigned(two, n / 2) * UniversalScalarConversion<T, int>(xi), 1),
            OneMinus<T>(MyPowSigned(two, n + 1), 2)};
     int expt = delta - delta_tilde + xi * xi + sigma;
     CheckNonNegative(expt);
-    T coef10 = T(MinusOnePower(xi + 1) * xi_dash * eta_tilde) *
+    T coef10 = UniversalScalarConversion<T, int>(MinusOnePower(xi + 1) * xi_dash * eta_tilde) *
                MyPowSigned(two, CheckedHalf(delta) + (n / 2) * expt);
-    c10 = {OneMinus<T>(MyPowSigned(two, n / 2 + 1) * T(xi), 1) *
+    c10 = {OneMinus<T>(MyPowSigned(two, n / 2 + 1) * UniversalScalarConversion<T, int>(xi), 1) *
                PolyMonomial<T>(coef10, expt),
            OneMinus<T>(MyPowSigned(two, n + 1), 2)};
     c21 = {PolyConstant<T>(T(1)),
-           OneMinus<T>(MyPowSigned(two, n / 2) * T(xi_hat), 1)};
+           OneMinus<T>(MyPowSigned(two, n / 2) * UniversalScalarConversion<T, int>(xi_hat), 1)};
     int expt2 = delta_tilde - delta_hat + 2 - xi_hat * xi_hat - sigma;
     CheckNonNegative(expt2);
-    T coef20 = T(MinusOnePower(xi_hat) * xi_hat_dash * eta_tilde) *
+    T coef20 = UniversalScalarConversion<T, int>(MinusOnePower(xi_hat) * xi_hat_dash * eta_tilde) *
                MyPowSigned(two, ((n - 2) / 2) * expt2 +
                                  CheckedHalf(2 * delta_tilde - delta_hat + 2 -
                                              2 * sigma));
     c20 = {PolyMonomial<T>(coef20, expt2),
-           OneMinus<T>(MyPowSigned(two, n / 2) * T(xi_hat), 1)};
+           OneMinus<T>(MyPowSigned(two, n / 2) * UniversalScalarConversion<T, int>(xi_hat), 1)};
   } else {
     int eta = EtaInvariant(q);
     int eta_hat = EtaInvariant(q2);
     int xi_tilde = (!b1_unit && SmallD(q3) % 2 == 0) ? 1 : 0;
     c11 = {PolyConstant<T>(T(1)),
-           OneMinus<T>(MyPowSigned(two, (n + 1) / 2) * T(xi_tilde), 1)};
+           OneMinus<T>(MyPowSigned(two, (n + 1) / 2) * UniversalScalarConversion<T, int>(xi_tilde), 1)};
     int expt = delta - delta_tilde + 2 - xi_tilde * xi_tilde + sigma;
     CheckNonNegative(expt);
-    T coef10 = T(MinusOnePower(xi_tilde) * eta) *
+    T coef10 = UniversalScalarConversion<T, int>(MinusOnePower(xi_tilde) * eta) *
                MyPowSigned(two, ((n - 1) / 2) * expt +
                                  CheckedHalf(2 * delta - delta_tilde + 2 +
                                              sigma));
     c10 = {PolyMonomial<T>(coef10, expt),
-           OneMinus<T>(MyPowSigned(two, (n + 1) / 2) * T(xi_tilde), 1)};
-    c21 = {OneMinus<T>(MyPowSigned(two, (n - 1) / 2) * T(xi_tilde), 1),
+           OneMinus<T>(MyPowSigned(two, (n + 1) / 2) * UniversalScalarConversion<T, int>(xi_tilde), 1)};
+    c21 = {OneMinus<T>(MyPowSigned(two, (n - 1) / 2) * UniversalScalarConversion<T, int>(xi_tilde), 1),
            OneMinus<T>(MyPowSigned(two, n), 2)};
     int expt2 = delta_tilde - delta_hat + xi_tilde * xi_tilde - sigma;
     CheckNonNegative(expt2);
-    T coef20 = T(MinusOnePower(xi_tilde + 1) * eta_hat) *
+    T coef20 = UniversalScalarConversion<T, int>(MinusOnePower(xi_tilde + 1) * eta_hat) *
                MyPowSigned(two, ((n - 1) / 2) * expt2 +
                                  CheckedHalf(delta_tilde - sigma));
-    c20 = {OneMinus<T>(MyPowSigned(two, (n + 1) / 2) * T(xi_tilde), 1) *
+    c20 = {OneMinus<T>(MyPowSigned(two, (n + 1) / 2) * UniversalScalarConversion<T, int>(xi_tilde), 1) *
                PolyMonomial<T>(coef20, expt2),
            OneMinus<T>(MyPowSigned(two, n), 2)};
   }
@@ -1053,7 +1056,7 @@ T AlphaUnimodularTarget(MyMatrix<T> const &S, Tint const &p, int k, int xi_T,
                         SiegelSeriesCache<T, Tint> &cache) {
   int m = S.rows();
   T p_T = UniversalScalarConversion<T, Tint>(p);
-  T X = T(xi_T) / MyPowSigned(p_T, k);
+  T X = UniversalScalarConversion<T, int>(xi_T) / MyPowSigned(p_T, k);
   UnivariatePolynomial<T> F = SiegelSeriesPolynomial<T, Tint>(S, p, cache);
   T val = PolyEvaluate(F, X) * (T(1) - X);
   for (int i = 1; i <= m / 2; i++) {
@@ -1061,9 +1064,12 @@ T AlphaUnimodularTarget(MyMatrix<T> const &S, Tint const &p, int k, int xi_T,
   }
   if (m % 2 == 0) {
     T detS = DeterminantMat(S);
-    T disc = (m % 4 == 0) ? detS : T(-detS);
+    T disc = detS;
+    if (m % 4 != 0) {
+      disc = -detS;
+    }
     int xi_B = ChiPadic(PadicFromRational<T, Tint>(disc, p), p);
-    val /= T(1) - MyPowSigned(p_T, m / 2) * T(xi_B) * X;
+    val /= T(1) - MyPowSigned(p_T, m / 2) * UniversalScalarConversion<T, int>(xi_B) * X;
   }
   if (p == 2) {
     val *= MyPowSigned(T(2), m - 1);

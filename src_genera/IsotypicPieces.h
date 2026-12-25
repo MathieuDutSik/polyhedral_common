@@ -62,25 +62,26 @@ std::vector<Tint> StartKey(GenusSymbol<Tint> const &gs, Tint const &d,
                            std::vector<Tint> const &group_primes,
                            std::ostream &os) {
   std::set<Tint> gp(group_primes.begin(), group_primes.end());
-  std::vector<Tint> key{Tint(gs.rank), Tint(gs.even ? 1 : 0)};
+  auto z = [](int x) -> Tint { return UniversalScalarConversion<Tint, int>(x); };
+  std::vector<Tint> key{z(gs.rank), gs.even ? Tint(1) : Tint(0)};
   for (auto const &[p, comps] : gs.sym_odd) {
     if (gp.count(p) == 0) {
       key.push_back(p);
       for (auto const &cc : comps) {
-        key.push_back(Tint(cc.scale));
-        key.push_back(Tint(cc.rank));
-        key.push_back(Tint(cc.det));
+        key.push_back(z(cc.scale));
+        key.push_back(z(cc.rank));
+        key.push_back(z(cc.det));
       }
     }
   }
   key.push_back(Tint(-1));
   if (gp.count(Tint(2)) == 0) {
     for (auto const &cc : gs.sym2) {
-      key.push_back(Tint(cc.scale));
-      key.push_back(Tint(cc.rank));
-      key.push_back(Tint(cc.sign));
-      key.push_back(Tint(cc.type));
-      key.push_back(Tint(cc.oddity));
+      key.push_back(z(cc.scale));
+      key.push_back(z(cc.rank));
+      key.push_back(z(cc.sign));
+      key.push_back(z(cc.type));
+      key.push_back(z(cc.oddity));
     }
   }
   key.push_back(Tint(-1));
@@ -90,11 +91,11 @@ std::vector<Tint> StartKey(GenusSymbol<Tint> const &gs, Tint const &d,
     PadicClass<Tint> c =
         PadicFromRational<T, Tint>(UniversalScalarConversion<T, Tint>(d), p);
     // the Legendre symbol of the unit part at an odd p
-    Tint unit_cls = (p == 2) ? c.unit : Tint(jacobi_symbol(c.unit, p));
+    Tint unit_cls = (p == 2) ? c.unit : z(jacobi_symbol(c.unit, p));
     key.push_back(p);
-    key.push_back(Tint(c.val % 2));
+    key.push_back(z(c.val % 2));
     key.push_back(unit_cls);
-    key.push_back(Tint(HasseInvariantDiagonal<T, Tint>(diag, p)));
+    key.push_back(z(HasseInvariantDiagonal<T, Tint>(diag, p)));
   }
   return key;
 }
@@ -190,11 +191,11 @@ std::set<Tint> PieceDetsOutside(GroupLattice<T> const &M, int c,
     bool ok = true;
     if (rest > 1) {
       for (auto const &[q, e] : FactorsIntMap(rest)) {
-        if (static_cast<int>(e) % n != 0) {
+        if (UniversalScalarConversion<int, size_t>(e) % n != 0) {
           ok = false;
           break;
         }
-        root *= MyPow<Tint>(q, static_cast<int>(e) / n);
+        root *= MyPow<Tint>(q, UniversalScalarConversion<int, size_t>(e) / n);
       }
     }
     if (ok) {
@@ -538,7 +539,8 @@ template <typename T> T HermiteConstantPower(int R) {
   if (R <= 8) {
     static const int num[9] = {1, 1, 4, 2, 4, 8, 64, 64, 256};
     static const int den[9] = {1, 1, 3, 1, 1, 1, 3, 1, 1};
-    return T(num[R]) / T(den[R]);
+    return UniversalScalarConversion<T, int>(num[R]) /
+           UniversalScalarConversion<T, int>(den[R]);
   }
   T four_thirds = T(4) / T(3);
   return MyPow<T>(four_thirds, R * (R - 1) / 2);
@@ -584,10 +586,10 @@ IsotypicPiecesTwisted(GroupLattice<T> const &M_in, int c,
       }
     }
   }
-  int d = static_cast<int>(C.size());
+  int d = UniversalScalarConversion<int, size_t>(C.size());
   // M is a K-vector space of dimension n / d
   int n_over_d = n / d;
-  T nd(n_over_d);
+  T nd = UniversalScalarConversion<T, int>(n_over_d);
   auto trace_form = [&](std::vector<MyMatrix<T>> const &B) -> MyMatrix<T> {
     return TraceGramMatrix(B, nd);
   };
@@ -647,7 +649,7 @@ IsotypicPiecesTwisted(GroupLattice<T> const &M_in, int c,
         IntegerRootCeil<T, Tint>(HermiteConstantPower<T>(R) * detQX, R));
     T tr = nd * minQ;
     bound_tr = std::max(bound_tr, tr);
-    T det_x = detM * MyPow<T>(tr / T(n), n);
+    T det_x = detM * MyPow<T>(tr / UniversalScalarConversion<T, int>(n), n);
     bound_det = std::max(bound_det, det_x);
     D_cur *= det_x * MyPow<T>(s0, 2 * n);
   }
@@ -669,7 +671,7 @@ IsotypicPiecesTwisted(GroupLattice<T> const &M_in, int c,
   for (auto &G : GB) {
     G /= s0;
   }
-  int k = static_cast<int>(GB.size());
+  int k = UniversalScalarConversion<int, size_t>(GB.size());
   MyMatrix<T> Q(k, k);
   for (int a = 0; a < k; a++) {
     for (int b = 0; b < k; b++) {

@@ -122,7 +122,7 @@ bool MaximalLatticesUniqueAt(GroupLattice<T> const &M, Tint const &p) {
   std::vector<MyMatrix<T>> OK = CommutativeMaximalOrder<T, Tint>(C);
   MyMatrix<T> const &A = M.gram;
   MyMatrix<T> Ainv = Inverse(A);
-  T nd(n / static_cast<int>(d));
+  T nd = UniversalScalarConversion<T, int>(n / UniversalScalarConversion<int, size_t>(d));
   // Tr_{K/Q}(x y), the trace on M_n divided by n / d
   auto trace_form = [&](std::vector<MyMatrix<T>> const &B) -> MyMatrix<T> {
     return TraceGramMatrix(B, nd);
@@ -139,7 +139,7 @@ bool MaximalLatticesUniqueAt(GroupLattice<T> const &M, Tint const &p) {
   int vK = RationalValuation<T, Tint>(T_abs(DeterminantMat(trace_form(OK))),
                                       two);
   // Tr_{K/Q} = 2 Tr_{K^+/Q} on K^+
-  int d0 = static_cast<int>(OK0.size());
+  int d0 = UniversalScalarConversion<int, size_t>(OK0.size());
   int vK0 = RationalValuation<T, Tint>(
                 T_abs(DeterminantMat(trace_form(OK0))), two) -
             d0;

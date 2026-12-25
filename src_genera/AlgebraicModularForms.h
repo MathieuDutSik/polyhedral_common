@@ -125,8 +125,9 @@ AmfRow<Tint> AmfRowOfNeighbors(size_t i, std::vector<AmfLevelData> const &level,
         throw TerminalException{1};
       }
 #endif
-      count[{static_cast<size_t>(o),
-             static_cast<size_t>(level_j.orbit_of_line[*opt])}]++;
+      count[{UniversalScalarConversion<size_t, int64_t>(o),
+             UniversalScalarConversion<size_t, int64_t>(
+                 level_j.orbit_of_line[*opt])}]++;
     }
     for (auto const &[key, c] : count) {
       sums[{key.first, j, key.second}] +=
@@ -393,8 +394,7 @@ void AmfCheckResult([[maybe_unused]] AmfResult<Tint, TintGroup> const &res) {
     Tmass inv_aut =
         Tmass(1) / UniversalScalarConversion<Tmass, TintGroup>(res.ListAutOrder[j]);
     for (size_t size : res.ListOrbitSize[j]) {
-      weight.push_back(UniversalScalarConversion<Tmass, uint64_t>(
-                           static_cast<uint64_t>(size)) *
+      weight.push_back(UniversalScalarConversion<Tmass, size_t>(size) *
                        inv_aut);
     }
   }

@@ -92,67 +92,99 @@ struct MultiplicityFactorBounds {
 
 /*
   An affine subspace of F_p^n: a particular solution and a basis of the
-  kernel. The lifts modulo p^{j+1} of a solution g modulo p^j, j >= 1, are
-  the g + p^j Delta for the Delta modulo p of such a space.
+  kernel, one row for each free unknown. The lifts modulo p^{j+1} of a
+  solution g modulo p^j, j >= 1, are the g + p^j Delta for the Delta
+  modulo p of such a space.
+
+  AffineSolutionsModP is the one solver of affine systems over F_p of
+  src_genera (the lifts here, the pi-adic lifts of MassAbelianQuadratic.h):
+  the reduced echelon form and the free kernel basis of
+  MAT_MatrixModPrime.h, on residues in [0, p).
  */
 struct AffineSpaceModP {
-  std::vector<int64_t> part;
-  ModRowsI64 ker;
+  ModVector part;
+  ModMatrix ker;
 };
 
-// A basis of the kernel of the system of the reduced row echelon form rs,
-// on its first n_var columns: one vector for each column that is not a
-// pivot.
-inline ModRowsI64 RowSpaceKernelModPI64(RowSpaceModPI64 const &rs,
-                                        size_t n_var, int64_t p) {
-  std::vector<bool> is_pivot(n_var, false);
-  for (size_t piv : rs.pivots) {
-    if (piv < n_var) {
-      is_pivot[piv] = true;
-    }
-  }
-  ModRowsI64 ker;
-  for (size_t f = 0; f < n_var; f++) {
-    if (is_pivot[f]) {
-      continue;
-    }
-    std::vector<int64_t> v(n_var, 0);
-    v[f] = 1;
-    for (size_t i = 0; i < rs.pivots.size(); i++) {
-      v[rs.pivots[i]] = ResModI64(-rs.basis[i][f], p);
-    }
-    ker.push_back(v);
-  }
-  return ker;
+// The dimension of the space.
+inline size_t AffineSpaceDimModP(AffineSpaceModP const &sp) {
+  return UniversalScalarConversion<size_t, Eigen::Index>(sp.ker.rows());
 }
 
-// The solutions x modulo p of coef x = rhs, x with n_var coordinates (all
-// of F_p^{n_var} when there is no equation); nothing when the system is
-// inconsistent.
+// The solutions x modulo the prime p of coef x = rhs, x with coef.cols()
+// coordinates (all of F_p^{n_var} when there is no equation); nothing when
+// the system is inconsistent. The entries need not be reduced.
 inline std::optional<AffineSpaceModP>
-AffineSolutionsModPI64(ModRowsI64 const &coef, std::vector<int64_t> const &rhs,
-                       size_t n_var, int64_t p) {
-  size_t n_eq = coef.size();
-  ModRowsI64 aug(n_eq, std::vector<int64_t>(n_var + 1));
-  for (size_t e = 0; e < n_eq; e++) {
-    for (size_t v = 0; v < n_var; v++) {
-      aug[e][v] = coef[e][v];
-    }
-    aug[e][n_var] = rhs[e];
+AffineSolutionsModP(ModMatrix const &coef, ModVector const &rhs,
+                    T_small_prime p) {
+  int n_eq = coef.rows();
+  int n_var = coef.cols();
+#ifdef SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR
+  if (rhs.size() != UniversalScalarConversion<size_t, int>(n_eq)) {
+    std::cerr << "MULT_FACTOR: AffineSolutionsModP, " << n_eq
+              << " equations and " << rhs.size() << " right-hand sides\n";
+    throw TerminalException{1};
   }
-  RowSpaceModPI64 rs = ComputeRowSpaceModPI64(std::move(aug), p);
-  for (size_t piv : rs.pivots) {
-    if (piv == n_var) {
+#endif
+  ModMatrix aug(n_eq, n_var + 1);
+  for (int i = 0; i < n_eq; i++) {
+    for (int v = 0; v < n_var; v++) {
+      aug(i, v) = coef(i, v) % p;
+    }
+    aug(i, n_var) = rhs[UniversalScalarConversion<size_t, int>(i)] % p;
+  }
+  RowSpaceModP rs = ComputeRowSpaceModP(std::move(aug), p);
+  size_t const rhs_col = UniversalScalarConversion<size_t, int>(n_var);
+  AffineSpaceModP sp;
+  sp.part.assign(rhs_col, 0);
+  for (size_t i = 0; i < rs.pivots.size(); i++) {
+    // a pivot in the column of the right-hand side: no solution
+    if (rs.pivots[i] == rhs_col) {
       return {};
     }
+    sp.part[rs.pivots[i]] = rs.basis(UniversalScalarConversion<int, size_t>(i), n_var);
   }
-  AffineSpaceModP sp;
-  sp.part.assign(n_var, 0);
-  for (size_t i = 0; i < rs.pivots.size(); i++) {
-    sp.part[rs.pivots[i]] = rs.basis[i][n_var];
-  }
-  sp.ker = RowSpaceKernelModPI64(rs, n_var, p);
+  sp.ker = FreeKernelBasisModP(rs, n_var, p);
   return sp;
+}
+
+// The point part + sum_i coef_i ker_i of the space.
+inline ModVector AffineSpacePointModP(AffineSpaceModP const &sp,
+                                      ModVector const &coef, T_small_prime p) {
+  ModVector x = sp.part;
+  for (int i = 0; i < sp.ker.rows(); i++) {
+    T_residue const cf = coef[UniversalScalarConversion<size_t, int>(i)] % p;
+    if (cf != 0) {
+      for (size_t v = 0; v < x.size(); v++) {
+        x[v] = ResAdd(x[v], ResMul(cf, sp.ker(i, UniversalScalarConversion<int, size_t>(v)), p), p);
+      }
+    }
+  }
+  return x;
+}
+
+// The digits in base p of u, dim of them, as coefficients modulo p.
+inline ModVector DigitsModP(size_t u, size_t dim, T_small_prime p) {
+  size_t const p_sz = UniversalScalarConversion<size_t, T_small_prime>(p);
+  ModVector coef(dim);
+  for (auto &cf : coef) {
+    cf = UniversalScalarConversion<T_residue, size_t>(u % p_sz);
+    u /= p_sz;
+  }
+  return coef;
+}
+
+// The next coefficient vector of F_p^dim in the order of DigitsModP;
+// false (and coef back to 0) after the last one.
+inline bool NextCoefficientsModP(ModVector &coef, T_small_prime p) {
+  for (auto &cf : coef) {
+    if (cf + 1 < p) {
+      cf++;
+      return true;
+    }
+    cf = 0;
+  }
+  return false;
 }
 
 // The transpose of X (any shape).
@@ -185,25 +217,20 @@ inline ModRowsI64 ModRowsReduceI64(ModRowsI64 X, int64_t M) {
 inline std::optional<ModRowsI64> InverseModPrimePowerI64(ModRowsI64 const &g,
                                                          int64_t p, int k) {
   size_t m = g.size();
-  ModRowsI64 aug(m, std::vector<int64_t>(2 * m, 0));
-  for (size_t a = 0; a < m; a++) {
-    for (size_t b = 0; b < m; b++) {
-      aug[a][b] = g[a][b];
-    }
-    aug[a][m + a] = 1;
+  int const m_i = UniversalScalarConversion<int, size_t>(m);
+  T_residue const pu = ResModulusI64(p);
+  ModMatrix aug = ZeroMatrix<T_residue>(m_i, 2 * m_i);
+  aug.leftCols(m_i) = ModMatrixOfSignedRowsI64(g, m, pu);
+  for (int a = 0; a < m_i; a++) {
+    aug(a, m_i + a) = 1;
   }
   // [g | 1] has rank m: g is invertible exactly when the pivots are the
   // first m columns
-  RowSpaceModPI64 rs = ComputeRowSpaceModPI64(std::move(aug), p);
+  RowSpaceModP rs = ComputeRowSpaceModP(std::move(aug), pu);
   if (m > 0 && rs.pivots[m - 1] != m - 1) {
     return {};
   }
-  ModRowsI64 X(m, std::vector<int64_t>(m));
-  for (size_t a = 0; a < m; a++) {
-    for (size_t b = 0; b < m; b++) {
-      X[a][b] = rs.basis[a][m + b];
-    }
-  }
+  ModRowsI64 X = SignedRowsOfModMatrix(rs.basis.rightCols(m_i));
   int prec = 1;
   while (prec < k) {
     prec = std::min(2 * prec, k);
@@ -239,7 +266,7 @@ struct LiftError {
 inline LiftError ComputeLiftError(ModRowsI64 const &g, ModRowsI64 const &A,
                                   int64_t p, int64_t pj) {
   size_t m = A.size();
-  int64_t pj1 = pj * p;
+  int64_t pj1 = CheckedMul<int64_t>(pj, p);
   std::vector<std::vector<__int128>> Ag(m, std::vector<__int128>(m, 0));
   for (size_t a = 0; a < m; a++) {
     for (size_t b = 0; b < m; b++) {
@@ -268,7 +295,8 @@ inline LiftError ComputeLiftError(ModRowsI64 const &g, ModRowsI64 const &A,
         throw TerminalException{1};
       }
 #endif
-      Ered[a][b] = static_cast<int64_t>(r / pj);
+      // r / pj is in [0, p)
+      Ered[a][b] = ResModInt128I64(r / pj, p);
     }
   }
   return {std::move(Ag), std::move(Ered)};
@@ -276,79 +304,82 @@ inline LiftError ComputeLiftError(ModRowsI64 const &g, ModRowsI64 const &A,
 
 // -E / p^j modulo p for the a <= b, the right-hand side of the system of
 // the lifts
-inline std::vector<int64_t> LiftRhsOfError(LiftError const &err, int64_t p) {
+inline ModVector LiftRhsOfError(LiftError const &err, int64_t p) {
+  T_residue const pu = ResModulusI64(p);
   size_t m = err.Ered.size();
-  std::vector<int64_t> rhs;
+  ModVector rhs;
   for (size_t a = 0; a < m; a++) {
     for (size_t b = a; b < m; b++) {
-      rhs.push_back(ResModI64(-err.Ered[a][b], p));
+      rhs.push_back(ResNeg(ResModSigned(err.Ered[a][b], pu), pu));
     }
   }
   return rhs;
 }
 
 // the linear system of the lifts of g from p^j to p^{j+1}: coef Delta =
-// rhs modulo p, the equations indexed by a <= b
+// rhs modulo p, the equations indexed by a <= b, the m^2 unknowns by
+// c m + a for Delta(c, a)
 struct LiftSystem {
-  ModRowsI64 coef;
-  std::vector<int64_t> rhs;
+  ModMatrix coef;
+  ModVector rhs;
 };
 
 inline LiftSystem MakeLiftSystem(ModRowsI64 const &g, ModRowsI64 const &A, int64_t p,
                                  int64_t pj) {
+  T_residue const pu = ResModulusI64(p);
   size_t m = A.size();
+  int const m_i = UniversalScalarConversion<int, size_t>(m);
   LiftError err = ComputeLiftError(g, A, p, pj);
   // the linear system over the m^2 entries of Delta, equations a <= b:
   // sum_c Delta(c, a) (A g)(c, b) + (A g)(c, a) Delta(c, b) = -E(a,b)/p^j
-  size_t n_var = m * m;
-  ModRowsI64 coef;
-  for (size_t a = 0; a < m; a++) {
-    for (size_t b = a; b < m; b++) {
-      std::vector<int64_t> row(n_var, 0);
-      for (size_t c = 0; c < m; c++) {
-        int64_t x = ResModI64(static_cast<int64_t>(err.Ag[c][b] % p), p);
-        row[c * m + a] = ResModI64(row[c * m + a] + x, p);
-        int64_t y = ResModI64(static_cast<int64_t>(err.Ag[c][a] % p), p);
-        row[c * m + b] = ResModI64(row[c * m + b] + y, p);
+  ModMatrix coef = ZeroMatrix<T_residue>(m_i * (m_i + 1) / 2, m_i * m_i);
+  int row = 0;
+  for (int a = 0; a < m_i; a++) {
+    for (int b = a; b < m_i; b++) {
+      for (int c = 0; c < m_i; c++) {
+        size_t const c_s = UniversalScalarConversion<size_t, int>(c);
+        size_t const a_s = UniversalScalarConversion<size_t, int>(a);
+        size_t const b_s = UniversalScalarConversion<size_t, int>(b);
+        T_residue const x = UniversalScalarConversion<T_residue, int64_t>(
+            ResModInt128I64(err.Ag[c_s][b_s], p));
+        coef(row, c * m_i + a) = ResAdd(coef(row, c * m_i + a), x, pu);
+        T_residue const y = UniversalScalarConversion<T_residue, int64_t>(
+            ResModInt128I64(err.Ag[c_s][a_s], p));
+        coef(row, c * m_i + b) = ResAdd(coef(row, c * m_i + b), y, pu);
       }
-      coef.push_back(row);
+      row++;
     }
   }
-  return LiftSystem{coef, LiftRhsOfError(err, p)};
+  return LiftSystem{std::move(coef), LiftRhsOfError(err, p)};
 }
+
 // The right-hand side of the system of MakeLiftSystem alone (its matrix
 // depends on g modulo p only, so a search that changes g by p^j Delta
 // needs only this)
-inline std::vector<int64_t> LiftRhs(ModRowsI64 const &g, ModRowsI64 const &A, int64_t p,
-                                    int64_t pj) {
+inline ModVector LiftRhs(ModRowsI64 const &g, ModRowsI64 const &A, int64_t p,
+                         int64_t pj) {
   return LiftRhsOfError(ComputeLiftError(g, A, p, pj), p);
 }
 
 inline std::optional<AffineSpaceModP> LiftAffine(ModRowsI64 const &g,
                                                  ModRowsI64 const &A, int64_t p,
                                                  int64_t pj) {
-  size_t m = A.size();
   LiftSystem sys = MakeLiftSystem(g, A, p, pj);
-  return AffineSolutionsModPI64(sys.coef, sys.rhs, m * m, p);
+  return AffineSolutionsModP(sys.coef, sys.rhs, ResModulusI64(p));
 }
 
 // the element g + p^j Delta, Delta = part + sum_i coef_i ker_i
 inline ModRowsI64 LiftAffineElement(ModRowsI64 const &g, AffineSpaceModP const &sp,
-                                std::vector<int64_t> const &coef, int64_t p,
-                                int64_t pj) {
+                                    ModVector const &coef, int64_t p,
+                                    int64_t pj) {
   size_t m = g.size();
-  int64_t pj1 = pj * p;
-  std::vector<int64_t> x = sp.part;
-  for (size_t i = 0; i < sp.ker.size(); i++) {
-    if (coef[i] != 0) {
-      for (size_t v = 0; v < x.size(); v++) {
-        x[v] = ResModI64(x[v] + ResMulI64(coef[i], sp.ker[i][v], p), p);
-      }
-    }
-  }
+  int64_t pj1 = CheckedMul<int64_t>(pj, p);
+  std::vector<int64_t> x =
+      SignedOfModVector(AffineSpacePointModP(sp, coef, ResModulusI64(p)));
   ModRowsI64 g2 = g;
   for (size_t a = 0; a < m; a++) {
     for (size_t b = 0; b < m; b++) {
+      // g < p^j and x < p, so that the sum is below p^{j+1}
       g2[a][b] = ResModI64(g[a][b] + pj * x[a * m + b], pj1);
     }
   }
@@ -356,22 +387,23 @@ inline ModRowsI64 LiftAffineElement(ModRowsI64 const &g, AffineSpaceModP const &
 }
 
 inline std::vector<ModRowsI64> LiftSolutions(ModRowsI64 const &g, ModRowsI64 const &A,
-                                         int64_t p, int64_t pj) {
+                                             int64_t p, int64_t pj) {
   std::optional<AffineSpaceModP> sp = LiftAffine(g, A, p, pj);
   if (!sp) {
     return {};
   }
+  T_residue const pu = ResModulusI64(p);
+  size_t const dim = AffineSpaceDimModP(*sp);
+  // p^dim lifts, an error beyond size_t
+  size_t const n_sol = CheckedPow<size_t>(
+      UniversalScalarConversion<size_t, int64_t>(p),
+      UniversalScalarConversion<int, size_t>(dim));
   std::vector<ModRowsI64> res;
-  size_t n_sol = CheckedPow<size_t>(static_cast<size_t>(p), sp->ker.size());
-  std::vector<int64_t> coef(sp->ker.size());
-  for (size_t s = 0; s < n_sol; s++) {
-    size_t t = s;
-    for (size_t i = 0; i < coef.size(); i++) {
-      coef[i] = static_cast<int64_t>(t % static_cast<size_t>(p));
-      t /= static_cast<size_t>(p);
-    }
+  res.reserve(n_sol);
+  ModVector coef(dim, 0);
+  do {
     res.push_back(LiftAffineElement(g, *sp, coef, p, pj));
-  }
+  } while (NextCoefficientsModP(coef, pu));
   return res;
 }
 
@@ -380,16 +412,12 @@ inline std::optional<std::vector<ModRowsI64>>
 SolutionsModP(ModRowsI64 const &A, int64_t p, size_t max_solution,
               size_t max_node) {
   size_t m = A.size();
+  T_residue const pu = ResModulusI64(p);
   std::vector<std::vector<int64_t>> vects;
-  size_t n_vect = CheckedPow<size_t>(static_cast<size_t>(p), m);
+  size_t n_vect = CheckedPow<size_t>(UniversalScalarConversion<size_t, int64_t>(p),
+                                     UniversalScalarConversion<int, size_t>(m));
   for (size_t u = 0; u < n_vect; u++) {
-    std::vector<int64_t> v(m);
-    size_t t = u;
-    for (size_t i = 0; i < m; i++) {
-      v[i] = static_cast<int64_t>(t % static_cast<size_t>(p));
-      t /= static_cast<size_t>(p);
-    }
-    vects.push_back(v);
+    vects.push_back(SignedOfModVector(DigitsModP(u, m, pu)));
   }
   auto bil = [&](std::vector<int64_t> const &x,
                  std::vector<int64_t> const &y) -> int64_t {
@@ -485,8 +513,9 @@ inline bool ResiduesFitInt128(ModRowsI64 const &A, int64_t p, int K) {
   uint64_t mx = 1;
   for (auto const &row : A) {
     for (int64_t x : row) {
-      uint64_t ax = (x >= 0) ? static_cast<uint64_t>(x)
-                             : static_cast<uint64_t>(-(x + 1)) + 1;
+      // |x|, with -(x + 1) >= 0 for x < 0 (no overflow at INT64_MIN)
+      uint64_t ax = (x >= 0) ? UniversalScalarConversion<uint64_t, int64_t>(x)
+                             : UniversalScalarConversion<uint64_t, int64_t>(-(x + 1)) + 1;
       mx = std::max(mx, ax);
     }
   }
@@ -499,12 +528,12 @@ inline bool ResiduesFitInt128(ModRowsI64 const &A, int64_t p, int K) {
     v *= f;
     return v < bound;
   };
-  uint64_t m1 = static_cast<uint64_t>(A.size()) + 1;
+  uint64_t m1 = UniversalScalarConversion<uint64_t, size_t>(A.size()) + 1;
   if (!mul(m1) || !mul(m1)) {
     return false;
   }
   for (int i = 0; i < 2 * K; i++) {
-    if (!mul(static_cast<uint64_t>(p))) {
+    if (!mul(UniversalScalarConversion<uint64_t, int64_t>(p))) {
       return false;
     }
   }
@@ -553,7 +582,7 @@ LocalOrthogonalImage(ModRowsI64 const &A_in, Tint const &p_T, int c, int e,
       }
     }
     level = std::move(next);
-    pj *= p;
+    pj = CheckedMul<int64_t>(pj, p);
   }
   // keep those that lift to level K
   std::function<bool(ModRowsI64 const &, int, int64_t)> liftable =
@@ -563,7 +592,7 @@ LocalOrthogonalImage(ModRowsI64 const &A_in, Tint const &p_T, int c, int e,
     }
     std::vector<ModRowsI64> lifts = LiftSolutions(g, A, p, pj_loc);
     for (auto const &g2 : lifts) {
-      if (liftable(g2, j + 1, pj_loc * p)) {
+      if (liftable(g2, j + 1, CheckedMul<int64_t>(pj_loc, p))) {
         return true;
       }
     }
@@ -601,10 +630,10 @@ inline void HowellFormCheck(ModRowsI64 const &rows, ModRowsI64 const &H,
   size_t const max_listed = 20000;
   size_t sz = 1;
   for (size_t i = 0; i < r; i++) {
-    if (sz > max_listed / static_cast<size_t>(N)) {
+    if (sz > max_listed / UniversalScalarConversion<size_t, int64_t>(N)) {
       return;
     }
-    sz *= static_cast<size_t>(N);
+    sz *= UniversalScalarConversion<size_t, int64_t>(N);
   }
   std::cerr << "HOWELL: SANITY_CHECK_HOWELL_FORM_EXTENSIVE, p=" << p
             << " C=" << C << " r=" << r << "\n";
@@ -640,7 +669,7 @@ inline void HowellFormCheck(ModRowsI64 const &rows, ModRowsI64 const &H,
         for (int64_t x = row[a]; x % p == 0; x /= p) {
           v++;
         }
-        ord *= CheckedPow<size_t>(static_cast<size_t>(p), C - v);
+        ord *= CheckedPow<size_t>(UniversalScalarConversion<size_t, int64_t>(p), C - v);
         break;
       }
     }
@@ -718,7 +747,7 @@ ModRowsI64 HowellFormPrimePower(ModRowsI64 rows, Tint const &p_T, int C) {
       continue;
     }
     std::vector<int64_t> pr = W[imin];
-    W.erase(W.begin() + static_cast<long>(imin));
+    W.erase(W.begin() + UniversalScalarConversion<std::ptrdiff_t, size_t>(imin));
     int64_t pv = CheckedPow<int64_t>(p, vmin);
     // pivot p^vmin
     int64_t u = pr[j] / pv;
@@ -813,6 +842,27 @@ template <typename Tint> int MultiplicityNewtonPrecision(Tint const &p_T) {
   doubles from w >= 1, and each step costs e + t digits of the precision.
   The schedule of the steps of newton, at that worst rate.
  */
+/*
+  The precision W that LocalOrthogonalImageGeneratorsCore requires besides
+  the Newton schedule (MultiplicityNewtonPrecisionSuffices). A and Be are
+  known modulo p^W only, and the search reads:
+  - E = g^T A g - A modulo p^k for k <= max(c + e + t, e + 2t + 1) + 1
+    (extend, up to the target of lift_path for j <= c, and one more level
+    for the residual);
+  - the pairings modulo p^{l+1} of the Jordan levels l <= e (p^e A^{-1}
+    integral), in radical_ok and the conditions;
+  - the first Newton step, from W to W - e - t > c + e + t.
+  As c >= 1, all of them are at most c + 2e + 2t + 2. The value returned,
+  c + 4e + 2t + 4, keeps 2e + 2 further digits: a margin of the first
+  version, on which the computations were validated, and which bounds the
+  sizes of the __int128 products of ComputeLiftError (residues modulo p^W
+  times p^{2k}) further from 2^127. A precision bound, not an error: below
+  it the generators are not searched and the callers use the listing.
+ */
+inline int MultiplicityPrecisionRequired(int c, int e, int t) {
+  return c + 4 * e + 2 * t + 4;
+}
+
 inline bool MultiplicityNewtonPrecisionSuffices(int W, int c, int e, int t) {
   int v = e + 2 * t + 1;
   int prec = W;
@@ -989,7 +1039,7 @@ inline JordanBasisModP JordanBasisModPW(ModRowsI64 const &A, int64_t p, int W) {
         }
       }
 #ifdef SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR
-      if (ResModI64(static_cast<int64_t>(sacc), pW) != M[a][b]) {
+      if (ResModInt128I64(sacc, pW) != M[a][b]) {
         std::cerr << "JORDAN: P^T A P differs from the reduced matrix at " << a
                   << "," << b << "\n";
         throw TerminalException{1};
@@ -1039,7 +1089,7 @@ IntegralLieLatticeColumns(MyMatrix<T> const &A,
   // A made integral: the condition is homogeneous
   T den = MatrixDenominator(A);
   MyMatrix<Tint> Ai = UniversalMatrixConversion<Tint, T>(MyMatrix<T>(A * den));
-  int nb = static_cast<int>(B.size());
+  int nb = UniversalScalarConversion<int, size_t>(B.size());
   MyMatrix<Tint> Eq(nb, m * m);
   for (int i = 0; i < nb; i++) {
     MyMatrix<Tint> Z = B[i].transpose() * Ai + Ai * B[i];
@@ -1113,10 +1163,11 @@ inline std::vector<ModRowsI64> CayleyLayerGenerators(std::vector<ModRowsI64> con
                                                  int64_t p, int c,
                                                  size_t &layer_exp) {
   std::vector<ModRowsI64> res;
-  int64_t pc = ResToSigned(ResiduePrimePower(p, c));
+  T_small_prime const pu = ResModulusI64(p);
+  int64_t pc = ResToSigned(ResiduePrimePower(pu, c));
   int j0 = (p == 2) ? 2 : 1;
   for (int j = j0; j < c; j++) {
-    int64_t scale = ResToSigned(ResiduePrimePower(p, (p == 2) ? j - 1 : j));
+    int64_t scale = ResToSigned(ResiduePrimePower(pu, (p == 2) ? j - 1 : j));
     for (auto const &Y0 : Lie) {
       size_t m = Y0.size();
       ModRowsI64 Y(m, std::vector<int64_t>(m));
@@ -1193,16 +1244,18 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
     MultiplicityFactorBounds const &bounds, LocalImageOrder *order) {
   size_t m = A.size();
   int t = (p == 2) ? 1 : 0;
+  T_residue const pu = ResModulusI64(p);
+  size_t const p_sz = UniversalScalarConversion<size_t, int64_t>(p);
   // the points of F_p^m are encoded in a size_t; the orbits are kept in a
   // table of all the points when there are at most 2^24 of them, else in a
   // hash set (the orbits of the image are then expected to be small)
   size_t n_pts = 1;
   bool small_space = true;
   for (size_t i = 0; i < m; i++) {
-    if (n_pts > std::numeric_limits<size_t>::max() / 2 / static_cast<size_t>(p)) {
+    if (n_pts > std::numeric_limits<size_t>::max() / 2 / p_sz) {
       return {};
     }
-    n_pts *= static_cast<size_t>(p);
+    n_pts *= p_sz;
     if (n_pts > (size_t(1) << 24)) {
       small_space = false;
     }
@@ -1229,7 +1282,9 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
   size_t n_node = 0;
   bool over = false;
   int W = MultiplicityNewtonPrecision(p);
-  if (W < c + 4 * e + 2 * t + 4 ||
+  // beyond the precision of the 64-bit residues: not computed here, the
+  // callers fall back on the listing (LocalStabilizerImage)
+  if (W < MultiplicityPrecisionRequired(c, e, t) ||
       !MultiplicityNewtonPrecisionSuffices(W, c, e, t)) {
     return {};
   }
@@ -1265,14 +1320,29 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
   // Newton (Lemma): from a solution modulo p^k, k > e + 2t, to an
   // isometry known modulo p^c, the steps g -> g - (1/2) A^{-1} g^{-T} E,
   // A^{-1} = Be / p^e, the precision of the representatives decreasing by
-  // e + t at each step
+  // e + t at each step. The loop ends by its own conditions: g is a
+  // solution modulo p^k, k >= e + 2t + 1 (lift_path), and a step takes an
+  // error of valuation v >= e + 2t + 1 to one of valuation >= 2v - e - 2t
+  // >= v + 1, so v increases strictly while staying at most prec <= W:
+  // after at most W steps v >= c + e + t, or the precision is exhausted.
   auto newton = [&](ModRowsI64 g) -> std::optional<ModRowsI64> {
     int prec = W;
-    for (int it = 0; it < 64; it++) {
+#ifdef SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR
+    int v_prev = -1;
+#endif
+    while (true) {
       int v = error_val(g, prec);
       if (v >= c + e + t) {
         return ModRowsReduceI64(g, pc);
       }
+#ifdef SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR
+      if (v <= v_prev || v < e + 2 * t + 1) {
+        std::cerr << "MULT_FACTOR: the Newton step did not raise the valuation "
+                  << v_prev << " -> " << v << "\n";
+        throw TerminalException{1};
+      }
+      v_prev = v;
+#endif
       if (prec - e - t <= c + e + t) {
         return {};
       }
@@ -1302,49 +1372,30 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
       }
       prec = nprec;
     }
-    return {};
   };
   // With a commutant Lam (a center K), the lifts g + p^j Delta keep Delta
   // in Lam mod p: the system of MakeLiftSystem restricted to the
   // coordinates of Lam, its solutions written back as matrices.
   size_t d_lam = Lam.size();
-  ModRowsI64 Mlam;  // m^2 x d_lam, the vec of the Lam_lambda modulo p
-  if (d_lam > 0) {
-    Mlam.assign(m * m, std::vector<int64_t>(d_lam, 0));
-    for (size_t l = 0; l < d_lam; l++) {
-      for (size_t a2 = 0; a2 < m; a2++) {
-        for (size_t b2 = 0; b2 < m; b2++) {
-          Mlam[a2 * m + b2][l] = ResModI64(Lam[l][a2][b2], p);
-        }
+  int const d_lam_i = UniversalScalarConversion<int, size_t>(d_lam);
+  int const mm_i = UniversalScalarConversion<int, size_t>(m * m);
+  // m^2 x d_lam, the vec of the Lam_lambda modulo p
+  ModMatrix Mlam = ZeroMatrix<T_residue>(mm_i, d_lam_i);
+  for (size_t l = 0; l < d_lam; l++) {
+    for (size_t a2 = 0; a2 < m; a2++) {
+      for (size_t b2 = 0; b2 < m; b2++) {
+        Mlam(UniversalScalarConversion<int, size_t>(a2 * m + b2),
+             UniversalScalarConversion<int, size_t>(l)) =
+            ResModSigned(Lam[l][a2][b2], pu);
       }
     }
   }
-  auto restrict_coef = [&](ModRowsI64 const &coef) -> ModRowsI64 {
+  ModMatrix const MlamT = Mlam.transpose();
+  auto restrict_coef = [&](ModMatrix const &coef) -> ModMatrix {
     if (d_lam == 0) {
       return coef;
     }
-    ModRowsI64 res(coef.size(), std::vector<int64_t>(d_lam, 0));
-    for (size_t r2 = 0; r2 < coef.size(); r2++) {
-      for (size_t v = 0; v < m * m; v++) {
-        if (coef[r2][v] != 0) {
-          for (size_t l = 0; l < d_lam; l++) {
-            res[r2][l] = ResModI64(res[r2][l] + ResMulI64(coef[r2][v], Mlam[v][l], p), p);
-          }
-        }
-      }
-    }
-    return res;
-  };
-  auto to_matrix_vec = [&](std::vector<int64_t> const &dv) -> std::vector<int64_t> {
-    std::vector<int64_t> x(m * m, 0);
-    for (size_t l = 0; l < d_lam; l++) {
-      if (dv[l] != 0) {
-        for (size_t v = 0; v < m * m; v++) {
-          x[v] = ResModI64(x[v] + ResMulI64(dv[l], Mlam[v][l], p), p);
-        }
-      }
-    }
-    return x;
+    return ModMatrixProduct(coef, Mlam, pu);
   };
   auto lift_aff = [&](ModRowsI64 const &g,
                       int64_t pjl) -> std::optional<AffineSpaceModP> {
@@ -1353,15 +1404,18 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
     }
     LiftSystem sys = MakeLiftSystem(g, A, p, pjl);
     std::optional<AffineSpaceModP> sl =
-        AffineSolutionsModPI64(restrict_coef(sys.coef), sys.rhs, d_lam, p);
+        AffineSolutionsModP(restrict_coef(sys.coef), sys.rhs, pu);
     if (!sl) {
       return {};
     }
+    // back to the matrices: the coordinates dv give Mlam dv
     AffineSpaceModP res;
-    res.part = to_matrix_vec(sl->part);
-    for (auto const &v : sl->ker) {
-      res.ker.push_back(to_matrix_vec(v));
+    ModMatrix part_row(1, d_lam_i);
+    for (int l = 0; l < d_lam_i; l++) {
+      part_row(0, l) = sl->part[UniversalScalarConversion<size_t, int>(l)];
     }
+    res.part = FlattenModMatrix(ModMatrixProduct(part_row, MlamT, pu));
+    res.ker = ModMatrixProduct(sl->ker, MlamT, pu);
     return res;
   };
   // the element of Lam congruent modulo p^k to g, which is in Lam mod p^k:
@@ -1369,13 +1423,14 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
   // modulo p^k, then the combination of the Lam_lambda modulo p^W
   std::vector<size_t> lam_rows;
   if (d_lam > 0) {
-    ModRowsI64 test;
+    ModMatrix test(0, d_lam_i);
     for (size_t v = 0; v < m * m && lam_rows.size() < d_lam; v++) {
-      test.push_back(Mlam[v]);
-      if (RankModPrimeI64(test, p) == test.size()) {
+      ModMatrix test2(test.rows() + 1, d_lam_i);
+      test2.topRows(test.rows()) = test;
+      test2.row(test.rows()) = Mlam.row(UniversalScalarConversion<int, size_t>(v));
+      if (RankModPrime(test2, pu) == lam_rows.size() + 1) {
         lam_rows.push_back(v);
-      } else {
-        test.pop_back();
+        test = test2;
       }
     }
     if (lam_rows.size() != d_lam) {
@@ -1447,12 +1502,12 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
     }
     // with a commutant, g in Lam modulo p^{j+1} (it is modulo p^j), so that
     // the lifts g + p^j Delta, Delta in Lam, are in Lam modulo p^{j+1}
-    ModRowsI64 gl = (d_lam > 0) ? ModRowsReduceI64(project(g, j), pjl * p) : g;
+    ModRowsI64 gl = (d_lam > 0) ? ModRowsReduceI64(project(g, j), CheckedMul<int64_t>(pjl, p)) : g;
     std::optional<AffineSpaceModP> sp = lift_aff(gl, pjl);
     if (!sp) {
       return {};
     }
-    size_t dim = sp->ker.size();
+    size_t dim = AffineSpaceDimModP(*sp);
     // The next level is solvable for g' = g + p^j Delta exactly when the
     // residual r = L rhs vanishes, L the left kernel of its (restricted)
     // matrix, which depends on g modulo p only. r is of degree <= 2 in
@@ -1465,33 +1520,32 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
     // tried.
     std::optional<AffineSpaceModP> good;
     if (j + 1 < target && dim > 0) {
-      int64_t pj1 = pjl * p;
+      int64_t pj1 = CheckedMul<int64_t>(pjl, p);
       // the lift g + p^j Delta, in Lam modulo p^{j+2} with a commutant
-      auto next_point = [&](std::vector<int64_t> const &cf0) -> ModRowsI64 {
+      auto next_point = [&](ModVector const &cf0) -> ModRowsI64 {
         ModRowsI64 g2 = LiftAffineElement(gl, *sp, cf0, p, pjl);
-        return (d_lam > 0) ? ModRowsReduceI64(project(g2, j + 1), pj1 * p) : g2;
+        return (d_lam > 0) ? ModRowsReduceI64(project(g2, j + 1), CheckedMul<int64_t>(pj1, p)) : g2;
       };
-      LiftSystem sys0 =
-          MakeLiftSystem(next_point(std::vector<int64_t>(dim, 0)), A, p, pj1);
-      ModRowsI64 cf = restrict_coef(sys0.coef);
-      size_t n_eq = cf.size();
-      // L: a basis of the left kernel of cf
-      ModRowsI64 L = RowSpaceKernelModPI64(
-          ComputeRowSpaceModPI64(ModRowsTransposeI64(cf), p), n_eq, p);
-      auto residual = [&](std::vector<int64_t> const &cf0) -> std::vector<int64_t> {
-        std::vector<int64_t> rv = LiftRhs(next_point(cf0), A, p, pj1);
-        std::vector<int64_t> r(L.size(), 0);
-        for (size_t k2 = 0; k2 < L.size(); k2++) {
-          for (size_t a = 0; a < n_eq; a++) {
-            r[k2] = ResModI64(r[k2] + ResMulI64(L[k2][a], rv[a], p), p);
+      LiftSystem sys0 = MakeLiftSystem(next_point(ModVector(dim, 0)), A, p, pj1);
+      // L: a basis of the left kernel of the (restricted) matrix
+      ModMatrix L = LeftNullspaceModP(restrict_coef(sys0.coef), pu);
+      size_t const n_res = UniversalScalarConversion<size_t, Eigen::Index>(L.rows());
+      auto residual = [&](ModVector const &cf0) -> ModVector {
+        ModVector rv = LiftRhs(next_point(cf0), A, p, pj1);
+        ModVector r(n_res, 0);
+        for (int k2 = 0; k2 < L.rows(); k2++) {
+          T_residue acc = 0;
+          for (size_t a = 0; a < rv.size(); a++) {
+            acc = ResAdd(acc, ResMul(L(k2, UniversalScalarConversion<int, size_t>(a)), rv[a], pu), pu);
           }
+          r[UniversalScalarConversion<size_t, int>(k2)] = acc;
         }
         return r;
       };
-      std::vector<int64_t> r0 = residual(std::vector<int64_t>(dim, 0));
-      std::vector<std::vector<int64_t>> ri(dim);
+      ModVector r0 = residual(ModVector(dim, 0));
+      std::vector<ModVector> ri(dim);
       for (size_t i = 0; i < dim; i++) {
-        std::vector<int64_t> ci(dim, 0);
+        ModVector ci(dim, 0);
         ci[i] = 1;
         ri[i] = residual(ci);
       }
@@ -1511,12 +1565,14 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
           if (k2 == i && p == 2) {
             continue;
           }
-          std::vector<int64_t> ci(dim, 0);
-          ci[i] = (ci[i] + 1) % p;
-          ci[k2] = (ci[k2] + 1) % p;
-          std::vector<int64_t> rik = residual(ci);
-          for (size_t a = 0; a < L.size(); a++) {
-            if (ResModI64(rik[a] - ri[i][a] - ri[k2][a] + r0[a], p) != 0) {
+          ModVector ci(dim, 0);
+          ci[i] = ResAdd(ci[i], T_residue(1), pu);
+          ci[k2] = ResAdd(ci[k2], T_residue(1), pu);
+          ModVector rik = residual(ci);
+          for (size_t a = 0; a < n_res; a++) {
+            // rik - ri - rk + r0
+            T_residue d = ResSub(ResSub(rik[a], ri[i][a], pu), ri[k2][a], pu);
+            if (ResAdd(d, r0[a], pu) != 0) {
               affine_r = false;
             }
           }
@@ -1535,55 +1591,42 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
 #endif
       if (affine_r) {
         // sum_i c_i (r_i - r_0) = -r_0
-        ModRowsI64 coef_r;
-        std::vector<int64_t> rhs_r;
-        for (size_t a = 0; a < L.size(); a++) {
-          std::vector<int64_t> row(dim);
+        int const n_res_i = UniversalScalarConversion<int, size_t>(n_res);
+        ModMatrix coef_r(n_res_i, UniversalScalarConversion<int, size_t>(dim));
+        ModVector rhs_r(n_res);
+        for (size_t a = 0; a < n_res; a++) {
+          int const a_i = UniversalScalarConversion<int, size_t>(a);
           for (size_t i = 0; i < dim; i++) {
-            row[i] = ResModI64(ri[i][a] - r0[a], p);
+            coef_r(a_i, UniversalScalarConversion<int, size_t>(i)) =
+                ResSub(ri[i][a], r0[a], pu);
           }
-          coef_r.push_back(row);
-          rhs_r.push_back(ResModI64(-r0[a], p));
+          rhs_r[a] = ResNeg(r0[a], pu);
         }
-        good = AffineSolutionsModPI64(coef_r, rhs_r, dim, p);
+        good = AffineSolutionsModP(coef_r, rhs_r, pu);
         if (!good) {
           return {};
         }
       }
     }
     // the coefficients in the space of Delta from those in the good space
-    auto to_coef = [&](std::vector<int64_t> const &u) -> std::vector<int64_t> {
+    auto to_coef = [&](ModVector const &u) -> ModVector {
       if (!good) {
         return u;
       }
-      std::vector<int64_t> c2 = good->part;
-      for (size_t i = 0; i < good->ker.size(); i++) {
-        if (u[i] != 0) {
-          for (size_t v = 0; v < dim; v++) {
-            c2[v] = ResModI64(c2[v] + ResMulI64(u[i], good->ker[i][v], p), p);
-          }
-        }
-      }
-      return c2;
+      return AffineSpacePointModP(*good, u, pu);
     };
-    size_t dim_s = good ? good->ker.size() : dim;
-    std::vector<int64_t> coef(dim_s, 0);
+    size_t dim_s = good ? AffineSpaceDimModP(*good) : dim;
+    ModVector coef(dim_s, 0);
     while (!over) {
       std::optional<ModRowsI64> r = extend(
-          LiftAffineElement(gl, *sp, to_coef(coef), p, pjl), j + 1, pjl * p,
+          LiftAffineElement(gl, *sp, to_coef(coef), p, pjl), j + 1, CheckedMul<int64_t>(pjl, p),
           target);
       if (r) {
         return r;
       }
-      size_t i = 0;
-      while (i < dim_s && coef[i] == p - 1) {
-        coef[i] = 0;
-        i++;
-      }
-      if (i == dim_s) {
+      if (!NextCoefficientsModP(coef, pu)) {
         return {};
       }
-      coef[i]++;
     }
     return {};
   };
@@ -1610,29 +1653,16 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
   auto for_each_vector =
       [&](AffineSpaceModP const &sp, int64_t q,
           std::function<bool(std::vector<int64_t> const &)> const &f) -> void {
-    size_t dim = sp.ker.size();
-    std::vector<int64_t> coef(dim, 0);
+    ModVector coef(AffineSpaceDimModP(sp), 0);
     while (!over) {
-      std::vector<int64_t> x = sp.part;
-      for (size_t i = 0; i < dim; i++) {
-        if (coef[i] != 0) {
-          for (size_t v = 0; v < m; v++) {
-            x[v] = ResModI64(x[v] + ResMulI64(coef[i], sp.ker[i][v], p), p);
-          }
-        }
-      }
+      std::vector<int64_t> x =
+          SignedOfModVector(AffineSpacePointModP(sp, coef, pu));
       if (bil(x, x) == q && f(x)) {
         return;
       }
-      size_t i = 0;
-      while (i < dim && coef[i] == p - 1) {
-        coef[i] = 0;
-        i++;
-      }
-      if (i == dim) {
+      if (!NextCoefficientsModP(coef, pu)) {
         return;
       }
-      coef[i]++;
     }
   };
   // an element of G_1 with the given first columns, lifted: the further
@@ -1647,6 +1677,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
   // fix B(y, y) modulo p^{l_j + 1} (modulo 4 at level 0 when p = 2) and
   // B(y_k, y) modulo p^{l + 1} only when l_k = l_j = l; between different
   // levels nothing beyond the conditions modulo p.
+  // k <= W + 1 (the levels are at most W), so p^k < 2^61 p < 2^122
   auto ppow = [&](int k) -> __int128 { return MyPow<__int128>(p, k); };
   auto pair_mod = [&](std::vector<int64_t> const &u,
                       std::vector<int64_t> const &w, __int128 M) -> __int128 {
@@ -1759,30 +1790,19 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
       std::vector<int64_t> ej(m, 0);
       ej[j] = 1;
       if (!span.empty()) {
-        // solve sum c_r span_r = e_j
-        ModRowsI64 aug(m, std::vector<int64_t>(span.size() + 1, 0));
-        for (size_t r2 = 0; r2 < span.size(); r2++) {
-          for (size_t a2 = 0; a2 < m; a2++) {
-            aug[a2][r2] = span[r2][a2];
-          }
-        }
-        for (size_t a2 = 0; a2 < m; a2++) {
-          aug[a2][span.size()] = ej[a2];
-        }
-        RowSpaceModPI64 rs = ComputeRowSpaceModPI64(aug, p);
-        bool solvable = true;
-        for (size_t pv : rs.pivots) {
-          if (pv == span.size()) {
-            solvable = false;
-          }
-        }
-        if (solvable) {
+        // solve sum c_r span_r = e_j: the particular solution, zero on
+        // the free unknowns
+        ModMatrix const spanT =
+            ModMatrixOfSignedRowsI64(span, m, pu).transpose();
+        std::optional<AffineSpaceModP> sol =
+            AffineSolutionsModP(spanT, ModVectorOfSignedI64(ej, pu), pu);
+        if (sol) {
           forced[j] = true;
-          for (size_t i2 = 0; i2 < rs.pivots.size(); i2++) {
-            int64_t cf = rs.basis[i2][span.size()];
-            if (cf != 0) {
-              auto lb = labels[rs.pivots[i2]];
-              forced_combo[j].push_back({lb.first, lb.second, cf});
+          for (size_t r2 = 0; r2 < span.size(); r2++) {
+            if (sol->part[r2] != 0) {
+              auto lb = labels[r2];
+              forced_combo[j].push_back(
+                  {lb.first, lb.second, ResToSigned(sol->part[r2])});
             }
           }
         }
@@ -1831,27 +1851,19 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
   // Lam modulo p when adding vec(g) keeps the rank. Commuting with Om
   // modulo p is weaker when Om modulo p spans less than the order it
   // generates over Z_p does.
-  ModRowsI64 lam_vecs;
-  for (size_t l = 0; l < d_lam; l++) {
-    std::vector<int64_t> v(m * m);
-    for (size_t w = 0; w < m * m; w++) {
-      v[w] = Mlam[w][l];
-    }
-    lam_vecs.push_back(v);
-  }
   auto in_lam = [&](ModRowsI64 const &g) -> bool {
     if (d_lam == 0) {
       return true;
     }
-    ModRowsI64 test = lam_vecs;
-    std::vector<int64_t> v(m * m);
+    ModMatrix test(d_lam_i + 1, mm_i);
+    test.topRows(d_lam_i) = MlamT;
     for (size_t a2 = 0; a2 < m; a2++) {
       for (size_t b2 = 0; b2 < m; b2++) {
-        v[a2 * m + b2] = ResModI64(g[a2][b2], p);
+        test(d_lam_i, UniversalScalarConversion<int, size_t>(a2 * m + b2)) =
+            ResModSigned(g[a2][b2], pu);
       }
     }
-    test.push_back(v);
-    return RankModPrimeI64(test, p) == d_lam;
+    return RankModPrime(test, pu) == d_lam;
   };
   // the full check of a candidate modulo p: isometry, invertible,
   // commuting with Om and in Lam
@@ -1945,13 +1957,13 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
           }
           std::cerr << " A row b mod p^(M+1):";
           for (size_t a = 0; a < m; a++) {
-            std::cerr << " " << static_cast<int64_t>(modM(A[a][b], Mk));
+            std::cerr << " " << CheckedInt64OfInt128(modM(A[a][b], Mk));
           }
           std::cerr << "\n";
           throw TerminalException{1};
         }
 #endif
-        row[b] = static_cast<int64_t>((sacc / pM) % p);
+        row[b] = ResModInt128I64(sacc / pM, p);
       }
       __int128 bm = modM(bval, Mk);
 #ifdef SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR
@@ -1961,7 +1973,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
       }
 #endif
       fixed.push_back(row);
-      rhs.push_back(static_cast<int64_t>((bm / pM) % p));
+      rhs.push_back(ResModInt128I64(bm / pM, p));
     };
     for (size_t k = 0; k < j; k++) {
       if (lj > 0 && levels[k] == lj) {
@@ -2112,7 +2124,8 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
     std::vector<std::vector<int64_t>> fixed;
     std::vector<int64_t> rhs;
     conditions(j, fixed, rhs);
-    std::optional<AffineSpaceModP> sp = AffineSolutionsModPI64(fixed, rhs, m, p);
+    std::optional<AffineSpaceModP> sp = AffineSolutionsModP(
+        ModMatrixOfSignedRowsI64(fixed, m, pu), ModVectorOfSignedI64(rhs, pu), pu);
     if (!sp) {
       return {};
     }
@@ -2137,7 +2150,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
   auto encode = [&](std::vector<int64_t> const &x) -> size_t {
     size_t idx = 0;
     for (size_t a = m; a-- > 0;) {
-      idx = idx * static_cast<size_t>(p) + static_cast<size_t>(x[a]);
+      idx = idx * p_sz + UniversalScalarConversion<size_t, int64_t>(x[a]);
     }
     return idx;
   };
@@ -2225,7 +2238,8 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
     std::vector<std::vector<int64_t>> fixed;
     std::vector<int64_t> rhs;
     conditions(i, fixed, rhs);
-    std::optional<AffineSpaceModP> sp = AffineSolutionsModPI64(fixed, rhs, m, p);
+    std::optional<AffineSpaceModP> sp = AffineSolutionsModP(
+        ModMatrixOfSignedRowsI64(fixed, m, pu), ModVectorOfSignedI64(rhs, pu), pu);
     if (!sp) {
 #ifdef DEBUG_MULTIPLICITY_LOCAL_FACTOR
       std::cerr << "MULT_FACTOR: generators stop: no admissible image of e_i, n_node=" << n_node << "\n";
@@ -2312,11 +2326,12 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
     // the basis vectors of the layer that lift, and those that do not
     std::vector<ModRowsI64> lifts;
     std::vector<size_t> lifted, failed;
-    for (size_t i0 = 0; i0 < sp->ker.size(); i0++) {
-      std::vector<int64_t> coef(sp->ker.size(), 0);
+    size_t const dim_sp = AffineSpaceDimModP(*sp);
+    for (size_t i0 = 0; i0 < dim_sp; i0++) {
+      ModVector coef(dim_sp, 0);
       coef[i0] = 1;
       ModRowsI64 g = LiftAffineElement(Id, *sp, coef, p, pj);
-      std::optional<ModRowsI64> lf = lift_path(g, j + 1, pj * p);
+      std::optional<ModRowsI64> lf = lift_path(g, j + 1, CheckedMul<int64_t>(pj, p));
       if (over) {
         return {};
       }
@@ -2329,13 +2344,13 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
     }
     bool all = failed.empty();
 #ifdef DEBUG_MULTIPLICITY_LOCAL_FACTOR
-    std::cerr << "MULT_FACTOR: layer " << j << " dim " << sp->ker.size()
+    std::cerr << "MULT_FACTOR: layer " << j << " dim " << dim_sp
               << " lifted " << lifted.size() << " failed " << failed.size()
               << "\n";
 #endif
     if (all) {
       gens.insert(gens.end(), lifts.begin(), lifts.end());
-      ord.layer_exp += sp->ker.size();
+      ord.layer_exp += dim_sp;
     } else {
       // the liftable subspace V contains the basis vectors that lift. The
       // failed ones f are taken in turn with a list T of failed vectors
@@ -2344,19 +2359,19 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
       // it. Then W = V + span(T) with T independent modulo V, so V is
       // spanned by the elements found, at the cost of at most |failed|
       // p^{codim V} lifts.
-      size_t dim = sp->ker.size();
-      ModRowsI64 liftable_coefs;
+      size_t dim = dim_sp;
+      ModMatrix liftable_coefs;
       std::vector<ModRowsI64> liftable_elts = lifts;
       for (size_t i0 : lifted) {
-        std::vector<int64_t> coef(dim, 0);
+        ModVector coef(dim, 0);
         coef[i0] = 1;
-        liftable_coefs.push_back(coef);
+        AppendModRow(liftable_coefs, coef);
       }
-      ModRowsI64 reps;
+      std::vector<ModVector> reps;
       for (size_t i0 : failed) {
         size_t n_el = 1;
         for (size_t i = 0; i < reps.size(); i++) {
-          n_el *= static_cast<size_t>(p);
+          n_el *= p_sz;
           if (n_el > bounds.max_layer_tries) {
 #ifdef DEBUG_MULTIPLICITY_LOCAL_FACTOR
             std::cerr << "MULT_FACTOR: generators stop: layer too large, n_node=" << n_node << "\n";
@@ -2366,14 +2381,12 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
         }
         bool in_v = false;
         for (size_t s2 = 0; s2 < n_el && !in_v; s2++) {
-          std::vector<int64_t> coef(dim, 0);
+          ModVector coef(dim, 0);
           coef[i0] = 1;
-          size_t tt = s2;
+          ModVector const a = DigitsModP(s2, reps.size(), pu);
           for (size_t i = 0; i < reps.size(); i++) {
-            int64_t a = static_cast<int64_t>(tt % static_cast<size_t>(p));
-            tt /= static_cast<size_t>(p);
             for (size_t v = 0; v < dim; v++) {
-              coef[v] = ResModI64(coef[v] + ResMulI64(a, reps[i][v], p), p);
+              coef[v] = ResAdd(coef[v], ResMul(a[i], reps[i][v], pu), pu);
             }
           }
           if (s2 == 0) {
@@ -2381,24 +2394,25 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
             continue;
           }
           ModRowsI64 g = LiftAffineElement(Id, *sp, coef, p, pj);
-          std::optional<ModRowsI64> lf = lift_path(g, j + 1, pj * p);
+          std::optional<ModRowsI64> lf = lift_path(g, j + 1, CheckedMul<int64_t>(pj, p));
           if (over) {
             return {};
           }
           if (lf) {
-            liftable_coefs.push_back(coef);
+            AppendModRow(liftable_coefs, coef);
             liftable_elts.push_back(*lf);
             in_v = true;
           }
         }
         if (!in_v) {
-          std::vector<int64_t> coef(dim, 0);
+          ModVector coef(dim, 0);
           coef[i0] = 1;
           reps.push_back(coef);
         }
       }
 #ifdef SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR
-      if (RankModPrimeI64(liftable_coefs, p) != liftable_coefs.size()) {
+      if (RankModPrime(liftable_coefs, pu) !=
+          UniversalScalarConversion<size_t, Eigen::Index>(liftable_coefs.rows())) {
         std::cerr << "MULT_FACTOR: the layer elements found are dependent\n";
         throw TerminalException{1};
       }
@@ -2408,9 +2422,9 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
                 << reps.size() << "\n";
 #endif
       gens.insert(gens.end(), liftable_elts.begin(), liftable_elts.end());
-      ord.layer_exp += liftable_coefs.size();
+      ord.layer_exp += UniversalScalarConversion<size_t, Eigen::Index>(liftable_coefs.rows());
     }
-    pj *= p;
+    pj = CheckedMul<int64_t>(pj, p);
   }
   if (order) {
     *order = ord;
@@ -2465,7 +2479,7 @@ inline void LocalImageCheck(ModRowsI64 const &A,
     }
   }
   for (size_t i = 0; i < ord.layer_exp; i++) {
-    n_gen *= static_cast<uint64_t>(p);
+    n_gen *= UniversalScalarConversion<uint64_t, int64_t>(p);
     if (n_gen > max_listed) {
       return;
     }
@@ -2595,7 +2609,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsSear
           }
         }
       }
-      A2[a][b] = ResModI64(static_cast<int64_t>(sacc), pW);
+      A2[a][b] = ResModInt128I64(sacc, pW);
     }
   }
   ModRowsI64 Be2 = ModRowsProductI64(ModRowsProductI64(Pinv, Be, pW),
@@ -2691,6 +2705,8 @@ LocalStabilizerImage(ModRowsI64 const &A_in, std::vector<ModRowsI64> const &basi
                      Tint const &p_T, int c, int e,
                      MultiplicityFactorBounds const &bounds) {
   int64_t const p = ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(p_T));
+  T_residue const pu = ResModulusI64(p);
+  size_t const p_sz = UniversalScalarConversion<size_t, int64_t>(p);
   // A and the basis of Lambda, exact or modulo p^{K+1}: a solution is kept
   // by its coordinates in the basis, so that it stays in Lambda (the
   // entrywise reduction of an element of Lambda need not be in Lambda, and
@@ -2775,28 +2791,19 @@ LocalStabilizerImage(ModRowsI64 const &A_in, std::vector<ModRowsI64> const &basi
     return E;
   };
   auto mod_p = [&](__int128 v) -> int64_t {
-    __int128 r = v % p;
-    if (r < 0) {
-      r += p;
-    }
-    return static_cast<int64_t>(r);
+    return ResModInt128I64(v, p);
   };
   // level 1: all x in {0, ..., p-1}^dim
   size_t n_x = 1;
   for (size_t i = 0; i < dim; i++) {
-    n_x *= static_cast<size_t>(p);
+    n_x *= p_sz;
     if (n_x > bounds.max_listing) {
       return {};
     }
   }
   std::vector<Coord> level;
   for (size_t u = 0; u < n_x; u++) {
-    Coord x(dim);
-    size_t tt = u;
-    for (size_t i = 0; i < dim; i++) {
-      x[i] = static_cast<int64_t>(tt % static_cast<size_t>(p));
-      tt /= static_cast<size_t>(p);
-    }
+    Coord x = SignedOfModVector(DigitsModP(u, dim, pu));
     std::vector<std::vector<__int128>> g = matrix_of(x);
     std::vector<std::vector<__int128>> E = error(g);
     bool ok = true;
@@ -2825,7 +2832,7 @@ LocalStabilizerImage(ModRowsI64 const &A_in, std::vector<ModRowsI64> const &basi
   }
   // the lifts x + p^j y, y modulo p solving the linear system
   auto lifts = [&](Coord const &x, int64_t pj) -> std::vector<Coord> {
-    int64_t pj1 = pj * p;
+    int64_t pj1 = CheckedMul<int64_t>(pj, p);
     std::vector<std::vector<__int128>> g = matrix_of(x);
     std::vector<std::vector<__int128>> E = error(g);
     std::vector<std::vector<int64_t>> gA(m, std::vector<int64_t>(m, 0));
@@ -2863,25 +2870,20 @@ LocalStabilizerImage(ModRowsI64 const &A_in, std::vector<ModRowsI64> const &basi
         }
 #endif
         coef.push_back(row);
-        rhs.push_back(ResModI64(-static_cast<int64_t>(r / pj), p));
+        // r / pj is in [0, p)
+        rhs.push_back(ResModI64(-ResModInt128I64(r / pj, p), p));
       }
     }
-    std::optional<AffineSpaceModP> sp = AffineSolutionsModPI64(coef, rhs, dim, p);
+    std::optional<AffineSpaceModP> sp = AffineSolutionsModP(
+        ModMatrixOfSignedRowsI64(coef, dim, pu), ModVectorOfSignedI64(rhs, pu), pu);
     if (!sp) {
       return {};
     }
-    size_t n_sol = CheckedPow<size_t>(static_cast<size_t>(p), sp->ker.size());
+    size_t n_sol = CheckedPow<size_t>(p_sz, UniversalScalarConversion<int, size_t>(AffineSpaceDimModP(*sp)));
     std::vector<Coord> res;
     for (size_t u = 0; u < n_sol; u++) {
-      Coord y = sp->part;
-      size_t tt = u;
-      for (auto const &kv : sp->ker) {
-        int64_t cc = static_cast<int64_t>(tt % static_cast<size_t>(p));
-        tt /= static_cast<size_t>(p);
-        for (size_t i = 0; i < dim; i++) {
-          y[i] = ResModI64(y[i] + ResMulI64(cc, kv[i], p), p);
-        }
-      }
+      Coord y = SignedOfModVector(
+          AffineSpacePointModP(*sp, DigitsModP(u, AffineSpaceDimModP(*sp), pu), pu));
       Coord x2 = x;
       for (size_t i = 0; i < dim; i++) {
         x2[i] = x[i] + pj * y[i];
@@ -2901,7 +2903,7 @@ LocalStabilizerImage(ModRowsI64 const &A_in, std::vector<ModRowsI64> const &basi
       }
     }
     level = std::move(next);
-    pj *= p;
+    pj = CheckedMul<int64_t>(pj, p);
   }
   std::function<bool(Coord const &, int, int64_t)> liftable =
       [&](Coord const &x, int j, int64_t pj_loc) -> bool {
@@ -2909,7 +2911,7 @@ LocalStabilizerImage(ModRowsI64 const &A_in, std::vector<ModRowsI64> const &basi
       return true;
     }
     for (auto const &x2 : lifts(x, pj_loc)) {
-      if (liftable(x2, j + 1, pj_loc * p)) {
+      if (liftable(x2, j + 1, CheckedMul<int64_t>(pj_loc, p))) {
         return true;
       }
     }
@@ -2922,7 +2924,7 @@ LocalStabilizerImage(ModRowsI64 const &A_in, std::vector<ModRowsI64> const &basi
       ModRowsI64 gm(m, std::vector<int64_t>(m));
       for (size_t a = 0; a < m; a++) {
         for (size_t b = 0; b < m; b++) {
-          gm[a][b] = static_cast<int64_t>(g[a][b]);
+          gm[a][b] = CheckedInt64OfInt128(g[a][b]);
         }
       }
       res.push_back(gm);

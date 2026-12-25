@@ -25,10 +25,10 @@
 // a monic integral polynomial are integers.
 template <typename Tint>
 inline std::vector<Tint> PowerTraces(PolyZ<Tint> const &f, int kmax) {
-  int deg = static_cast<int>(f.size()) - 1;
+  int deg = UniversalScalarConversion<int, size_t>(f.size()) - 1;
   // f = x^deg + c_{deg-1} x^{deg-1} + ... + c_0
   std::vector<Tint> p(kmax + 1, Tint(0));
-  p[0] = deg;
+  p[0] = UniversalScalarConversion<Tint, int>(deg);
   for (int k = 1; k <= kmax; k++) {
     Tint s(0);
     // Newton: p_k + c_{deg-1} p_{k-1} + ... = -k c_{deg-k} for k <= deg
@@ -36,7 +36,7 @@ inline std::vector<Tint> PowerTraces(PolyZ<Tint> const &f, int kmax) {
       s += f[deg - i] * p[k - i];
     }
     if (k <= deg) {
-      s += Tint(k) * f[deg - k];
+      s += UniversalScalarConversion<Tint, int>(k) * f[deg - k];
     }
     p[k] = -s;
   }
@@ -47,7 +47,7 @@ inline std::vector<Tint> PowerTraces(PolyZ<Tint> const &f, int kmax) {
 // for 0 <= a, b < deg f, of determinant disc(f).
 template <typename Tint>
 inline MyMatrix<Tint> PowerTraceMatrix(PolyZ<Tint> const &f) {
-  int deg = static_cast<int>(f.size()) - 1;
+  int deg = UniversalScalarConversion<int, size_t>(f.size()) - 1;
   std::vector<Tint> pt = PowerTraces(f, 2 * deg);
   MyMatrix<Tint> M(deg, deg);
   for (int a = 0; a < deg; a++) {

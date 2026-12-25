@@ -12,6 +12,7 @@
 #include "LocalSymbol.h"
 #include "ClassicLLL.h"
 #include "MAT_MatrixInt.h"
+#include "COMB_Combinatorics.h"
 #include <algorithm>
 #include <array>
 #include <functional>
@@ -182,7 +183,7 @@ std::string GenusSymbolString(GenusSymbol<Tint> const &s) {
       inner += comp(two, s.sym2[k].scale, s.sym2[k].rank, s.sym2[k].sign);
       oddity += s.sym2[k].oddity;
     }
-    oddity = static_cast<int>(ResModSigned(oddity, 8));
+    oddity = UniversalScalarConversion<int, T_residue>(ResModSigned(oddity, 8));
     if (j == i + 1) {
       str += inner + "_{" + std::to_string(oddity) + "}";
     } else {
@@ -329,7 +330,7 @@ bool GenusSymbolOddityFormula(GenusSymbol<Tint> const &s) {
     }
   }
   for (auto const &[p, comps] : s.sym_odd) {
-    int p8 = static_cast<int>(ResModOf(p, T_residue(8)));
+    int p8 = UniversalScalarConversion<int, T_residue>(ResModOf(p, T_residue(8)));
     for (auto const &c : comps) {
       // p^k modulo 8
       int pk = (c.scale % 2 == 0) ? 1 : p8;
@@ -420,33 +421,34 @@ inline std::optional<std::vector<int>> OddUnitDiagonal(int r, int sign,
 template <typename T>
 MyMatrix<T> TwoAdicLocalGram(std::vector<TwoAdicComponent> const &sym2,
                              int n) {
-  size_t r = sym2.size();
-  // per component, the possible (sign, oddity)
-  std::vector<std::vector<std::pair<int, int>>> options(r);
-  for (size_t i = 0; i < r; i++) {
+  // per component, its variants of possible (sign, oddity)
+  std::vector<std::vector<TwoAdicComponent>> options;
+  std::vector<int> sizes;
+  for (TwoAdicComponent const &c : sym2) {
+    std::vector<TwoAdicComponent> opt;
     for (int sign : {1, -1}) {
-      if (sym2[i].type == 0) {
-        options[i].push_back({sign, 0});
+      TwoAdicComponent v = c;
+      v.sign = sign;
+      if (c.type == 0) {
+        v.oddity = 0;
+        opt.push_back(v);
         continue;
       }
       for (int t = 0; t < 8; t++) {
-        if (OddUnitDiagonal(sym2[i].rank, sign, t)) {
-          options[i].push_back({sign, t});
+        if (OddUnitDiagonal(c.rank, sign, t)) {
+          v.oddity = t;
+          opt.push_back(v);
         }
       }
     }
+    sizes.push_back(UniversalScalarConversion<int, size_t>(opt.size()));
+    options.push_back(std::move(opt));
   }
-  std::vector<size_t> choice(r, 0);
-#ifdef SANITY_CHECK_GENUS_SYMBOL
-  // a safety net: a valid symbol is reached long before
-  size_t const max_tried = 4000000;
-  size_t n_tried = 0;
-#endif
-  while (true) {
-    std::vector<TwoAdicComponent> raw = sym2;
-    for (size_t i = 0; i < r; i++) {
-      raw[i].sign = options[i][choice[i]].first;
-      raw[i].oddity = options[i][choice[i]].second;
+  BlockIterationMultiple BlIter(sizes);
+  for (std::vector<int> const &choice : BlIter) {
+    std::vector<TwoAdicComponent> raw;
+    for (size_t i = 0; i < options.size(); i++) {
+      raw.push_back(options[i][choice[i]]);
     }
     if (CanonicalTwoAdicReduction(raw) == sym2) {
       MyMatrix<T> G = ZeroMatrix<T>(n, n);
@@ -456,7 +458,7 @@ MyMatrix<T> TwoAdicLocalGram(std::vector<TwoAdicComponent> const &sym2,
         if (c.type == 1) {
           std::vector<int> units = *OddUnitDiagonal(c.rank, c.sign, c.oddity);
           for (int i = 0; i < c.rank; i++) {
-            G(pos + i, pos + i) = q * T(units[i]);
+            G(pos + i, pos + i) = q * UniversalScalarConversion<T, int>(units[i]);
           }
         } else {
           // H = [[0, 1], [1, 0]] (sign +1), V = [[2, 1], [1, 2]] (sign -1)
@@ -473,24 +475,6 @@ MyMatrix<T> TwoAdicLocalGram(std::vector<TwoAdicComponent> const &sym2,
       }
       return G;
     }
-    size_t i = 0;
-    while (i < r) {
-      choice[i]++;
-      if (choice[i] < options[i].size()) {
-        break;
-      }
-      choice[i] = 0;
-      i++;
-    }
-    if (i == r) {
-      break;
-    }
-#ifdef SANITY_CHECK_GENUS_SYMBOL
-    n_tried++;
-    if (n_tried > max_tried) {
-      break;
-    }
-#endif
   }
 #ifdef SANITY_CHECK_GENUS_SYMBOL
   std::cerr << "GSYM: no 2-adic lattice has the 2-adic symbol of the genus\n";
@@ -570,8 +554,7 @@ int HasseInvariantDiagonal(std::vector<T> const &diag, Tint const &p) {
   (d) for n = 1, (x, d x) for n = 2, (1, ..., 1, x, y, d x y) for n >= 3,
   with squarefree x, y found by search. The invariants at a prime outside
   those of 2 d x y are 1 since all the entries are units there. The search
-  ends when the product formula holds (Conway-Sloane, Chapter 15, 7.7); the
-  bounds on x and x + y are a safety net, under SANITY_CHECK_GENUS_SYMBOL.
+  ends when the product formula holds (Conway-Sloane, Chapter 15, 7.7).
  */
 template <typename T, typename Tint>
 std::vector<T> RationalDiagonalWithInvariants(int n, Tint const &d,
@@ -602,37 +585,31 @@ std::vector<T> RationalDiagonalWithInvariants(int n, Tint const &d,
       return diag;
     }
   } else if (n == 2) {
-    for (int x = 1;; x++) {
-#ifdef SANITY_CHECK_GENUS_SYMBOL
-      if (x > 1000000) {
-        break;
-      }
-#endif
-      if (!IsSquareFree(int64_t(x))) {
+    // ends: x exists by Dirichlet's theorem once the oddity formula holds
+    for (Tint x(1);; x++) {
+      if (!IsSquareFree(x)) {
         continue;
       }
-      T x_T(x);
+      T x_T = UniversalScalarConversion<T, Tint>(x);
       std::vector<T> diag{x_T, d_T * x_T};
-      if (matches(diag, PrimeDivisors(Tint(x)))) {
+      if (matches(diag, PrimeDivisors(x))) {
         return diag;
       }
     }
   } else {
-    for (int sum = 2;; sum++) {
-#ifdef SANITY_CHECK_GENUS_SYMBOL
-      if (sum > 4000) {
-        break;
-      }
-#endif
-      for (int x = 1; x < sum; x++) {
-        int y = sum - x;
-        if (!IsSquareFree(int64_t(x)) || !IsSquareFree(int64_t(y))) {
+    // ends: a positive form of rank >= 4 represents 1 (Hasse-Minkowski),
+    // and one of rank 3 and determinant d is <x, y, d x y>, x, y square-free
+    for (Tint sum(2);; sum++) {
+      for (Tint x(1); x < sum; x++) {
+        Tint y = sum - x;
+        if (!IsSquareFree(x) || !IsSquareFree(y)) {
           continue;
         }
-        T x_T(x), y_T(y);
+        T x_T = UniversalScalarConversion<T, Tint>(x);
+        T y_T = UniversalScalarConversion<T, Tint>(y);
         std::vector<T> three{x_T, y_T, d_T * x_T * y_T};
-        std::vector<Tint> extra = PrimeDivisors(Tint(x));
-        for (Tint const &q : PrimeDivisors(Tint(y))) {
+        std::vector<Tint> extra = PrimeDivisors(x);
+        for (Tint const &q : PrimeDivisors(y)) {
           extra.push_back(q);
         }
         if (matches(three, extra)) {
@@ -644,8 +621,10 @@ std::vector<T> RationalDiagonalWithInvariants(int n, Tint const &d,
     }
   }
 #ifdef SANITY_CHECK_GENUS_SYMBOL
-  std::cerr << "GSYM: no rational quadratic form has the invariants of the "
-               "genus (the oddity formula fails?)\n";
+  // only n == 1 gets here: the invariants of the genus are not those of
+  // <d>, the oddity formula failing
+  std::cerr << "GSYM: no rational quadratic form with the invariants of the "
+               "genus\n";
   throw TerminalException{1};
 #endif
   __builtin_unreachable();
@@ -1235,7 +1214,7 @@ SymbolLattice<T> DescendToLocalSymbol(SymbolLattice<T> const &L,
       scales.push_back(e);
     }
   }
-  int steps = static_cast<int>(chain.size()) - 1;
+  int steps = UniversalScalarConversion<int, size_t>(chain.size()) - 1;
 #ifdef SANITY_CHECK_GENUS_SYMBOL
   int v_target = PadicFromRational<T, Tint>(DeterminantMat(Gp), p).val;
   int v0 = v_target - 2 * steps;
@@ -1492,7 +1471,7 @@ std::vector<GenusSymbol<Tint>> EnumerateGenusSymbols(int n, Tint const &d, bool 
     std::vector<int> present;
     for (size_t k = 0; k < comp.size(); k++) {
       if (comp[k] > 0) {
-        present.push_back(static_cast<int>(k));
+        present.push_back(UniversalScalarConversion<int, size_t>(k));
       }
     }
     return present;
@@ -1502,7 +1481,7 @@ std::vector<GenusSymbol<Tint>> EnumerateGenusSymbols(int n, Tint const &d, bool 
   std::vector<std::vector<std::vector<LocalJordanBlock>>> local_odd;
   int v2 = 0;
   for (auto const &[p, mult] : fac) {
-    int v = static_cast<int>(mult);
+    int v = UniversalScalarConversion<int, size_t>(mult);
     if (p == 2) {
       v2 = v;
       continue;
@@ -1538,21 +1517,22 @@ std::vector<GenusSymbol<Tint>> EnumerateGenusSymbols(int n, Tint const &d, bool 
     if (!even && comp[0] == 0) {
       continue;
     }
-    std::vector<std::vector<std::array<int, 3>>> options;
+    std::vector<std::vector<TwoAdicComponent>> options;
+    std::vector<int> sizes;
     bool ok = true;
     for (int k : present) {
-      std::vector<std::array<int, 3>> opt;
+      std::vector<TwoAdicComponent> opt;
       int nk = comp[k];
       if (nk % 2 == 0 && (k > 0 || even)) {
-        opt.push_back({1, 0, 0});
-        opt.push_back({-1, 0, 0});
+        opt.push_back({k, nk, 1, 0, 0});
+        opt.push_back({k, nk, -1, 0, 0});
       }
       if (k > 0 || !even) {
         std::array<std::array<bool, 8>, 2> pr = OddTwoAdicPairs(nk);
         for (int e = 0; e < 2; e++) {
           for (int t = 0; t < 8; t++) {
             if (pr[e][t]) {
-              opt.push_back({e == 1 ? 1 : -1, 1, t});
+              opt.push_back({k, nk, e == 1 ? 1 : -1, 1, t});
             }
           }
         }
@@ -1561,32 +1541,23 @@ std::vector<GenusSymbol<Tint>> EnumerateGenusSymbols(int n, Tint const &d, bool 
         ok = false;
         break;
       }
-      options.push_back(opt);
+      sizes.push_back(UniversalScalarConversion<int, size_t>(opt.size()));
+      options.push_back(std::move(opt));
     }
     if (!ok) {
       continue;
     }
-    std::vector<size_t> idx(present.size(), 0);
-    while (true) {
+    BlockIterationMultiple BlIter(sizes);
+    for (std::vector<int> const &idx : BlIter) {
       std::vector<TwoAdicComponent> raw;
       int prod = 1;
-      for (size_t i = 0; i < present.size(); i++) {
-        auto const &o = options[i][idx[i]];
-        raw.push_back({present[i], comp[present[i]], o[0], o[1], o[2]});
-        prod *= o[0];
+      for (size_t i = 0; i < options.size(); i++) {
+        raw.push_back(options[i][idx[i]]);
+        prod *= raw.back().sign;
       }
       if (prod == sign2) {
         local2.insert(CanonicalTwoAdicReduction(raw));
       }
-      size_t i = 0;
-      while (i < idx.size() && idx[i] + 1 == options[i].size()) {
-        idx[i] = 0;
-        i++;
-      }
-      if (i == idx.size()) {
-        break;
-      }
-      idx[i]++;
     }
   }
   // the products of the local symbols with the oddity formula
@@ -1595,10 +1566,13 @@ std::vector<GenusSymbol<Tint>> EnumerateGenusSymbols(int n, Tint const &d, bool 
       return res;
     }
   }
-  std::vector<size_t> idx(odd_primes.size(), 0);
+  std::vector<int> sizes_odd;
+  for (auto const &l : local_odd) {
+    sizes_odd.push_back(UniversalScalarConversion<int, size_t>(l.size()));
+  }
+  BlockIterationMultiple BlIterOdd(sizes_odd);
   for (auto const &s2 : local2) {
-    std::fill(idx.begin(), idx.end(), 0);
-    while (true) {
+    for (std::vector<int> const &idx : BlIterOdd) {
       GenusSymbol<Tint> g;
       g.rank = n;
       g.even = even;
@@ -1609,15 +1583,6 @@ std::vector<GenusSymbol<Tint>> EnumerateGenusSymbols(int n, Tint const &d, bool 
       if (GenusSymbolOddityFormula(g)) {
         res.push_back(g);
       }
-      size_t i = 0;
-      while (i < idx.size() && idx[i] + 1 == local_odd[i].size()) {
-        idx[i] = 0;
-        i++;
-      }
-      if (i == idx.size()) {
-        break;
-      }
-      idx[i]++;
     }
   }
   return res;

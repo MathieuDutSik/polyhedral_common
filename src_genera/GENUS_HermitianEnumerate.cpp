@@ -164,7 +164,13 @@ void process(FullNamelist const &eFull) {
                  "lattice needs a CM field with its complex conjugation\n";
     throw TerminalException{1};
   }
-  HermSeed<T, Tint> seed = HermSeedFromSymbol<T, Tint>(ord, symbol, std::cerr);
+  std::optional<HermSeed<T, Tint>> opt_seed =
+      HermSeedFromSymbol<T, Tint>(ord, symbol, error, std::cerr);
+  if (!opt_seed) {
+    std::cerr << "GENUS_HermitianEnumerate: GenusSymbol: " << error << "\n";
+    throw TerminalException{1};
+  }
+  HermSeed<T, Tint> const &seed = *opt_seed;
   std::cerr << "GENUS_HermitianEnumerate: seed of " << symbol << " built\n";
   // the mass (MassOrderLattice.h): exact over an abelian field, else from
   // the exact zeta values of K_0 and the numerical L-values of

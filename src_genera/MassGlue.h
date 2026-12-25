@@ -56,7 +56,7 @@ struct PrimaryQuadModule {
   size_t size() const {
     size_t s = 1;
     for (int64_t o : ord) {
-      size_t uo = static_cast<size_t>(o);
+      size_t uo = UniversalScalarConversion<size_t, int64_t>(o);
       if (uo != 0 && s > std::numeric_limits<size_t>::max() / uo) {
         return std::numeric_limits<size_t>::max();
       }
@@ -201,7 +201,7 @@ PrimaryQuadModule BuildPrimaryQuadModule(IsometryComponent<T> const &comp,
       std::cerr << "GLUE: the modulus 2 * " << qe << " exceeds 2^63\n";
       throw TerminalException{1};
     }
-    M.index.push_back(static_cast<int>(i));
+    M.index.push_back(UniversalScalarConversion<int, size_t>(i));
     M.ord.push_back(qe);
     M.tinv.push_back(ResInvI64(order_residue(t, qe), qe));
     M.N = std::max(M.N, qe);
@@ -584,7 +584,7 @@ GlueOrbitGraph(Tint const &q, std::vector<PrimaryQuadModule> const &mods,
   std::vector<std::pair<int, size_t>> vert;
   for (size_t s = 0; s < t; s++) {
     for (size_t i = 0; i < elts[s].size(); i++) {
-      vert.push_back({static_cast<int>(s), i});
+      vert.push_back({UniversalScalarConversion<int, size_t>(s), i});
     }
   }
   size_t n_mod = vert.size();
@@ -799,7 +799,7 @@ std::vector<MyMatrix<Tint>> IntegralCommutant(IsometryComponent<T> const &comp) 
   ListX.insert(ListX.end(), comp.extra_sigma.begin(), comp.extra_sigma.end());
   std::vector<MyMatrix<Tint>> res;
   for (auto const &Y :
-       IntegralCommutant<T, Tint>(ListX, static_cast<int>(comp.gram.rows()))) {
+       IntegralCommutant<T, Tint>(ListX, UniversalScalarConversion<int, Eigen::Index>(comp.gram.rows()))) {
     res.push_back(UniversalMatrixConversion<Tint, T>(Y));
   }
   return res;
@@ -823,12 +823,12 @@ std::vector<MyMatrix<Tint>> CayleyLocalElements(IsometryComponent<T> const &comp
   MyMatrix<Tint> A = UniversalMatrixConversion<Tint, T>(comp.gram);
   // the skew part: x with sum x_i (Y_i A + A Y_i^T) = 0
   int n_eq = k * k;
-  MyMatrix<Tint> Eq(static_cast<int>(dim), n_eq);
+  MyMatrix<Tint> Eq(UniversalScalarConversion<int, size_t>(dim), n_eq);
   for (size_t i = 0; i < dim; i++) {
     MyMatrix<Tint> Z = ListComm[i] * A + A * ListComm[i].transpose();
     for (int u = 0; u < k; u++) {
       for (int v = 0; v < k; v++) {
-        Eq(static_cast<int>(i), u * k + v) = Z(u, v);
+        Eq(UniversalScalarConversion<int, size_t>(i), u * k + v) = Z(u, v);
       }
     }
   }
@@ -837,7 +837,7 @@ std::vector<MyMatrix<Tint>> CayleyLocalElements(IsometryComponent<T> const &comp
   for (int r = 0; r < ker.rows(); r++) {
     MyMatrix<Tint> Y = ZeroMatrix<Tint>(k, k);
     for (size_t i = 0; i < dim; i++) {
-      Tint coef = ker(r, static_cast<int>(i));
+      Tint coef = ker(r, UniversalScalarConversion<int, size_t>(i));
       if (coef != 0) {
         MyMatrix<Tint> term = ListComm[i] * coef;
         Y += term;
@@ -855,14 +855,14 @@ std::vector<MyMatrix<Tint>> CayleyLocalElements(IsometryComponent<T> const &comp
   // a seed fixed by q and k
   std::mt19937_64 rng(UniversalScalarConversion<T_small_prime, Tint>(q) *
                           2654435761ULL +
-                      static_cast<uint64_t>(k));
+                      UniversalScalarConversion<uint64_t, int>(k));
   MyMatrix<Tint> Id = IdentityMat<Tint>(k);
   for (size_t iter = 0; iter < 20 * count && res.size() < count; iter++) {
     MyMatrix<Tint> Y = ZeroMatrix<Tint>(k, k);
     for (auto const &S : ListSkew) {
       int coef = random_int(rng, -2, 2);
       if (coef != 0) {
-        MyMatrix<Tint> term = S * Tint(coef);
+        MyMatrix<Tint> term = S * UniversalScalarConversion<Tint, int>(coef);
         Y += term;
       }
     }
@@ -1130,7 +1130,7 @@ std::vector<MyMatrix<Tint>> LocalReflections(MyMatrix<T> const &A, Tint const &p
     MyVector<T> v(m);
     size_t t = u;
     for (int i = 0; i < m; i++) {
-      v(i) = T(static_cast<int>(t % 3) - 1);
+      v(i) = UniversalScalarConversion<T, int>(UniversalScalarConversion<int, size_t>(t % 3) - 1);
       t /= 3;
     }
     MyVector<T> Av = A * v;
@@ -1149,7 +1149,7 @@ std::vector<MyMatrix<Tint>> LocalReflections(MyMatrix<T> const &A, Tint const &p
     MyMatrix<Tint> h(m, m);
     for (int i = 0; i < m; i++) {
       for (int j = 0; j < m; j++) {
-        T val = T(i == j ? 1 : 0) - T(2) * Av(i) * v(j) / norm;
+        T val = ((i == j) ? T(1) : T(0)) - T(2) * Av(i) * v(j) / norm;
         h(i, j) = reduce(val);
       }
     }
@@ -1176,7 +1176,7 @@ ModuleSubgroupOrbitSize(PrimaryQuadModule const &M,
   auto encode = [&](ModuleElt const &x) -> size_t {
     size_t idx = 0;
     for (size_t i = r; i-- > 0;) {
-      idx = idx * static_cast<size_t>(M.ord[i]) + static_cast<size_t>(x[i]);
+      idx = idx * UniversalScalarConversion<size_t, int64_t>(M.ord[i]) + UniversalScalarConversion<size_t, int64_t>(x[i]);
     }
     return idx;
   };

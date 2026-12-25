@@ -75,7 +75,7 @@ template <typename Tint> int RemovePrimePower(Tint &x, Tint const &p) {
 // The vector space A: its coordinate primes, 2 first.
 template <typename Tint> struct SpinorSpace {
   std::vector<Tint> primes;
-  int dim() const { return static_cast<int>(primes.size()) + 1; }
+  int dim() const { return UniversalScalarConversion<int, size_t>(primes.size()) + 1; }
 };
 
 // The square class of the q-adic unit x as bits of A at the place q.
@@ -157,7 +157,7 @@ struct SpinorSubspace {
     return true;
   }
   bool contains(uint64_t x) const { return reduce(x) == 0; }
-  int rank() const { return static_cast<int>(basis.size()); }
+  int rank() const { return UniversalScalarConversion<int, size_t>(basis.size()); }
 };
 
 /*
@@ -172,7 +172,8 @@ std::vector<Tint> SpinorAutomorphousNumbers(GenusSymbol<Tint> const &s,
   int n = s.rank;
   std::vector<Tint> automorphs;
   auto count = [](std::vector<Tint> const &V, Tint const &x) -> int {
-    return static_cast<int>(std::count(V.begin(), V.end(), x));
+    return UniversalScalarConversion<int, std::ptrdiff_t>(
+        std::count(V.begin(), V.end(), x));
   };
   if (p != 2) {
     std::vector<LocalJordanBlock> const &comps = s.sym_odd.at(p);
@@ -220,7 +221,7 @@ std::vector<Tint> SpinorAutomorphousNumbers(GenusSymbol<Tint> const &s,
     if (i + 1 < n && G(i, i + 1) != 0) {
       Tint q = UniversalScalarConversion<Tint, T>(G(i, i + 1));
       for (int c : {1, 3, 5, 7}) {
-        II.push_back(Tint(2 * c) * q);
+        II.push_back(UniversalScalarConversion<Tint, int>(2 * c) * q);
       }
       i += 2;
     } else {
@@ -258,7 +259,7 @@ std::vector<Tint> SpinorAutomorphousNumbers(GenusSymbol<Tint> const &s,
     }
     if (dim >= 3) {
       for (int c : {1, 3, 5, 7}) {
-        automorphs.push_back(Tint(c));
+        automorphs.push_back(UniversalScalarConversion<Tint, int>(c));
       }
       break;
     }
@@ -277,7 +278,8 @@ std::vector<Tint> SpinorAutomorphousNumbers(GenusSymbol<Tint> const &s,
       int v = RemovePrimePower(ua, two) - RemovePrimePower(ub, two);
       // u = ua / ub mod 8
       // (ub is its own inverse modulo 8)
-      Tint u = ResInt(Tint(ua * ub), Tint(8));
+      Tint uab = ua * ub;
+      Tint u = ResInt(uab, Tint(8));
       if (v == 0 && u == 1) {
         automorphs.push_back(Tint(2));
       }
@@ -341,6 +343,10 @@ template <typename Tint> struct SpinorGenusData {
   }
 };
 
+// The bound on the random draws of GenusSpinorData, a safety net far beyond
+// what a correct run needs, the same with and without SANITY_CHECK.
+inline constexpr int GENUS_SPINOR_MAX_DRAWS = 1000000;
+
 /*
   The spinor kernels of the genus of the symbol s (rank >= 3). With the Gram
   matrix G of a lattice of the genus, the improper kernel too: a vector x
@@ -395,16 +401,11 @@ SpinorGenusData<Tint> GenusSpinorData(GenusSymbol<Tint> const &s,
   // coordinates may all miss one of the valuations. Such vectors exist, so
   // the search ends; the bound on the draws is a safety net.
   std::mt19937_64 gen(1);
-  for (int iter = 0;; iter++) {
-#ifdef SANITY_CHECK_GENUS_SPINOR
-    if (iter >= 1000000) {
-      break;
-    }
-#endif
+  for (int iter = 0; iter < GENUS_SPINOR_MAX_DRAWS; iter++) {
     int B = 2 + iter / 1000;
     MyVector<T> x(n);
     for (int i = 0; i < n; i++) {
-      x(i) = T(random_int(gen, -B, B));
+      x(i) = UniversalScalarConversion<T, int>(random_int(gen, -B, B));
     }
     T qT = x.dot(*G * x);
     if (qT == 0) {
@@ -447,11 +448,10 @@ SpinorGenusData<Tint> GenusSpinorData(GenusSymbol<Tint> const &s,
 #endif
     return data;
   }
-#ifdef SANITY_CHECK_GENUS_SPINOR
-  std::cerr << "GSPIN: no vector of the norm valuations found\n";
+  // the same bound with and without SANITY_CHECK: a case not done
+  std::cerr << "GSPIN: no vector of the norm valuations found in "
+            << GENUS_SPINOR_MAX_DRAWS << " draws\n";
   throw TerminalException{1};
-#endif
-  __builtin_unreachable();
 }
 
 // clang-format off

@@ -209,7 +209,8 @@ bool OrderLatticeIsUnimodularAt(OrderLattice<T, Tint> const &L, Tint const &ell)
       for (int j = 0; j < L.n(); j++) {
         // x is integral at ell iff ell does not divide its denominator
         T den = GetDenominator(H(i, j));
-        if (IsInteger(T(den / ell_frac))) {
+        T quot = den / ell_frac;
+        if (IsInteger(quot)) {
           return false;
         }
       }

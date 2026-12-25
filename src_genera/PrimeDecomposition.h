@@ -172,16 +172,16 @@ std::optional<SmallGeneratorCandidate<T>>
 SmallGeneratorOfCoefficients(std::vector<MyMatrix<T>> const &Omega,
                              std::vector<int> const &c) {
   using Tint = typename underlying_z_ring<T>::ring_type;
-  int deg = static_cast<int>(Omega.size());
+  int deg = UniversalScalarConversion<int, size_t>(Omega.size());
   int r = Omega[0].rows();
   MyMatrix<T> S = ZeroMatrix<T>(r, r);
   for (int i = 0; i < deg; i++) {
     if (c[i] != 0) {
-      S += Omega[i] * T(c[i]);
+      S += Omega[i] * UniversalScalarConversion<T, int>(c[i]);
     }
   }
   KrylovData<T> kd = KrylovMinimalPolynomial(S);
-  if (static_cast<int>(kd.minpoly.size()) != deg + 1) {
+  if (UniversalScalarConversion<int, size_t>(kd.minpoly.size()) != deg + 1) {
     return {};
   }
   PolyZ<Tint> f;
@@ -232,10 +232,10 @@ inline std::optional<LocalGenerator<T>>
 FindLocalGenerator(MyMatrix<T> const &B,
                    std::vector<MyMatrix<T>> const &Omega,
                    typename underlying_z_ring<T>::ring_type const &q) {
-  int deg = static_cast<int>(Omega.size());
+  int deg = UniversalScalarConversion<int, size_t>(Omega.size());
   int m = B.rows() / deg;
   // disc O_E = det(Tr(omega_i omega_j)), Tr_{E/Q} = Tr on X / m
-  int vdisc = RationalValuation(DeterminantMat(TraceGramMatrix(Omega, T(m))), q);
+  int vdisc = RationalValuation(DeterminantMat(TraceGramMatrix(Omega, UniversalScalarConversion<T, int>(m))), q);
   for (auto const &c :
        SmallCoefficientVectors(deg, LOCAL_GENERATOR_COEFF_BOUND)) {
     std::optional<SmallGeneratorCandidate<T>> opt =
@@ -305,7 +305,7 @@ inline MyMatrix<T> AbelianPrimeIdempotent(LocalGenerator<T> const &lg,
   MyMatrix<T> E = ZeroMatrix<T>(r, r);
   MyMatrix<T> pw = IdentityMat<T>(r);
   for (size_t k = 0; k < ez.size(); k++) {
-    E += pw * T(ez[k]);
+    E += pw * UniversalScalarConversion<T, Tint>(ez[k]);
     pw *= lg.S;
   }
   return E;
@@ -352,7 +352,7 @@ MakePrimeIdealLocal(LocalGenerator<T> const &lg, PolyQ const &g, int e,
                     Tq const &ell_in) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   PrimeIdealLocal<T> P;
-  int deg = static_cast<int>(lg.f.size()) - 1;
+  int deg = UniversalScalarConversion<int, size_t>(lg.f.size()) - 1;
   P.K = NumberFieldOfPolynomial<T>(lg.f, lg.conj);
   P.ell = UniversalScalarConversion<Tint, Tq>(ell_in);
   P.ell_u = UniversalScalarConversion<T_small_prime, Tint>(P.ell);
@@ -392,8 +392,9 @@ ClearDenominators(ElemE<T> const &x) {
     d = LCMpair(d, GetDenominator_z(c));
   }
   PolyZ<Tint> y;
+  T d_T = UniversalScalarConversion<T, Tint>(d);
   for (auto const &c : x) {
-    T t = c * T(d);
+    T t = c * d_T;
     y.push_back(GetNumerator_z(t));
   }
   return {std::move(y), std::move(d)};
@@ -419,7 +420,7 @@ inline int LocalVal(ElemE<T> const &x, PrimeIdealLocal<T> &P) {
     w = PolyZReduce(w, P.K.Phi, Q);
     ElemE<T> we(w.size());
     for (size_t i = 0; i < w.size(); i++) {
-      we[i] = T(w[i]);
+      we[i] = UniversalScalarConversion<T, Tint>(w[i]);
     }
     T det = DeterminantMat(EMulMatrix(we, P.K));
     Tint dn = GetNumerator_z(det);
@@ -675,7 +676,7 @@ inline constexpr size_t IRREDUCIBLE_OVER_Q_MAX_FACTORS = 20;
 
 template <typename T, typename Tint>
 bool IsIrreducibleOverQ(PolyZ<Tint> const &f, int n_prime = 10) {
-  int d = static_cast<int>(f.size()) - 1;
+  int d = UniversalScalarConversion<int, size_t>(f.size()) - 1;
 #ifdef SANITY_CHECK_PRIME_DECOMPOSITION
   if (d < 1 || f[d] != 1) {
     std::cerr << "PRIMEDEC: IsIrreducibleOverQ needs a monic polynomial of "
@@ -697,7 +698,7 @@ bool IsIrreducibleOverQ(PolyZ<Tint> const &f, int n_prime = 10) {
   }
   for (int i = 0; i < d; i++) {
     for (int j = 0; j < d; j++) {
-      Syl(d - 1 + i, i + j) = T(j + 1) * f_T[j + 1];
+      Syl(d - 1 + i, i + j) = UniversalScalarConversion<T, int>(j + 1) * f_T[j + 1];
     }
   }
   Tint res = UniversalScalarConversion<Tint, T>(DeterminantMat(Syl));
@@ -756,7 +757,7 @@ bool IsIrreducibleOverQ(PolyZ<Tint> const &f, int n_prime = 10) {
   }
   Tint norm1(0);
   for (auto const &c : f) {
-    norm1 += (c < 0) ? Tint(-c) : c;
+    norm1 += T_abs(c);
   }
   Tint bound = Tint(2) * MyPow<Tint>(Tint(2), d) * norm1;
   Tint pN = p_best;
@@ -772,7 +773,7 @@ bool IsIrreducibleOverQ(PolyZ<Tint> const &f, int n_prime = 10) {
   Tint half = QuoInt(pN, Tint(2));
   // whether the monic g of Z[x] divides f
   auto divides = [&](PolyZ<Tint> const &g) -> bool {
-    int m = static_cast<int>(g.size()) - 1;
+    int m = UniversalScalarConversion<int, size_t>(g.size()) - 1;
     if (f[0] != 0 && (g[0] == 0 || ResInt(f[0], g[0]) != 0)) {
       return false;
     }
@@ -862,7 +863,7 @@ PrimeLocalGenerators(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega
                      PrimeDecompositionData const &dK, bool cm) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   int e_ram = dK.e;
-  int deg = static_cast<int>(Omega.size());
+  int deg = UniversalScalarConversion<int, size_t>(Omega.size());
   int r = B.rows();
   int m = r / deg;
   int f_res = dK.f;
@@ -875,7 +876,7 @@ PrimeLocalGenerators(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega
   std::vector<PrimeLocalGenerator<T>> res;
   for (auto const &c :
        SmallCoefficientVectors(deg, PRIME_LOCAL_GENERATOR_COEFF_BOUND)) {
-    if (found.size() == static_cast<size_t>(dK.g)) {
+    if (found.size() == UniversalScalarConversion<size_t, int>(dK.g)) {
       break;
     }
     std::optional<SmallGeneratorCandidate<T>> opt =
@@ -896,7 +897,7 @@ PrimeLocalGenerators(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega
     std::vector<std::pair<PolyQ, int>> fac =
         FactorModQWithMultiplicity(PolyReduceSigned(f, q_u));
     for (auto const &[g, mult] : fac) {
-      if (mult != e_ram || static_cast<int>(g.size()) - 1 != f_res ||
+      if (mult != e_ram || UniversalScalarConversion<int, size_t>(g.size()) - 1 != f_res ||
           !DedekindMaximalAt<Tint>(f, fac, g, mult, q)) {
         continue;
       }
@@ -925,18 +926,18 @@ PrimeLocalGenerators(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega
             test(acc.rows() + t, j) = red(w(j));
           }
         }
-        if (RankModPrime(test, q_u) == static_cast<size_t>(test.rows())) {
+        if (RankModPrime(test, q_u) == UniversalScalarConversion<size_t, Eigen::Index>(test.rows())) {
           chosen.push_back(v);
           acc = test;
         }
       };
-      for (int k = 0; k < r && static_cast<int>(chosen.size()) < m; k++) {
+      for (int k = 0; k < r && UniversalScalarConversion<int, size_t>(chosen.size()) < m; k++) {
         MyVector<T> v = ZeroVector<T>(r);
         v(k) = 1;
         try_add(v);
       }
 #ifdef SANITY_CHECK_PRIME_DECOMPOSITION
-      if (static_cast<int>(chosen.size()) != m) {
+      if (UniversalScalarConversion<int, size_t>(chosen.size()) != m) {
         std::cerr << "PRIMEDEC: no local basis at a prime over the common "
                      "index divisor "
                   << q << "\n";
@@ -946,7 +947,7 @@ PrimeLocalGenerators(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega
       res.push_back({lg, g, e_ram, chosen});
     }
   }
-  if (found.size() != static_cast<size_t>(dK.g)) {
+  if (found.size() != UniversalScalarConversion<size_t, int>(dK.g)) {
     return {};
   }
   return res;

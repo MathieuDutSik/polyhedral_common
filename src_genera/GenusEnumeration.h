@@ -285,7 +285,8 @@ struct GenusEnumerationResult {
 // order. Through uint64_t, which every arithmetic converts from, size_t
 // being a distinct type on some platforms.
 template <typename Tout> Tout GenusCountAs(size_t n) {
-  return UniversalScalarConversion<Tout, uint64_t>(static_cast<uint64_t>(n));
+  return UniversalScalarConversion<Tout, uint64_t>(
+      UniversalScalarConversion<uint64_t, size_t>(n));
 }
 
 /*
@@ -336,10 +337,8 @@ std::optional<GenusNeighborLine<Tint>>
 GenusNeighborLineData(MyMatrix<Tint> const &G, ModVector const &v_line,
                       T_small_prime p) {
   int n = G.rows();
-  MyVector<Tint> v(n);
-  for (int i = 0; i < n; i++) {
-    v(i) = UniversalScalarConversion<Tint, T_residue>(v_line[i]);
-  }
+  MyVector<Tint> v = VectorFromStdVector(
+      UniversalStdVectorScalarConversion<Tint, T_residue>(v_line));
   // w = G v, the linear form y -> (y, v)
   MyVector<Tint> w = G * v;
   int jpiv = -1;
@@ -406,7 +405,7 @@ GenusNeighborKernel(MyMatrix<Tint> const &G, ModVector const &v_line,
     // correct v so that the valuation rises to at least e + 2, by
     // v - a p e_jpiv with (v, e_jpiv) = w(jpiv) a unit, see
     // GenusIsotropyCorrection
-    T_residue a = GenusIsotropyCorrection(nrm, Tint(w(jpiv)), p);
+    T_residue a = GenusIsotropyCorrection(nrm, w(jpiv), p);
     v(jpiv) -= UniversalScalarConversion<Tint, T_residue>(a) * p_T;
     w = G * v;
     nrm = v.dot(w);
@@ -1005,7 +1004,9 @@ struct GenusEnumerationState {
         if (n_iso_positive % 100 == 0) {
           os << "GENUS_ISO: tests=" << n_iso_test
              << " positive=" << n_iso_positive << " ratio="
-             << (double(n_iso_test) / double(n_iso_positive)) << "\n";
+             << (UniversalScalarConversion<double, size_t>(n_iso_test) /
+                 UniversalScalarConversion<double, size_t>(n_iso_positive))
+             << "\n";
         }
 #endif
         return {false, idx};
@@ -1209,9 +1210,10 @@ struct GenusEnumerationState {
               size_t i_prime) {
     GenusExpansionOrder kind = order.order;
     if (kind == GenusExpansionOrder::Mixed) {
-      size_t period =
-          static_cast<size_t>(order.mixed_deficit + order.mixed_aut);
-      kind = (n_pick % period < static_cast<size_t>(order.mixed_deficit))
+      size_t period = UniversalScalarConversion<size_t, int>(
+          order.mixed_deficit + order.mixed_aut);
+      kind = (n_pick % period <
+              UniversalScalarConversion<size_t, int>(order.mixed_deficit))
                  ? GenusExpansionOrder::Deficit
                  : GenusExpansionOrder::Aut;
     }
@@ -1614,9 +1616,10 @@ template <typename T, typename Tint>
 std::vector<Tint> GenusWalkPrimes(T const &det,
                                   GenusRandomWalkOptions<Tint> const &rw) {
   std::vector<Tint> res;
-  Tint p_before = (rw.walk_prime_min > Tint(3))
-                      ? Tint(rw.walk_prime_min - Tint(1))
-                      : Tint(2);
+  Tint p_before(2);
+  if (rw.walk_prime_min > Tint(3)) {
+    p_before = rw.walk_prime_min - Tint(1);
+  }
   for (Tint p = NextPrime(p_before); p <= rw.walk_prime_max; p = NextPrime(p)) {
     if (ResInt(det, UniversalScalarConversion<T, Tint>(p)) != T(0)) {
       res.push_back(p);
@@ -1687,9 +1690,11 @@ void GenusEnumerationRandomWalk(GenusEnumerationState<T, Tint, Tgroup> &state,
             ? MyMatrix<Tint>()
             : UniversalMatrixConversion<Tint, T>(state.ListGramWork[pos]);
     size_t log_order = GenusRandomWalkLogOrder(result.ListAutOrder[pos]);
+    // a heuristic count, not an exact quantity: hits_factor is a double
     size_t bound = std::max(
-        size_t(1), static_cast<size_t>(std::ceil(rw.hits_factor *
-                                                 static_cast<double>(log_order))));
+        size_t(1),
+        UniversalScalarConversion<size_t, double>(std::ceil(
+            rw.hits_factor * UniversalScalarConversion<double, size_t>(log_order))));
     size_t max_failed = rw.failed_draws_factor * log_order;
     size_t n_hit = 0;
     size_t n_failed = 0;
@@ -1961,7 +1966,9 @@ GenusEnumeration(std::vector<MyMatrix<T>> const &ListSeed,
   os << "GENUS_ISO: FINAL isometry_tests=" << state.n_iso_test
      << " positive=" << state.n_iso_positive << " tests_per_positive="
      << (state.n_iso_positive > 0
-             ? double(state.n_iso_test) / double(state.n_iso_positive)
+             ? UniversalScalarConversion<double, size_t>(state.n_iso_test) /
+                   UniversalScalarConversion<double, size_t>(
+                       state.n_iso_positive)
              : 0.0)
      << "\n";
 #endif

@@ -35,7 +35,7 @@ inline AdeType ParseAdeType(std::string const &name) {
       throw TerminalException{1};
     }
     char letter = comp[0];
-    int r = std::stoi(comp.substr(1));
+    int r = ParseCheckedScalar<int>(comp.substr(1), "the rank of the ADE component " + comp);
     bool valid = (letter == 'A' && r >= 1) || (letter == 'D' && r >= 4) ||
                  (letter == 'E' && r >= 6 && r <= 8);
     if (!valid) {

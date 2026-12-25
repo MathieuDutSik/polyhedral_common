@@ -25,7 +25,7 @@
 
 // The residue in [0, ell - 1] of an integer.
 template <typename Tint> int64_t order_residue(Tint const &x, int64_t const &ell) {
-  return ResToSigned(ResModOf(x, static_cast<T_residue>(ell)));
+  return ResToSigned(ResModOf(x, UniversalScalarConversion<T_residue, int64_t>(ell)));
 }
 
 // The residue modulo ell (a prime or not) of a rational whose denominator
@@ -39,9 +39,9 @@ template <typename T> int64_t order_residue_rat(T const &x, int64_t const &ell) 
     throw TerminalException{1};
   }
 #endif
-  T_residue ell_u = static_cast<T_residue>(ell);
-  T_residue inv = ResInv(static_cast<T_residue>(den), ell_u);
-  return ResToSigned(ResMul(static_cast<T_residue>(num), inv, ell_u));
+  T_residue ell_u = UniversalScalarConversion<T_residue, int64_t>(ell);
+  T_residue inv = ResInv(UniversalScalarConversion<T_residue, int64_t>(den), ell_u);
+  return ResToSigned(ResMul(UniversalScalarConversion<T_residue, int64_t>(num), inv, ell_u));
 }
 
 /*
@@ -67,13 +67,13 @@ inline void ResidueRowTimesMatrix(std::vector<Tres> const &z,
     }
     return;
   }
-  T_residue m_u = static_cast<T_residue>(m);
+  T_residue m_u = UniversalScalarConversion<T_residue, Tres>(m);
   for (int j = 0; j < n; j++) {
     T_residue sum = 0;
     for (int i = 0; i < n; i++) {
       sum = ResAdd(sum,
-                   ResMul(static_cast<T_residue>(z[i]),
-                          static_cast<T_residue>(A[i * n + j]), m_u),
+                   ResMul(UniversalScalarConversion<T_residue, Tres>(z[i]),
+                          UniversalScalarConversion<T_residue, Tres>(A[i * n + j]), m_u),
                    m_u);
     }
     if constexpr (std::is_same_v<Tres, T_residue>) {

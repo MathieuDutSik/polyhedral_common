@@ -159,7 +159,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
                  QuaternionicMassBounds const &bounds,
                  [[maybe_unused]] std::ostream &os) {
   int k = O[0].rows();
-  int d = static_cast<int>(O.size());
+  int d = UniversalScalarConversion<int, size_t>(O.size());
   T dK4 = dK * dK * dK * dK;
 #ifdef TIMINGS_QUATERNIONIC_MASS
   MicrosecondTime time;
@@ -181,7 +181,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
         }
       }
       std::vector<MyMatrix<T>> next = MatrixLatticeZBasis(prods, k);
-      if (static_cast<int>(next.size()) != d) {
+      if (UniversalScalarConversion<int, size_t>(next.size()) != d) {
         return {};
       }
       T disc = QuatOrderDisc(next, r);
@@ -318,12 +318,12 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
 #endif
     // the integral center of O, the same at every p
     std::vector<MyMatrix<T>> Zs = IntegralCenterOfSpan<T, Tint>(O);
-    int cc = static_cast<int>(Zs.size());
+    int cc = UniversalScalarConversion<int, size_t>(Zs.size());
     // whether O contains O_K: its integral center has discriminant d_K
     // (needed by the filter y^2 = 0 mod p O, x^2 = trd(x) x - nrd(x), and
     // by the restriction to the y with a y in p O below)
     bool has_OK = (4 * r * cc == k) &&
-                  (T_abs(DeterminantMat(TraceGramMatrix(Zs, T(k / cc)))) == dK);
+                  (T_abs(DeterminantMat(TraceGramMatrix(Zs, UniversalScalarConversion<T, int>(k / cc)))) == dK);
     for (Tint const &p : primes) {
       // the x = sum a_i w_i / p in O^#: sum_i a_i Tr trd(w_i w_j) = 0 mod p
       T_small_prime p_u = UniversalScalarConversion<T_small_prime, Tint>(p);
@@ -412,7 +412,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
         }
       }
       ModMatrix ker = FreeKernelBasisModP(ComputeRowSpaceModP(Gm, p_u), d, p_u);
-      size_t n_ker = static_cast<size_t>(ker.rows());
+      size_t n_ker = UniversalScalarConversion<size_t, Eigen::Index>(ker.rows());
 #ifdef TIMINGS_QUATERNIONIC_MASS
       os << "|QUAT_MASS: maximal order, kernel at p=" << p << "|=" << time
          << "\n";
@@ -509,7 +509,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
         for (int i = 0; i < d; i++) {
           T_residue ai = 0;
           for (size_t j = 0; j < n_ker; j++) {
-            ai = ResAdd(ai, ResMul(coef[j], ker(static_cast<int>(j), i), p_u),
+            ai = ResAdd(ai, ResMul(coef[j], ker(UniversalScalarConversion<int, size_t>(j), i), p_u),
                         p_u);
           }
           a[i] = ai;
@@ -732,8 +732,8 @@ std::optional<QuaternionEndShape>
 QuaternionEndomorphismShape(MyMatrix<T> const &B,
                             std::vector<MyMatrix<T>> const &End,
                             std::vector<MyMatrix<T>> const &Center) {
-  int c = static_cast<int>(Center.size());
-  int e = static_cast<int>(End.size());
+  int c = UniversalScalarConversion<int, size_t>(Center.size());
+  int e = UniversalScalarConversion<int, size_t>(End.size());
   if (c == 0 || e % (4 * c) != 0) {
     return {};
   }
@@ -819,7 +819,7 @@ std::optional<T> QuaternionicComponentMass(
   std::vector<MyMatrix<T>> const &gens = O0;
   // the center of D: the elements of the span of O0 commuting with O0
   std::vector<MyMatrix<T>> Center = CenterOfSpan(O0);
-  int c = static_cast<int>(Center.size());
+  int c = UniversalScalarConversion<int, size_t>(Center.size());
   int dimD = 4 * c;
   [[maybe_unused]] int dim_u = c * r * (2 * r + 1);
   MyMatrix<T> Binv = Inverse(B);
@@ -827,7 +827,7 @@ std::optional<T> QuaternionicComponentMass(
     return Binv * Y.transpose() * B;
   };
 #ifdef SANITY_CHECK_QUATERNIONIC_MASS
-  if (static_cast<int>(O0.size()) != dimD || k != dimD * r) {
+  if (UniversalScalarConversion<int, size_t>(O0.size()) != dimD || k != dimD * r) {
     std::cerr << "QUAT_MASS: the span has dimension " << O0.size()
               << " for a center of degree " << c << " and rank " << k
               << ", not that of D\n";
@@ -859,7 +859,7 @@ std::optional<T> QuaternionicComponentMass(
   // few columns forced in the image search)
   std::vector<MyMatrix<T>> O;
   {
-    int dO = static_cast<int>(opt_O->size());
+    int dO = UniversalScalarConversion<int, size_t>(opt_O->size());
     MyMatrix<T> Id = IdentityMat<T>(k);
     std::optional<MyVector<T>> c1 = MatrixCoordinates(FlattenMatrices(*opt_O), Id);
 #ifdef SANITY_CHECK_QUATERNIONIC_MASS
@@ -930,7 +930,7 @@ std::optional<T> QuaternionicComponentMass(
       T qi(1);
       for (int i = 1; i <= r; i++) {
         qi *= q;
-        mass_S *= qi + T((i % 2 == 0) ? 1 : -1);
+        mass_S *= qi + ((i % 2 == 0) ? T(1) : T(-1));
       }
     }
   }
@@ -1035,7 +1035,7 @@ std::optional<T> QuaternionicComponentMass(
       those of the reduced basis. The bound is a heuristic for the choice
       of lambda only (any totally positive lambda gives the same mass).
      */
-    int nb = static_cast<int>(LambdaBasis.size());
+    int nb = UniversalScalarConversion<int, size_t>(LambdaBasis.size());
     int const bound = 3;
     std::vector<MyMatrix<T>> GramLB;
     for (auto const &lam : LambdaBasis) {
@@ -1048,8 +1048,8 @@ std::optional<T> QuaternionicComponentMass(
       MyMatrix<T> lam = ZeroMatrix<T>(k, k);
       MyMatrix<T> G = ZeroMatrix<T>(kS, kS);
       for (int t = 0; t < nb; t++) {
-        lam += T(cf[t]) * LambdaBasis[t];
-        G += T(cf[t]) * GramLB[t];
+        lam += UniversalScalarConversion<T, int>(cf[t]) * LambdaBasis[t];
+        G += UniversalScalarConversion<T, int>(cf[t]) * GramLB[t];
       }
       cands.push_back(lam);
       cand_gram.push_back(G);
@@ -1108,8 +1108,8 @@ std::optional<T> QuaternionicComponentMass(
   std::vector<MyMatrix<T>> uX = IntegralCommutant<T, Tint>(gens, B.rows(), B);
   std::vector<MyMatrix<T>> uS = IntegralCommutant<T, Tint>(gensS, BS.rows(), BS);
 #ifdef SANITY_CHECK_QUATERNIONIC_MASS
-  if (static_cast<int>(uX.size()) != dim_u ||
-      static_cast<int>(uS.size()) != dim_u) {
+  if (UniversalScalarConversion<int, size_t>(uX.size()) != dim_u ||
+      UniversalScalarConversion<int, size_t>(uS.size()) != dim_u) {
     std::cerr << "QUAT_MASS: the Lie lattices have ranks " << uX.size()
               << " and " << uS.size() << ", not " << dim_u << "\n";
     throw TerminalException{1};

@@ -249,7 +249,7 @@ MaximalOrderOfSpanAt(std::vector<MyMatrix<T>> const &mats, Tint const &p,
 template <typename T, typename Tint>
 std::vector<MyMatrix<T>>
 CommutativeMaximalOrder(std::vector<MyMatrix<T>> const &O0) {
-  int n = static_cast<int>(O0.size());
+  int n = UniversalScalarConversion<int, size_t>(O0.size());
   MyMatrix<T> F = FlattenMatrices(O0);
   auto coords0 = [&](MyMatrix<T> const &Y) -> MyVector<T> {
     std::optional<MyVector<T>> s = MatrixCoordinates(F, Y);
@@ -316,7 +316,7 @@ CommutativeMaximalOrder(std::vector<MyMatrix<T>> const &O0) {
       // the Frobenius on O / p O, x^q by squarings, reduced modulo p O to
       // keep the entries small
       uint64_t q = pu;
-      while (q < static_cast<uint64_t>(n)) {
+      while (q < UniversalScalarConversion<uint64_t, int>(n)) {
         q *= pu;
       }
       auto reduce = [&](MyVector<T> const &y) -> MyVector<T> {

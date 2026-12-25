@@ -80,9 +80,9 @@ EndomorphismSpanSubmodule(MyMatrix<T> const &E,
   int k = E.rows();
   int n = E.cols();
   auto try_vector = [&](MyVector<T> const &y) -> std::optional<MyMatrix<T>> {
-    MyMatrix<T> span(static_cast<int>(EndBlk.size()), k);
+    MyMatrix<T> span(UniversalScalarConversion<int, size_t>(EndBlk.size()), k);
     for (size_t i = 0; i < EndBlk.size(); i++) {
-      span.row(static_cast<int>(i)) = (EndBlk[i].transpose() * y).transpose();
+      span.row(UniversalScalarConversion<int, size_t>(i)) = (EndBlk[i].transpose() * y).transpose();
     }
     if (RankMat(span) != dim) {
       return {};
@@ -151,9 +151,9 @@ FirstKernelOfDimension(std::vector<MyMatrix<T>> const &conditions,
   // only when p divides a minor), a large one makes a miss unlikely
   T_small_prime const p = 2147483647;
   auto hconcat = [&](std::vector<MyMatrix<T>> const &l) -> MyMatrix<T> {
-    MyMatrix<T> Big(n, n * static_cast<int>(l.size()));
+    MyMatrix<T> Big(n, n * UniversalScalarConversion<int, size_t>(l.size()));
     for (size_t a = 0; a < l.size(); a++) {
-      Big.middleCols(static_cast<int>(a) * n, n) = l[a];
+      Big.middleCols(UniversalScalarConversion<int, size_t>(a) * n, n) = l[a];
     }
     return Big;
   };
@@ -201,8 +201,8 @@ FirstKernelOfDimension(std::vector<MyMatrix<T>> const &conditions,
       ModMatrix stacked(S[a].rows() + S[b].rows(), S[a].cols());
       stacked.topRows(S[a].rows()) = S[a];
       stacked.bottomRows(S[b].rows()) = S[b];
-      int d = static_cast<int>(stacked.rows()) -
-              static_cast<int>(RankModPrime(stacked, p));
+      int d = UniversalScalarConversion<int, Eigen::Index>(stacked.rows()) -
+              UniversalScalarConversion<int, size_t>(RankModPrime(stacked, p));
       if (d == dim) {
         if (std::optional<MyMatrix<T>> opt = exact({a, b})) {
           return opt;
@@ -473,7 +473,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
   std::vector<size_t> sign_owner;
   for (size_t i = 0; i < n_elt; i++) {
     for (int sgn : {1, -1}) {
-      sign_cand.push_back(elts[i] - T(sgn) * IdentityMat<T>(n));
+      sign_cand.push_back(elts[i] - UniversalScalarConversion<T, int>(sgn) * IdentityMat<T>(n));
       sign_owner.push_back(i);
     }
   }
@@ -544,7 +544,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
         bool fixes = true;
         for (size_t i = 0; i < n_elt && fixes; i++) {
           int ci = ccls[i];
-          int ca = ccls[ipow(i, static_cast<size_t>(a))];
+          int ca = ccls[ipow(i, UniversalScalarConversion<size_t, int64_t>(a))];
           if (ci != ca && ActClassSum[ci] != ActClassSum[ca]) {
             fixes = false;
           }
@@ -586,8 +586,8 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
       }
     }
 #endif
-    int c = static_cast<int>(CenterBasis.size());
-    int e = static_cast<int>(End.size());
+    int c = UniversalScalarConversion<int, size_t>(CenterBasis.size());
+    int e = UniversalScalarConversion<int, size_t>(End.size());
     int m = IntegerSquareRoot<int>(e);
     bool central_q = (c == 1);
     {
@@ -959,9 +959,9 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
         // the multiplier ring of X in K (the integral matrices of the span
         // of the class sums on X), which can be larger than the order the
         // class sums generate: X is an O_K-lattice when it is O_K
-        if (static_cast<int>(Omega.size()) == c) {
+        if (UniversalScalarConversion<int, size_t>(Omega.size()) == c) {
           std::vector<MyMatrix<T>> Mult = MatrixSpanIntegralPoints(Omega, mX);
-          if (static_cast<int>(Mult.size()) == c) {
+          if (UniversalScalarConversion<int, size_t>(Mult.size()) == c) {
             Omega = Mult;
           }
         }
@@ -969,10 +969,10 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
                                   : MakeAbelianRealField(Nexp, Hgens);
         // the order is O_K when its discriminant is that of K (the product
         // of the conductors of the characters)
-        bool maximal = (static_cast<int>(Omega.size()) == c);
+        bool maximal = (UniversalScalarConversion<int, size_t>(Omega.size()) == c);
         if (maximal) {
           // Tr_{K/Q} is the trace on X divided by m = mX / c
-          T dO = T_abs(DeterminantMat(TraceGramMatrix(Omega, T(m))));
+          T dO = T_abs(DeterminantMat(TraceGramMatrix(Omega, UniversalScalarConversion<T, int>(m))));
           maximal = (dO == AbelianFieldDiscriminant<T>(Fk));
         }
 #ifdef DEBUG_ISOMETRY_MASS
@@ -988,7 +988,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
           MultiplicityFactorBounds mbounds;
           comp.multiplicity_factor = MultiplicityLocalFactor<T, Tint>(
               A, Xb, blk.E, elts, ListP, Omega, ClassSum, false, mbounds, os);
-        } else if (static_cast<int>(Omega.size()) == c) {
+        } else if (UniversalScalarConversion<int, size_t>(Omega.size()) == c) {
           /*
             The order O of X in K (its multiplier ring) is not O_K, so X is
             not an O_K-lattice. O_K is found by adding x = y / p, y in O, x
@@ -1003,7 +1003,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
            */
           comp.kind = ComponentKind::Precomputed;
           T dKval = AbelianFieldDiscriminant<T>(Fk);
-          T tr_scale(mX / c);
+          T tr_scale = UniversalScalarConversion<T, int>(mX / c);
           auto disc_of = [&](std::vector<MyMatrix<T>> const &L) -> T {
             return T_abs(DeterminantMat(TraceGramMatrix(L, tr_scale)));
           };
@@ -1021,9 +1021,13 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
               T sacc(0);
               for (int i = 1; i <= kk; i++) {
                 T term = ek[kk - i] * pk[i];
-                sacc += (i % 2 == 1) ? term : T(-term);
+                if (i % 2 == 1) {
+                  sacc += term;
+                } else {
+                  sacc -= term;
+                }
               }
-              ek[kk] = sacc / T(kk);
+              ek[kk] = sacc / UniversalScalarConversion<T, int>(kk);
               if (!IsInteger(ek[kk])) {
                 return false;
               }
@@ -1100,7 +1104,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
           os << "ISOM_MASS: O_K on X " << (ok_found ? "found" : "not found")
              << ", [O_K : O]^2 = " << disc_of(Omega) / dKval << "\n";
 #endif
-          if (ok_found && static_cast<int>(OK.size()) == c) {
+          if (ok_found && UniversalScalarConversion<int, size_t>(OK.size()) == c) {
             MyMatrix<T> GramX = Xb * A * Xb.transpose();
             // S = O_K X, rows in the coordinates of X
             std::vector<MyVector<T>> rows;

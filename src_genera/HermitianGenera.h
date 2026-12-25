@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "HermitianGenusSeed.h"
+#include "COMB_Combinatorics.h"
 #include <array>
 #include <functional>
 #include <map>
@@ -69,22 +70,6 @@ struct HermGeneraBounds {
   int min_scale;
   int max_scale;
 };
-
-/*
-  The next index of a cartesian product, idx[i] < sizes[i] (the first
-  coordinate the fastest): false after the last one.
- */
-inline bool HermNextProductIndex(std::vector<size_t> &idx,
-                                 std::vector<size_t> const &sizes) {
-  for (size_t pos = 0; pos < idx.size(); pos++) {
-    idx[pos]++;
-    if (idx[pos] < sizes[pos]) {
-      return true;
-    }
-    idx[pos] = 0;
-  }
-  return false;
-}
 
 /*
   The rank sequences: (s, r) blocks, scales in [smin, smax], total rank m,
@@ -235,12 +220,12 @@ HermLocalGenera(NumberFieldOrder<T, Tint> const &ord,
       l_choice.push_back(ch);
     }
     // the cartesian product of the choices
-    std::vector<size_t> idx(g.size(), 0);
-    std::vector<size_t> sizes;
+    std::vector<int> sizes;
     for (auto const &ch : l_choice) {
-      sizes.push_back(ch.size());
+      sizes.push_back(UniversalScalarConversion<int, size_t>(ch.size()));
     }
-    do {
+    BlockIterationMultiple BlIter(sizes);
+    for (std::vector<int> const &idx : BlIter) {
       LocalSymbol sym;
       for (size_t i = 0; i < g.size(); i++) {
         auto const &c = l_choice[i][idx[i]];
@@ -250,7 +235,7 @@ HermLocalGenera(NumberFieldOrder<T, Tint> const &ord,
         }
       }
       add_unique(sym);
-    } while (HermNextProductIndex(idx, sizes));
+    }
   }
   return res;
 }
@@ -312,12 +297,12 @@ HermitianGenera(NumberFieldOrder<T, Tint> const &ord, int m,
   LocalSymbol unimod;
   unimod.blocks.push_back({0, m, 1});
   std::vector<std::string> res;
-  std::vector<size_t> idx(l_p.size(), 0);
-  std::vector<size_t> sizes;
+  std::vector<int> sizes;
   for (auto const &gp : l_p) {
-    sizes.push_back(gp.l_local.size());
+    sizes.push_back(UniversalScalarConversion<int, size_t>(gp.l_local.size()));
   }
-  do {
+  BlockIterationMultiple BlIter(sizes);
+  for (std::vector<int> const &idx : BlIter) {
     int n_non_norm = n_odd_signature;
     for (size_t i = 0; i < l_p.size(); i++) {
       LocalSymbol const &sym = l_p[i].l_local[idx[i]];
@@ -336,7 +321,7 @@ HermitianGenera(NumberFieldOrder<T, Tint> const &ord, int m,
       }
       res.push_back(OrderGenusSymbolString(G));
     }
-  } while (HermNextProductIndex(idx, sizes));
+  }
   return res;
 }
 
@@ -352,25 +337,12 @@ HermitianGenera(NumberFieldOrder<T, Tint> const &ord, int m,
 
 /*
   The comparison of genus symbols written differently (another program's
-  output): a symbol as its local symbols by prime of K_0, and the
-  equivalence of two genera, prime by prime (HermLocalSymbolEquivalent), a
-  prime absent from a symbol being unimodular.
+  output): a symbol as its local symbols by prime of K_0
+  (HermSymbolTargetOf of HermitianGenusSeed.h, which reports an incorrect
+  symbol), and the equivalence of two genera, prime by prime
+  (HermLocalSymbolEquivalent), a prime absent from a symbol being
+  unimodular.
  */
-template <typename T, typename Tint>
-std::map<HermK0Ref<Tint>, LocalSymbol>
-HermGenusLocalMap(HermPrimeCache<T, Tint> &cache, std::string const &str,
-                  int &m) {
-  HermSymbolInput<T, Tint> input = ParseHermSymbol<T, Tint>(str);
-  m = input.m;
-  std::map<HermK0Ref<Tint>, LocalSymbol> res;
-  for (size_t i = 0; i < input.l_ell.size(); i++) {
-    res[HermResolvePrime(cache, input.l_ell[i], input.l_elt[i])] =
-        input.l_sym[i];
-  }
-  HermCheckDyadicNorms(cache, res, str);
-  return res;
-}
-
 template <typename T, typename Tint>
 bool HermGenusEquivalent(HermPrimeCache<T, Tint> &cache, int m,
                          std::map<HermK0Ref<Tint>, LocalSymbol> const &a,

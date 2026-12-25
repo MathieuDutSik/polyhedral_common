@@ -48,9 +48,9 @@ constexpr uint64_t HERM_SEED_RANDOM_SEED = 1;
 /*
   The search of the element a of the space diag(1, ..., 1, a) in
   HermSeedFromSymbol: the vectors of trace norm at most a bound that
-  starts at 4 deg and doubles, below HERM_SEED_MAX_SPACE_BOUND. It is a
-  safety net: such an a exists for a valid symbol (Landherr), and the
-  small ones are found first.
+  starts at 4 deg and doubles. Such an a exists for a valid symbol
+  (Landherr), and the small ones are found first: HERM_SEED_MAX_SPACE_BOUND
+  is a safety net, under SANITY_CHECK_HERMITIAN_GENUS_SEED.
  */
 constexpr int HERM_SEED_MAX_SPACE_BOUND = 1000000;
 
@@ -132,15 +132,22 @@ size_t HermK0Representative(std::vector<PrimeIdeal<Tint>> const &l_prime,
   return std::min(j, l_prime[j].conj_index);
 }
 
-// The prime of K_0 named by ell and the element elt (theta coordinates).
+/*
+  The prime of K_0 named by ell and the element elt (theta coordinates),
+  or nothing with the reason in error (an input to report): ell is not a
+  prime, no element names one of several primes above ell, the element
+  has not deg coordinates or names no prime.
+ */
 template <typename T, typename Tint>
-HermK0Ref<Tint> HermResolvePrime(HermPrimeCache<T, Tint> &cache,
-                                 Tint const &ell,
-                           std::vector<T> const &elt) {
+std::optional<HermK0Ref<Tint>>
+HermResolvePrime(HermPrimeCache<T, Tint> &cache, Tint const &ell,
+                 std::vector<T> const &elt, std::string &error) {
   NumberFieldOrder<T, Tint> const &ord = *cache.ord;
+  std::ostringstream os_ell;
+  os_ell << ell;
   if (ell < 2 || !IsPrime(ell)) {
-    std::cerr << "HERMSEED: " << ell << " in a symbol is not a prime\n";
-    throw TerminalException{1};
+    error = os_ell.str() + " in a symbol is not a prime";
+    return {};
   }
   std::vector<PrimeIdeal<Tint>> const &l_prime = cache.at(ell);
   std::vector<size_t> l_rep;
@@ -151,26 +158,26 @@ HermK0Ref<Tint> HermResolvePrime(HermPrimeCache<T, Tint> &cache,
   }
   if (elt.empty()) {
     if (l_rep.size() != 1) {
-      std::cerr << "HERMSEED: several primes of K_0 above " << ell
-                << ", one must be named by an element\n";
-      throw TerminalException{1};
+      error = "several primes of K_0 above " + os_ell.str() +
+              ", one must be named by an element";
+      return {};
     }
-    return {ell, l_rep[0]};
+    return HermK0Ref<Tint>{ell, l_rep[0]};
   }
-  if (static_cast<int>(elt.size()) != ord.deg) {
-    std::cerr << "HERMSEED: the element naming a prime above " << ell
-              << " has " << elt.size() << " coordinates, the field degree is "
-              << ord.deg << "\n";
-    throw TerminalException{1};
+  if (elt.size() != UniversalScalarConversion<size_t, int>(ord.deg)) {
+    error = "the element naming a prime above " + os_ell.str() + " has " +
+            std::to_string(elt.size()) +
+            " coordinates, the field degree is " + std::to_string(ord.deg);
+    return {};
   }
   MyVector<T> a_e = ord.to_e(ElemE<T>(elt));
   for (size_t j : l_rep) {
     if (PrimeIdealResidueRat(l_prime[j], a_e).is_zero()) {
-      return {ell, j};
+      return HermK0Ref<Tint>{ell, j};
     }
   }
-  std::cerr << "HERMSEED: the element names no prime above " << ell << "\n";
-  throw TerminalException{1};
+  error = "the element names no prime above " + os_ell.str();
+  return {};
 }
 
 // The n_i of a dyadic ramified symbol: min_j 2 max(0, s_i - s_j) + 2 k_j.
@@ -261,7 +268,7 @@ inline bool HermLocalSymbolEquivalent(LocalSymbol const &a,
     return true;
   }
 #ifdef SANITY_CHECK_HERMITIAN_GENUS_SEED
-  // the symbols parsed are checked by HermCheckDyadicNorms
+  // the symbols parsed are checked by HermDyadicNormsError
   if (a.norms.size() != t || b.norms.size() != t) {
     std::cerr << "HERMSEED: a dyadic ramified symbol needs the norm "
                  "valuations\n";
@@ -361,7 +368,7 @@ MyMatrix<T> HermAddIdealTimes(OrderLattice<T, Tint> const &L,
 // OrderLineSpace, line_vector or vector_of_codes), in the coordinates of L.
 template <typename Tint>
 MyVector<Tint> HermLiftResidues(std::vector<int64_t> const &z) {
-  int n = static_cast<int>(z.size());
+  int n = UniversalScalarConversion<int, size_t>(z.size());
   MyVector<Tint> x(n);
   for (int k = 0; k < n; k++) {
     x(k) = UniversalScalarConversion<Tint, int64_t>(z[k]);
@@ -379,6 +386,7 @@ MyMatrix<T> HermHyperplaneSublattice(OrderLattice<T, Tint> const &L,
                                      ModVector const &c) {
   int n = L.n();
   int64_t ell = ls.ell();
+  uint64_t ell_u = ls.F.p;
   int f = ls.F.f;
   std::vector<std::vector<int64_t>> func;
   for (int k = 0; k < n; k++) {
@@ -392,8 +400,8 @@ MyMatrix<T> HermHyperplaneSublattice(OrderLattice<T, Tint> const &L,
     }
     std::vector<int64_t> row(f, 0);
     for (int t = 0; t < f; t++) {
-      row[t] = static_cast<int64_t>(val % static_cast<uint64_t>(ell));
-      val /= static_cast<uint64_t>(ell);
+      row[t] = UniversalScalarConversion<int64_t, uint64_t>(val % ell_u);
+      val /= ell_u;
     }
     func.push_back(row);
   }
@@ -479,7 +487,7 @@ HermResidueFormMatrix(OrderLattice<T, Tint> const &L,
       l_right.push_back(ek);
     }
   }
-  int n_right = static_cast<int>(l_right.size());
+  int n_right = UniversalScalarConversion<int, size_t>(l_right.size());
   std::vector<std::vector<uint64_t>> R(m, std::vector<uint64_t>(n_right));
   for (int j = 0; j < m; j++) {
     for (int k = 0; k < n_right; k++) {
@@ -496,7 +504,7 @@ HermFqSpanBasis(FiniteField const &F, std::vector<std::vector<uint64_t>> l_v) {
   std::vector<std::vector<uint64_t>> basis;
   std::vector<int> pivots;
   for (auto &col : l_v) {
-    int m = static_cast<int>(col.size());
+    int m = UniversalScalarConversion<int, size_t>(col.size());
     for (size_t b = 0; b < basis.size(); b++) {
       uint64_t c = col[pivots[b]];
       if (c != 0) {
@@ -541,11 +549,11 @@ HermFqSpanLines(FiniteField const &F,
                 std::vector<std::vector<uint64_t>> const &basis,
                 size_t max_lines) {
   std::vector<ModVector> res;
-  int r = static_cast<int>(basis.size());
+  int r = UniversalScalarConversion<int, size_t>(basis.size());
   if (r == 0) {
     return res;
   }
-  int m = static_cast<int>(basis[0].size());
+  int m = UniversalScalarConversion<int, size_t>(basis[0].size());
   FqCheckCodes(F);
   size_t n_line = NumberProjectiveLinesCapped(r, F.q, max_lines);
   for (size_t idx = 0; idx < n_line; idx++) {
@@ -571,10 +579,10 @@ HermFqSpanLines(FiniteField const &F,
 inline std::vector<std::vector<uint64_t>>
 HermFqLeftKernel(FiniteField const &F,
                  std::vector<std::vector<uint64_t>> const &R) {
-  int m = static_cast<int>(R.size());
+  int m = UniversalScalarConversion<int, size_t>(R.size());
   uint64_t minus_one = FqEncode(F, FqNeg(F, FqOne(F)));
   // row reduction of [R | I]: the rows of I next to the zero rows of R
-  int nc = m == 0 ? 0 : static_cast<int>(R[0].size());
+  int nc = m == 0 ? 0 : UniversalScalarConversion<int, size_t>(R[0].size());
   std::vector<std::vector<uint64_t>> A(m, std::vector<uint64_t>(nc + m, 0));
   for (int j = 0; j < m; j++) {
     for (int k = 0; k < nc; k++) {
@@ -636,7 +644,7 @@ HermFormHyperplanes(OrderLattice<T, Tint> const &L,
       HermResidueFormMatrix(L, l_prime, i_P, ls, scale,
                             l_prime[i_P].type == PrimeIdealType::Split);
   int m = ls.m;
-  int n_right = m == 0 ? 0 : static_cast<int>(R[0].size());
+  int n_right = m == 0 ? 0 : UniversalScalarConversion<int, size_t>(R[0].size());
   // the columns R(., k) = (res_P(rho h(w_j, w_k)))_j
   std::vector<std::vector<uint64_t>> l_col;
   for (int k = 0; k < n_right; k++) {
@@ -677,7 +685,7 @@ HermBlockHyperplanes(OrderLattice<T, Tint> const &L, MyMatrix<T> const &A,
   int n = L.n();
   int f = F.f;
   Tint const &ell = P.ell;
-  uint64_t ell_u = static_cast<uint64_t>(F.p);
+  uint64_t ell_u = F.p;
   // at a ramified P, and at a prime of a quadratic lattice (type
   // Trivial), the residue form is symmetric: B_t(lambda v, lambda v) =
   // lambda^2 B_t(v, v)
@@ -718,7 +726,7 @@ HermBlockHyperplanes(OrderLattice<T, Tint> const &L, MyMatrix<T> const &A,
         for (int k = 0; k < n; k++) {
           uint64_t c = res_s(basis_vector(k), b);
           for (int u = 0; u < f; u++) {
-            row[k * f + u] = static_cast<int64_t>(c % ell_u);
+            row[k * f + u] = UniversalScalarConversion<int64_t, uint64_t>(c % ell_u);
             c /= ell_u;
           }
         }
@@ -935,14 +943,17 @@ bool OrderLocalSymbolEquivalent(NumberFieldOrder<T, Tint> const &ord,
   is in P^{1 - e}, e = v_P(2), and h(x, x) in P^2; two symbols are
   compared by == at an odd prime and by QuadDyadicSymbolEquivalent at a
   dyadic one. The maximal lattices for the norm O_K are locally isometric
-  (O'Meara 91:2), which makes the descent complete.
+  (O'Meara 91:2), which makes the descent complete. Nothing when the
+  descent does not reach a symbol of target: it is not that of an integral
+  lattice of the space (a symbol of the input that is not one of a genus).
  */
 template <typename T, typename Tint>
-HermSeed<T, Tint> OrderSeedFromSpace(NumberFieldOrder<T, Tint> const &ord,
-                                     HermPrimeCache<T, Tint> &cache, int m,
-                                     std::vector<MyMatrix<T>> const &h,
-                                     std::map<HermK0Ref<Tint>, LocalSymbol> target,
-                                     [[maybe_unused]] std::ostream &os) {
+std::optional<HermSeed<T, Tint>>
+OrderSeedFromSpace(NumberFieldOrder<T, Tint> const &ord,
+                   HermPrimeCache<T, Tint> &cache, int m,
+                   std::vector<MyMatrix<T>> const &h,
+                   std::map<HermK0Ref<Tint>, LocalSymbol> target,
+                   [[maybe_unused]] std::ostream &os) {
   HermSeed<T, Tint> seed;
   seed.ring = NumberFieldOrderRealifiedRing<T, Tint>(ord, m, h);
   seed.h = h;
@@ -955,7 +966,7 @@ HermSeed<T, Tint> OrderSeedFromSpace(NumberFieldOrder<T, Tint> const &ord,
   MyMatrix<T> B_T = UniversalMatrixConversion<T, Tint>(seed.ring.B);
   // the primes to treat: those of the symbol and those above 2 det
   std::set<Tint> l_ell_all;
-  for (Tint const &p : PrimeDivisors(Tint(DeterminantMat(seed.ring.B)))) {
+  for (Tint const &p : PrimeDivisors(DeterminantMat(seed.ring.B))) {
     l_ell_all.insert(p);
   }
   l_ell_all.insert(Tint(2));
@@ -1108,7 +1119,7 @@ HermSeed<T, Tint> OrderSeedFromSpace(NumberFieldOrder<T, Tint> const &ord,
           l_prime[j].type == PrimeIdealType::Ramified && ell == 2;
       LocalSymbol tgt = target.count(ref) ? target[ref] : unimod;
 #ifdef SANITY_CHECK_HERMITIAN_GENUS_SEED
-      // the symbols parsed are checked by HermCheckDyadicNorms
+      // the symbols parsed are checked by HermDyadicNormsError
       if (dyadic && tgt.norms.empty()) {
         std::cerr << "HERMSEED: the symbol at the dyadic ramified prime "
                   << ell << " needs the norm valuations\n";
@@ -1258,11 +1269,12 @@ HermSeed<T, Tint> OrderSeedFromSpace(NumberFieldOrder<T, Tint> const &ord,
         }
       }
       if (!found) {
-        std::cerr << "HERMSEED: no sublattice with the local symbol "
-                  << LocalSymbolString(tgt) << " at " << ell
-                  << ": the symbol is not that of an integral lattice of the "
-                     "space\n";
-        throw TerminalException{1};
+        // the symbol is not that of an integral lattice of the space
+#ifdef DEBUG_HERMITIAN_GENUS_SEED
+        os << "HERMSEED: no sublattice with the local symbol "
+           << LocalSymbolString(tgt) << " at " << ell << "\n";
+#endif
+        return {};
       }
       seed.basis = *found;
     }
@@ -1292,15 +1304,15 @@ HermSeed<T, Tint> OrderSeedFromSpace(NumberFieldOrder<T, Tint> const &ord,
 }
 
 /*
-  The check of a parsed symbol (HermSeedFromSymbol, HermGenusLocalMap of
-  HermitianGenera.h): every dyadic prime of K_0 ramified in E is given,
-  with the norm valuations of its blocks, which HermLocalSymbolEquivalent
-  needs there.
+  The reason why the symbol of str lacks a dyadic prime of K_0 ramified in
+  E or the norm valuations of its blocks, which HermLocalSymbolEquivalent
+  needs there; empty when it does not.
  */
 template <typename T, typename Tint>
-void HermCheckDyadicNorms(HermPrimeCache<T, Tint> &cache,
-                          std::map<HermK0Ref<Tint>, LocalSymbol> const &target,
-                          std::string const &str) {
+std::optional<std::string>
+HermDyadicNormsError(HermPrimeCache<T, Tint> &cache,
+                     std::map<HermK0Ref<Tint>, LocalSymbol> const &target,
+                     std::string const &str) {
   Tint two(2);
   std::vector<PrimeIdeal<Tint>> const &l_prime = cache.at(two);
   for (size_t j = 0; j < l_prime.size(); j++) {
@@ -1310,52 +1322,123 @@ void HermCheckDyadicNorms(HermPrimeCache<T, Tint> &cache,
     }
     auto iter = target.find(HermK0Ref<Tint>{two, j});
     if (iter == target.end() || iter->second.norms.empty()) {
-      std::cerr << "HERMSEED: the symbol " << str
-                << " must give the dyadic ramified prime " << l_prime[j].name
-                << " with the norm valuations (s,r,+,n) of its blocks\n";
-      throw TerminalException{1};
+      return "the symbol " + str + " must give the dyadic ramified prime " +
+             l_prime[j].name + " with the norm valuations (s,r,+,n) of its "
+             "blocks";
     }
   }
+  return {};
 }
 
-template <typename T, typename Tint>
-HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
-                                     std::string const &str, std::ostream &os) {
-  int d = ord.deg;
-  HermSymbolInput<T, Tint> input = ParseHermSymbol<T, Tint>(str);
-  int m = input.m;
-  HermPrimeCache<T, Tint> cache;
-  cache.ord = &ord;
-  // the symbol, by prime of K_0
+/*
+  A genus symbol by prime of K_0 (the primes absent being unimodular): its
+  rank m, its local symbols, and the non-split primes where its
+  determinant is not a norm.
+ */
+template <typename Tint> struct HermSymbolTarget {
+  int m;
   std::map<HermK0Ref<Tint>, LocalSymbol> target;
   std::set<HermK0Ref<Tint>> non_norm;
+};
+
+/*
+  The symbol str (ParseHermSymbol) by prime of K_0, or nothing with the
+  reason in error (an input to report): str cannot be parsed, a prime is
+  not resolved (HermResolvePrime), a local symbol is not of rank m, a prime
+  is given twice, or a dyadic ramified prime lacks its norm valuations
+  (HermDyadicNormsError).
+ */
+template <typename T, typename Tint>
+std::optional<HermSymbolTarget<Tint>>
+HermSymbolTargetOf(HermPrimeCache<T, Tint> &cache, std::string const &str,
+                   std::string &error) {
+  std::optional<HermSymbolInput<T, Tint>> opt_input =
+      ParseHermSymbol<T, Tint>(str, error);
+  if (!opt_input) {
+    return {};
+  }
+  HermSymbolInput<T, Tint> const &input = *opt_input;
+  HermSymbolTarget<Tint> res;
+  res.m = input.m;
   for (size_t i = 0; i < input.l_ell.size(); i++) {
-    HermK0Ref<Tint> ref = HermResolvePrime(cache, input.l_ell[i], input.l_elt[i]);
+    std::optional<HermK0Ref<Tint>> opt_ref =
+        HermResolvePrime(cache, input.l_ell[i], input.l_elt[i], error);
+    if (!opt_ref) {
+      return {};
+    }
+    HermK0Ref<Tint> ref = *opt_ref;
     PrimeIdeal<Tint> const &P = cache.at(ref.ell)[ref.i_P];
     int rk = 0;
     for (auto const &b : input.l_sym[i].blocks) {
       rk += b.rank;
     }
-    if (rk != m) {
-      std::cerr << "HERMSEED: a local symbol is not of rank " << m << "\n";
-      throw TerminalException{1};
+    if (rk != res.m) {
+      error = "the local symbol at " + P.name + " of the symbol " + str +
+              " is not of rank " + std::to_string(res.m);
+      return {};
     }
-    if (target.count(ref)) {
-      std::cerr << "HERMSEED: the symbol " << str << " gives the prime "
-                << P.name << " twice\n";
-      throw TerminalException{1};
+    if (res.target.count(ref)) {
+      error = "the symbol " + str + " gives the prime " + P.name + " twice";
+      return {};
     }
-    target[ref] = input.l_sym[i];
+    res.target[ref] = input.l_sym[i];
     if (input.l_sym[i].det() == -1 && P.type != PrimeIdealType::Split) {
-      non_norm.insert(ref);
+      res.non_norm.insert(ref);
     }
   }
-  if (non_norm.size() % 2 != 0) {
-    std::cerr << "HERMSEED: the determinant is not a norm at an odd number of "
-                 "primes, there is no such positive definite lattice\n";
-    throw TerminalException{1};
+  std::optional<std::string> err_dyadic =
+      HermDyadicNormsError(cache, res.target, str);
+  if (err_dyadic) {
+    error = *err_dyadic;
+    return {};
   }
-  HermCheckDyadicNorms(cache, target, str);
+  return res;
+}
+
+/*
+  The reason why there is no positive definite lattice of the symbol sym:
+  its determinant is not a norm at an odd number of primes (the product
+  formula, the real places being definite); empty when the number is even.
+ */
+template <typename Tint>
+std::optional<std::string>
+HermSymbolDefiniteError(HermSymbolTarget<Tint> const &sym) {
+  if (sym.non_norm.size() % 2 != 0) {
+    return std::string("the determinant is not a norm at an odd number of "
+                       "primes, there is no such positive definite lattice");
+  }
+  return {};
+}
+
+/*
+  The seed of the genus of the symbol str (HermSymbolTargetOf), or nothing
+  with the reason in error (an input to report): the symbol is not valid,
+  it is not that of a positive definite genus (HermSymbolDefiniteError),
+  or the descent finds no lattice of it (OrderSeedFromSpace), its local
+  symbols not being those of a lattice.
+ */
+template <typename T, typename Tint>
+std::optional<HermSeed<T, Tint>>
+HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
+                   std::string const &str, std::string &error,
+                   std::ostream &os) {
+  int d = ord.deg;
+  HermPrimeCache<T, Tint> cache;
+  cache.ord = &ord;
+  // the symbol, by prime of K_0
+  std::optional<HermSymbolTarget<Tint>> opt_sym =
+      HermSymbolTargetOf(cache, str, error);
+  if (!opt_sym) {
+    return {};
+  }
+  std::optional<std::string> err_definite = HermSymbolDefiniteError(*opt_sym);
+  if (err_definite) {
+    error = *err_definite;
+    return {};
+  }
+  int m = opt_sym->m;
+  std::map<HermK0Ref<Tint>, LocalSymbol> const &target = opt_sym->target;
+  std::set<HermK0Ref<Tint>> const &non_norm = opt_sym->non_norm;
   // 1. the space diag(1, ..., 1, a)
   MyMatrix<Tint> Cm = ord.conj - IdentityMat<Tint>(d);
   MyMatrix<Tint> B0 = NullspaceIntMat(Cm);
@@ -1364,7 +1447,7 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
   // the primes where the norm class of a is tested: those of N(a), of the
   // discriminant (the ramified ones) and of the symbol
   std::set<Tint> l_ell_fixed;
-  for (Tint const &p : PrimeDivisors(Tint(T_abs(DeterminantMat(Q))))) {
+  for (Tint const &p : PrimeDivisors(T_abs(DeterminantMat(Q)))) {
     l_ell_fixed.insert(p);
   }
   for (auto const &ref : non_norm) {
@@ -1379,8 +1462,15 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
     opt_a = one;
   }
   CVPSolver<T, Tint> solver(Q0, os);
-  for (int bound = 4 * d; !opt_a && bound < HERM_SEED_MAX_SPACE_BOUND;
-       bound *= 2) {
+  // such an a exists (Landherr, the number of the non_norm primes being
+  // even): the bound is a safety net
+  for (int bound = 4 * d; !opt_a; bound *= 2) {
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_SEED
+    if (bound >= HERM_SEED_MAX_SPACE_BOUND) {
+      std::cerr << "HERMSEED: no element a for the space found\n";
+      throw TerminalException{1};
+    }
+#endif
     // stops at the first element found
     auto f_try = [&](MyVector<Tint> const &v,
                      [[maybe_unused]] T const &norm) -> bool {
@@ -1388,7 +1478,8 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
         if (opt_a) {
           break;
         }
-        MyVector<Tint> a = Tint(sgn) * (B0.transpose() * v);
+        MyVector<Tint> a =
+            UniversalScalarConversion<Tint, int>(sgn) * (B0.transpose() * v);
         // totally positive: Tr(a y^2) > 0 on K_0
         MyMatrix<Tint> Ta = B0 * ord.mult_matrix(a) * Q * B0.transpose();
         // Q(b_i, b_j) = Tr(b_i conj(b_j)) = Tr(b_i b_j) on K_0, so Ta is the
@@ -1420,11 +1511,8 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
       }
       return !opt_a;
     };
-    solver.at_most_norm_vectors_f(T(bound), f_try);
-  }
-  if (!opt_a) {
-    std::cerr << "HERMSEED: no element a for the space found\n";
-    throw TerminalException{1};
+    solver.at_most_norm_vectors_f(UniversalScalarConversion<T, int>(bound),
+                                  f_try);
   }
   std::vector<MyMatrix<T>> h(d, ZeroMatrix<T>(m, m));
   for (int i = 0; i < m - 1; i++) {
@@ -1439,7 +1527,13 @@ HermSeed<T, Tint> HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
   os << "HERMSEED: the space diag(1, ..., 1, a), a = " << StringVector(a_th)
      << "\n";
 #endif
-  return OrderSeedFromSpace<T, Tint>(ord, cache, m, h, target, os);
+  std::optional<HermSeed<T, Tint>> opt_seed =
+      OrderSeedFromSpace<T, Tint>(ord, cache, m, h, target, os);
+  if (!opt_seed) {
+    error = "the descent finds no lattice of the symbol " + str +
+            ": its local symbols are not those of an integral lattice";
+  }
+  return opt_seed;
 }
 
 // Whether L and L2 have the same local symbols at the primes l_prime above

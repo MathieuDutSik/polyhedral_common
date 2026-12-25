@@ -21,7 +21,7 @@ template <typename T> struct UnivariatePolynomial {
       coeff.pop_back();
     }
   }
-  int degree() const { return static_cast<int>(coeff.size()) - 1; }
+  int degree() const { return UniversalScalarConversion<int, size_t>(coeff.size()) - 1; }
   bool is_zero() const { return coeff.empty(); }
 };
 

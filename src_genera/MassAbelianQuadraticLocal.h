@@ -266,8 +266,8 @@ inline QuadFormTypeCharTwo QuadFormTypeChar2(FqMat const &Q, FiniteField const &
       qzero = false;
     }
   }
-  int dim_rad = static_cast<int>(N.size()) - (qzero ? 0 : 1);
-  int mi = static_cast<int>(n) - dim_rad;
+  int dim_rad = UniversalScalarConversion<int, size_t>(N.size()) - (qzero ? 0 : 1);
+  int mi = UniversalScalarConversion<int, size_t>(n) - dim_rad;
   if (mi % 2 == 1 || mi == 0) {
     return {mi, 1};
   }
@@ -374,7 +374,7 @@ inline T LocalFactorCho(FieldGram<T> const &H, PrimeIdealLocal<T> &P) {
   FiniteField const &F = P.F;
   T q = UniversalScalarConversion<T, typename underlying_z_ring<T>::ring_type>(P.qf);
   std::vector<LocalJordanComponent<T>> comps = LocalJordanSplit(H, P, JordanForm::Quadratic);
-  int m = static_cast<int>(H.n);
+  int m = UniversalScalarConversion<int, size_t>(H.n);
   size_t nc = comps.size();
   std::vector<int> S(nc), M(nc);
   std::vector<bool> PT(nc);
@@ -454,7 +454,7 @@ inline T LocalFactorCho(FieldGram<T> const &H, PrimeIdealLocal<T> &P) {
   auto in_S = [&](int x) -> int {
     for (size_t i = 0; i < nc; i++) {
       if (S[i] == x) {
-        return static_cast<int>(i);
+        return UniversalScalarConversion<int, size_t>(i);
       }
     }
     return -1;
@@ -495,7 +495,7 @@ inline T LocalFactorCho(FieldGram<T> const &H, PrimeIdealLocal<T> &P) {
   }
   for (size_t i = 0; i < nc; i++) {
     after -= M[i];
-    int64_t sm = static_cast<int64_t>(S[i]) * M[i];
+    int64_t sm = UniversalScalarConversion<int64_t, int>(S[i]) * M[i];
     N += sm * (M[i] + 1) / 2 + sm * after;
   }
   for (auto const &v : V) {
@@ -508,7 +508,7 @@ inline T LocalFactorCho(FieldGram<T> const &H, PrimeIdealLocal<T> &P) {
   // twice the exponent
   int64_t exp2 = 0;
   for (size_t i = 0; i < nc; i++) {
-    exp2 += static_cast<int64_t>(m + 1) * S[i] * M[i];
+    exp2 += UniversalScalarConversion<int64_t, int>(m + 1) * S[i] * M[i];
   }
   T Hord;
   if (m % 2 == 1) {
@@ -530,7 +530,7 @@ inline T LocalFactorCho(FieldGram<T> const &H, PrimeIdealLocal<T> &P) {
       Hord = HeckeGroupOrderO<T>(m, -1, q);
     } else {
       Hord = HeckeGroupOrderO<T>(m - 1, 1, q);
-      exp2 += static_cast<int64_t>(sc) * (1 - m);
+      exp2 += UniversalScalarConversion<int64_t, int>(sc) * (1 - m);
     }
   }
 #ifdef SANITY_CHECK_ABELIAN_QUADRATIC_MASS
@@ -587,7 +587,7 @@ template <typename T>
 inline T LocalFactorMaximalDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
                                   FiniteField const &F) {
   NumberField<T> const &K = P.K;
-  int m = static_cast<int>(G.n);
+  int m = UniversalScalarConversion<int, size_t>(G.n);
   int r = m / 2;
   if (m == 1) {
     return T(1);
@@ -630,7 +630,7 @@ inline std::vector<std::vector<FqElt>> FqAllProjectivePoints(FiniteField const &
   FqCheckCodes(F);
   int64_t qf = ResToSigned(F.q);
   for (int64_t u = 0; u < qf; u++) {
-    elts.push_back(FqDecode(F, static_cast<uint64_t>(u)));
+    elts.push_back(FqDecode(F, UniversalScalarConversion<uint64_t, int64_t>(u)));
   }
   std::vector<std::vector<FqElt>> res;
   for (int lead = 0; lead < m; lead++) {
@@ -705,7 +705,7 @@ inline std::optional<FieldGram<T>> IntegralOverlattice(FieldGram<T> const &G,
                                                       FiniteField const &F) {
   NumberField<T> const &K = P.K;
   size_t n = G.n;
-  for (auto const &c : FqAllProjectivePoints(F, static_cast<int>(n))) {
+  for (auto const &c : FqAllProjectivePoints(F, UniversalScalarConversion<int, size_t>(n))) {
     // y G: the products B(y, b_j)
     std::vector<ElemE<T>> cl;
     for (auto const &x : c) {
@@ -875,7 +875,7 @@ inline T LocalFactorUnimodularDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &
       disc = -disc;
     }
     int c = QuadDefect(disc, P, F);
-    T rh = T(r) - T(1) / T(2);
+    T rh = UniversalScalarConversion<T, int>(r) - T(1) / T(2);
     if (d == 2) {
       // Kirschmer, Habilitation, Thm 4.4.6: the case a < b = e <= c/2, c
       // infinite (c = VALUATION_OF_ZERO) included. Hecke tests b == 2 && c == 2 * e,
@@ -891,9 +891,9 @@ inline T LocalFactorUnimodularDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &
       if (e == a) {
         lf = 1;
       } else if (c >= 2 * e) {
-        lf = qp(T(e - a) * rh - r) * (QPowRat(q, r) - eps(c));
+        lf = qp(UniversalScalarConversion<T, int>(e - a) * rh - r) * (QPowRat(q, r) - eps(c));
       } else if (a + e + 1 <= c) {
-        lf = 2 * qp(T(c - e - a - 1) * rh);
+        lf = 2 * qp(UniversalScalarConversion<T, int>(c - e - a - 1) * rh);
       } else {
         lf = qp(T((c - e - a - 1) * (r - 1)));
       }
@@ -923,10 +923,10 @@ inline T LocalFactorUnimodularDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &
         }
         if (cc == VALUATION_OF_ZERO) {
           int ee = eps(c);
-          lf = qp(T(e - a - 1) * rh) * (QPowRat(q, r) - ee) *
+          lf = qp(UniversalScalarConversion<T, int>(e - a - 1) * rh) * (QPowRat(q, r) - ee) *
                (QPowRat(q, r - 1) + ee) / 2;
         } else {
-          lf = qp(T(e - a - 1) * rh) * T(q + 1);
+          lf = qp(UniversalScalarConversion<T, int>(e - a - 1) * rh) * T(q + 1);
         }
       } else if (b == e) {
         // a + e < c < 2 e: the correction of Thm 4.4.10 proved above. By
@@ -936,9 +936,9 @@ inline T LocalFactorUnimodularDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &
                      HilbertSymbolDyadic(S.aL[0], disc, P, F))
                         ? 1
                         : -1;
-        lf = qp(T(c - e - a) * rh - (r - 1)) * (QPowRat(q, r - 1) + eps_M);
+        lf = qp(UniversalScalarConversion<T, int>(c - e - a) * rh - (r - 1)) * (QPowRat(q, r - 1) + eps_M);
       } else {
-        lf = (QPowRat(q, 2 * r - 2) - 1) * qp(T(c - a - b - 2) * rh + 1);
+        lf = (QPowRat(q, 2 * r - 2) - 1) * qp(UniversalScalarConversion<T, int>(c - a - b - 2) * rh + 1);
       }
     }
   } else {
@@ -968,7 +968,7 @@ template <typename T>
 inline T LocalFactorDyadicRamified(FieldGram<T> const &H, PrimeIdealLocal<T> &P) {
   NumberField<T> const &K = P.K;
   FiniteField const &F = P.F;
-  int m = static_cast<int>(H.n);
+  int m = UniversalScalarConversion<int, size_t>(H.n);
   if (m == 1) {
     return T(1);
   }
@@ -1059,7 +1059,7 @@ inline LocalDensityDyadicResult<T>
 LocalDensityDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
                    FiniteField const &F) {
   NumberField<T> const &K = P.K;
-  int n = static_cast<int>(G.n);
+  int n = UniversalScalarConversion<int, size_t>(G.n);
   int e = P.e;
   T q = UniversalScalarConversion<T, typename underlying_z_ring<T>::ring_type>(P.qf);
   std::vector<LocalJordanComponent<T>> comps = LocalJordanSplit(G, P, JordanForm::Quadratic);
@@ -1173,7 +1173,7 @@ LocalDensityDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
     V[i] = QuadFormTypeChar2(Q, F);
   }
   // N, by (6.16)
-  int64_t N = static_cast<int64_t>(n) * e + D - static_cast<int64_t>(n - 1) * lambda[0];
+  int64_t N = UniversalScalarConversion<int64_t, int>(n) * e + D - UniversalScalarConversion<int64_t, int>(n - 1) * lambda[0];
   for (int i = 0; i < st; i++) {
     int64_t mi = 0;
     for (int sv : vec_scale) {
@@ -1203,7 +1203,7 @@ LocalDensityDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
     int r = dv / 2;
     if (dv % 2 == 0) {
       n_ev++;
-      prod *= (T(1) - T(V[i].type) * QPowRat(q, -r)) * Pa(r - 1);
+      prod *= (T(1) - UniversalScalarConversion<T, int>(V[i].type) * QPowRat(q, -r)) * Pa(r - 1);
     } else {
       beta++;
       prod *= Pa(r);
@@ -1253,7 +1253,7 @@ LocalDensityDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
 template <typename T>
 inline T LocalFactorDyadic(FieldGram<T> const &H, PrimeIdealLocal<T> &P) {
   NumberField<T> const &K = P.K;
-  int n = static_cast<int>(H.n);
+  int n = UniversalScalarConversion<int, size_t>(H.n);
   if (n == 1) {
     return T(1);
   }
@@ -1266,9 +1266,9 @@ inline T LocalFactorDyadic(FieldGram<T> const &H, PrimeIdealLocal<T> &P) {
   for (int j = 1; j <= (n % 2 == 0 ? r - 1 : r); j++) {
     Pr *= T(1) - QPowRat(q, -2 * j);
   }
-  int64_t exp2 = static_cast<int64_t>(n + 1) * D +
-                 (n % 2 == 0 ? 4 * static_cast<int64_t>(r) * e
-                             : 2 * static_cast<int64_t>(r + 1) * e);
+  int64_t exp2 = UniversalScalarConversion<int64_t, int>(n + 1) * D +
+                 (n % 2 == 0 ? 4 * UniversalScalarConversion<int64_t, int>(r) * e
+                             : 2 * UniversalScalarConversion<int64_t, int>(r + 1) * e);
   T res = Pr;
   if (n % 2 == 0) {
     ElemE<T> Delta = H.determinant(K);
@@ -1293,8 +1293,8 @@ inline T LocalFactorDyadic(FieldGram<T> const &H, PrimeIdealLocal<T> &P) {
         chi = 0;
       }
     }
-    exp2 -= static_cast<int64_t>(n - 1) * dD;
-    res *= T(1) - T(chi) * QPowRat(q, -r);
+    exp2 -= UniversalScalarConversion<int64_t, int>(n - 1) * dD;
+    res *= T(1) - UniversalScalarConversion<T, int>(chi) * QPowRat(q, -r);
   }
 #ifdef SANITY_CHECK_ABELIAN_QUADRATIC_MASS
   if (exp2 % 2 != 0) {
@@ -1338,7 +1338,7 @@ QuadLocalFactorsByIdempotents(MyMatrix<T> const &B,
   }
   std::vector<MyMatrix<T>> idem =
       PrimeIdempotentsByRefinement(B, Omega, q, dK.g);
-  if (idem.size() != static_cast<size_t>(dK.g)) {
+  if (idem.size() != UniversalScalarConversion<size_t, int>(dK.g)) {
     return {};
   }
   // Q as Q(theta), theta = 0, with the prime (q, x)
@@ -1358,12 +1358,12 @@ QuadLocalFactorsByIdempotents(MyMatrix<T> const &B,
       ModMatrix test(acc.rows() + 1, E.cols());
       test.topRows(acc.rows()) = acc;
       test.row(acc.rows()) = Emod.row(i);
-      if (RankModPrime(test, q_u) == static_cast<size_t>(test.rows())) {
+      if (RankModPrime(test, q_u) == UniversalScalarConversion<size_t, Eigen::Index>(test.rows())) {
         chosen.push_back(i);
         acc = test;
       }
     }
-    int m = static_cast<int>(chosen.size());
+    int m = UniversalScalarConversion<int, size_t>(chosen.size());
     if (m == 1) {
       continue;
     }
@@ -1395,7 +1395,7 @@ QuadLocalFactorsByPrimeGenerators(MyMatrix<T> const &B,
                                   std::vector<MyMatrix<T>> const &Omega,
                                   typename underlying_z_ring<T>::ring_type const &q,
                                   PrimeDecompositionData const &dK) {
-  int m = B.rows() / static_cast<int>(Omega.size());
+  int m = B.rows() / UniversalScalarConversion<int, size_t>(Omega.size());
   std::optional<std::vector<PrimeLocalGenerator<T>>> pgs =
       PrimeLocalGenerators(B, Omega, q, dK, false);
   if (!pgs) {
@@ -1443,7 +1443,7 @@ QuadLocalFactorAtPrime(MyMatrix<T> const &B,
   using Tint = typename underlying_z_ring<T>::ring_type;
   std::vector<std::pair<PolyQ, int>> fac =
       FactorModQWithMultiplicity(PolyReduceSigned(lg->f, UniversalScalarConversion<T_small_prime, Tint>(q)));
-  int m = B.rows() / (static_cast<int>(lg->f.size()) - 1);
+  int m = B.rows() / (UniversalScalarConversion<int, size_t>(lg->f.size()) - 1);
   if (m == 1) {
     return T(1);
   }
@@ -1474,7 +1474,7 @@ QuadraticLocalFactorsField(MyMatrix<T> const &B,
                            typename underlying_z_ring<T>::ring_type const &dK,
                            Fdecomp const &decomp) {
   using Tint = typename underlying_z_ring<T>::ring_type;
-  int deg = static_cast<int>(Omega.size());
+  int deg = UniversalScalarConversion<int, size_t>(Omega.size());
   int m = B.rows() / deg;
   // a rescaling with phi integral: b(X, X) in Z gives phi in the inverse
   // different
@@ -1489,7 +1489,7 @@ QuadraticLocalFactorsField(MyMatrix<T> const &B,
     if (q_T != 2) {
       // the sum over the primes p of K over q of f_p v_p(det phi)
       int c = rational_prime_valuation(detB, q_T) -
-              m * rational_prime_valuation(T(dK), q_T);
+              m * rational_prime_valuation(UniversalScalarConversion<T, Tint>(dK), q_T);
       if (c == 0) {
         continue;
       }
@@ -1545,13 +1545,13 @@ inline std::optional<ElemE<T>> SqrtInK(ElemE<T> const &d, NumberField<T> const &
   for (auto const &x : K.Phi) {
     bits_f = std::max(bits_f, BitLength(x));
   }
-  size_t need = BitLength(D) + bits_c + 2 * n * (bits_f + 1) + 4 * BitLength(Tint(n + 1)) + 64;
+  size_t need = BitLength(D) + bits_c + 2 * n * (bits_f + 1) + 4 * BitLength(UniversalScalarConversion<Tint, int>(n + 1)) + 64;
   size_t prec = std::max<size_t>(256, 2 * need);
   T eps = T(1) / MyPow<T>(T(2), UniversalScalarConversion<int, size_t>(prec));
   std::vector<T> poly = UniversalStdVectorScalarConversion<T, Tint>(K.Phi);
   std::vector<T> th = real_roots_approximation(poly, eps);
 #ifdef SANITY_CHECK_ABELIAN_QUADRATIC_MASS
-  if (static_cast<int>(th.size()) != n) {
+  if (UniversalScalarConversion<int, size_t>(th.size()) != n) {
     std::cerr << "ABQUAD: the field is not totally real\n";
     throw TerminalException{1};
   }
@@ -1668,7 +1668,7 @@ std::vector<ElemE<T>> AutomorphismsTotallyReal(NumberField<T> const &K) {
   int n = K.deg;
   auto is_root = [&](ElemE<T> const &g) -> bool {
     ElemE<T> v(n, T(0));
-    for (int i = static_cast<int>(K.Phi.size()) - 1; i >= 0; i--) {
+    for (int i = UniversalScalarConversion<int, size_t>(K.Phi.size()) - 1; i >= 0; i--) {
       v = EMul(v, g, K);
       v[0] += UniversalScalarConversion<T, Tint>(K.Phi[i]);
     }
@@ -1680,7 +1680,7 @@ std::vector<ElemE<T>> AutomorphismsTotallyReal(NumberField<T> const &K) {
     T eps = T(1) / W2;
     std::vector<T> th = real_roots_approximation(poly, eps);
 #ifdef SANITY_CHECK_ABELIAN_QUADRATIC_MASS
-    if (static_cast<int>(th.size()) != n) {
+    if (UniversalScalarConversion<int, size_t>(th.size()) != n) {
       std::cerr << "ABQUAD: the field is not totally real\n";
       throw TerminalException{1};
     }
@@ -1726,7 +1726,7 @@ std::vector<ElemE<T>> AutomorphismsTotallyReal(NumberField<T> const &K) {
         }
       }
     }
-    if (static_cast<int>(res.size()) == n) {
+    if (UniversalScalarConversion<int, size_t>(res.size()) == n) {
       return res;
     }
   }
@@ -1858,7 +1858,7 @@ std::optional<AbelianField> AbelianQuadraticExtensionFieldPrimes(
   }
   Tint N_T = n_T;
   for (Tint const &p : ps) {
-    int v = static_cast<int>(prime_valuation(n_T, p));
+    int v = UniversalScalarConversion<int, size_t>(prime_valuation(n_T, p));
     int k = (p == 2) ? std::max(v + 1, 3) : std::max(v, 1);
     N_T = LCMpair(N_T, MyPow<Tint>(p, k));
   }

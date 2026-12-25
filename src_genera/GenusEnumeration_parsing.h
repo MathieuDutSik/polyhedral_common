@@ -23,7 +23,8 @@ GenusSpec<Tint> ReadGenusSpec(FullNamelist const &eFull) {
   SingleBlock const &BlockMETHOD = eFull.get_block("METHOD");
   SingleBlock const &BlockRW = eFull.get_block("RANDOM_WALK");
   GenusSpec<Tint> spec;
-  spec.prime = Tint(BlockMETHOD.get_int("prime"));
+  spec.prime =
+      UniversalScalarConversion<Tint, int>(BlockMETHOD.get_int("prime"));
   if (spec.prime != Tint(0) && !IsPrime(spec.prime)) {
     std::cerr << "GENUS: prime = " << spec.prime << " is neither 0 nor a prime\n";
     throw TerminalException{1};
@@ -48,7 +49,7 @@ GenusSpec<Tint> ReadGenusSpec(FullNamelist const &eFull) {
     std::cerr << "GENUS: jump_draws must be positive\n";
     throw TerminalException{1};
   }
-  spec.rw.jump_draws = static_cast<size_t>(jump_draws);
+  spec.rw.jump_draws = UniversalScalarConversion<size_t, int>(jump_draws);
   std::string recognition = BlockMETHOD.get_string("recognition");
   if (recognition == "canonical") {
     spec.methods.recognition = GenusRecognition::Canonical;
@@ -81,8 +82,8 @@ GenusSpec<Tint> ReadGenusSpec(FullNamelist const &eFull) {
                  "bv_max_vectors positive\n";
     throw TerminalException{1};
   }
-  spec.methods.bv.min_vectors = static_cast<size_t>(bv_min);
-  spec.methods.bv.max_vectors = static_cast<size_t>(bv_max);
+  spec.methods.bv.min_vectors = UniversalScalarConversion<size_t, int>(bv_min);
+  spec.methods.bv.max_vectors = UniversalScalarConversion<size_t, int>(bv_max);
   spec.methods.canonical = ParseLatticeMethodChoice(
       BlockMETHOD.get_string("canonical_method"));
   spec.methods.isomorphism = ParseLatticeMethodChoice(
@@ -132,11 +133,14 @@ GenusSpec<Tint> ReadGenusSpec(FullNamelist const &eFull) {
     std::cerr << "GENUS: seed and failed_draws_factor must be nonnegative\n";
     throw TerminalException{1};
   }
-  spec.rw.seed = static_cast<uint64_t>(seed);
+  spec.rw.seed = UniversalScalarConversion<uint64_t, int>(seed);
   spec.rw.hits_factor = BlockRW.get_double("hits_factor");
-  spec.rw.failed_draws_factor = static_cast<size_t>(failed_draws_factor);
-  spec.rw.walk_prime_min = Tint(BlockRW.get_int("walk_prime_min"));
-  spec.rw.walk_prime_max = Tint(BlockRW.get_int("walk_prime_max"));
+  spec.rw.failed_draws_factor =
+      UniversalScalarConversion<size_t, int>(failed_draws_factor);
+  spec.rw.walk_prime_min =
+      UniversalScalarConversion<Tint, int>(BlockRW.get_int("walk_prime_min"));
+  spec.rw.walk_prime_max =
+      UniversalScalarConversion<Tint, int>(BlockRW.get_int("walk_prime_max"));
   return spec;
 }
 

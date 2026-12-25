@@ -109,7 +109,7 @@ T FieldOddDensity(FieldGram<T> const &S, FieldGram<T> const &Tg,
 #ifdef SANITY_CHECK_LOCAL_DENSITY_FIELD
   if (P.K.deg == 1) {
     auto to_q = [](FieldGram<T> const &G) -> MyMatrix<T> {
-      int n = static_cast<int>(G.n);
+      int n = UniversalScalarConversion<int, size_t>(G.n);
       MyMatrix<T> M(n, n);
       for (int i = 0; i < n; i++) {
         for (int j = 0; j < n; j++) {
@@ -194,7 +194,8 @@ struct FieldResidueRing {
     std::vector<int32_t> tab(n_elt * n_elt);
     for (int64_t x = 0; x < n_elt; x++) {
       for (int64_t y = x; y < n_elt; y++) {
-        int32_t z = static_cast<int32_t>(mul_code_direct(x, y));
+        int32_t z =
+            UniversalScalarConversion<int32_t, int64_t>(mul_code_direct(x, y));
         tab[x * n_elt + y] = z;
         tab[y * n_elt + x] = z;
       }
@@ -287,14 +288,16 @@ template <typename T> struct FieldResidueMap {
 #endif
     Tint ek = MyPow<Tint>(ell, k);
     Tint mod_c = UniversalScalarConversion<Tint, int64_t>(R.mod);
-    PolyZ<Tint> red = PolyZReduce(y, F_hi, Tint(ek * mod_c));
+    Tint ek_mod_c = ek * mod_c;
+    PolyZ<Tint> red = PolyZReduce(y, F_hi, ek_mod_c);
     Tint dinv = mod_inv(ResInt(QuoInt(dd, ek), mod_c), mod_c);
     std::vector<int64_t> res(R.dP);
     for (int a = 0; a < R.dP; a++) {
       if (ResInt(red[a], ek) != 0) {
         return {};
       }
-      Tint v = ResInt(Tint(QuoInt(red[a], ek) * dinv), mod_c);
+      Tint w = QuoInt(red[a], ek) * dinv;
+      Tint v = ResInt(w, mod_c);
       res[a] = UniversalScalarConversion<int64_t, Tint>(v);
     }
     return res;
@@ -304,14 +307,12 @@ template <typename T> struct FieldResidueMap {
 // The value of a count as a rational.
 template <typename T, typename Tc> T FieldCountValue(Tc const &x) {
   if constexpr (std::is_same_v<Tc, unsigned __int128>) {
+    // the deliberate split into the high and the low 64-bit words
     uint64_t hi = static_cast<uint64_t>(x >> 64);
     uint64_t lo = static_cast<uint64_t>(x);
-    T two32 = UniversalScalarConversion<T, int64_t>(static_cast<int64_t>(1) << 32);
-    auto of_u64 = [&](uint64_t u) -> T {
-      return UniversalScalarConversion<T, int64_t>(static_cast<int64_t>(u >> 32)) * two32 +
-             UniversalScalarConversion<T, int64_t>(static_cast<int64_t>(u & 0xffffffffULL));
-    };
-    return of_u64(hi) * two32 * two32 + of_u64(lo);
+    T two32 = UniversalScalarConversion<T, int64_t>(int64_t(1) << 32);
+    return UniversalScalarConversion<T, uint64_t>(hi) * two32 * two32 +
+           UniversalScalarConversion<T, uint64_t>(lo);
   } else {
     return UniversalScalarConversion<T, Tc>(x);
   }
@@ -362,7 +363,7 @@ FieldCountAtLevel(FieldResidueRing const &R, int m,
   std::vector<int64_t> hist(n_state, 0);
   std::vector<int64_t> vals(M);
   for (auto const &[half, full] : pieces) {
-    int r = static_cast<int>(half.size());
+    int r = UniversalScalarConversion<int, size_t>(half.size());
     int64_t n_y = 1;
     for (int a = 0; a < r * m; a++) {
       if (n_y > budget / n_elt) {
@@ -418,8 +419,8 @@ FieldCountAtLevel(FieldResidueRing const &R, int m,
         h_supp.push_back(st);
       }
     }
-    if (static_cast<int64_t>(support.size()) >
-        budget / static_cast<int64_t>(h_supp.size())) {
+    if (UniversalScalarConversion<int64_t, size_t>(support.size()) >
+        budget / UniversalScalarConversion<int64_t, size_t>(h_supp.size())) {
       return {};
     }
     std::vector<Tc> next(n_state, Tc(0));
@@ -472,8 +473,8 @@ std::optional<T> FieldCountingDensity(FieldGram<T> const &S, FieldGram<T> const 
   Tint const &ell = P.ell;
   int e = P.e;
   int dP = e * P.f_res;
-  int n = static_cast<int>(Tg.n);
-  int m = static_cast<int>(S.n);
+  int n = UniversalScalarConversion<int, size_t>(Tg.n);
+  int m = UniversalScalarConversion<int, size_t>(S.n);
   int M = m * (m + 1) / 2;
   std::vector<LocalJordanComponent<T>> comps =
       LocalJordanSplit(Tg, P, JordanForm::Quadratic);
@@ -597,7 +598,7 @@ std::optional<T> FieldCountingDensity(FieldGram<T> const &S, FieldGram<T> const 
     std::vector<std::pair<std::vector<int64_t>, std::vector<std::vector<int64_t>>>>
         l_piece;
     for (auto const &piece : pieces) {
-      int r = static_cast<int>(piece.n);
+      int r = UniversalScalarConversion<int, size_t>(piece.n);
       std::vector<int64_t> half(r);
       std::vector<std::vector<int64_t>> full(r, std::vector<int64_t>(r));
       for (int a = 0; a < r; a++) {
@@ -695,8 +696,8 @@ std::optional<T> FieldBruteForceDensity(FieldGram<T> const &S,
       !DedekindMaximalAt(K.Phi, fac, fac[0].first, fac[0].second, p)) {
     return {};
   }
-  int n = static_cast<int>(Tg.n);
-  int m = static_cast<int>(S.n);
+  int n = UniversalScalarConversion<int, size_t>(Tg.n);
+  int m = UniversalScalarConversion<int, size_t>(S.n);
   int64_t p_s = UniversalScalarConversion<int64_t, Tint>(p);
   auto count_at = [&](int kk) -> std::optional<T> {
     int64_t pk = CheckedPow<int64_t>(p_s, kk);
@@ -727,7 +728,8 @@ std::optional<T> FieldBruteForceDensity(FieldGram<T> const &S,
         if (ResInt(den, p) == 0) {
           return {};
         }
-        Tint v = ResInt(Tint(ResInt(num, pk_T) * mod_inv(ResInt(den, pk_T), pk_T)), pk_T);
+        Tint w = ResInt(num, pk_T) * mod_inv(ResInt(den, pk_T), pk_T);
+        Tint v = ResInt(w, pk_T);
         res[a] = UniversalScalarConversion<int64_t, Tint>(v);
       }
       return res;

@@ -64,12 +64,12 @@ std::optional<T> UnitaryInnerFormMass(MyMatrix<T> const &B,
   }
   int k = B.rows();
   AbelianField FKp = MakeAbelianRealField(FK.n, FK.H);
-  int c = static_cast<int>(AbelianFieldDegree(FKp));
+  int c = UniversalScalarConversion<int, int64_t>(AbelianFieldDegree(FKp));
   int dim_u = n * n * c;
   std::vector<MyMatrix<T>> O0 = MatrixSpanIntegralPoints(gens, k);
   std::vector<MyMatrix<T>> u = IntegralCommutant<T, Tint>(O0, B.rows(), B);
 #ifdef SANITY_CHECK_UNITARY_INNER_FORM_MASS
-  if (static_cast<int>(u.size()) != dim_u) {
+  if (UniversalScalarConversion<int, size_t>(u.size()) != dim_u) {
     std::cerr << "UNIT_MASS: the Lie lattice has rank " << u.size()
               << ", not " << dim_u << "\n";
     throw TerminalException{1};
@@ -123,7 +123,7 @@ std::optional<T> UnitaryInnerFormMass(MyMatrix<T> const &B,
       for (int i = 1; i <= n; i++) {
         qi *= q;
         int ci = (i % 2 == 0) ? 1 : chi;
-        res *= T(1) - T(ci) / qi;
+        res *= T(1) - UniversalScalarConversion<T, int>(ci) / qi;
       }
     }
     return res;
@@ -160,12 +160,13 @@ std::optional<T> UnitaryInnerFormMass(MyMatrix<T> const &B,
   }
   // vol(U(n))^2 / pi^.. at each real place: s^{n^2} (2^{n(n+1)/2} / prod
   // k!)^2, s = 2 mu, mu = k / (2 n c)
-  T s = T(k) / T(n * c);
+  T s = UniversalScalarConversion<T, int>(k) / UniversalScalarConversion<T, int>(n * c);
   T r = MyPow<T>(T(2), n * (n + 1) / 2);
   for (int i = 1; i < n; i++) {
-    r /= T(i);
+    r /= UniversalScalarConversion<T, int>(i);
   }
-  T V2 = MyPow<T>(T(MyPow<T>(s, n * n) * r * r), c);
+  T V2_one = MyPow<T>(s, n * n) * r * r;
+  T V2 = MyPow<T>(V2_one, c);
   // TamagawaMassSquared squares tau * Lprod / Vinf: pass 1 and multiply
   T m2 = TamagawaMassSquared<T, Tint>(T(2), T(1), T(1), dim_u, loc) * Lsq / V2;
   std::optional<T> mass = RationalSquareRoot<T, Tint>(m2);

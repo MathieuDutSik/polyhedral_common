@@ -381,7 +381,7 @@ QuadDetValuationsOfInteger(NumberFieldOrder<T, Tint> const &ord,
   for (auto const &[ell, a] : FactorsIntMap(n)) {
     std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, ell);
     for (size_t k = 0; k < l_prime.size(); k++) {
-      dv_of[{ell, k}] = static_cast<int>(a) * l_prime[k].e;
+      dv_of[{ell, k}] = UniversalScalarConversion<int, size_t>(a) * l_prime[k].e;
     }
   }
   return dv_of;
@@ -444,7 +444,7 @@ std::vector<int> QuadNegatives(NumberFieldOrder<T, Tint> const &ord, int m,
   std::vector<int> negatives(ord.deg, 0);
   if (!str_neg.empty()) {
     std::vector<std::string> l = STRING_Split(str_neg, ",");
-    if (static_cast<int>(l.size()) != ord.deg) {
+    if (UniversalScalarConversion<int, size_t>(l.size()) != ord.deg) {
       std::cerr << name << ": the signatures need " << ord.deg
                 << " entries, one per real place\n";
       throw TerminalException{1};

@@ -170,11 +170,8 @@ HermLevel<Tint> HermGetLevel(NumberFieldOrder<T, Tint> const &ord,
 template <typename T, typename Tint>
 bool HermLevelIsotropic(OrderLattice<T, Tint> const &L,
                         HermLevel<Tint> const &lev, std::vector<int64_t> const &z) {
-  int n = L.n();
-  MyVector<Tint> x(n);
-  for (int k = 0; k < n; k++) {
-    x(k) = UniversalScalarConversion<Tint, int64_t>(z[k]);
-  }
+  MyVector<Tint> x =
+      VectorFromStdVector(UniversalStdVectorScalarConversion<Tint, int64_t>(z));
   MyVector<T> hxx = L.form(x, x);
   for (size_t i = 0; i < lev.l_prime.size(); i++) {
     if (PrimeIdealVal<T, Tint>(*L.ord, lev.l_prime[i], hxx) < lev.l_tau[i]) {
@@ -401,7 +398,7 @@ AmfLevelData HermAmfLevelOrbits(OrderLattice<T, Tint> const &L,
     if (data.orbit_of_line[idx] != -2) {
       continue;
     }
-    int64_t o = static_cast<int64_t>(data.orbit_size.size());
+    int64_t o = UniversalScalarConversion<int64_t, size_t>(data.orbit_size.size());
     data.orbit_of_line[idx] = o;
     stack.push_back(idx);
     size_t size = 0;
@@ -605,10 +602,8 @@ bool HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
         }
         z[c] = 0;
       }
-      MyVector<Tint> s0(n);
-      for (int c = 0; c < n; c++) {
-        s0(c) = UniversalScalarConversion<Tint, int64_t>(z_cur[c]);
-      }
+      MyVector<Tint> s0 = VectorFromStdVector(
+          UniversalStdVectorScalarConversion<Tint, int64_t>(z_cur));
       // s primitive: h(L, s) = O
       int ws = VALUATION_OF_ZERO;
       for (int b = 0; b < n; b++) {
@@ -636,7 +631,7 @@ bool HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
           T c = ell_j0 * UniversalScalarConversion<T, Tint>(r);
           bool found = others.empty();
           for (int zz = 0; !found; zz++) {
-            T c2 = c + step * T(zz);
+            T c2 = c + step * UniversalScalarConversion<T, int>(zz);
             Tint num = GetNumerator_z(c2);
             bool ok = true;
             for (auto const &[ell2, k2] : others) {
@@ -712,8 +707,9 @@ bool HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
               throw TerminalException{1};
             }
 #endif
-            size_t r1 = uf.find(static_cast<size_t>(o1));
-            size_t r2 = uf.find(static_cast<size_t>(data.orbit_of_line[*opt]));
+            size_t r1 = uf.find(UniversalScalarConversion<size_t, int64_t>(o1));
+            size_t r2 = uf.find(UniversalScalarConversion<size_t, int64_t>(
+                data.orbit_of_line[*opt]));
             if (r1 != r2) {
               uf.unite(r1, r2);
               merges.push_back({j, r1, r2});
@@ -804,8 +800,11 @@ HermLevelOrbitIsotropic(OrderLattice<T, Tint> const &L,
   std::vector<std::optional<size_t>> repr(n_orbit);
   for (size_t idx = 0; idx < data.orbit_of_line.size(); idx++) {
     int64_t o = data.orbit_of_line[idx];
-    if (o >= 0 && !repr[static_cast<size_t>(o)]) {
-      repr[static_cast<size_t>(o)] = idx;
+    if (o >= 0) {
+      size_t o_s = UniversalScalarConversion<size_t, int64_t>(o);
+      if (!repr[o_s]) {
+        repr[o_s] = idx;
+      }
     }
   }
   for (size_t i = 0; i < lev.l_prime.size(); i++) {
@@ -862,10 +861,8 @@ HermLevelOrbitIsotropic(OrderLattice<T, Tint> const &L,
         continue;
       }
       std::vector<int64_t> z0 = ls.line_vector(*repr[o]);
-      MyVector<Tint> x0(n);
-      for (int c = 0; c < n; c++) {
-        x0(c) = UniversalScalarConversion<Tint, int64_t>(z0[c]);
-      }
+      MyVector<Tint> x0 = VectorFromStdVector(
+          UniversalStdVectorScalarConversion<Tint, int64_t>(z0));
       bool found = false;
       std::vector<int64_t> z(n, 0);
       for (bool more = true; more && !found;) {

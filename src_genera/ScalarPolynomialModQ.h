@@ -56,7 +56,7 @@ struct PolyQ {
   static PolyQ X(T_small_prime q) { return PolyQ(q, {0, 1}); }
 
   // -1 for the zero polynomial
-  int degree() const { return static_cast<int>(c.size()) - 1; }
+  int degree() const { return UniversalScalarConversion<int, size_t>(c.size()) - 1; }
   bool is_zero() const { return c.empty(); }
   size_t size() const { return c.size(); }
   T_residue operator[](size_t i) const { return c[i]; }
@@ -267,7 +267,7 @@ inline std::vector<PolyQ> EqualDegreeFactorization(PolyQ const &g, int f) {
   PolyQ one(q, {1});
   for (uint64_t c = 1;; c++) {
     // r = x^{1 + c mod deg} + c, a varied family of polynomials
-    std::vector<T_residue> rc(2 + static_cast<size_t>(c % deg), 0);
+    std::vector<T_residue> rc(2 + UniversalScalarConversion<size_t, uint64_t>(c % deg), 0);
     rc.back() = 1;
     rc[0] = c % q;
     PolyQ r(q, std::move(rc));
@@ -331,8 +331,8 @@ template <typename Tint> PolyZ<Tint> PolyZOfPolyQ(PolyQ const &a) {
 template <typename Tring>
 inline std::vector<Tring> PolyReduceMonic(std::vector<Tring> a,
                                           std::vector<Tring> const &Phi) {
-  int deg = static_cast<int>(Phi.size()) - 1;
-  for (int k = static_cast<int>(a.size()) - 1; k >= deg; k--) {
+  int deg = UniversalScalarConversion<int, size_t>(Phi.size()) - 1;
+  for (int k = UniversalScalarConversion<int, size_t>(a.size()) - 1; k >= deg; k--) {
     Tring c = a[k];
     if (c != 0) {
       for (int j = 0; j <= deg; j++) {
@@ -437,7 +437,7 @@ inline bool IsIrreducibleModP(PolyQ const &f) {
   }
   // gcd(x^{p^{d/r}} - x, f) = 1 for the primes r dividing d
   for (int64_t r : PrimeDivisors<int64_t>(d)) {
-    if (PolyGcdQ(frob_power(d / static_cast<int>(r)) - x, f).degree() > 0) {
+    if (PolyGcdQ(frob_power(d / UniversalScalarConversion<int, int64_t>(r)) - x, f).degree() > 0) {
       return false;
     }
   }

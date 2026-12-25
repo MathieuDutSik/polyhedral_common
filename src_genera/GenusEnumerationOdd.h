@@ -154,7 +154,7 @@ void GenusOddOverlattices(MyMatrix<T> const &GramM,
     }
     radical.push_back(x);
   }
-  int r = static_cast<int>(radical.size());
+  int r = UniversalScalarConversion<int, size_t>(radical.size());
   // the elements of the radical are masks of 64 bits
   if (r > 63) {
     std::cerr << "GENUS_ODD: a radical mod 2 of dimension " << r
@@ -170,7 +170,7 @@ void GenusOddOverlattices(MyMatrix<T> const &GramM,
       }
       for (int j = 0; j < n; j++) {
         if ((x >> j) & 1) {
-          s += ResModOf(G(i, j), static_cast<T_residue>(8));
+          s += ResModOf(G(i, j), T_residue(8));
         }
       }
     }

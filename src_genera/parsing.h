@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <system_error>
@@ -34,38 +35,55 @@ inline std::string TrimWhitespace(std::string const &s) {
 
 /*
   The value of type T written by the whole text s (a command-line argument,
-  an entry of a list), what naming it in the message. A machine integer
-  type is read by std::from_chars, which fails on a value out of its range
-  (a negative value for an unsigned type), the other types (mpz_class,
-  mpq_class, ...) by their operator>>, which must consume all of s. Ends
-  with a TerminalException when s is not such a value, unlike std::stoi
-  (std::invalid_argument) and ParseScalar (no check).
+  an entry of a list), or nothing when s is not such a value. A machine
+  integer type is read by std::from_chars, which fails on a value out of
+  its range (a negative value for an unsigned type), the other types
+  (mpz_class, mpq_class, ...) by their operator>>, which must consume all
+  of s.
  */
 template <typename T>
-T ParseCheckedScalar(std::string const &s, std::string const &what) {
+std::optional<T> TryParseCheckedScalar(std::string const &s) {
   std::string t = TrimWhitespace(s);
+  if (t.empty()) {
+    return {};
+  }
   T val{};
-  bool ok = !t.empty();
   if constexpr (std::is_integral_v<T>) {
     char const *first = t.data();
     char const *last = first + t.size();
     // std::from_chars does not accept a leading +
-    if (ok && *first == '+') {
+    if (*first == '+') {
       first++;
     }
     std::from_chars_result res = std::from_chars(first, last, val);
-    ok = ok && res.ec == std::errc() && res.ptr == last;
+    if (res.ec != std::errc() || res.ptr != last) {
+      return {};
+    }
   } else {
     std::istringstream is(t);
-    ok = ok && static_cast<bool>(is >> val) && is.peek() == EOF;
+    if (!(is >> val) || is.peek() != EOF) {
+      return {};
+    }
     CanonicalizeAfterRead(val);
   }
-  if (!ok) {
+  return val;
+}
+
+/*
+  The value of type T written by s as TryParseCheckedScalar reads it, what
+  naming it in the message. Ends with a TerminalException when s is not
+  such a value, unlike std::stoi (std::invalid_argument) and ParseScalar
+  (no check).
+ */
+template <typename T>
+T ParseCheckedScalar(std::string const &s, std::string const &what) {
+  std::optional<T> val = TryParseCheckedScalar<T>(s);
+  if (!val) {
     std::cerr << "PARSING: " << what << " = \"" << s
               << "\" is not a valid value (or is out of range)\n";
     throw TerminalException{1};
   }
-  return val;
+  return *val;
 }
 
 /*

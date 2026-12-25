@@ -121,7 +121,8 @@ ParseIdealFactors(std::string const &str, std::string &error) {
         return {};
       }
     }
-    res.push_back({ell, static_cast<size_t>(k), static_cast<int>(v)});
+    res.push_back({ell, UniversalScalarConversion<size_t, int64_t>(k),
+                   UniversalScalarConversion<int, int64_t>(v)});
   }
   return res;
 }
@@ -300,19 +301,14 @@ OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
       FqElt r = PrimeIdealResidueRat(C, hxy);
       std::vector<int64_t> row(C.f, 0);
       for (int t = 0; t < C.f; t++) {
-        row[t] = r.coeff(t);
+        row[t] = UniversalScalarConversion<int64_t, T_residue>(r.coeff(t));
       }
       func.push_back(row);
     }
     MyMatrix<Tint> Ker = NullspaceMatMod(RowsToMatrix<Tint>(func, C.f), ell);
     MyMatrix<T> Gens(Ker.rows() + n + np.C_inv.rows(), n);
-    int pos = 0;
-    for (int i = 0; i < Ker.rows(); i++) {
-      for (int k = 0; k < n; k++) {
-        Gens(pos, k) = UniversalScalarConversion<T, Tint>(Ker(i, k));
-      }
-      pos++;
-    }
+    Gens.topRows(Ker.rows()) = UniversalMatrixConversion<T, Tint>(Ker);
+    int pos = Ker.rows();
     for (int i = 0; i < n; i++) {
       for (int k = 0; k < n; k++) {
         Gens(pos, k) = (i == k) ? ell_T : T(0);

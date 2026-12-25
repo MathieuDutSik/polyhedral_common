@@ -237,8 +237,9 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
   };
   auto owner = [&](Tentry const &e) -> int {
     size_t h = by_canonical ? GenusMPIHashMatrix(e.Gram)
-                            : static_cast<size_t>(e.bv_hash);
-    return static_cast<int>(h % static_cast<size_t>(n_proc));
+                            : UniversalScalarConversion<size_t, uint64_t>(e.bv_hash);
+    return UniversalScalarConversion<int, size_t>(
+        h % UniversalScalarConversion<size_t, int>(n_proc));
   };
   // The insertion of an entry owned here; the Hecke contribution of a
   // remote expansion is added to the class (the local expansions add theirs
@@ -250,10 +251,10 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
             ? state.insert_canonical(e.Gram)
             : state.insert_with_bv(
                   e.Gram, LatticeBVInvariant<T>{e.bv_max_norm,
-                                                static_cast<size_t>(e.bv_n_vect),
+                                                UniversalScalarConversion<size_t, uint64_t>(e.bv_n_vect),
                                                 e.bv_hash});
     if (add_contrib && state.hecke && e.i_prime >= 0) {
-      size_t i = static_cast<size_t>(e.i_prime);
+      size_t i = UniversalScalarConversion<size_t, int>(e.i_prime);
       if (state.hecke_in.size() <= i) {
         state.hecke_in.resize(i + 1);
       }
@@ -262,7 +263,7 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
     }
     // the new classes of the local expansions are counted by expand_at
     if (add_contrib && ins.is_new && e.i_prime >= 0) {
-      size_t i = static_cast<size_t>(e.i_prime);
+      size_t i = UniversalScalarConversion<size_t, int>(e.i_prime);
       // the messages of different nodes are not ordered: an entry at a new
       // prime may come before the prime itself
       if (result.ListNewClassPerPrime.size() <= i) {
@@ -412,7 +413,7 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
       -> std::optional<GenusInsertion> {
     Tmass order_mass =
         UniversalScalarConversion<Tmass, TintGroup>(result.ListAutOrder[pos]);
-    Tentry e = make_entry(G, static_cast<int>(i_prime),
+    Tentry e = make_entry(G, UniversalScalarConversion<int, size_t>(i_prime),
                           GenusCountAs<Tmass>(orbit_size) / order_mass);
     int dest = owner(e);
     if (dest == i_rank) {

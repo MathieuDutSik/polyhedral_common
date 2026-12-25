@@ -56,7 +56,7 @@ UniformPrimeDecomposition(NumberFieldOrder<T, Tint> const &ord, Tint const &q) {
     }
   }
   return PrimeDecompositionData{l_prime[0].e, l_prime[0].f,
-                                static_cast<int>(l_prime.size())};
+                                UniversalScalarConversion<int, size_t>(l_prime.size())};
 }
 
 /*
@@ -90,7 +90,7 @@ OrderOfQuadraticExtension(NumberFieldOrder<T, Tint> const &ordK,
   // sqrt d (two would hold sqrt d and theta, which generate E), and E has
   // finitely many subfields.
   for (int c = 1;; c++) {
-    T cT(c);
+    T cT = UniversalScalarConversion<T, int>(c);
     MyMatrix<T> S = ZeroMatrix<T>(2 * n, 2 * n);
     for (int i = 0; i < n; i++) {
       // theta^i alpha = theta^{i+1} + c theta^i sqrt d
@@ -105,7 +105,7 @@ OrderOfQuadraticExtension(NumberFieldOrder<T, Tint> const &ordK,
       }
     }
     KrylovData<T> kd = KrylovMinimalPolynomial(S);
-    if (static_cast<int>(kd.minpoly.size()) != 2 * n + 1) {
+    if (UniversalScalarConversion<int, size_t>(kd.minpoly.size()) != 2 * n + 1) {
       continue;
     }
     PolyZ<Tint> Phi;
@@ -157,7 +157,7 @@ QuadraticMassTotallyRealLattice(MyMatrix<T> const &B,
                                 std::vector<MyMatrix<T>> const &Omega,
                                 NumberFieldOrder<T, Tint> const &ord,
                                 ElemE<T> const &disc, std::ostream &os) {
-  int deg = static_cast<int>(Omega.size());
+  int deg = UniversalScalarConversion<int, size_t>(Omega.size());
   int m = B.rows() / deg;
   if (m == 1) {
     return T(1) / T(2);

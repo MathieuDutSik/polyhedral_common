@@ -118,7 +118,7 @@ SpeciesListTwo(std::vector<TwoAdicComponent> const &sym) {
     bool free = dense[k - 1].type != 1 && dense[k + 1].type != 1;
     int n = dense[k].rank;
     int o = dense[k].oddity;
-    int d = static_cast<int>(ResModSigned(dense[k].sign, 8));
+    int d = UniversalScalarConversion<int, T_residue>(ResModSigned(dense[k].sign, 8));
     if (d == 3 || d == 5) {
       o = (o + 4) % 8;
     }
@@ -166,7 +166,7 @@ T StandardPMass(int n, Tint const &det, Tint const &p) {
     // the Kronecker symbol (4 D / p): 0 at p = 2 and at p | D
     int eps = (p == 2) ? 0 : kronecker_symbol<Tint>(D, p);
     T ps = MyPow<T>(p_T, s);
-    std_inv *= T(1) - T(eps) / ps;
+    std_inv *= T(1) - UniversalScalarConversion<T, int>(eps) / ps;
   }
   return T(1) / std_inv;
 }
@@ -180,7 +180,7 @@ template <typename T, typename Tint> T GenusMass(MyMatrix<T> const &Gram) {
   int s = (n + 1) / 2;
   std::vector<Tint> primes = BadPrimes<Tint>(Tint(1), det);
   // the standard mass
-  PiRadical<T> std_mass = {T(2), T(-n * (n + 1)) / T(4), T(1)};
+  PiRadical<T> std_mass = {T(2), UniversalScalarConversion<T, int>(-n * (n + 1)) / T(4), T(1)};
   for (int j = 1; j <= n; j++) {
     std_mass = std_mass * GammaHalfInteger<T>(j);
   }
@@ -194,7 +194,7 @@ template <typename T, typename Tint> T GenusMass(MyMatrix<T> const &Gram) {
     // the Euler factors at the primes of the local symbols
     for (Tint const &p : primes) {
       T ps = MyPow<T>(UniversalScalarConversion<T, Tint>(p), s);
-      T fac = T(1) - T(kronecker_symbol<Tint>(d, p)) / ps;
+      T fac = T(1) - UniversalScalarConversion<T, int>(kronecker_symbol<Tint>(d, p)) / ps;
       std_mass = std_mass * PiRadicalRational<T>(fac);
     }
   }

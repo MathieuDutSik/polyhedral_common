@@ -41,6 +41,12 @@ void process(std::string const &FileDesc, std::string const &OutFormat,
                  "fields (K_0 = Q) are treated\n";
     throw TerminalException{1};
   }
+  if (ord.conj == IdentityMat<Tint>(ord.deg)) {
+    std::cerr << "GENUS_HermitianIndefinite: the involution is the identity; "
+                 "a Hermitian lattice needs an imaginary quadratic field with "
+                 "its complex conjugation\n";
+    throw TerminalException{1};
+  }
   MyMatrix<T> A = read_herm_lattice_basis<T, Tint>(tr, ord, ring);
   MyMatrix<T> B_T = UniversalMatrixConversion<T, Tint>(ring.B);
   MyMatrix<T> G = A * B_T * A.transpose();
@@ -60,7 +66,7 @@ void process(std::string const &FileDesc, std::string const &OutFormat,
   // the largest split prime of the neighbors searched: the search stops
   // as soon as every class is found, so the bound is only reached when the
   // split primes up to it do not generate the class group quotient
-  Tint max_prime(MAX_NEIGHBOR_PRIME);
+  Tint max_prime = UniversalScalarConversion<Tint, int>(MAX_NEIGHBOR_PRIME);
   HermIndefiniteResult<T, Tint> res =
       HermIndefiniteRepresentatives<T, Tint>(ord, ring, A, max_prime,
                                              std::cerr);

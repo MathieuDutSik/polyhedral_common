@@ -51,7 +51,7 @@ void PrintMaximalOrder(std::string const &f_str) {
               << " is not monic of degree at least 1 (c0,...,cn with cn = 1)\n";
     throw TerminalException{1};
   }
-  int n = static_cast<int>(f.size()) - 1;
+  int n = UniversalScalarConversion<int, size_t>(f.size()) - 1;
   MyMatrix<T> A = ZeroMatrix<T>(n, n);
   for (int i = 0; i + 1 < n; i++) {
     A(i + 1, i) = 1;

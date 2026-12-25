@@ -143,7 +143,7 @@ inline T QuadLocalFactorOdd(std::vector<LocalJordanBlock> blocks,
   int chid = 1;
   for (auto const &bl : blocks) {
     m += bl.rank;
-    vd += static_cast<int64_t>(bl.scale) * bl.rank;
+    vd += UniversalScalarConversion<int64_t, int>(bl.scale) * bl.rank;
     chid *= bl.det;
   }
   chid *= sign_class(m * (m - 1) / 2);

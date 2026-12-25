@@ -57,7 +57,7 @@ template <typename T> struct LocalJordanComponent {
   int rank() const {
     int r = 0;
     for (auto const &G : pieces) {
-      r += static_cast<int>(G.n);
+      r += UniversalScalarConversion<int, size_t>(G.n);
     }
     return r;
   }

@@ -122,7 +122,7 @@ bool EndIsQuaternionDivision(std::vector<MyMatrix<T>> const &End, int k, int c,
                              T const &dK, QuaternionicMassBounds const &bounds,
                              std::ostream &os) {
   std::vector<MyMatrix<T>> O = MatrixSpanIntegralPoints(End, k);
-  if (static_cast<int>(O.size()) != 4 * c || k % (4 * c) != 0) {
+  if (UniversalScalarConversion<int, size_t>(O.size()) != 4 * c || k % (4 * c) != 0) {
     return false;
   }
   std::optional<std::vector<MyMatrix<T>>> opt_O =
@@ -215,7 +215,7 @@ std::optional<T> RankOneHermitianMassOverK(MyMatrix<T> const &BM,
         }
       }
       for (int two : {1, -4, 8, -8}) {
-        Tint Dq_T = Dodd * Tint(two);
+        Tint Dq_T = Dodd * UniversalScalarConversion<Tint, int>(two);
         if (Dq_T >= 0) {
           continue;
         }
@@ -223,9 +223,9 @@ std::optional<T> RankOneHermitianMassOverK(MyMatrix<T> const &BM,
           continue;
         }
         // a conductor: the character group modulo N = lcm(n, |Dq|) is listed
+        Tint const abs_Dq = T_abs(Dq_T);
         int64_t N = ConductorAsInt64(
-            Tint(LCMpair(UniversalScalarConversion<Tint, int64_t>(FK.n),
-                         Tint(T_abs(Dq_T)))));
+            LCMpair(UniversalScalarConversion<Tint, int64_t>(FK.n), abs_Dq));
         AbelianField FK2 = LiftAbelianField(FK, N);
         std::vector<int64_t> HE;
         for (int64_t a : FK2.H) {
@@ -288,7 +288,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
                                           AlbertTypeTwoMassBounds const &bounds,
                                           std::ostream &os) {
   int k = B.rows();
-  int c = FK ? static_cast<int>(AbelianFieldDegree(*FK)) : 1;
+  int c = FK ? UniversalScalarConversion<int, int64_t>(AbelianFieldDegree(*FK)) : 1;
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
   if (k != 4 * c) {
     std::cerr << "ALB2_MASS: X has rank " << k << ", not 4 c = " << 4 * c
@@ -303,7 +303,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
   // the multiplier ring of X in D, and the maximal order for Ram(D)
   std::vector<MyMatrix<T>> O0 = MatrixSpanIntegralPoints(Dspan, k);
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
-  if (static_cast<int>(O0.size()) != 4 * c) {
+  if (UniversalScalarConversion<int, size_t>(O0.size()) != 4 * c) {
     std::cerr << "ALB2_MASS: D has dimension " << O0.size() << "\n";
     throw TerminalException{1};
   }
@@ -345,7 +345,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
   // the D-linear endomorphisms and the skew-adjoint mu among them
   std::vector<MyMatrix<T>> uX = IntegralCommutant<T, Tint>(O0, B.rows(), B);
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
-  if (static_cast<int>(uX.size()) != c) {
+  if (UniversalScalarConversion<int, size_t>(uX.size()) != c) {
     std::cerr << "ALB2_MASS: the skew-adjoint D-linear maps have rank "
               << uX.size() << ", not " << c << "\n";
     throw TerminalException{1};
@@ -406,7 +406,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
     gE.push_back(mu);
     std::vector<MyMatrix<T>> LamE = IntegralCommutant<T, Tint>(gE, B.rows());
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
-    if (static_cast<int>(LamE.size()) != 2 * c) {
+    if (UniversalScalarConversion<int, size_t>(LamE.size()) != 2 * c) {
       std::cerr << "ALB2_MASS: E has rank " << LamE.size() << ", not "
                 << 2 * c << "\n";
       throw TerminalException{1};
@@ -454,7 +454,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
           MyVector<T> x = ZeroVector<T>(k);
           x(i) = T(1);
           if (j != i) {
-            x(j) = T(sgn);
+            x(j) = UniversalScalarConversion<T, int>(sgn);
           }
           MyMatrix<T> Pm = make_Pm(x);
           T det = T_abs(DeterminantMat(MyMatrix<T>(Pm.transpose() * B * Pm)));
@@ -525,7 +525,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
   // S = O_E X, P its basis (columns) in the coordinates of X
   MyMatrix<T> P;
   {
-    int nO = static_cast<int>(OE.size());
+    int nO = UniversalScalarConversion<int, size_t>(OE.size());
     MyMatrix<T> Gen(nO * k, k);
     for (int t = 0; t < nO; t++) {
       Gen.block(t * k, 0, k, k) = OE[t].transpose();
@@ -573,7 +573,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
     ld.FormsT = QuatIntegralForms(Bz, WT);
     std::vector<MyMatrix<T>> u = IntegralCommutant<T, Tint>(gens, Bz.rows(), Bz);
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
-    if (static_cast<int>(u.size()) != c) {
+    if (UniversalScalarConversion<int, size_t>(u.size()) != c) {
       std::cerr << "ALB2_MASS: a Lie lattice of rank " << u.size() << "\n";
       throw TerminalException{1};
     }
@@ -584,8 +584,8 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
   LatticeData dX = make_data(B, O0, mu);
   LatticeData dS = make_data(BS, O0S, muS);
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
-  if (static_cast<int>(dS.LamT.size()) != 2 * c ||
-      static_cast<int>(dX.LamT.size()) != 2 * c) {
+  if (UniversalScalarConversion<int, size_t>(dS.LamT.size()) != 2 * c ||
+      UniversalScalarConversion<int, size_t>(dX.LamT.size()) != 2 * c) {
     std::cerr << "ALB2_MASS: the commutant of D and mu has rank "
               << dX.LamT.size() << ", " << dS.LamT.size() << ", not 2\n";
     throw TerminalException{1};
@@ -743,12 +743,12 @@ template <typename T> T SphereVolumeRational(int j) {
   if (j % 2 == 1) {
     int m = (j + 1) / 2;
     for (int i = 2; i < m; i++) {
-      res /= T(i);
+      res /= UniversalScalarConversion<T, int>(i);
     }
   } else {
     res *= MyPow<T>(T(2), j / 2);
     for (int i = j - 1; i >= 1; i -= 2) {
-      res /= T(i);
+      res /= UniversalScalarConversion<T, int>(i);
     }
   }
   return res;
@@ -759,7 +759,7 @@ template <typename T> T ZetaEvenOverPi(int i) {
   std::vector<T> Bern = BernoulliNumbers<T>(2 * i);
   T res = T_abs(Bern[2 * i]) * MyPow<T>(T(2), 2 * i) / T(2);
   for (int t = 2; t <= 2 * i; t++) {
-    res /= T(t);
+    res /= UniversalScalarConversion<T, int>(t);
   }
   return res;
 }
@@ -772,7 +772,7 @@ T LValueOverPiSquared(int r, Tint const &Df) {
   T res = fT / T(4) * MyPow<T>(T(T(4) / (fT * fT)), r);
   T fact(1);
   for (int t = 2; t <= r; t++) {
-    fact *= T(t);
+    fact *= UniversalScalarConversion<T, int>(t);
   }
   return res * Brc * Brc / (fact * fact);
 }
@@ -807,7 +807,7 @@ ReducedNormsModP(std::vector<MyMatrix<T>> const &O0,
   // a primitive idempotent from an element with two distinct roots
   std::optional<ModMatrix> e;
   ModMatrix Id = ModMatrixIdentity(k);
-  int n_o = static_cast<int>(O0.size());
+  int n_o = UniversalScalarConversion<int, size_t>(O0.size());
   std::vector<ModMatrix> O0p;
   for (auto const &w : O0) {
     O0p.push_back(ModMatrixOfMatrix(w, p));
@@ -828,7 +828,7 @@ ReducedNormsModP(std::vector<MyMatrix<T>> const &O0,
     for (int i = 0; i < n_o; i++) {
       for (int a = 0; a < k; a++) {
         for (int b = 0; b < k; b++) {
-          x(a, b) = ResAdd(x(a, b), ResMul(static_cast<T_residue>(cf[i]),
+          x(a, b) = ResAdd(x(a, b), ResMul(UniversalScalarConversion<T_residue, int>(cf[i]),
                                            O0p[i](a, b), p), p);
         }
       }
@@ -883,12 +883,7 @@ ReducedNormsModP(std::vector<MyMatrix<T>> const &O0,
 #endif
   std::vector<T_residue> res;
   for (auto const &g64 : image_gens) {
-    ModMatrix g = ModMatrixOfModRowsI64(g64, k);
-    for (int a = 0; a < k; a++) {
-      for (int b = 0; b < k; b++) {
-        g(a, b) %= p;
-      }
-    }
+    ModMatrix g = ModMatrixOfSignedRowsI64(g64, UniversalScalarConversion<size_t, int>(k), p);
     std::vector<int64_t> M(w * w);
     for (int i = 0; i < w; i++) {
       ModVector col(k);
@@ -977,7 +972,7 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
   }
   std::vector<MyMatrix<T>> u = IntegralCommutant<T, Tint>(O0, B.rows(), B);
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
-  if (static_cast<int>(u.size()) != dim_u) {
+  if (UniversalScalarConversion<int, size_t>(u.size()) != dim_u) {
     std::cerr << "ALB2_MASS: the Lie lattice has rank " << u.size()
               << ", not " << dim_u << "\n";
     throw TerminalException{1};
@@ -988,12 +983,12 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
   std::vector<MyMatrix<T>> Forms = QuatIntegralForms(B, O0);
   // the discriminant field, from an invertible skew-adjoint element
   Tint Df(0);
-  for (int t = 0; t < static_cast<int>(u.size()) && Df == 0; t++) {
+  for (int t = 0; t < UniversalScalarConversion<int, size_t>(u.size()) && Df == 0; t++) {
     for (int s = -1; s <= 1 && Df == 0; s += 2) {
       MyMatrix<T> Y = u[t];
-      for (int t2 = 0; t2 < static_cast<int>(u.size()); t2++) {
+      for (int t2 = 0; t2 < UniversalScalarConversion<int, size_t>(u.size()); t2++) {
         if (t2 != t) {
-          Y += T(s * (t2 + 1)) * u[t2];
+          Y += UniversalScalarConversion<T, int>(s * (t2 + 1)) * u[t2];
         }
       }
       T det = DeterminantMat(Y);
@@ -1039,7 +1034,7 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
       res *= T(1) - pw;
     }
     int ch = kronecker_symbol<Tint>(Df, p);
-    return res * (T(1) - T(ch) * MyPow<T>(pinv, r));
+    return res * (T(1) - UniversalScalarConversion<T, int>(ch) * MyPow<T>(pinv, r));
   };
   std::vector<TamagawaLocalData<T, Tint>> loc;
   int nB = 0;
@@ -1084,7 +1079,7 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
     TamagawaLocalData<T, Tint> ld;
     ld.p = p;
     ld.c = cc;
-    ld.n_over_idx = UniversalScalarConversion<T, Tint>(o->mod_pc) / T(idx);
+    ld.n_over_idx = UniversalScalarConversion<T, Tint>(o->mod_pc) / UniversalScalarConversion<T, int>(idx);
     ld.v_disc_u = rational_prime_valuation(disc_u, p);
     ld.g_p = g_factor(p);
 #ifdef DEBUG_ALBERT_TYPE_TWO_MASS
@@ -1202,7 +1197,7 @@ std::optional<T> TypeThreeRankOneTamagawaMass(MyMatrix<T> const &B,
     loc.push_back(ld);
   }
   // vol^2 = 4 pi^4 k^3
-  T Vinf2 = T(4) * MyPow<T>(T(k), 3);
+  T Vinf2 = T(4) * MyPow<T>(UniversalScalarConversion<T, int>(k), 3);
   T m2 = TamagawaMassSquared<T, Tint>(T(1), ZetaEvenOverPi<T>(1), T(1), 3, loc) / Vinf2;
   return RationalSquareRoot<T, Tint>(m2);
 }

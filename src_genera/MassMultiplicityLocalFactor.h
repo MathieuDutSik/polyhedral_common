@@ -5,6 +5,7 @@
 // clang-format off
 #include "MassGlue.h"
 #include "MatrixUtilities.h"
+#include <string>
 // clang-format on
 
 // the place where the search of a local factor gives up, in the traces
@@ -85,7 +86,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
   std::vector<size_t> ListGamma;
   {
     MyMatrix<T> rows(0, n);
-    for (size_t ig = 0; ig < elts.size() && static_cast<int>(ListGamma.size()) < w; ig++) {
+    for (size_t ig = 0; ig < elts.size() && UniversalScalarConversion<int, size_t>(ListGamma.size()) < w; ig++) {
       MyMatrix<T> test(rows.rows() + m, n);
       test.topRows(rows.rows()) = rows;
       test.bottomRows(m) = Xb * elts[ig];
@@ -96,7 +97,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
     }
   }
 #ifdef SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR
-  if (static_cast<int>(ListGamma.size()) != w) {
+  if (UniversalScalarConversion<int, size_t>(ListGamma.size()) != w) {
     std::cerr << "MULT_FACTOR: only " << ListGamma.size() << " of the " << w
               << " translates of X found in direct sum\n";
     throw TerminalException{1};
@@ -121,9 +122,9 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
     return M * BV.transpose() * Inverse(BB);
   };
   // N = Z[G] X
-  MyMatrix<T> Ngen(static_cast<int>(elts.size()) * m, n);
+  MyMatrix<T> Ngen(UniversalScalarConversion<int, size_t>(elts.size()) * m, n);
   for (size_t ig = 0; ig < elts.size(); ig++) {
-    Ngen.middleRows(static_cast<int>(ig) * m, m) = Xb * elts[ig];
+    Ngen.middleRows(UniversalScalarConversion<int, size_t>(ig) * m, m) = Xb * elts[ig];
   }
   MyMatrix<Tint> Ngen_i = UniversalMatrixConversion<Tint, T>(Ngen);
   MyMatrix<T> Nb = UniversalMatrixConversion<T, Tint>(GetZbasis(Ngen_i));
@@ -220,7 +221,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
     size_t q_size = 1;
     bool q_fits = true;
     for (auto o : ListOrd) {
-      size_t uo = static_cast<size_t>(o);
+      size_t uo = UniversalScalarConversion<size_t, int64_t>(o);
       if (uo != 0 && q_size > bounds.max_module / uo) {
         q_fits = false;
         q_size = bounds.max_module;
@@ -233,7 +234,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
     auto encode = [&](std::vector<int64_t> const &x) -> size_t {
       size_t idx = 0;
       for (size_t s = r; s-- > 0;) {
-        idx = idx * static_cast<size_t>(ListOrd[s]) + static_cast<size_t>(x[s]);
+        idx = idx * UniversalScalarConversion<size_t, int64_t>(ListOrd[s]) + UniversalScalarConversion<size_t, int64_t>(x[s]);
       }
       return idx;
     };
@@ -339,8 +340,8 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
             MN, LgensMN, *upper, bounds.max_module);
 #ifdef DEBUG_MULTIPLICITY_LOCAL_FACTOR
         os << "MULT_FACTOR: p=" << p << " bounds: orbit under the lower "
-           << "group " << (orb_low ? static_cast<long>(*orb_low) : -1)
-           << ", under the upper " << (orb_up ? static_cast<long>(*orb_up) : -1)
+           << "group " << (orb_low ? std::to_string(*orb_low) : std::string("-1"))
+           << ", under the upper " << (orb_up ? std::to_string(*orb_up) : std::string("-1"))
            << "\n";
 #endif
         if (orb_low && orb_up && *orb_low == *orb_up) {
@@ -357,7 +358,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       opt = LocalImagePiAdic(GramX, OmegaX, p, c, bounds);
 #ifdef DEBUG_MULTIPLICITY_LOCAL_FACTOR
       os << "MULT_FACTOR: p=" << p << " pi-adic image "
-         << (opt ? static_cast<long>(opt->size()) : -1L) << " elements\n";
+         << (opt ? std::to_string(opt->size()) : std::string("-1")) << " elements\n";
 #endif
     }
     // the image of O(X_p) modulo p^c
@@ -440,7 +441,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       gens_over_Q = opt.has_value();
 #ifdef DEBUG_MULTIPLICITY_LOCAL_FACTOR
       os << "MULT_FACTOR: p=" << p << " generators of the image "
-         << (opt ? static_cast<long>(opt->size()) : -1L) << ", |image|="
+         << (opt ? std::to_string(opt->size()) : std::string("-1")) << ", |image|="
          << LocalImageOrderValue<Tint>(order, p) << "\n";
 #endif
     }
@@ -473,7 +474,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
 #ifdef DEBUG_MULTIPLICITY_LOCAL_FACTOR
       os << "MULT_FACTOR: p=" << p << " c=" << c << " e=" << e
          << " K-linear generators of the image "
-         << (opt ? static_cast<long>(opt->size()) : -1L) << ", |image|="
+         << (opt ? std::to_string(opt->size()) : std::string("-1")) << ", |image|="
          << LocalImageOrderValue<Tint>(order, p) << "\n";
 #endif
     }
@@ -732,8 +733,9 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
     auto decode = [&](size_t idx) -> std::vector<int64_t> {
       std::vector<int64_t> x(r);
       for (size_t s = 0; s < r; s++) {
-        x[s] = static_cast<int64_t>(idx % static_cast<size_t>(ListOrd[s]));
-        idx /= static_cast<size_t>(ListOrd[s]);
+        size_t const o_s = UniversalScalarConversion<size_t, int64_t>(ListOrd[s]);
+        x[s] = UniversalScalarConversion<int64_t, size_t>(idx % o_s);
+        idx /= o_s;
       }
       return x;
     };
@@ -791,7 +793,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
     for (auto const &row : L0c) {
       for (size_t s2 = 0; s2 < r; s2++) {
         if (row[s2] != 0) {
-          int v = ResValuation(static_cast<T_residue>(row[s2]), p_s, Cexp);
+          int v = ResValuation(UniversalScalarConversion<T_residue, int64_t>(row[s2]), p_s, Cexp);
           sizeL *= MyPow<Tint>(p, Cexp - v);
           break;
         }

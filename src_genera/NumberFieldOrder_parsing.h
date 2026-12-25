@@ -83,7 +83,7 @@ template <typename T, typename Tint>
 NumberFieldOrder<T, Tint>
 TotallyRealOrderOfPolynomial(std::vector<std::string> const &l_poly,
                              std::string const &name) {
-  int d = static_cast<int>(l_poly.size()) - 1;
+  int d = UniversalScalarConversion<int, size_t>(l_poly.size()) - 1;
   if (d < 1) {
     std::cerr << name << " needs at least 2 coefficients\n";
     throw TerminalException{1};

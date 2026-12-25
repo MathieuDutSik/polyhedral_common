@@ -104,7 +104,7 @@ CanonicalTwoAdicReduction(std::vector<TwoAdicComponent> sym) {
   // compartments: maximal runs of odd components of consecutive scales
   std::vector<std::vector<int>> compartments;
   {
-    int i = 0, r = static_cast<int>(sym.size());
+    int i = 0, r = UniversalScalarConversion<int, size_t>(sym.size());
     while (i < r) {
       if (sym[i].type == 1) {
         int v = sym[i].scale;
@@ -139,21 +139,21 @@ CanonicalTwoAdicReduction(std::vector<TwoAdicComponent> sym) {
       auto const &cur = ext[i];
       if (cur.scale - prev.scale > 2) {
         trains.push_back(new_train);
-        new_train = {static_cast<int>(i)};
+        new_train = {UniversalScalarConversion<int, size_t>(i)};
       } else if (cur.scale - prev.scale == 2 && cur.type * prev.type == 0) {
         trains.push_back(new_train);
-        new_train = {static_cast<int>(i)};
+        new_train = {UniversalScalarConversion<int, size_t>(i)};
       } else if (prev.type == 0 && cur.type == 0) {
         trains.push_back(new_train);
-        new_train = {static_cast<int>(i)};
+        new_train = {UniversalScalarConversion<int, size_t>(i)};
       } else {
-        new_train.push_back(static_cast<int>(i));
+        new_train.push_back(UniversalScalarConversion<int, size_t>(i));
       }
     }
     trains.push_back(new_train);
   }
   for (auto const &train : trains) {
-    int t = static_cast<int>(train.size());
+    int t = UniversalScalarConversion<int, size_t>(train.size());
     for (int i = 0; i < t - 1; i++) {
       int t1 = train[t - i - 1];
       if (sym[t1].sign == -1) {
@@ -192,7 +192,8 @@ TwoAdicSymbolFromSplitting(std::vector<SiegelJordanBlock<Tint>> const &blocks) {
     }
     auto &c = iter->second;
     if (b.kind == SiegelBlockKind::Unit) {
-      int u8 = static_cast<int>(ResModOf(b.unit, T_residue(8)));
+      int u8 = UniversalScalarConversion<int, T_residue>(
+          ResModOf(b.unit, T_residue(8)));
       c.rank += 1;
       c.sign = (c.sign * u8) % 8;
       c.type = 1;
@@ -300,7 +301,7 @@ LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, Tint const &p_T, int v_det) {
         if (j < i) {
           continue;
         }
-        int v = static_cast<int>(ResValuation(A(i, j), p, K));
+        int v = ResValuation(A(i, j), p, K);
         // a diagonal pivot when it has the minimal valuation
         if (v < best_v || (v == best_v && i == j && bi != bj)) {
           best_v = v;
@@ -472,7 +473,8 @@ UnimodularSplit<T, Tint> ComputeUnimodularSplit(MyMatrix<T> const &Tgram,
       if (b.e == 0) {
         res.r_U += 2;
         res.detU_unit = ResidueProduct(
-            res.detU_unit, Tint((b.kind == SiegelBlockKind::H) ? 7 : 3), M);
+            res.detU_unit,
+            (b.kind == SiegelBlockKind::H) ? Tint(7) : Tint(3), M);
       } else {
         blocksP.push_back(G);
       }
@@ -483,7 +485,8 @@ UnimodularSplit<T, Tint> ComputeUnimodularSplit(MyMatrix<T> const &Tgram,
       // the diagonal entry 2 c of T
       if (c.val == 0) {
         res.r_U++;
-        res.detU_unit = ResidueProduct(res.detU_unit, Tint(2 * c.unit), M);
+        Tint two_unit = 2 * c.unit;
+        res.detU_unit = ResidueProduct(res.detU_unit, two_unit, M);
       } else {
         MyMatrix<T> G(1, 1);
         G(0, 0) = T(2) * MyPowSigned(p_T, c.val) *
@@ -625,7 +628,7 @@ OverlatticeSet<T> EnumerateOverlattices(MyMatrix<T> const &R, Tint const &p) {
       MyMatrix<Tint> key = ComputeRowHermiteNormalForm(
                                UniversalMatrixConversion<Tint, T>(Bscaled))
                                .second;
-      if (static_cast<int>(seen.size()) <= val_new) {
+      if (UniversalScalarConversion<int, size_t>(seen.size()) <= val_new) {
         seen.resize(val_new + 1);
       }
       if (seen[val_new].insert(key).second) {
@@ -843,7 +846,7 @@ ElementaryOverlatticeClassesKernel(MyMatrix<T> const &R, Tint const &p) {
   // is integral.
   auto record = [&](std::vector<std::vector<Tval>> const &rows,
                     std::vector<int> const &pivots) -> void {
-    int k = static_cast<int>(rows.size());
+    int k = UniversalScalarConversion<int, size_t>(rows.size());
     std::vector<std::vector<Tval>> lifts(k, std::vector<Tval>(m, Tval(0)));
     std::vector<bool> replaced(m, false);
     for (int r = 0; r < k; r++) {
@@ -952,7 +955,8 @@ ElementaryOverlatticeClassesKernel(MyMatrix<T> const &R, Tint const &p) {
           free_pos.push_back(f);
         }
       }
-      size_t n_assign = CheckedPow<size_t>(p_s, static_cast<int>(free_pos.size()));
+      size_t n_assign = CheckedPow<size_t>(
+          p_s, UniversalScalarConversion<int, size_t>(free_pos.size()));
       std::vector<Tval> a(t, Tval(0));
       a[j] = 1;
       for (size_t idx = 0; idx < n_assign; idx++) {
@@ -1000,9 +1004,10 @@ std::vector<ElementaryOverlatticeClass<T>>
 ElementaryOverlatticeClasses(MyMatrix<T> const &R, Tint const &p) {
   // the lifts have entries below m p^2, and q_of and b_of sum products of
   // two residues modulo p by one modulo 2 p^2
-  Tint bound = Tint(R.rows()) * p * p;
+  Tint bound = UniversalScalarConversion<Tint, Eigen::Index>(R.rows()) * p * p;
+  Tint two_bound = 2 * bound;
   if (OverlatticeFitsInt64<T, Tint>(R, bound) &&
-      OverlatticeFitsInt64<T, Tint>(IdentityMat<T>(R.rows()), Tint(2 * bound))) {
+      OverlatticeFitsInt64<T, Tint>(IdentityMat<T>(R.rows()), two_bound)) {
     return ElementaryOverlatticeClassesKernel<T, Tint, int64_t>(R, p);
   }
   return ElementaryOverlatticeClassesKernel<T, Tint, Tint>(R, p);
@@ -1167,7 +1172,7 @@ std::optional<T> BruteForceDensity(MyMatrix<T> const &S, MyMatrix<T> const &Tgra
     // the values of X^T T X are taken modulo 2q, as residues, so that no
     // product overflows; Ti and Si are reduced modulo 2q once
     Tint q2_T = Tint(2) * UniversalScalarConversion<Tint, int64_t>(q);
-    T_residue q2 = UniversalScalarConversion<T_small_prime, Tint>(q2_T);
+    T_residue q2 = UniversalScalarConversion<T_residue, Tint>(q2_T);
     std::vector<T_residue> Ti(n * n), Si(m * m);
     for (int i = 0; i < n; i++) {
       for (int j = 0; j < n; j++) {
@@ -1184,7 +1189,7 @@ std::optional<T> BruteForceDensity(MyMatrix<T> const &S, MyMatrix<T> const &Tgra
     for (int64_t idx = 0; idx < total; idx++) {
       int64_t w = idx;
       for (int i = 0; i < n * m; i++) {
-        X[i] = static_cast<T_residue>(w % q);
+        X[i] = UniversalScalarConversion<T_residue, int64_t>(w % q);
         w /= q;
       }
       bool ok = true;
@@ -1199,7 +1204,8 @@ std::optional<T> BruteForceDensity(MyMatrix<T> const &S, MyMatrix<T> const &Tgra
                            q2);
             }
           }
-          T_residue mod = (a == b) ? q2 : static_cast<T_residue>(q);
+          T_residue mod =
+              (a == b) ? q2 : UniversalScalarConversion<T_residue, int64_t>(q);
           if (ResSub(val, Si[a * m + b], q2) % mod != 0) {
             ok = false;
           }
@@ -1266,7 +1272,7 @@ std::vector<Tval> HermiteNormalFormModulusP(std::vector<std::vector<Tval>> M,
       row[j] = row[j] % P;
     }
   };
-  int nr = static_cast<int>(M.size());
+  int nr = UniversalScalarConversion<int, size_t>(M.size());
   int row = 0;
   for (int c = 0; c < m && row < nr; c++) {
     int piv = -1;
@@ -1463,7 +1469,8 @@ template <typename T, typename Tint>
 std::map<std::vector<int>, size_t>
 OverlatticeClassCountsAtIndex(MyMatrix<T> const &R, Tint const &p, int h) {
   // the vectors have entries of absolute value below m p P
-  Tint bound = Tint(R.rows()) * MyPow<Tint>(p, h + 1);
+  Tint bound = UniversalScalarConversion<Tint, Eigen::Index>(R.rows()) *
+               MyPow<Tint>(p, h + 1);
   if (OverlatticeFitsInt64<T, Tint>(R, bound)) {
     return OverlatticeClassCountsAtIndexKernel<T, Tint, int64_t>(R, p, h);
   }

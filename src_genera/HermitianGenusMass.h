@@ -238,11 +238,12 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
       T binom(1);
       for (int j = 0; j < mm; j++) {
         sum += binom * Bn[j];
-        binom = binom * T(mm + 1 - j) / T(j + 1);
+        binom = binom * UniversalScalarConversion<T, int>(mm + 1 - j) /
+                UniversalScalarConversion<T, int>(j + 1);
       }
-      Bn.push_back(-sum / T(mm + 1));
+      Bn.push_back(-sum / UniversalScalarConversion<T, int>(mm + 1));
     }
-    return -Bn[2 * k] / T(2 * k);
+    return -Bn[2 * k] / UniversalScalarConversion<T, int>(2 * k);
   }
   int h = 2 * k * n;
   // T = E_w Delta^{-N}
@@ -272,10 +273,10 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
       Tint sg(0);
       for (int dv = 1; dv <= m; dv++) {
         if (m % dv == 0) {
-          sg += MyPow<Tint>(Tint(dv), e);
+          sg += MyPow<Tint>(UniversalScalarConversion<Tint, int>(dv), e);
         }
       }
-      z[m] = Tint(c) * sg;
+      z[m] = UniversalScalarConversion<Tint, int>(c) * sg;
     }
     return z;
   };
@@ -325,7 +326,8 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
   MyMatrix<Tint> B0 = NullspaceIntMat(MyMatrix<Tint>(ord.conj - IdentityMat<Tint>(d)));
   MyMatrix<Tint> Q = ord.trace_norm_form();
   // Tr_{K_0}(x y) = Tr_E(x y) / [E : K_0] on K_0
-  MyMatrix<T> TK = UniversalMatrixConversion<T, Tint>(MyMatrix<Tint>(B0 * Q * B0.transpose())) / T(rel);
+  T rel_T = UniversalScalarConversion<T, int>(rel);
+  MyMatrix<T> TK = UniversalMatrixConversion<T, Tint>(MyMatrix<Tint>(B0 * Q * B0.transpose())) / rel_T;
   MyMatrix<T> TKinv = Inverse(TK);
   MyMatrix<T> B0_T = UniversalMatrixConversion<T, Tint>(B0);
   // the dual basis, on e
@@ -353,10 +355,7 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
     MyMatrix<T> Q_T = UniversalMatrixConversion<T, Tint>(Q);
     std::vector<MyMatrix<T>> l_mult_T =
         UniversalStdVectorMatrixConversion<T, Tint>(ord.mult);
-    std::vector<T> trace_T;
-    for (Tint const &x : ord.trace) {
-      trace_T.push_back(UniversalScalarConversion<T, Tint>(x));
-    }
+    std::vector<T> trace_T = UniversalStdVectorScalarConversion<T, Tint>(ord.trace);
     // nu = sum_r y_r dual_r is linear in y, and so are its trace over K_0
     // and the Gram matrix Tnu = sum_r y_r T_r of Tr_E(nu x conj(z)) on
     // O_{K_0} (nu is totally positive iff Tnu is positive definite). They
@@ -375,7 +374,7 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
           tr += Dual(r, a) * trace_T[a];
         }
       }
-      l_tr.push_back(tr / T(rel));
+      l_tr.push_back(tr / rel_T);
       l_T.push_back(B0_T * Mr * Q_T * B0_T.transpose());
       l_M.push_back(std::move(Mr));
     }
@@ -399,7 +398,7 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
       for (int r = 0; r < n0; r++) {
         tr += v0(r) * tr_int(r);
       }
-      if (tr != Tint(j) * D) {
+      if (tr != UniversalScalarConversion<Tint, int>(j) * D) {
         std::cerr << "HERMMASS: a vector of the wrong trace\n";
         throw TerminalException{1};
       }
@@ -522,13 +521,15 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
       for (int a = 0; a < d; a++) {
         t += B0_T(r, a) * trace_T[a];
       }
-      tr1(r) = t / T(rel);
+      tr1(r) = t / rel_T;
     }
     MyMatrix<T> Ker_T = UniversalMatrixConversion<T, Tint>(Ker);
     MyMatrix<T> GK = Ker_T * TKinv * Ker_T.transpose();
     CVPSolver<T, Tint> solver(GK, os);
+    T n_T = UniversalScalarConversion<T, int>(n);
     for (int j = 1; j <= N; j++) {
-      MyVector<T> t = tr1 * T(j) / T(n) - y0_T * T(j);
+      T j_T = UniversalScalarConversion<T, int>(j);
+      MyVector<T> t = tr1 * j_T / n_T - y0_T * j_T;
       std::optional<MyVector<T>> opt_zc = SolutionMat(Ker_T, t);
 #ifdef SANITY_CHECK_HERMITIAN_GENUS_MASS
       if (!opt_zc) {
@@ -536,9 +537,10 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
         throw TerminalException{1};
       }
 #endif
-      T radius = T(j) * T(j) * (T(1) - T(1) / T(n));
+      T radius = j_T * j_T * (T(1) - T(1) / n_T);
       for (auto const &z : solver.at_most_dist_vectors(*opt_zc, radius)) {
-        MyVector<Tint> y = *opt_y0 * Tint(j) + Ker.transpose() * z;
+        MyVector<Tint> y =
+            *opt_y0 * UniversalScalarConversion<Tint, int>(j) + Ker.transpose() * z;
         f_vec(y, j);
       }
     }
@@ -610,14 +612,15 @@ int HermRootCountModQ(PolyZ<Tint> const &f, T_small_prime q) {
 template <typename Tint> Tint MinkowskiBoundGL(int Nmink) {
   Tint M(1);
   for (int p = 2; p <= Nmink + 1; p++) {
-    if (!IsPrime(Tint(p))) {
+    Tint p_T = UniversalScalarConversion<Tint, int>(p);
+    if (!IsPrime(p_T)) {
       continue;
     }
     int e = 0;
     for (int pj = 1; Nmink / (pj * (p - 1)) > 0; pj *= p) {
       e += Nmink / (pj * (p - 1));
     }
-    M *= MyPow<Tint>(Tint(p), e);
+    M *= MyPow<Tint>(p_T, e);
   }
   return M;
 }
@@ -656,7 +659,7 @@ CMQuadHeckeLData(NumberFieldOrder<T, Tint> const &ord,
       x = y + ord.conjugate(y) + ord.product(theta, ord.conjugate(theta));
     }
     PolyZ<Tint> f = HermMinimalPolynomial(ord, x);
-    if (static_cast<int>(f.size()) - 1 == n) {
+    if (f.size() == UniversalScalarConversion<size_t, int>(n + 1)) {
       PhiK0 = f;
     }
   }
@@ -743,7 +746,8 @@ T ExactMassFromLValues(T const &factor, std::vector<QuadHeckeLData<T>> &l_data,
     prod0 *= *L0;
   }
   double log2_b = mpfr::log2(mpfr::abs(prod0) + 1).toDouble();
-  int bits = std::max(48, static_cast<int>(std::ceil(log2_b)) + 32);
+  int bits =
+      std::max(48, UniversalScalarConversion<int, double>(std::ceil(log2_b)) + 32);
   for (int iter = 0; iter < 6; iter++, bits *= 2) {
 #ifdef ENABLE_FLINT_SUPPORT
     ArbPrecisionGuard g(bits + 128);

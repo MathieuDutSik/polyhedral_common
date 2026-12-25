@@ -14,8 +14,10 @@
 // arithmetic converts them, with UniversalScalarConversion<T_small_prime,
 // Tint>.
 template <typename T, typename Tint> std::set<Tint> PrimesOfRational(T const &x) {
+  using Tz = typename underlying_z_ring<T>::ring_type;
   std::set<Tint> primes;
-  for (Tint const &y : {Tint(GetNumerator_z(x)), Tint(GetDenominator_z(x))}) {
+  for (Tint const &y : {UniversalScalarConversion<Tint, Tz>(GetNumerator_z(x)),
+                        UniversalScalarConversion<Tint, Tz>(GetDenominator_z(x))}) {
     for (Tint const &p : PrimeDivisors(y)) {
       primes.insert(p);
     }
@@ -25,7 +27,10 @@ template <typename T, typename Tint> std::set<Tint> PrimesOfRational(T const &x)
 
 // The smallest prime above x (IsPrime of factorizations.h).
 template <typename Tint> Tint NextPrime(Tint const &x) {
-  Tint cand = (x < Tint(2)) ? Tint(2) : Tint(x + Tint(1));
+  Tint cand(2);
+  if (x >= cand) {
+    cand = x + 1;
+  }
   while (!IsPrime(cand)) {
     cand += Tint(1);
   }

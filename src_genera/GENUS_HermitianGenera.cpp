@@ -155,7 +155,7 @@ bool process(FullNamelist const &eFull) {
       throw TerminalException{1};
     }
     for (Tint const &ell : PrimeDivisors(n_det)) {
-      int a = static_cast<int>(prime_valuation(n_det, ell));
+      int a = UniversalScalarConversion<int, size_t>(prime_valuation(n_det, ell));
       std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, ell);
       for (size_t k = 0; k < l_prime.size(); k++) {
         l_det.push_back({ell, k, a * l_prime[k].e});
@@ -175,7 +175,7 @@ bool process(FullNamelist const &eFull) {
   if (sig.size() == 1 && sig[0] == 0) {
     sig.assign(n_real, 0);
   }
-  if (static_cast<int>(sig.size()) != n_real) {
+  if (sig.size() != UniversalScalarConversion<size_t, int>(n_real)) {
     std::cerr << "GENUS_HermitianGenera: Signatures needs " << n_real
               << " entries, one per real place of the real subfield\n";
     throw TerminalException{1};
@@ -253,8 +253,18 @@ bool process(FullNamelist const &eFull) {
       HermitianGenera<T, Tint>(ord, m, l_bound, n_odd, std::cerr);
   std::cerr << "GENUS_HermitianGenera: " << l_genus.size() << " genera\n";
   if (BlockMETHOD.get_bool("CheckSeed")) {
+    // the seeds are positive definite lattices
+    if (n_odd % 2 != 0) {
+      std::cerr << "GENUS_HermitianGenera: CheckSeed builds positive definite "
+                   "lattices, and the Signatures have an odd number of odd "
+                   "entries\n";
+      throw TerminalException{1};
+    }
     for (auto const &sym : l_genus) {
-      (void)HermSeedFromSymbol<T, Tint>(ord, sym, std::cerr);
+      if (!HermSeedFromSymbol<T, Tint>(ord, sym, error, std::cerr)) {
+        std::cerr << "GENUS_HermitianGenera: CheckSeed: " << error << "\n";
+        throw TerminalException{1};
+      }
     }
     std::cerr << "GENUS_HermitianGenera: a lattice of every genus built\n";
   }
@@ -272,22 +282,33 @@ bool process(FullNamelist const &eFull) {
     std::vector<std::map<HermK0Ref<Tint>, LocalSymbol>> l_ours, l_other;
     std::vector<std::string> l_other_str;
     for (auto const &sym : l_genus) {
-      int mm;
-      l_ours.push_back(HermGenusLocalMap(cache, sym, mm));
+      std::optional<HermSymbolTarget<Tint>> opt_sym =
+          HermSymbolTargetOf(cache, sym, error);
+      if (!opt_sym) {
+        std::cerr << "GENUS_HermitianGenera: a genus found: " << error << "\n";
+        throw TerminalException{1};
+      }
+      l_ours.push_back(opt_sym->target);
     }
     std::string line;
     while (std::getline(is, line)) {
       if (line.find("m=") == std::string::npos) {
         continue;
       }
-      int mm;
-      l_other.push_back(HermGenusLocalMap(cache, line, mm));
-      l_other_str.push_back(line);
-      if (mm != m) {
+      std::optional<HermSymbolTarget<Tint>> opt_sym =
+          HermSymbolTargetOf(cache, line, error);
+      if (!opt_sym) {
+        std::cerr << "GENUS_HermitianGenera: CompareFile " << CompareFile
+                  << ": " << error << "\n";
+        throw TerminalException{1};
+      }
+      if (opt_sym->m != m) {
         std::cerr << "GENUS_HermitianGenera: " << line << " is not of rank "
                   << m << "\n";
         throw TerminalException{1};
       }
+      l_other.push_back(opt_sym->target);
+      l_other_str.push_back(line);
     }
     std::vector<int> ours_hit(l_ours.size(), 0);
     size_t n_matched = 0, n_only_other = 0;

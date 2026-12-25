@@ -46,7 +46,8 @@ template <typename Tint> BinaryForm<Tint> BinaryFormReduce(BinaryForm<Tint> f) {
     // b into (-a, a]
     Tint two_a = Tint(2) * f.a;
     if (f.b > f.a || f.b <= -f.a) {
-      Tint q = QuoInt(Tint(f.a - f.b), two_a);
+      Tint a_minus_b = f.a - f.b;
+      Tint q = QuoInt(a_minus_b, two_a);
       // b + 2 a q in (-a, a]
       Tint bn = f.b + two_a * q;
       f.c = f.c + q * (f.b + f.a * q);
@@ -96,7 +97,8 @@ BinaryForm<Tint> BinaryFormCompose(BinaryForm<Tint> f1, BinaryForm<Tint> f2,
   }
   Tint v1 = f1.a / d1;
   Tint v2 = f2.a / d1;
-  Tint r = ResInt(Tint(y1 * y2 * n - x2 * f2.c), v1);
+  Tint r_num = y1 * y2 * n - x2 * f2.c;
+  Tint r = ResInt(r_num, v1);
   if (r < 0) {
     r += v1;
   }

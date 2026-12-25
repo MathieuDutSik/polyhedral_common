@@ -5,6 +5,7 @@
 // clang-format off
 #include "QuadraticDyadicSymbol.h"
 #include "HermitianGenera.h"
+#include "COMB_Combinatorics.h"
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -44,7 +45,7 @@
   bit of pi not set; D = 1 + 4 delta, of quadratic defect 4, is the Kummer
   generator of the unramified quadratic extension, rho = (1 - D) / 4 a unit;
   the class of a unit u normalized so that u - 1 generates its quadratic
-  defect is the second value of QuadDefectUnit (Hecke: _find_special_class).
+  defect is the unit of QuadDefectUnit (Hecke: _find_special_class).
 
   References:
   - M. Kirschmer, Definite quadratic and hermitian forms with small class
@@ -158,7 +159,7 @@ FieldGram<T> QuadUnimodularGramDyadic(PrimeIdealLocal<T> &P,
   }
   int r = m / 2;
   ElemE<T> dd = (m % 4 == 0 || m % 4 == 1) ? U.d : -U.d;
-  ElemE<T> gamma = QuadDefectUnit(dd, P, F).second - EOne(K);
+  ElemE<T> gamma = QuadDefectUnit(dd, P, F).unit - EOne(K);
   ElemE<T> ainv = EInv(U.alpha, K);
   int va = LocalVal(U.alpha, P);
   if ((va + U.w) % 2 == 0) {
@@ -251,7 +252,7 @@ QuadUnimodularBlocksDyadic(PrimeIdealLocal<T> &P,
     for (int w : weights) {
       for (auto const &[cls_d, d] : U) {
         ElemE<T> dis = (m % 4 == 0 || m % 4 == 1) ? d : -d;
-        ElemE<T> gamma = QuadDefectUnit(dis, P, F).second - EOne(K);
+        ElemE<T> gamma = QuadDefectUnit(dis, P, F).unit - EOne(K);
         if (!gamma.is_zero() && LocalVal(gamma, P) < w + n) {
           continue;
         }
@@ -334,8 +335,12 @@ QuadLocalGeneraDyadic(PrimeIdealLocal<T> &P, DyadicSquareClasses<T> const &C,
       }
       choices.push_back(std::move(l));
     }
-    std::vector<size_t> idx(choices.size(), 0);
-    while (true) {
+    std::vector<int> sizes;
+    for (auto const &l : choices) {
+      sizes.push_back(UniversalScalarConversion<int, size_t>(l.size()));
+    }
+    BlockIterationMultiple BlIter(sizes);
+    for (std::vector<int> const &idx : BlIter) {
       std::vector<FieldGram<T>> parts;
       for (size_t i = 0; i < choices.size(); i++) {
         parts.push_back(choices[i][idx[i]]);
@@ -363,18 +368,6 @@ QuadLocalGeneraDyadic(PrimeIdealLocal<T> &P, DyadicSquareClasses<T> const &C,
       }
       if (is_new) {
         res.push_back({std::move(sym), std::move(G)});
-      }
-      size_t i = 0;
-      while (i < idx.size()) {
-        idx[i]++;
-        if (idx[i] < choices[i].size()) {
-          break;
-        }
-        idx[i] = 0;
-        i++;
-      }
-      if (i == idx.size()) {
-        break;
       }
     }
   }

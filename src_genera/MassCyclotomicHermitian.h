@@ -23,6 +23,7 @@
 #include "PolynomialRealRoots.h"
 #include "MAT_MatrixModPrime.h"
 #include "MatrixUtilities.h"
+#include "COMB_Combinatorics.h"
 #include <functional>
 #include <optional>
 #include <cstdint>
@@ -229,8 +230,8 @@ inline int ValuationIndexOverlattice(MyMatrix<T> const &M,
   G.topRows(M.rows()) = UniversalMatrixConversion<Tint, T>(MyMatrix<T>(M * D_T));
   G.bottomRows(r) = IdentityMat<Tint>(r) * D;
   MyMatrix<Tint> Bz = GetZbasis(G);
-  T idx = T(Tint(1)) / T(DeterminantMat(Bz));
-  idx *= MyPow<T>(T(D), r);
+  T idx = T(1) / UniversalScalarConversion<T, Tint>(DeterminantMat(Bz));
+  idx *= MyPow<T>(D_T, r);
   return RationalValuation(idx, q);
 }
 
@@ -258,7 +259,7 @@ JordanFromIdempotent(MyMatrix<T> const &B, MyMatrix<T> const &E,
   using Tint = typename underlying_z_ring<T>::ring_type;
   T_small_prime q_u = UniversalScalarConversion<T_small_prime, Tint>(q);
   ModMatrix Emod = ModMatrixOfMatrix(E, q_u);
-  int m = static_cast<int>(RankModPrime(Emod, q_u)) / (e_ram * f_res);
+  int m = UniversalScalarConversion<int, size_t>(RankModPrime(Emod, q_u)) / (e_ram * f_res);
   HermitianLocalJordan hj;
   hj.type = type;
   hj.f_K = f_K;
@@ -270,7 +271,7 @@ JordanFromIdempotent(MyMatrix<T> const &B, MyMatrix<T> const &E,
     if (len.back() == 0) {
       break;
     }
-    if (len.size() > static_cast<size_t>(bound)) {
+    if (len.size() > UniversalScalarConversion<size_t, int>(bound)) {
 #ifdef SANITY_CHECK_CYCLOTOMIC_HERMITIAN_MASS
       std::cerr << "CYCLO: the lengths of the Jordan data do not vanish "
                    "within the bound " << bound << "\n";
@@ -289,7 +290,7 @@ JordanFromIdempotent(MyMatrix<T> const &B, MyMatrix<T> const &E,
   for (size_t j = 1; j <= c.size(); j++) {
     int nb = c[j - 1] - ((j < c.size()) ? c[j] : 0);
     if (nb > 0) {
-      counts[static_cast<int>(j)] += nb;
+      counts[UniversalScalarConversion<int, size_t>(j)] += nb;
       n_pos += nb;
     }
   }
@@ -351,11 +352,11 @@ HermitianJordanAtPrime(MyMatrix<T> const &B, MyMatrix<T> const &S,
   }
   auto idempotent_matrix = [&](PolyQ const &g) -> MyMatrix<T> {
     PolyZ<Tint> ez =
-        AbelianPrimeIdempotentPoly(PhiD, g, static_cast<int>(e_ram), q, N);
+        AbelianPrimeIdempotentPoly(PhiD, g, UniversalScalarConversion<int, int64_t>(e_ram), q, N);
     MyMatrix<T> E = ZeroMatrix<T>(r, r);
     MyMatrix<T> pw = Id;
     for (size_t i = 0; i < ez.size(); i++) {
-      E += pw * T(ez[i]);
+      E += pw * UniversalScalarConversion<T, Tint>(ez[i]);
       pw *= S;
     }
     return E;
@@ -377,8 +378,8 @@ HermitianJordanAtPrime(MyMatrix<T> const &B, MyMatrix<T> const &S,
     done[j] = true;
     PrimeTypeData pt = PrimeTypeOverK0(j == i, qa > 1 && dp == 1, f);
     MyMatrix<T> E = idempotent_matrix(gs[i]);
-    res.push_back(JordanFromIdempotent(B, E, Pi, f, static_cast<int>(e_ram),
-                                       static_cast<int>(delta), pt.type,
+    res.push_back(JordanFromIdempotent(B, E, Pi, f, UniversalScalarConversion<int, int64_t>(e_ram),
+                                       UniversalScalarConversion<int, int64_t>(delta), pt.type,
                                        pt.f_K, q, JordanLengthBound(vdet)));
   }
   return res;
@@ -553,15 +554,18 @@ inline bool GDIsLocalNorm(ElemE<T> x, GenericDyadic<T> const &C) {
   for (int i = 1; i < len; i++) {
     pipow.push_back(EMul(pipow.back(), C.pi, K));
   }
-  std::vector<size_t> idx(len, 0);
-  idx[0] = 1;
-  while (true) {
+  // the index of a_i in C.reps, shifted by one for a_0
+  std::vector<int> sizes(len, UniversalScalarConversion<int, size_t>(nr));
+  sizes[0] -= 1;
+  BlockIterationMultiple BlIter(sizes);
+  for (std::vector<int> const &idx : BlIter) {
     ElemE<T> y(K.deg, T(0));
     for (int i = 0; i < len; i++) {
-      if (idx[i] == 0) {
+      size_t i_rep = (i == 0) ? idx[i] + 1 : idx[i];
+      if (i_rep == 0) {
         continue;
       }
-      ElemE<T> t = EMul(C.reps[idx[i]], pipow[i], K);
+      ElemE<T> t = EMul(C.reps[i_rep], pipow[i], K);
       for (int u = 0; u < K.deg; u++) {
         y[u] += t[u];
       }
@@ -569,19 +573,8 @@ inline bool GDIsLocalNorm(ElemE<T> x, GenericDyadic<T> const &C) {
     if (GDVal(x - EMul(y, EConj(y, K), K), C) >= 2 * C.d) {
       return true;
     }
-    int i = 0;
-    while (i < len) {
-      idx[i]++;
-      if (idx[i] < nr) {
-        break;
-      }
-      idx[i] = (i == 0) ? 1 : 0;
-      i++;
-    }
-    if (i == len) {
-      return false;
-    }
   }
+  return false;
 }
 
 // the lines of (O_P / P)^m: the first nonzero coordinate is 1
@@ -673,7 +666,7 @@ GDKirschmerSymbol(FieldGram<T> const &H, GenericDyadic<T> const &C) {
     ElemE<T> det = C.one;
     for (auto &G : comp.pieces) {
       nv = std::min(nv, GDNormVal(G, C));
-      rk += static_cast<int>(G.n);
+      rk += UniversalScalarConversion<int, size_t>(G.n);
       det = EMul(det, G.determinant(C.K), C.K);
     }
     scales.push_back(comp.s);
@@ -739,7 +732,7 @@ template <typename T>
 inline T HermitianDyadicChainFactor(FieldGram<T> const &H,
                                     GenericDyadic<T> const &C, T const &qK) {
   NumberField<T> const &K = C.K;
-  int m = static_cast<int>(H.n);
+  int m = UniversalScalarConversion<int, size_t>(H.n);
   std::vector<std::vector<size_t>> lines = GDLines(m, C.reps.size());
   auto maximal_factor = [&](FieldGram<T> const &H0) -> T {
     if (m % 2 == 1) {
@@ -914,7 +907,7 @@ HermitianMassCyclotomicLattice(MyMatrix<T> const &B,
   int64_t d = NormalizeCyclotomicIndex(d_in);
   int r = B.rows();
   int64_t phi = EulerPhi(d);
-  int m = static_cast<int>(r / phi);
+  int m = UniversalScalarConversion<int, int64_t>(r / phi);
   if (m == 1) {
     return RankOneHermitianMassCyclotomic<T>(d);
   }
@@ -928,7 +921,7 @@ HermitianMassCyclotomicLattice(MyMatrix<T> const &B,
   T det = DeterminantMat(B);
   // those of the determinant, and those dividing d, where E/Q ramifies
   std::set<Tint> primes;
-  for (Tint const &x : {Tint(GetNumerator_z(det)),
+  for (Tint const &x : {GetNumerator_z(det),
                         UniversalScalarConversion<Tint, int64_t>(d)}) {
     for (Tint const &p : PrimeDivisors(x)) {
       primes.insert(p);

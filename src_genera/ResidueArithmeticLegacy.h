@@ -7,6 +7,8 @@
 #include "ResidueArithmetic.h"
 #include "ResidueModInteger.h"
 #include <cstdint>
+#include <iostream>
+#include <limits>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -21,164 +23,165 @@
   yet converted to T_residue, T_small_prime and ModMatrix = MyMatrix of
   ResidueArithmetic.h and MAT_MatrixModPrime.h. Every use is a place left
   to convert; the header goes when none remains.
+
+  The operations are those of ResidueArithmetic.h: the modulus is
+  converted (checked: a ConversionError when it is negative) to a
+  T_residue, the operands are reduced by ResModSigned, and the result,
+  in [0, m) with m < 2^63, goes back by ResToSigned. The linear algebra
+  modulo p is that of MAT_MatrixModPrime.h, the rows converted at the
+  boundary (ModMatrixOfSignedRowsI64, SignedRowsOfModMatrix).
  */
 
-// a mod m in [0, m), for any a.
-inline int64_t ResModI64(int64_t a, int64_t m) {
-  int64_t r = a % m;
-  return (r < 0) ? r + m : r;
-}
-
-// The operations on residues a, b in [0, m).
-inline int64_t ResAddI64(int64_t a, int64_t b, int64_t m) {
-  int64_t s = a + b;
-  return (s >= m) ? s - m : s;
-}
-
-inline int64_t ResSubI64(int64_t a, int64_t b, int64_t m) {
-  int64_t s = a - b;
-  return (s < 0) ? s + m : s;
-}
-
-// a b mod m in [0, m), for any signs of a and b.
-inline int64_t ResMulI64(int64_t a, int64_t b, int64_t m) {
-  __int128 prod = static_cast<__int128>(a) * static_cast<__int128>(b);
-  int64_t r = static_cast<int64_t>(prod % static_cast<__int128>(m));
-  return (r < 0) ? r + m : r;
-}
-
-// The inverse of a modulo m, an error when a is not invertible. The
-// coefficients of the extended Euclid algorithm are bounded by m.
-inline int64_t ResInvI64(int64_t a, int64_t m) {
-  int64_t r0 = m, r1 = ResModI64(a, m);
-  int64_t s0 = 0, s1 = 1;
-  while (r1 != 0) {
-    int64_t q = r0 / r1;
-    int64_t r2 = r0 - q * r1;
-    r0 = r1;
-    r1 = r2;
-    int64_t s2 = s0 - q * s1;
-    s0 = s1;
-    s1 = s2;
-  }
+// The modulus m >= 1 as a T_residue, checked.
+inline T_residue ResModulusI64(int64_t m) {
+  T_residue const mu = UniversalScalarConversion<T_residue, int64_t>(m);
 #ifdef SANITY_CHECK_RESIDUE_ARITHMETIC
-  if (r0 != 1) {
-    std::cerr << "RESIDUE: " << a << " is not invertible modulo " << m << "\n";
+  if (mu == 0) {
+    std::cerr << "RESIDUE: the modulus 0\n";
     throw TerminalException{1};
   }
 #endif
-  return ResModI64(s0, m);
+  return mu;
+}
+
+// a mod m in [0, m), for any a: the modulus checked, then the remainder
+// in 64 bits (|a % m| < m, so the correction does not overflow).
+inline int64_t ResModI64(int64_t a, int64_t m) {
+  (void)ResModulusI64(m);
+  int64_t const r = a % m;
+  return (r < 0) ? r + m : r;
+}
+
+// x mod m in [0, m), for an __int128 x of either sign: the result is below
+// m < 2^63, so the narrowing is exact.
+inline int64_t ResModInt128I64(__int128 x, int64_t m) {
+  __int128 const m_s = m;
+  __int128 r = x % m_s;
+  if (r < 0) {
+    r += m_s;
+  }
+  return static_cast<int64_t>(r);
+}
+
+// An __int128 as an int64_t: beyond 2^63 the case is not done (the
+// callers bound their values, so this is not expected to happen).
+inline int64_t CheckedInt64OfInt128(__int128 x) {
+  __int128 const lo = std::numeric_limits<int64_t>::min();
+  __int128 const hi = std::numeric_limits<int64_t>::max();
+  if (x < lo || x > hi) {
+    std::cerr << "RESIDUE: an __int128 value does not fit in int64_t\n";
+    throw TerminalException{1};
+  }
+  return static_cast<int64_t>(x);
+}
+
+// a mod m as a T_residue.
+inline T_residue ResOfSignedI64(int64_t a, int64_t m) {
+  return UniversalScalarConversion<T_residue, int64_t>(ResModI64(a, m));
+}
+
+// The operations on residues modulo m, for any signs of a and b (reduced
+// first).
+inline int64_t ResAddI64(int64_t a, int64_t b, int64_t m) {
+  T_residue const mu = ResModulusI64(m);
+  return ResToSigned(ResAdd(ResOfSignedI64(a, m), ResOfSignedI64(b, m), mu));
+}
+
+inline int64_t ResSubI64(int64_t a, int64_t b, int64_t m) {
+  T_residue const mu = ResModulusI64(m);
+  return ResToSigned(ResSub(ResOfSignedI64(a, m), ResOfSignedI64(b, m), mu));
+}
+
+inline int64_t ResMulI64(int64_t a, int64_t b, int64_t m) {
+  T_residue const mu = ResModulusI64(m);
+  return ResToSigned(ResMul(ResOfSignedI64(a, m), ResOfSignedI64(b, m), mu));
+}
+
+// The inverse of a modulo m, an error when a is not invertible.
+inline int64_t ResInvI64(int64_t a, int64_t m) {
+  T_residue const mu = ResModulusI64(m);
+  return ResToSigned(ResInv(ResOfSignedI64(a, m), mu));
 }
 
 using ModRowsI64 = std::vector<std::vector<int64_t>>;
 
-// The conversion to a ModMatrix.
-inline ModMatrix ModMatrixOfModRowsI64(ModRowsI64 const &R, int n_col) {
-  ModMatrix X(static_cast<int>(R.size()), n_col);
+// The rows (n_col entries each, of any sign) as a ModMatrix of residues
+// modulo mod.
+inline ModMatrix ModMatrixOfSignedRowsI64(ModRowsI64 const &R, size_t n_col,
+                                          T_residue mod) {
+  int const n_r = UniversalScalarConversion<int, size_t>(R.size());
+  int const n_c = UniversalScalarConversion<int, size_t>(n_col);
+  ModMatrix X(n_r, n_c);
   for (size_t i = 0; i < R.size(); i++) {
-    for (int j = 0; j < n_col; j++) {
-      X(static_cast<int>(i), j) = static_cast<T_residue>(R[i][j]);
+    for (size_t j = 0; j < n_col; j++) {
+      X(UniversalScalarConversion<int, size_t>(i),
+        UniversalScalarConversion<int, size_t>(j)) = ResModSigned(R[i][j], mod);
     }
   }
   return X;
 }
 
-// X Y modulo mod.
+// The conversion to a ModMatrix of rows already of residues (nonnegative,
+// checked).
+inline ModMatrix ModMatrixOfModRowsI64(ModRowsI64 const &R, int n_col) {
+  ModMatrix X(UniversalScalarConversion<int, size_t>(R.size()), n_col);
+  for (size_t i = 0; i < R.size(); i++) {
+    int const i_r = UniversalScalarConversion<int, size_t>(i);
+    for (int j = 0; j < n_col; j++) {
+      X(i_r, j) = UniversalScalarConversion<T_residue, int64_t>(
+          R[i][UniversalScalarConversion<size_t, int>(j)]);
+    }
+  }
+  return X;
+}
+
+// The residues modulo mod of a vector of any signs.
+inline ModVector ModVectorOfSignedI64(std::vector<int64_t> const &v,
+                                      T_residue mod) {
+  ModVector res(v.size());
+  for (size_t i = 0; i < v.size(); i++) {
+    res[i] = ResModSigned(v[i], mod);
+  }
+  return res;
+}
+
+// Back to the signed rows: residues below 2^63, checked.
+inline std::vector<int64_t> SignedOfModVector(ModVector const &v) {
+  std::vector<int64_t> res(v.size());
+  for (size_t i = 0; i < v.size(); i++) {
+    res[i] = ResToSigned(v[i]);
+  }
+  return res;
+}
+
+inline ModRowsI64 SignedRowsOfModMatrix(ModMatrix const &X) {
+  ModRowsI64 R(UniversalScalarConversion<size_t, Eigen::Index>(X.rows()),
+               std::vector<int64_t>(UniversalScalarConversion<size_t, Eigen::Index>(X.cols())));
+  for (int i = 0; i < X.rows(); i++) {
+    for (int j = 0; j < X.cols(); j++) {
+      R[UniversalScalarConversion<size_t, int>(i)]
+       [UniversalScalarConversion<size_t, int>(j)] = ResToSigned(X(i, j));
+    }
+  }
+  return R;
+}
+
+// X Y modulo mod, by ModMatrixProduct.
 inline ModRowsI64 ModRowsProductI64(ModRowsI64 const &X, ModRowsI64 const &Y,
-                                  int64_t mod) {
-  size_t n = X.size();
-  size_t k = Y.size();
-  size_t l = Y.empty() ? 0 : Y[0].size();
-  ModRowsI64 Z(n, std::vector<int64_t>(l, 0));
-  for (size_t i = 0; i < n; i++) {
-    for (size_t j = 0; j < k; j++) {
-      int64_t x = ResModI64(X[i][j], mod);
-      if (x == 0) {
-        continue;
-      }
-      for (size_t u = 0; u < l; u++) {
-        Z[i][u] = ResAddI64(Z[i][u], ResMulI64(x, ResModI64(Y[j][u], mod), mod), mod);
-      }
-    }
-  }
-  return Z;
+                                    int64_t mod) {
+  T_residue const mu = ResModulusI64(mod);
+  size_t const k = Y.size();
+  size_t const l = Y.empty() ? 0 : Y[0].size();
+  return SignedRowsOfModMatrix(ModMatrixProduct(
+      ModMatrixOfSignedRowsI64(X, k, mu), ModMatrixOfSignedRowsI64(Y, l, mu),
+      mu));
 }
 
-/*
-  The reduced row echelon form of the row space modulo the prime p: the
-  basis rows and their pivot columns. The coordinates of a vector of the
-  row space in that basis are its entries at the pivots.
- */
-struct RowSpaceModPI64 {
-  ModRowsI64 basis;
-  std::vector<size_t> pivots;
-};
-
-inline RowSpaceModPI64 ComputeRowSpaceModPI64(ModRowsI64 rows, int64_t p) {
-  RowSpaceModPI64 res;
-  size_t n_col = rows.empty() ? 0 : rows[0].size();
-  size_t r = 0;
-  for (auto &row : rows) {
-    for (auto &x : row) {
-      x = ResModI64(x, p);
-    }
-  }
-  for (size_t col = 0; col < n_col && r < rows.size(); col++) {
-    size_t piv = r;
-    while (piv < rows.size() && rows[piv][col] == 0) {
-      piv++;
-    }
-    if (piv == rows.size()) {
-      continue;
-    }
-    std::swap(rows[r], rows[piv]);
-    int64_t inv = ResInvI64(rows[r][col], p);
-    for (size_t j = col; j < n_col; j++) {
-      rows[r][j] = ResMulI64(rows[r][j], inv, p);
-    }
-    for (size_t i = 0; i < rows.size(); i++) {
-      int64_t c = rows[i][col];
-      if (i != r && c != 0) {
-        for (size_t j = col; j < n_col; j++) {
-          if (rows[r][j] != 0) {
-            rows[i][j] = ResSubI64(rows[i][j], ResMulI64(c, rows[r][j], p), p);
-          }
-        }
-      }
-    }
-    res.pivots.push_back(col);
-    r++;
-  }
-  rows.resize(r);
-  res.basis = std::move(rows);
-  return res;
-}
-
-// The rank modulo the prime p.
+// The rank modulo the prime p, by RankModPrime.
 inline size_t RankModPrimeI64(ModRowsI64 const &rows, int64_t p) {
-  return ComputeRowSpaceModPI64(rows, p).pivots.size();
-}
-
-// A basis of the x with x M = 0 modulo p (M with r rows).
-inline ModRowsI64 LeftNullspaceModPI64(ModRowsI64 const &M, int64_t p) {
-  size_t r = M.size();
-  size_t c = M.empty() ? 0 : M[0].size();
-  ModRowsI64 aug(r, std::vector<int64_t>(c + r, 0));
-  for (size_t i = 0; i < r; i++) {
-    for (size_t j = 0; j < c; j++) {
-      aug[i][j] = ResModI64(M[i][j], p);
-    }
-    aug[i][c + i] = 1;
-  }
-  RowSpaceModPI64 rs = ComputeRowSpaceModPI64(std::move(aug), p);
-  ModRowsI64 res;
-  for (size_t i = 0; i < rs.basis.size(); i++) {
-    if (rs.pivots[i] >= c) {
-      res.push_back(std::vector<int64_t>(rs.basis[i].begin() + c,
-                                         rs.basis[i].end()));
-    }
-  }
-  return res;
+  T_residue const pu = ResModulusI64(p);
+  size_t const n_col = rows.empty() ? 0 : rows[0].size();
+  return RankModPrime(ModMatrixOfSignedRowsI64(rows, n_col, pu), pu);
 }
 
 // clang-format off

@@ -65,10 +65,10 @@ inline int AdeRank(AdeType const &t) {
 
 inline int64_t AdeNumberRootsIrreducible(char letter, int r) {
   if (letter == 'A') {
-    return static_cast<int64_t>(r) * (r + 1);
+    return UniversalScalarConversion<int64_t, int>(r) * (r + 1);
   }
   if (letter == 'D') {
-    return 2 * static_cast<int64_t>(r) * (r - 1);
+    return 2 * UniversalScalarConversion<int64_t, int>(r) * (r - 1);
   }
   if (r == 6) {
     return 72;
@@ -182,11 +182,11 @@ template <typename T> MyMatrix<T> AdeGramMatrix(AdeType const &t) {
 template <typename Tint> Tint AutOrderIrreducible(char letter, int r) {
   Tint fact(1);
   for (int i = 2; i <= r; i++) {
-    fact *= Tint(i);
+    fact *= UniversalScalarConversion<Tint, int>(i);
   }
   if (letter == 'A') {
     // W(A_r) = S_{r + 1}, times -1 for r >= 2
-    return (r == 1) ? Tint(2) : Tint(2) * fact * Tint(r + 1);
+    return (r == 1) ? Tint(2) : Tint(2) * fact * UniversalScalarConversion<Tint, int>(r + 1);
   }
   if (letter == 'D') {
     // W(D_r) = 2^{r - 1} r!, times the diagram automorphisms: S_3 for
@@ -281,7 +281,7 @@ inline IrreducibleRootSystem BuildIrreducibleRootSystem(char letter, int r) {
   for (int i = 0; i < r; i++) {
     std::vector<int> v(r, 0);
     v[i] = 1;
-    index[v] = static_cast<int>(roots.size());
+    index[v] = UniversalScalarConversion<int, size_t>(roots.size());
     roots.push_back(v);
   }
   auto dot = [&](std::vector<int> const &x, std::vector<int> const &y) -> int {
@@ -303,7 +303,7 @@ inline IrreducibleRootSystem BuildIrreducibleRootSystem(char letter, int r) {
         std::vector<int> w = roots[pos];
         w[i]++;
         if (index.count(w) == 0) {
-          index[w] = static_cast<int>(roots.size());
+          index[w] = UniversalScalarConversion<int, size_t>(roots.size());
           roots.push_back(w);
         }
       }
@@ -311,7 +311,7 @@ inline IrreducibleRootSystem BuildIrreducibleRootSystem(char letter, int r) {
   }
   IrreducibleRootSystem rs;
   rs.rank = r;
-  rs.n_pos = static_cast<int>(roots.size());
+  rs.n_pos = UniversalScalarConversion<int, size_t>(roots.size());
   for (auto const &v : roots) {
     rs.coords.push_back(std::vector<int64_t>(v.begin(), v.end()));
   }
@@ -378,7 +378,7 @@ inline RootMask RootClosure(IrreducibleRootSystem const &rs, RootMask mask,
 // The ADE type of the subsystem given by a set of positive roots.
 inline AdeType SubsystemType(IrreducibleRootSystem const &rs,
                              std::vector<int> const &elems) {
-  int m = static_cast<int>(elems.size());
+  int m = UniversalScalarConversion<int, size_t>(elems.size());
   std::vector<int> comp(m, -1);
   AdeType t;
   for (int i = 0; i < m; i++) {
@@ -399,7 +399,7 @@ inline AdeType SubsystemType(IrreducibleRootSystem const &rs,
         }
       }
     }
-    int64_t N = static_cast<int64_t>(members.size());
+    int64_t N = UniversalScalarConversion<int64_t, size_t>(members.size());
     int64_t d = 0;
     for (int b : members) {
       if (b != i && rs.ip[elems[i]][elems[b]] != 0) {
@@ -425,7 +425,7 @@ inline AdeType SubsystemType(IrreducibleRootSystem const &rs,
       throw TerminalException{1};
     }
 #endif
-    t.push_back({letter, static_cast<int>(rank)});
+    t.push_back({letter, UniversalScalarConversion<int, int64_t>(rank)});
   }
   return AdeCanonical(t);
 }
@@ -443,7 +443,7 @@ inline SmallHermiteForm ComputeSmallHermiteForm(IrreducibleRootSystem const &rs,
   for (int b : basis) {
     M.push_back(rs.coords[b]);
   }
-  int nr = static_cast<int>(M.size());
+  int nr = UniversalScalarConversion<int, size_t>(M.size());
   int nc = rs.rank;
   SmallHermiteForm H;
   int row = 0;

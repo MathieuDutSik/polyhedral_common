@@ -64,13 +64,15 @@ T QuadraticFormValueCountSq(int r, int d, bool c_zero, int c_sign,
   if (r % 2 == 0) {
     int eta = SignedSquareClass(r / 2, d, F);
     T nu = c_zero ? F.q - T(1) : T(-1);
-    return base + nu * MyPowSigned(F.q, r / 2 - 1) * T(eta);
+    return base + nu * MyPowSigned(F.q, r / 2 - 1) *
+                      UniversalScalarConversion<T, int>(eta);
   }
   if (c_zero) {
     return base;
   }
   int eta = SignedSquareClass((r - 1) / 2, c_sign * d, F);
-  return base + MyPowSigned(F.q, (r - 1) / 2) * T(eta);
+  return base + MyPowSigned(F.q, (r - 1) / 2) *
+                    UniversalScalarConversion<T, int>(eta);
 }
 
 // A level pi^e T_e of a diagonal form: the rank of T_e and the square
@@ -166,9 +168,10 @@ T IsotropicSubspaceCountSq(int r, int det, int w, OddResidueField<T> const &F) {
   }
   int m = r / 2;
   int eps = SignedSquareClass(m, det, F);
+  T eps_T = UniversalScalarConversion<T, int>(eps);
   for (int i = 0; i < w; i++) {
-    res *= (MyPowSigned(F.q, m - i) - T(eps)) *
-           (MyPowSigned(F.q, m - i - 1) + T(eps));
+    res *= (MyPowSigned(F.q, m - i) - eps_T) *
+           (MyPowSigned(F.q, m - i - 1) + eps_T);
     res /= MyPowSigned(F.q, i + 1) - T(1);
   }
   return res;
@@ -192,8 +195,8 @@ template <typename T>
 T DensityOddNonUnitsSq(std::vector<OddSquareClass> const &Sigma,
                        std::vector<OddSquareClass> const &Cdiag,
                        OddResidueField<T> const &F) {
-  int j = static_cast<int>(Sigma.size());
-  int n = static_cast<int>(Cdiag.size());
+  int j = UniversalScalarConversion<int, size_t>(Sigma.size());
+  int n = UniversalScalarConversion<int, size_t>(Cdiag.size());
   int d = n * j - j * (j + 1) / 2;
   std::vector<OddSquareClass> C1;
   int r = 0;

@@ -23,11 +23,11 @@
 template <typename T>
 MyMatrix<T> FlattenMatrices(std::vector<MyMatrix<T>> const &mats) {
   int n = mats[0].rows();
-  MyMatrix<T> R(static_cast<int>(mats.size()), n * n);
+  MyMatrix<T> R(UniversalScalarConversion<int, size_t>(mats.size()), n * n);
   for (size_t k = 0; k < mats.size(); k++) {
     for (int i = 0; i < n; i++) {
       for (int j = 0; j < n; j++) {
-        R(static_cast<int>(k), i * n + j) = mats[k](i, j);
+        R(UniversalScalarConversion<int, size_t>(k), i * n + j) = mats[k](i, j);
       }
     }
   }
@@ -132,10 +132,10 @@ MatrixSpanIntegralPoints(std::vector<MyMatrix<T>> const &L, int k) {
 template <typename Tout, typename Tin>
 MyMatrix<Tout> RowsToMatrix(std::vector<std::vector<Tin>> const &rows,
                             int n_col) {
-  MyMatrix<Tout> M(static_cast<int>(rows.size()), n_col);
+  MyMatrix<Tout> M(UniversalScalarConversion<int, size_t>(rows.size()), n_col);
   for (size_t i = 0; i < rows.size(); i++) {
     for (int j = 0; j < n_col; j++) {
-      M(static_cast<int>(i), j) = UniversalScalarConversion<Tout, Tin>(rows[i][j]);
+      M(UniversalScalarConversion<int, size_t>(i), j) = UniversalScalarConversion<Tout, Tin>(rows[i][j]);
     }
   }
   return M;
@@ -259,7 +259,7 @@ T TraceOfProduct(MyMatrix<T> const &X, MyMatrix<T> const &Y) {
 template <typename T>
 MyMatrix<T> TraceGramMatrix(std::vector<MyMatrix<T>> const &L,
                             T const &scale = T(1)) {
-  int d = static_cast<int>(L.size());
+  int d = UniversalScalarConversion<int, size_t>(L.size());
   MyMatrix<T> G(d, d);
   for (int i = 0; i < d; i++) {
     for (int j = 0; j < d; j++) {

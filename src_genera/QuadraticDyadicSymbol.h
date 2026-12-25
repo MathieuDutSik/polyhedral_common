@@ -74,7 +74,7 @@ template <typename T>
 inline ElemE<T> LiftResidue(FqElt const &r, NumberField<T> const &K) {
   ElemE<T> x(K.deg, T(0));
   for (size_t i = 0; i < r.size(); i++) {
-    x[i] = UniversalScalarConversion<T, int64_t>(r[i]);
+    x[i] = UniversalScalarConversion<T, T_residue>(r[i]);
   }
   return x;
 }
@@ -96,10 +96,17 @@ inline ElemE<T> ResidueSqrtLift(ElemE<T> const &x, PrimeIdealLocal<T> &P,
   return LiftResidue(FqFrobenius(F, LocalResidue(x, P), F.f - 1), P.K);
 }
 
-// (the defect of the unit a, a in the same square class with a - 1 of that
-// valuation), at a dyadic prime
+// The quadratic defect of a unit at a dyadic prime.
+template <typename T> struct QuadUnitDefect {
+  // the defect (VALUATION_OF_ZERO for a square)
+  int defect;
+  // a unit in the same square class whose difference with 1 has that
+  // valuation
+  ElemE<T> unit;
+};
+
 template <typename T>
-inline std::pair<int, ElemE<T>> QuadDefectUnit(ElemE<T> a, PrimeIdealLocal<T> &P,
+inline QuadUnitDefect<T> QuadDefectUnit(ElemE<T> a, PrimeIdealLocal<T> &P,
                                             FiniteField const &F) {
   NumberField<T> const &K = P.K;
   ElemE<T> s = ResidueSqrtLift(a, P, F);
@@ -142,7 +149,7 @@ inline int QuadDefect(ElemE<T> const &a, PrimeIdealLocal<T> &P, FiniteField cons
   if (v % 2 != 0) {
     return v;
   }
-  int w = QuadDefectUnit(LocalShift(a, v, P), P, F).first;
+  int w = QuadDefectUnit(LocalShift(a, v, P), P, F).defect;
   return (w == VALUATION_OF_ZERO) ? VALUATION_OF_ZERO : w + v;
 }
 
@@ -163,8 +170,9 @@ inline int HilbertSymbolDyadic(ElemE<T> a, ElemE<T> b, PrimeIdealLocal<T> &P,
     }
   }
   a = LocalShift(a, v, P);
-  auto [vd, a2] = QuadDefectUnit(a, P, F);
-  a = a2;
+  QuadUnitDefect<T> qd = QuadDefectUnit(a, P, F);
+  int vd = qd.defect;
+  a = qd.unit;
   int wf = (w >= 0) ? w / 2 : -((-w + 1) / 2);
   b = LocalShift(b, 2 * wf, P);
   w -= 2 * wf;
@@ -183,9 +191,9 @@ inline int HilbertSymbolDyadic(ElemE<T> a, ElemE<T> b, PrimeIdealLocal<T> &P,
     ElemE<T> fac = -EMul(EMul(sq, sq, K), t, K);
     fac[0] += 1;
     a = EMul(a, fac, K);
-    auto pr = QuadDefectUnit(a, P, F);
-    vd = pr.first;
-    a = pr.second;
+    QuadUnitDefect<T> pr = QuadDefectUnit(a, P, F);
+    vd = pr.defect;
+    a = pr.unit;
   }
   return (vd != VALUATION_OF_ZERO && w % 2 != 0) ? -1 : 1;
 }
@@ -250,7 +258,7 @@ inline int WittInvariantDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
   for (auto const &x : D) {
     d = EMul(d, x, K);
   }
-  int n = static_cast<int>(D.size()) % 8;
+  int n = UniversalScalarConversion<int, size_t>(D.size()) % 8;
   ElemE<T> c = EOne(K);
   if (n == 3 || n == 4) {
     c = -d;
@@ -281,7 +289,7 @@ inline QuadKirschmerSymbol<T> KirschmerSymbolDyadic(FieldGram<T> const &G,
   NumberField<T> const &K = P.K;
   std::vector<LocalJordanComponent<T>> comps = LocalJordanSplit(G, P, JordanForm::Quadratic);
   QuadKirschmerSymbol<T> S;
-  int t = static_cast<int>(comps.size());
+  int t = UniversalScalarConversion<int, size_t>(comps.size());
   int e = P.e;
   // the diagonal entries of each component
   std::vector<std::vector<ElemE<T>>> Dc(t);
@@ -316,7 +324,7 @@ inline QuadKirschmerSymbol<T> KirschmerSymbolDyadic(FieldGram<T> const &G,
       int v = D[k].is_zero() ? VALUATION_OF_ZERO : LocalVal(D[k], P);
       if (v < mv) {
         mv = v;
-        pos = static_cast<int>(k);
+        pos = UniversalScalarConversion<int, size_t>(k);
       }
     }
     ElemE<T> a = (e + S.sL[i] <= mv) ? PiPower(e + S.sL[i], P) : D[pos];

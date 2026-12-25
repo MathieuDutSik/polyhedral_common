@@ -236,7 +236,7 @@ NumberFieldOrder<T, Tint> NumberFieldOrderOfField(NumberField<T> const &K, bool 
   MyMatrix<T> Q_T = UniversalMatrixConversion<T, Tint>(Q);
   CVPSolver<T, Tint> solver(Q_T, os);
   // one of each pair x, -x
-  for (auto &v : solver.fixed_norm_vectors(T(d))) {
+  for (auto &v : solver.fixed_norm_vectors(UniversalScalarConversion<T, int>(d))) {
     ord.roots_of_unity.push_back(v);
     ord.roots_of_unity.push_back(MyVector<Tint>(-v));
   }
@@ -325,7 +325,7 @@ NumberFieldOrderOfInput(NumberField<T> const &K, std::ostream &os,
   NumberFieldOrder<T, Tint> ord = NumberFieldOrderOfField<T, Tint>(K, true, os);
   MyMatrix<T> Q_T = UniversalMatrixConversion<T, Tint>(ord.trace_norm_form());
   CVPSolver<T, Tint> solver(Q_T, os);
-  for (auto const &v : solver.at_most_norm_vectors(T(d - 1))) {
+  for (auto const &v : solver.at_most_norm_vectors(UniversalScalarConversion<T, int>(d - 1))) {
     if (!IsZeroVector(v)) {
       error = "the polynomial of theta is not irreducible";
       return {};
@@ -360,7 +360,7 @@ MyMatrix<T> NumberFieldOrderTraceForm(NumberFieldOrder<T, Tint> const &ord,
   for (int i = 0; i < m; i++) {
     for (int j = 0; j < m; j++) {
       MyVector<T> h_theta = ZeroVector<T>(d);
-      for (int k = 0; k < static_cast<int>(h.size()); k++) {
+      for (int k = 0; k < UniversalScalarConversion<int, size_t>(h.size()); k++) {
         h_theta(k) = h[k](i, j);
       }
       MyVector<T> h_e = Binv.transpose() * h_theta;
@@ -394,7 +394,7 @@ NumberFieldOrderRealifiedRingError(NumberFieldOrder<T, Tint> const &ord, int m,
   if (m < 1) {
     return "the dimension m = " + std::to_string(m) + " is not positive";
   }
-  if (static_cast<int>(h.size()) > ord.deg) {
+  if (UniversalScalarConversion<int, size_t>(h.size()) > ord.deg) {
     return "the form has " + std::to_string(h.size()) +
            " matrices h_k, more than the degree " + std::to_string(ord.deg);
   }

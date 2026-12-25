@@ -145,7 +145,9 @@ ReadGenusEnumerationInput(FullNamelist const &eFull, std::ostream &os) {
     // taken, if there is one, so that a single seed suffices.
     if (spinor && spinor->n_spinor_genera() > 1) {
       std::optional<Tint> connected;
-      for (Tint l(3); l < Tint(GENUS_CONNECTING_PRIME_SEARCH_BOUND) && !connected;
+      Tint const bound = UniversalScalarConversion<Tint, int>(
+          GENUS_CONNECTING_PRIME_SEARCH_BOUND);
+      for (Tint l(3); l < bound && !connected;
            l = NextPrime(l)) {
         if (!divides_det(l) && spinor->neighbor_components(to_mpz(l)) == 1) {
           connected = l;
@@ -184,8 +186,9 @@ ReadGenusEnumerationInput(FullNamelist const &eFull, std::ostream &os) {
     std::vector<Tint> jump_primes;
     if (spinor) {
       SpinorSubspace span = spinor->kernel();
-      for (Tint l(3); span.rank() < spinor->A.dim() &&
-                      l < Tint(GENUS_JUMP_PRIME_SEARCH_BOUND);
+      Tint const bound =
+          UniversalScalarConversion<Tint, int>(GENUS_JUMP_PRIME_SEARCH_BOUND);
+      for (Tint l(3); span.rank() < spinor->A.dim() && l < bound;
            l = NextPrime(l)) {
         if (!divides_det(l) &&
             span.insert(SpinorDelta(spinor->A, to_mpz(l)))) {

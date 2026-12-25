@@ -70,7 +70,7 @@ int QuadraticCharacter(Tint const &D, Tint const &a) {
 template <typename T> T Factorial(int k) {
   T fact(1);
   for (int i = 2; i <= k; i++) {
-    fact *= T(i);
+    fact *= UniversalScalarConversion<T, int>(i);
   }
   return fact;
 }
@@ -84,7 +84,7 @@ template <typename T> std::vector<T> BernoulliNumbers(int kmax) {
     for (int j = 0; j < m; j++) {
       sum += BinomialCoefficient<T>(m + 1, j) * B[j];
     }
-    B[m] = -sum / T(m + 1);
+    B[m] = -sum / UniversalScalarConversion<T, int>(m + 1);
   }
   return B;
 }
@@ -228,7 +228,7 @@ template <typename T> PiRadical<T> GammaHalfInteger(int j) {
   // Gamma(j/2) = (j-2)!! / 2^{(j-1)/2} * sqrt(pi)
   T dfact(1);
   for (int i = j - 2; i >= 1; i -= 2) {
-    dfact *= T(i);
+    dfact *= UniversalScalarConversion<T, int>(i);
   }
   T pow2 = MyPow<T>(T(2), (j - 1) / 2);
   return {dfact / pow2, T(1) / T(2), T(1)};
@@ -250,7 +250,7 @@ template <typename T> PiRadical<T> ZetaEvenValue(int k) {
   if ((k / 2 + 1) % 2 == 1) {
     q = -q;
   }
-  return {q, T(k), T(1)};
+  return {q, UniversalScalarConversion<T, int>(k), T(1)};
 }
 
 /*
@@ -281,7 +281,7 @@ PiRadical<T> LQuadraticValue(int k, Tint const &D) {
   if ((1 + (k - delta) / 2) % 2 == 1) {
     q = -q;
   }
-  return {q, T(k), f_T};
+  return {q, UniversalScalarConversion<T, int>(k), f_T};
 }
 
 // clang-format off

@@ -75,14 +75,14 @@ template <typename T> std::vector<T> CyclotomicPolynomialCoeffs(int d) {
       UniversalStdVectorScalarConversion<T, Tint>(CyclotomicPolynomial<Tint>(d));
 #ifdef SANITY_CHECK_ISOMETRY_GLUE_FACTORS
   // of degree phi(d), and prod_{e | d} Phi_e = x^d - 1
-  if (static_cast<int64_t>(res.size()) - 1 != EulerPhi(d)) {
+  if (UniversalScalarConversion<int, size_t>(res.size()) - 1 != EulerPhi(d)) {
     std::cerr << "ISOM_FACTORS: Phi_" << d << " is not of degree phi(d)\n";
     throw TerminalException{1};
   }
   std::vector<T> prod{T(1)};
-  for (size_t e : DivisorsOf(static_cast<size_t>(d))) {
+  for (int e : DivisorsOf(d)) {
     std::vector<T> phi_e = UniversalStdVectorScalarConversion<T, Tint>(
-        CyclotomicPolynomial<Tint>(static_cast<int>(e)));
+        CyclotomicPolynomial<Tint>(e));
     prod = PolyProductCoeffs(prod, phi_e);
   }
   std::vector<T> target(d + 1, T(0));
@@ -191,7 +191,7 @@ IsometryFactor<T> MakeOrthFactor(std::vector<int> const &signs, int rank) {
     }
 #endif
     f.signs.push_back(s);
-    f.mus.push_back({T(-s), T(1)});
+    f.mus.push_back({UniversalScalarConversion<T, int>(-s), T(1)});
     f.desc += " " + std::to_string(s);
   }
 #ifdef SANITY_CHECK_ISOMETRY_GLUE_FACTORS
@@ -233,10 +233,10 @@ IsometryFactor<T> MakeHermFactor(int64_t d, int b,
 #endif
     f.powers.push_back(e);
     f.mus.push_back(CyclotomicPolynomialCoeffs<T>(
-        static_cast<int>(d / std::gcd(d, e))));
+        UniversalScalarConversion<int, int64_t>(d / std::gcd(d, e))));
     f.desc += " " + std::to_string(e);
   }
-  f.rank = b * static_cast<int>(EulerPhi(d));
+  f.rank = b * UniversalScalarConversion<int, int64_t>(EulerPhi(d));
   return f;
 }
 
@@ -253,11 +253,11 @@ inline int CyclotomicIndexBound(int deg) { return 4 * deg * deg + 6; }
  */
 template <typename T> std::set<int> CyclotomicFactorsOf(std::vector<T> mu) {
   std::set<int> res;
-  int deg = static_cast<int>(mu.size()) - 1;
+  int deg = UniversalScalarConversion<int, size_t>(mu.size()) - 1;
   int n_max = CyclotomicIndexBound(deg);
   for (int n = 1; deg > 0 && n <= n_max; n++) {
     std::vector<T> phi = CyclotomicPolynomialCoeffs<T>(n);
-    int dphi = static_cast<int>(phi.size()) - 1;
+    int dphi = UniversalScalarConversion<int, size_t>(phi.size()) - 1;
     if (dphi > deg) {
       continue;
     }
@@ -344,14 +344,14 @@ int GlueGenerators(std::vector<IsometryFactor<T>> const &factors,
                    std::vector<size_t> const &idx, size_t j) {
   if (idx.size() == 1) {
     IsometryFactor<T> const &f = factors[idx[0]];
-    return f.rank / (static_cast<int>(f.mus[j].size()) - 1);
+    return f.rank / (UniversalScalarConversion<int, size_t>(f.mus[j].size()) - 1);
   }
   return FactorsRank(factors, idx);
 }
 
 // n with Phi_n = mu (mu cyclotomic), by trying the n up to a bound.
 template <typename T> int64_t CyclotomicIndexOf(std::vector<T> const &mu) {
-  int n_max = CyclotomicIndexBound(static_cast<int>(mu.size()) - 1);
+  int n_max = CyclotomicIndexBound(UniversalScalarConversion<int, size_t>(mu.size()) - 1);
   for (int n = 1; n <= n_max; n++) {
     if (CyclotomicPolynomialCoeffs<T>(n) == mu) {
       return n;
@@ -410,7 +410,7 @@ int64_t CharacterFieldDegree(IsometryFactor<T> const &f) {
 // the columns): the companion matrix of Phi_d.
 template <typename T> MyMatrix<T> CyclotomicCompanionMatrix(int d) {
   std::vector<T> phi = CyclotomicPolynomialCoeffs<T>(d);
-  int k = static_cast<int>(phi.size()) - 1;
+  int k = UniversalScalarConversion<int, size_t>(phi.size()) - 1;
   MyMatrix<T> C = ZeroMatrix<T>(k, k);
   for (int i = 0; i + 1 < k; i++) {
     C(i + 1, i) = T(1);
@@ -434,12 +434,13 @@ Tint FactorsGroupOrder(std::vector<IsometryFactor<T>> const &factors) {
   for (auto const &f : factors) {
     for (size_t j = 0; j < n_gen; j++) {
       if (f.orth) {
-        blocks[j].push_back(T(f.signs[j]) * IdentityMat<T>(1));
+        blocks[j].push_back(UniversalScalarConversion<T, int>(f.signs[j]) *
+                            IdentityMat<T>(1));
       } else if (f.irrep) {
         blocks[j].push_back(f.irrep->gens[j]);
       } else if (f.herm_d != 0) {
         blocks[j].push_back(MatrixPower(
-            CyclotomicCompanionMatrix<T>(static_cast<int>(f.herm_d)),
+            CyclotomicCompanionMatrix<T>(UniversalScalarConversion<int, int64_t>(f.herm_d)),
             f.powers[j]));
       } else {
         blocks[j].push_back(f.pieces[0].second[j]);
@@ -475,12 +476,13 @@ FactorsModelRepresentation(std::vector<IsometryFactor<T>> const &factors) {
     std::vector<MyMatrix<T>> blocks;
     for (auto const &f : factors) {
       if (f.orth) {
-        blocks.push_back(T(f.signs[j]) * IdentityMat<T>(f.rank));
+        blocks.push_back(UniversalScalarConversion<T, int>(f.signs[j]) *
+                         IdentityMat<T>(f.rank));
       } else if (f.irrep) {
         blocks.push_back(KroneckerWithIdentity(f.irrep->gens[j], f.multiplicity));
       } else if (f.herm_d != 0) {
         MyMatrix<T> C =
-            CyclotomicCompanionMatrix<T>(static_cast<int>(f.herm_d));
+            CyclotomicCompanionMatrix<T>(UniversalScalarConversion<int, int64_t>(f.herm_d));
         blocks.push_back(
             KroneckerWithIdentity(MatrixPower(C, f.powers[j]), f.multiplicity));
       } else {
@@ -592,7 +594,7 @@ GlueBound<Tint> GlueBounds(std::vector<IsometryFactor<T>> const &factors,
         continue;
       }
       T res = T_abs(PolyResultant(X.mus[j], mu));
-      int64_t e = deg_X / (static_cast<int64_t>(X.mus[j].size()) - 1);
+      int64_t e = deg_X / (UniversalScalarConversion<int64_t, size_t>(X.mus[j].size()) - 1);
       Cand c{MyPow<Tint>(UniversalScalarConversion<Tint, T>(res), e), {}};
       for (size_t k = 0; k < iY.size(); k++) {
         if (factors[iY[k]].mus[j] == mu) {
@@ -636,11 +638,11 @@ GlueBound<Tint> GlueBounds(std::vector<IsometryFactor<T>> const &factors,
   }
 #endif
   Tint E = *best;
-  int c_X = X.rank / static_cast<int>(deg_X);
+  int c_X = X.rank / UniversalScalarConversion<int, int64_t>(deg_X);
   int c_Y = rank_in + rank_out - X.rank;
   if (iY.size() == 1) {
     c_Y = factors[iY[0]].rank /
-          static_cast<int>(CharacterFieldDegree(factors[iY[0]]));
+          UniversalScalarConversion<int, int64_t>(CharacterFieldDegree(factors[iY[0]]));
   }
   Tint E_pow = MyPow<Tint>(E, std::min(c_X, c_Y));
   return {std::move(E), std::move(E_pow)};
@@ -751,7 +753,7 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
     if (f.orth) {
       std::vector<MyMatrix<T>> gens;
       for (int s : f.signs) {
-        gens.push_back(T(s) * IdentityMat<T>(f.rank));
+        gens.push_back(UniversalScalarConversion<T, int>(s) * IdentityMat<T>(f.rank));
       }
       for (auto const &D : dets) {
         for (auto const &gs : EnumerateEvenGenusSymbols<Tint>(f.rank, D)) {
@@ -925,9 +927,7 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
     std::set<Tint> sum_primes;
     if (!top) {
       dets = FactorDeterminants(factors, idx, d);
-      for (auto const &D : *dets) {
-        dets_T.push_back(UniversalScalarConversion<T, Tint>(D));
-      }
+      dets_T = UniversalStdVectorScalarConversion<T, Tint>(*dets);
       sum_primes = primes_of(
           GlueBounds<T, Tint>(factors, idx,
                               FactorsComplement(factors.size(), idx))
@@ -1051,14 +1051,11 @@ OddOverlatticeOrbits(MyMatrix<T> const &A0, std::vector<MyMatrix<T>> const &List
                      std::vector<MyMatrix<Tint>> const &ListGen) {
   int n = A0.rows();
   // the kernel of A0 mod 2 (A0 symmetric: x A0 = 0 iff A0 x = 0)
-  ModMatrix K = LeftNullspaceModP(ModMatrixOfMatrix(A0, 2), 2);
+  MyMatrix<int> K = UniversalMatrixConversion<int, T_residue>(
+      LeftNullspaceModP(ModMatrixOfMatrix(A0, 2), 2));
   std::vector<std::vector<int>> kernel;
   for (int b = 0; b < K.rows(); b++) {
-    std::vector<int> v(n);
-    for (int i = 0; i < n; i++) {
-      v[i] = static_cast<int>(K(b, i));
-    }
-    kernel.push_back(v);
+    kernel.push_back(StdVectorFromVector(MyVector<int>(K.row(b))));
   }
   // the vectors are keyed by 64-bit masks
   if (n > 64) {
@@ -1074,7 +1071,7 @@ OddOverlatticeOrbits(MyMatrix<T> const &A0, std::vector<MyMatrix<T>> const &List
   auto key = [](std::vector<int> const &v) -> uint64_t {
     uint64_t k = 0;
     for (size_t i = 0; i < v.size(); i++) {
-      k |= static_cast<uint64_t>(v[i]) << i;
+      k |= UniversalScalarConversion<uint64_t, int>(v[i]) << i;
     }
     return k;
   };
@@ -1089,7 +1086,7 @@ OddOverlatticeOrbits(MyMatrix<T> const &A0, std::vector<MyMatrix<T>> const &List
           s ^= h(i, j);
         }
       }
-      w[j] = static_cast<int>(s);
+      w[j] = UniversalScalarConversion<int, T_residue>(s);
     }
     return w;
   };
@@ -1167,7 +1164,7 @@ OddOverlatticeOrbits(MyMatrix<T> const &A0, std::vector<MyMatrix<T>> const &List
     MyMatrix<Tint> Gen_i = ZeroMatrix<Tint>(n + 1, n);
     for (int i = 0; i < n; i++) {
       Gen_i(i, i) = Tint(2);
-      Gen_i(n, i) = Tint(v0[i]);
+      Gen_i(n, i) = UniversalScalarConversion<Tint, int>(v0[i]);
     }
     MyMatrix<T> B =
         UniversalMatrixConversion<T, Tint>(GetZbasis(Gen_i)) / T(2);

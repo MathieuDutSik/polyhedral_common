@@ -130,7 +130,8 @@ AmfLevelData AmfZLevelOrbits(MyMatrix<Tint> const &G,
     if (data.orbit_of_line[i_line] != -2) {
       continue;
     }
-    int64_t i_orbit = static_cast<int64_t>(data.orbit_size.size());
+    int64_t i_orbit =
+        UniversalScalarConversion<int64_t, size_t>(data.orbit_size.size());
     data.orbit_of_line[i_line] = i_orbit;
     ListActive.push_back(i_line);
     size_t size = 0;
@@ -240,7 +241,7 @@ AmfRow<Tint> AmfZComputeRow(size_t i, Tint const &p_T, InvariantFamily<Tint> con
     ModVector R_red(n * n);
     for (int a = 0; a < n; a++) {
       for (int b = 0; b < n; b++) {
-        R_red[a * n + b] = static_cast<T_residue>(
+        R_red[a * n + b] = UniversalScalarConversion<T_residue, int64_t>(
             order_residue_rat(R(a, b), ResToSigned(N)));
       }
     }

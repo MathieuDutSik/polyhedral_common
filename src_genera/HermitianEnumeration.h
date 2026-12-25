@@ -92,14 +92,14 @@ NumberField<T> NumberFieldOfAbelianCM(AbelianField const &F) {
       covered.insert((c * h) % n);
     }
   }
-  int deg = static_cast<int>(reps.size());
+  int deg = UniversalScalarConversion<int, size_t>(reps.size());
   // sigma_c(Tr(beta)) for beta = sum_k b_k zeta^k
   auto conjugate = [&](std::vector<int64_t> const &beta, int64_t c) -> ElemE<T> {
     ElemE<T> x(Z.deg, T(0));
     for (int64_t h : F.H) {
       for (size_t k = 0; k < beta.size(); k++) {
         if (beta[k] != 0) {
-          x = x + UniversalScalarConversion<T, int64_t>(beta[k]) * EZetaPower(static_cast<int64_t>(k) * c * h, Z);
+          x = x + UniversalScalarConversion<T, int64_t>(beta[k]) * EZetaPower(UniversalScalarConversion<int64_t, size_t>(k) * c * h, Z);
         }
       }
     }
@@ -222,12 +222,12 @@ std::optional<HermFieldInput<T>> HermFieldFromBlock(SingleBlock const &B,
   for (int c : B.get_list_int("FieldPolynomial")) {
     l_poly.push_back(std::to_string(c));
   }
-  int deg = static_cast<int>(l_poly.size()) - 1;
   std::vector<std::string> l_conj = B.get_list_string("FieldConjugate");
-  if (deg < 1 || static_cast<int>(l_conj.size()) != deg) {
+  // the degree d: d + 1 coefficients of the polynomial, d of the conjugate
+  if (l_poly.size() < 2 || l_conj.size() + 1 != l_poly.size()) {
     error = "the field is given by AbelianConductor or by FieldPolynomial "
-            "and FieldConjugate (" + std::to_string(deg) +
-            " coefficients)";
+            "and FieldConjugate (" + std::to_string(l_poly.size()) +
+            " and " + std::to_string(l_conj.size()) + " coefficients)";
     return {};
   }
   res.K = ParseNumberField<T>(l_poly, l_conj, "FieldPolynomial and FieldConjugate");
@@ -290,7 +290,7 @@ template <typename Tint>
 std::optional<OrderEnumOptions<Tint>>
 ReadOrderEnumOptions(SingleBlock const &B, std::string &error) {
   OrderEnumOptions<Tint> opt;
-  opt.max_prime = Tint(B.get_int("max_prime"));
+  opt.max_prime = UniversalScalarConversion<Tint, int>(B.get_int("max_prime"));
   std::string strat = B.get_string("strategy");
   if (strat == "iterate") {
     opt.strategy = NeighborStrategy::Iterate;
@@ -322,7 +322,7 @@ ReadOrderEnumOptions(SingleBlock const &B, std::string &error) {
     error = "seed and max_runtime_second must be nonnegative";
     return {};
   }
-  opt.rw.seed = static_cast<uint64_t>(seed);
+  opt.rw.seed = UniversalScalarConversion<uint64_t, int>(seed);
   opt.max_runtime_second = max_runtime;
   return opt;
 }
@@ -368,7 +368,7 @@ HermitianEnumeration(NumberFieldOrder<T, Tint> const &ord,
   // at the primes above its ell.
   OrderLattice<T, Tint> L_seed = OrderLatticeOfBasis(ord, ring, seed.basis);
   std::vector<std::vector<PrimeIdeal<Tint>>> l_bad_prime;
-  for (Tint const &ell : OddPrimeDivisors(Tint(T_abs(DeterminantMat(L_seed.G))))) {
+  for (Tint const &ell : OddPrimeDivisors(T_abs(DeterminantMat(L_seed.G)))) {
     l_bad_prime.push_back(PrimeIdealsAbove(ord, ell));
   }
   {

@@ -82,7 +82,9 @@ struct ResidueClasses {
   // structure constants: n_sum[A][B][C] = #{(c1, c2) in A x B :
   // c1 + c2 = rep[C]}
   std::vector<std::vector<std::vector<int64_t>>> n_sum;
-  int n_class() const { return static_cast<int>(size.size()); }
+  int n_class() const {
+    return UniversalScalarConversion<int, size_t>(size.size());
+  }
 };
 
 // The class key of a residue c modulo p^k: (v, unit key), v = k for c = 0.
@@ -103,7 +105,7 @@ inline std::pair<int, T_character> ResidueClassKey(T_residue c,
   }
   T_residue rem = CheckedPow<T_residue>(2, k - v);
   T_residue mod_u = std::min<T_residue>(8, rem);
-  return {v, static_cast<T_character>(c % mod_u)};
+  return {v, UniversalScalarConversion<T_character, T_residue>(c % mod_u)};
 }
 
 inline ResidueClasses BuildResidueClasses(T_small_prime p, int k) {
@@ -118,7 +120,7 @@ inline ResidueClasses BuildResidueClasses(T_small_prime p, int k) {
     auto iter = index.find(key);
     int idx;
     if (iter == index.end()) {
-      idx = static_cast<int>(rc.size.size());
+      idx = UniversalScalarConversion<int, size_t>(rc.size.size());
       index[key] = idx;
       rc.size.push_back(0);
       rc.rep.push_back(c);
@@ -499,8 +501,8 @@ std::optional<T> CountingDensity(std::vector<PadicClass<Tint>> const &Sigma,
     cache.counting[result_key] = res;
     return res;
   };
-  int j = static_cast<int>(Sigma.size());
-  int n = static_cast<int>(Cdiag.size());
+  int j = UniversalScalarConversion<int, size_t>(Sigma.size());
+  int n = UniversalScalarConversion<int, size_t>(Cdiag.size());
   int v_max = 0, e_max = 0;
   for (auto const &s : Sigma) {
     v_max = std::max(v_max, s.val);
@@ -514,7 +516,7 @@ std::optional<T> CountingDensity(std::vector<PadicClass<Tint>> const &Sigma,
   for (auto const &c : Cdiag) {
     c_classes.insert({c.val, jacobi_symbol(c.unit, p)});
   }
-  double n_c = static_cast<double>(c_classes.size());
+  double n_c = UniversalScalarConversion<double, size_t>(c_classes.size());
   // the cost of the transition tables at level k, p^{jk} * orbits * classes
   double p_d = UniversalScalarConversion<double, Tint>(p);
   auto too_expensive = [&](int k) -> bool {

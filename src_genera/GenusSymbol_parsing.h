@@ -83,7 +83,7 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
     }
     prefix_rank = *opt_rank;
     prefix_nplus = *opt_nplus;
-    prefix_det = Tint(fields[2]);
+    prefix_det = ParseCheckedScalar<Tint>(fields[2], "the determinant of " + input);
     str = fields[4];
   } else if (fields.size() != 1) {
     std::cerr << "GSYM: the genus symbol " << input
@@ -147,7 +147,7 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
         fail("not a scale: " + item_q);
       }
     }
-    Tint q(item_q);
+    Tint q = ParseCheckedScalar<Tint>(item_q, "a scale of " + input);
     if (pos >= str.size() || str[pos] != '^') {
       fail("a missing ^");
     }
@@ -162,7 +162,7 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
         fail("a scale that is not a prime power");
       }
       p = opt->first;
-      k = static_cast<int>(opt->second);
+      k = UniversalScalarConversion<int, size_t>(opt->second);
     }
     return {p, k, std::abs(e), (e < 0) ? -1 : 1};
   };
@@ -195,7 +195,7 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
       }
       pos++;
       int t = read_integer(read_item());
-      compart[0].oddity = static_cast<int>(ResModSigned(t, 8));
+      compart[0].oddity = UniversalScalarConversion<int, T_residue>(ResModSigned(t, 8));
       comps2.insert(comps2.end(), compart.begin(), compart.end());
       continue;
     }
@@ -209,7 +209,8 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
       if (sub == "II") {
         comps2.push_back({k, r, sign, 0, 0});
       } else {
-        int t = static_cast<int>(ResModSigned(read_integer(sub), 8));
+        int t = UniversalScalarConversion<int, T_residue>(
+            ResModSigned(read_integer(sub), 8));
         comps2.push_back({k, r, sign, 1, t});
       }
     } else {

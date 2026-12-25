@@ -136,7 +136,7 @@ struct GlueSubgroup {
 
 // q^v, or cap + 1 when it exceeds cap (v >= 0, q >= 2).
 inline size_t QPowerCapped(int64_t q, int v, size_t cap) {
-  size_t uq = static_cast<size_t>(q);
+  size_t uq = UniversalScalarConversion<size_t, int64_t>(q);
   size_t x = 1;
   for (int i = 0; i < v; i++) {
     if (x > cap / uq) {
@@ -194,14 +194,14 @@ GlueSubgroups(PrimaryQuadModule const &M, size_t r1, int max_val,
   for (size_t i = 0; i < r; i++) {
     sub_ord[i] = M.ord[i];
     if (exp_val >= 0) {
-      size_t o_i = static_cast<size_t>(M.ord[i]);
+      size_t o_i = UniversalScalarConversion<size_t, int64_t>(M.ord[i]);
       size_t pe = QPowerCapped(M.q, exp_val, o_i);
       if (pe < o_i) {
-        sub_ord[i] = static_cast<int64_t>(pe);
+        sub_ord[i] = UniversalScalarConversion<int64_t, size_t>(pe);
       }
     }
     mult[i] = M.ord[i] / sub_ord[i];
-    size_t o = static_cast<size_t>(sub_ord[i]);
+    size_t o = UniversalScalarConversion<size_t, int64_t>(sub_ord[i]);
     if (n_elt > bounds.max_module / o) {
       return {};
     }
@@ -213,8 +213,8 @@ GlueSubgroups(PrimaryQuadModule const &M, size_t r1, int max_val,
   auto elt_of_index = [&](size_t idx) -> ModuleElt {
     ModuleElt x(r);
     for (size_t i = 0; i < r; i++) {
-      size_t o = static_cast<size_t>(sub_ord[i]);
-      x[i] = static_cast<int64_t>(idx % o) * mult[i];
+      size_t o = UniversalScalarConversion<size_t, int64_t>(sub_ord[i]);
+      x[i] = UniversalScalarConversion<int64_t, size_t>(idx % o) * mult[i];
       idx /= o;
     }
     return x;
@@ -222,8 +222,8 @@ GlueSubgroups(PrimaryQuadModule const &M, size_t r1, int max_val,
   auto index_of_elt = [&](ModuleElt const &x) -> size_t {
     size_t idx = 0;
     for (size_t i = r; i-- > 0;) {
-      idx = idx * static_cast<size_t>(sub_ord[i]) +
-            static_cast<size_t>(x[i] / mult[i]);
+      idx = idx * UniversalScalarConversion<size_t, int64_t>(sub_ord[i]) +
+            UniversalScalarConversion<size_t, int64_t>(x[i] / mult[i]);
     }
     return idx;
   };
@@ -694,13 +694,14 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
       glue_order *= ListOrders[iq][choice[iq]];
     }
     // L_1 (+) L_2 and the lifts of the glue
-    MyMatrix<T> Gen = ZeroMatrix<T>(n + static_cast<int>(rows.size()), n);
+    MyMatrix<T> Gen =
+        ZeroMatrix<T>(n + UniversalScalarConversion<int, size_t>(rows.size()), n);
     for (int i = 0; i < n; i++) {
       Gen(i, i) = T(1);
     }
     for (size_t k = 0; k < rows.size(); k++) {
       for (int j = 0; j < n; j++) {
-        Gen(n + static_cast<int>(k), j) = rows[k](j);
+        Gen(n + UniversalScalarConversion<int, size_t>(k), j) = rows[k](j);
       }
     }
     // a Z-basis of the overlattice (GetZbasis takes rational generators)
@@ -766,12 +767,13 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
     std::vector<Tidx> v(n_point);
     for (size_t iq = 0; iq < primes.size(); iq++) {
       for (size_t i = 0; i < ListLifts[iq].size(); i++) {
-        v[offset[iq] + i] = static_cast<Tidx>(offset[iq] + ListPerms[iq][k][i]);
+        v[offset[iq] + i] = UniversalScalarConversion<Tidx, size_t>(
+            offset[iq] + ListPerms[iq][k][i]);
       }
     }
     LGen.push_back(Telt(v));
   }
-  Tgroup G(LGen, Telt(static_cast<Tidx>(n_point)));
+  Tgroup G(LGen, Telt(UniversalScalarConversion<Tidx, size_t>(n_point)));
   std::vector<size_t> choice(primes.size(), 0);
   std::function<void(size_t, Tgroup const &)> rec =
       [&](size_t iq, Tgroup const &H) -> void {
@@ -793,7 +795,8 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
         size_t u = queue.back();
         queue.pop_back();
         for (auto const &h : hgens) {
-          size_t w = static_cast<size_t>(h.at(static_cast<Tidx>(offset[iq] + u))) -
+          size_t w = UniversalScalarConversion<size_t, Tidx>(h.at(
+                         UniversalScalarConversion<Tidx, size_t>(offset[iq] + u))) -
                      offset[iq];
           if (!seen[w]) {
             seen[w] = 1;
@@ -803,7 +806,8 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
       }
       choice[iq] = i;
       if (iq + 1 < primes.size()) {
-        rec(iq + 1, H.Stabilizer_OnPoints(static_cast<Tidx>(offset[iq] + i)));
+        rec(iq + 1, H.Stabilizer_OnPoints(
+                        UniversalScalarConversion<Tidx, size_t>(offset[iq] + i)));
       } else {
         rec(iq + 1, H);
       }

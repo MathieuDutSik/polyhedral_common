@@ -30,8 +30,8 @@ RealifiedRing<T, Tint> read_realified_ring(DescriptionTokenReader<Tint> &tr) {
     ring.d = 1;
   } else if (ring_name == "QuadraticImag") {
     ring.d = 2;
-    ring.s = ParseScalar<Tint>(tr.next());
-    ring.p = ParseScalar<Tint>(tr.next());
+    ring.s = ParseCheckedScalar<Tint>(tr.next(), "the s of the ring QuadraticImag");
+    ring.p = ParseCheckedScalar<Tint>(tr.next(), "the p of the ring QuadraticImag");
   } else {
     std::cerr << "RING: the ring should be Z or QuadraticImag, not "
               << ring_name << "\n";
@@ -86,7 +86,7 @@ std::vector<RingElementName<Tint>> parse_ring_elements(std::string const &str) {
   for (auto &s : STRING_Split(str, ",")) {
     size_t pos_w = s.find('w');
     if (pos_w == std::string::npos) {
-      l.push_back({s, ParseScalar<Tint>(s), Tint(0)});
+      l.push_back({s, ParseCheckedScalar<Tint>(s, "the ring element " + s), Tint(0)});
       continue;
     }
     // The position of the sign separating a and b (not the leading one).
@@ -101,7 +101,7 @@ std::vector<RingElementName<Tint>> parse_ring_elements(std::string const &str) {
     if (pos_sign == std::string::npos) {
       str_b = s.substr(0, pos_w);
     } else {
-      a = ParseScalar<Tint>(s.substr(0, pos_sign));
+      a = ParseCheckedScalar<Tint>(s.substr(0, pos_sign), "the a of the ring element " + s);
       str_b = s.substr(pos_sign, pos_w - pos_sign);
       if (str_b[0] == '+') {
         str_b = str_b.substr(1);
@@ -111,7 +111,7 @@ std::vector<RingElementName<Tint>> parse_ring_elements(std::string const &str) {
     if (str_b == "-") {
       b = Tint(-1);
     } else if (!str_b.empty()) {
-      b = ParseScalar<Tint>(str_b);
+      b = ParseCheckedScalar<Tint>(str_b, "the b of the ring element " + s);
     }
     l.push_back({s, a, b});
   }

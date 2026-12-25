@@ -5,12 +5,15 @@
 // clang-format off
 #include "LocalSymbol.h"
 #include "parsing.h"
+#include <optional>
 #include <string>
 #include <vector>
 // clang-format on
 
 /*
-  The parsing of a Hermitian genus symbol (HermitianGenusSeed.h).
+  The parsing of a Hermitian genus symbol (HermitianGenusSeed.h). An
+  incorrect symbol is an input error: the functions return nothing with
+  the reason in error, for the program to report.
  */
 
 /*
@@ -24,25 +27,32 @@ template <typename T, typename Tint> struct HermSymbolInput {
   std::vector<LocalSymbol> l_sym;
 };
 
+/*
+  The symbol m=<rank>; <prime>: <blocks>; ..., a prime being ell or
+  (ell,[c_0,...,c_{d-1}]) and a block (s,r,+), (s,r,-) or, with the norm
+  valuation, (s,r,+,n). Nothing, with the reason in error, when str is not
+  of that form.
+ */
 template <typename T, typename Tint>
-HermSymbolInput<T, Tint> ParseHermSymbol(std::string const &str) {
+std::optional<HermSymbolInput<T, Tint>> ParseHermSymbol(std::string const &str,
+                                                        std::string &error) {
   HermSymbolInput<T, Tint> res;
   std::vector<std::string> parts = STRING_Split(str, ";");
   if (parts.empty()) {
-    std::cerr << "HERMSEED: empty symbol\n";
-    throw TerminalException{1};
+    error = "the symbol " + str + " is empty";
+    return {};
   }
   std::string head = TrimWhitespace(parts[0]);
   if (head.substr(0, 2) != "m=") {
-    std::cerr << "HERMSEED: the symbol must start with m=<rank>\n";
-    throw TerminalException{1};
+    error = "the symbol " + str + " must start with m=<rank>";
+    return {};
   }
-  res.m = ParseScalar<int>(head.substr(2));
-  if (res.m < 1) {
-    std::cerr << "HERMSEED: the rank of the symbol " << str
-              << " must be positive\n";
-    throw TerminalException{1};
+  std::optional<int> opt_m = TryParseCheckedScalar<int>(head.substr(2));
+  if (!opt_m || *opt_m < 1) {
+    error = "the rank of the symbol " + str + " is not a positive integer";
+    return {};
   }
+  res.m = *opt_m;
   for (size_t i = 1; i < parts.size(); i++) {
     std::string part = TrimWhitespace(parts[i]);
     if (part.empty()) {
@@ -54,66 +64,89 @@ HermSymbolInput<T, Tint> ParseHermSymbol(std::string const &str) {
                            ? std::string::npos
                            : part.find(':', pos_close);
     if (pos_colon == std::string::npos) {
-      std::cerr << "HERMSEED: the part " << part
-                << " is not <prime>: <blocks>\n";
-      throw TerminalException{1};
+      error = "the part " + part + " is not <prime>: <blocks>";
+      return {};
     }
     std::string name = TrimWhitespace(part.substr(0, pos_colon));
     std::string blocks = TrimWhitespace(part.substr(pos_colon + 1));
+    if (name.empty()) {
+      error = "the part " + part + " has no prime";
+      return {};
+    }
     std::vector<T> elt;
-    Tint ell;
+    std::optional<Tint> opt_ell;
     if (name[0] == '(') {
       size_t pos_comma = name.find(',');
-      ell = ParseScalar<Tint>(name.substr(1, pos_comma - 1));
       size_t a = name.find('['), b = name.find(']');
       if (pos_comma == std::string::npos || a == std::string::npos ||
           b == std::string::npos || b < a) {
-        std::cerr << "HERMSEED: the prime " << name
-                  << " is not (ell,[c_0,...,c_{d-1}])\n";
-        throw TerminalException{1};
+        error = "the prime " + name + " is not (ell,[c_0,...,c_{d-1}])";
+        return {};
       }
+      opt_ell = TryParseCheckedScalar<Tint>(name.substr(1, pos_comma - 1));
       for (auto &c : STRING_Split(name.substr(a + 1, b - a - 1), ",")) {
-        elt.push_back(ParseScalar<T>(TrimWhitespace(c)));
+        std::optional<T> opt_c = TryParseCheckedScalar<T>(c);
+        if (!opt_c) {
+          error = "the coordinate " + c + " of the prime " + name +
+                  " is not a rational";
+          return {};
+        }
+        elt.push_back(*opt_c);
       }
     } else {
-      ell = ParseScalar<Tint>(name);
+      opt_ell = TryParseCheckedScalar<Tint>(name);
+    }
+    if (!opt_ell) {
+      error = "the prime " + name + " does not start with an integer";
+      return {};
     }
     LocalSymbol sym;
     size_t pos = 0;
     while ((pos = blocks.find('(', pos)) != std::string::npos) {
       size_t end = blocks.find(')', pos);
       if (end == std::string::npos) {
-        std::cerr << "HERMSEED: a block of " << blocks << " is not closed\n";
-        throw TerminalException{1};
+        error = "a block of " + blocks + " is not closed";
+        return {};
       }
       std::vector<std::string> f =
           STRING_Split(blocks.substr(pos + 1, end - pos - 1), ",");
       if (f.size() != 3 && f.size() != 4) {
-        std::cerr << "HERMSEED: a block is (s,r,+) or (s,r,-), with the "
-                     "norm valuation (s,r,+,n) at a dyadic ramified prime\n";
-        throw TerminalException{1};
+        error = "a block is (s,r,+) or (s,r,-), with the norm valuation "
+                "(s,r,+,n) at a dyadic ramified prime, not " +
+                blocks.substr(pos, end - pos + 1);
+        return {};
       }
       std::string sign = TrimWhitespace(f[2]);
       if (sign != "+" && sign != "-") {
-        std::cerr << "HERMSEED: the class of a block is + or -, not " << sign
-                  << "\n";
-        throw TerminalException{1};
+        error = "the class of a block is + or -, not " + sign;
+        return {};
       }
-      sym.blocks.push_back({ParseScalar<int>(TrimWhitespace(f[0])),
-                            ParseScalar<int>(TrimWhitespace(f[1])),
-                            sign == "+" ? 1 : -1});
+      std::optional<int> opt_s = TryParseCheckedScalar<int>(f[0]);
+      std::optional<int> opt_r = TryParseCheckedScalar<int>(f[1]);
+      if (!opt_s || !opt_r || *opt_r < 1) {
+        error = "the block " + blocks.substr(pos, end - pos + 1) +
+                " has not an integer scale and a positive rank";
+        return {};
+      }
+      sym.blocks.push_back({*opt_s, *opt_r, sign == "+" ? 1 : -1});
       if (f.size() == 4) {
-        sym.norms.push_back(ParseScalar<int>(TrimWhitespace(f[3])));
+        std::optional<int> opt_n = TryParseCheckedScalar<int>(f[3]);
+        if (!opt_n) {
+          error = "the norm valuation of the block " +
+                  blocks.substr(pos, end - pos + 1) + " is not an integer";
+          return {};
+        }
+        sym.norms.push_back(*opt_n);
       }
       pos = end + 1;
     }
     // the norm valuations are given for every block or for none
     if (!sym.norms.empty() && sym.norms.size() != sym.blocks.size()) {
-      std::cerr << "HERMSEED: the blocks " << blocks
-                << " have the norm valuation for some blocks only\n";
-      throw TerminalException{1};
+      error = "the blocks " + blocks +
+              " have the norm valuation for some blocks only";
+      return {};
     }
-    res.l_ell.push_back(ell);
+    res.l_ell.push_back(*opt_ell);
     res.l_elt.push_back(elt);
     res.l_sym.push_back(sym);
   }

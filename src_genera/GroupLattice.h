@@ -107,7 +107,7 @@ IrreducibleSubmodulesOf(RowSpaceModP const &W,
       }
     }
     RowSpaceModP rs = SpinModule(v, gens, p);
-    ModVector key{static_cast<T_residue>(rs.basis.rows())};
+    ModVector key{UniversalScalarConversion<T_residue, Eigen::Index>(rs.basis.rows())};
     for (T_residue x : FlattenModMatrix(rs.basis)) {
       key.push_back(x);
     }
@@ -120,7 +120,7 @@ IrreducibleSubmodulesOf(RowSpaceModP const &W,
     for (auto const &[key2, rs2] : cyclic) {
       if (rs2.basis.rows() < rs.basis.rows() &&
           RankModPrime(Concatenate(rs.basis, rs2.basis), p) ==
-              static_cast<size_t>(rs.basis.rows())) {
+              UniversalScalarConversion<size_t, Eigen::Index>(rs.basis.rows())) {
         minimal = false;
         break;
       }

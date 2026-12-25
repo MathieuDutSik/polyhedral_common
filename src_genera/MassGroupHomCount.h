@@ -125,16 +125,17 @@ T HomomorphismClassMass(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &R,
     // i -> j with SHV[i] g = SHV[j]
     LGenPerm.push_back(GetPermutationOnVectors<T, Telt>(img, SHV));
   }
-  Telt id(static_cast<typename Telt::Tidx>(SHV.rows()));
+  using Tidx = typename Telt::Tidx;
+  Telt id(UniversalScalarConversion<Tidx, Eigen::Index>(SHV.rows()));
   Tgroup O(LGenPerm, id);
   // a basis among the vectors, to map a permutation back to a matrix
   std::vector<int> basis_idx;
   {
     MyMatrix<T> cur(0, n);
-    for (int i = 0; i < SHV.rows() && static_cast<int>(basis_idx.size()) < n;
+    for (int i = 0; i < SHV.rows() && UniversalScalarConversion<int, size_t>(basis_idx.size()) < n;
          i++) {
       MyMatrix<T> test = Concatenate(cur, MyMatrix<T>(SHV.row(i)));
-      if (RankMat(test) > static_cast<int>(basis_idx.size())) {
+      if (RankMat(test) > UniversalScalarConversion<int, size_t>(basis_idx.size())) {
         cur = test;
         basis_idx.push_back(i);
       }

@@ -56,7 +56,7 @@ template <typename T, typename Tint> struct RealifiedRing {
   }
   // The element a + b omega of O_K for the coordinate j of v.
   std::pair<T, T> entry(MyVector<Tint> const &v, int const &j) const {
-    return {T(v(j)), T(v(m + j))};
+    return {UniversalScalarConversion<T, Tint>(v(j)), UniversalScalarConversion<T, Tint>(v(m + j))};
   }
   /*
     The primitive vector of the line of v: v divided by the gcd of its
@@ -122,7 +122,7 @@ MyMatrix<Tint> get_real_form(int const &m, Tint const &s, Tint const &p,
   MyMatrix<Tint> B(2 * m, 2 * m);
   for (int i = 0; i < m; i++) {
     for (int j = 0; j < m; j++) {
-      std::pair<T, T> h_ij{T(h_a(i, j)), T(h_b(i, j))};
+      std::pair<T, T> h_ij{UniversalScalarConversion<T, Tint>(h_a(i, j)), UniversalScalarConversion<T, Tint>(h_b(i, j))};
       for (int ki = 0; ki < 2; ki++) {
         for (int kj = 0; kj < 2; kj++) {
           std::pair<T, T> val =

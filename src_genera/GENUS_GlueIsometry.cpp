@@ -373,8 +373,11 @@ void process(std::string const &mode, std::string const &FileGram1,
             continue;
           }
           n_odd++;
-          total_odd += Tmass(static_cast<long>(ov.orbit_size)) /
-                       Tmass(rec.result.ListCentralizerOrder[i]);
+          using TintGroup = typename Tresult::TintGroup;
+          total_odd +=
+              UniversalScalarConversion<Tmass, size_t>(ov.orbit_size) /
+              UniversalScalarConversion<Tmass, TintGroup>(
+                  rec.result.ListCentralizerOrder[i]);
         }
       }
     }

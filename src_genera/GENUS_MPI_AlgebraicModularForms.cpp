@@ -187,7 +187,8 @@ void AmfAssembleAndWrite(boost::mpi::communicator &comm,
   }
   // every state has all the neighbors of its class in its row
   for (size_t ip = 0; ip < n_op; ip++) {
-    res.ListNeighbor.push_back(static_cast<size_t>(n_nb[ip]));
+    res.ListNeighbor.push_back(
+        UniversalScalarConversion<size_t, int64_t>(n_nb[ip]));
     std::vector<Tint> row_sum(res.n_state, Tint(0));
     for (auto const &[key, val] : res.ListHecke[ip]) {
       row_sum[key.first] += val;
@@ -228,15 +229,21 @@ void AmfAppendRow(size_t ip, size_t i, AmfRow<Tint> const &row,
                   std::vector<int64_t> &my_neighbor) {
   for (auto const &[key, val] : row.entries) {
     my_entries.insert(my_entries.end(),
-                      {static_cast<int64_t>(ip), static_cast<int64_t>(i),
-                       static_cast<int64_t>(std::get<0>(key)),
-                       static_cast<int64_t>(std::get<1>(key)),
-                       static_cast<int64_t>(std::get<2>(key))});
+                      {UniversalScalarConversion<int64_t, size_t>(ip),
+                       UniversalScalarConversion<int64_t, size_t>(i),
+                       UniversalScalarConversion<int64_t, size_t>(
+                           std::get<0>(key)),
+                       UniversalScalarConversion<int64_t, size_t>(
+                           std::get<1>(key)),
+                       UniversalScalarConversion<int64_t, size_t>(
+                           std::get<2>(key))});
     my_values.push_back(val);
   }
   my_neighbor.insert(my_neighbor.end(),
-                     {static_cast<int64_t>(ip), static_cast<int64_t>(i),
-                      static_cast<int64_t>(row.n_neighbor)});
+                     {UniversalScalarConversion<int64_t, size_t>(ip),
+                      UniversalScalarConversion<int64_t, size_t>(i),
+                      UniversalScalarConversion<int64_t, size_t>(
+                          row.n_neighbor)});
 }
 
 Tmass AmfMassOfOrders(std::vector<TintGroup> const &ListAutOrder) {
@@ -252,7 +259,7 @@ template <typename Tint>
 std::vector<Tint> ReadListPrime(SingleBlock const &BlockDATA) {
   std::vector<Tint> ListPrime;
   for (int p : BlockDATA.get_list_int("ListPrime")) {
-    ListPrime.push_back(Tint(p));
+    ListPrime.push_back(UniversalScalarConversion<Tint, int>(p));
   }
   return ListPrime;
 }
@@ -282,8 +289,9 @@ void AmfRunPhases(boost::mpi::communicator &comm, size_t h, size_t n_op,
   AmfPhase1<Tint> ph;
   std::vector<TintGroup> my_order;
   std::vector<AmfLevelData> my_level;
-  for (size_t i = static_cast<size_t>(i_rank); i < h;
-       i += static_cast<size_t>(n_proc)) {
+  size_t i_rank_s = UniversalScalarConversion<size_t, int>(i_rank);
+  size_t n_proc_s = UniversalScalarConversion<size_t, int>(n_proc);
+  for (size_t i = i_rank_s; i < h; i += n_proc_s) {
     AmfClassData<Tint> cd = f_class(i);
     ph.my_index.push_back(i);
     my_order.push_back(cd.order);
@@ -341,9 +349,10 @@ void RunAmfZ(boost::mpi::communicator &comm, FullNamelist const &eFull,
   SingleBlock const &BlockSYSTEM = eFull.get_block("SYSTEM");
   std::string ClassesFile = BlockDATA.get_string("ClassesFile");
   std::vector<Tint> ListPrime = ReadListPrime<Tint>(BlockDATA);
-  Tint level(BlockDATA.get_int("level"));
-  size_t max_level_lines =
-      static_cast<size_t>(BlockDATA.get_int("max_level_lines"));
+  Tint level =
+      UniversalScalarConversion<Tint, int>(BlockDATA.get_int("level"));
+  size_t max_level_lines = UniversalScalarConversion<size_t, int>(
+      BlockDATA.get_int("max_level_lines"));
   std::string OutFormat = BlockSYSTEM.get_string("OutFormat");
   std::string OutFile = BlockSYSTEM.get_string("OutFile");
   GenusMethods methods;
@@ -440,8 +449,8 @@ void RunAmfOrder(boost::mpi::communicator &comm, FullNamelist const &eFull,
   std::vector<Tint> ListPrime = ReadListPrime<Tint>(BlockDATA);
   std::string LevelIdeal = BlockDATA.get_string("LevelIdeal");
   bool level_blocks = BlockDATA.get_bool("LevelBlocks");
-  size_t max_level_lines =
-      static_cast<size_t>(BlockDATA.get_int("max_level_lines"));
+  size_t max_level_lines = UniversalScalarConversion<size_t, int>(
+      BlockDATA.get_int("max_level_lines"));
   std::string OutFormat = BlockSYSTEM.get_string("OutFormat");
   std::string OutFile = BlockSYSTEM.get_string("OutFile");
   HermClasses<T> cls = ReadHermClassesFile<T>(ClassesFile);
@@ -512,8 +521,8 @@ void RunAmfOrder(boost::mpi::communicator &comm, FullNamelist const &eFull,
     }
     for (auto const &fac : *opt_fact) {
       Tint const &ell = fac.ell;
-      int64_t k = static_cast<int64_t>(fac.k);
-      int64_t e = fac.v;
+      size_t k = fac.k;
+      int e = fac.v;
       std::ostringstream os_tok;
       os_tok << "(" << ell << "," << k << ")^" << e;
       std::string tok = os_tok.str();
@@ -530,13 +539,13 @@ void RunAmfOrder(boost::mpi::communicator &comm, FullNamelist const &eFull,
                     << "\n";
         }
       }
-      if (k < 0 || static_cast<size_t>(k) >= l_prime.size()) {
+      if (k >= l_prime.size()) {
         std::cerr << "AMFH: there is no prime " << tok << " above " << ell
                   << "\n";
         throw TerminalException{1};
       }
       l_fact.push_back(l_prime[k]);
-      l_exp.push_back(static_cast<int>(e));
+      l_exp.push_back(e);
       level_ell.push_back(ell);
     }
     // the ideal I of the level test is a local invariant, the same for

@@ -119,7 +119,7 @@ void QuadSeedSearch(NumberFieldOrder<T, Tint> const &ord, F f,
                     std::ostream &os) {
   MyMatrix<T> Q = UniversalMatrixConversion<T, Tint>(ord.trace_norm_form());
   T prev(0);
-  T bound = T(4 * ord.deg);
+  T bound = UniversalScalarConversion<T, int>(4 * ord.deg);
   bool stop = false;
 #ifdef SANITY_CHECK_QUADRATIC_GENUS_SEED
   size_t n_round = 0;
@@ -375,7 +375,7 @@ HermSeed<T, Tint> QuadSeedOfGenus(QuadGeneraGlobalData<T, Tint> &gd,
   MyVector<T> d_T = UniversalVectorConversion<T, Tint>(QuadGeneraProduct(gd, G.d_comb));
   // the descent treats every prime above the rational primes of the keys
   std::set<Tint> l_ell;
-  for (Tint const &ell : OddPrimeDivisors(Tint(T_abs(DeterminantMat(ring.B))))) {
+  for (Tint const &ell : OddPrimeDivisors(T_abs(DeterminantMat(ring.B)))) {
     l_ell.insert(ell);
   }
   for (auto const &e : G.sym.entries) {
@@ -393,7 +393,16 @@ HermSeed<T, Tint> QuadSeedOfGenus(QuadGeneraGlobalData<T, Tint> &gd,
       }
     }
   }
-  return OrderSeedFromSpace<T, Tint>(ord, cache, m, h, target, os);
+  std::optional<HermSeed<T, Tint>> opt_seed =
+      OrderSeedFromSpace<T, Tint>(ord, cache, m, h, target, os);
+#ifdef SANITY_CHECK_QUADRATIC_GENUS_SEED
+  // G is a genus of QuadraticGenera.h, which has lattices
+  if (!opt_seed) {
+    std::cerr << "QSEED: the descent finds no lattice of the genus\n";
+    throw TerminalException{1};
+  }
+#endif
+  return *opt_seed;
 }
 
 // clang-format off

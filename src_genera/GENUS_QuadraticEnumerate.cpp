@@ -144,7 +144,7 @@ void process(FullNamelist const &eFull) {
   for (int k = 0; k < d; k++) {
     h.push_back(ReadMatrix<T>(is));
   }
-  int m = static_cast<int>(h[0].rows());
+  int m = h[0].rows();
   for (auto const &hk : h) {
     if (hk.rows() != m || hk.cols() != m || !IsSymmetricMatrix(hk)) {
       std::cerr << prog << ": the matrices of " << FormFile

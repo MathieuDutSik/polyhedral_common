@@ -56,14 +56,14 @@ template <typename T>
 inline std::optional<std::pair<NumberField<T>, ElemE<T>>>
 QuadDiscriminantK(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega) {
   using Tint = typename underlying_z_ring<T>::ring_type;
-  int deg = static_cast<int>(Omega.size());
+  int deg = UniversalScalarConversion<int, size_t>(Omega.size());
   int m = B.rows() / deg;
   // a small prime, searched: any prime with a local generator will do
   Tint q0(2);
   std::optional<LocalGenerator<T>> lg = FindLocalGenerator(B, Omega, q0);
   while (!lg) {
     q0 = NextPrime(q0);
-    if (q0 > Tint(QUAD_DISCRIMINANT_MAX_PRIME)) {
+    if (q0 > UniversalScalarConversion<Tint, int>(QUAD_DISCRIMINANT_MAX_PRIME)) {
       return {};
     }
     lg = FindLocalGenerator(B, Omega, q0);
@@ -103,7 +103,7 @@ QuadraticMassAbelianLattice(MyMatrix<T> const &B,
                             std::vector<MyMatrix<T>> const &Omega,
                             AbelianField const &FK, QuadLValueMethod method) {
   using Tint = typename underlying_z_ring<T>::ring_type;
-  int deg = static_cast<int>(Omega.size());
+  int deg = UniversalScalarConversion<int, size_t>(Omega.size());
   int m = B.rows() / deg;
   if (m == 1) {
     return T(1) / T(2);
@@ -156,7 +156,7 @@ QuadraticMassAbelianLattice(MyMatrix<T> const &B,
           }
         }
         for (int two : {1, -4, 8, -8}) {
-          Tint Dq_T = Dodd * Tint(two);
+          Tint Dq_T = Dodd * UniversalScalarConversion<Tint, int>(two);
           if (Dq_T == 1) {
             continue;
           }
@@ -167,9 +167,9 @@ QuadraticMassAbelianLattice(MyMatrix<T> const &B,
 #ifdef DEBUG_ABELIAN_QUADRATIC_MASS
           std::cerr << "ABQUAD: E = K(sqrt " << Dq_T << ")\n";
 #endif
+          Tint const abs_Dq = T_abs(Dq_T);
           int64_t N = ConductorAsInt64(
-              Tint(LCMpair(UniversalScalarConversion<Tint, int64_t>(FK.n),
-                           Tint(T_abs(Dq_T)))));
+              LCMpair(UniversalScalarConversion<Tint, int64_t>(FK.n), abs_Dq));
           AbelianField FK2 = LiftAbelianField(FK, N);
           std::vector<int64_t> HE;
           for (int64_t a : FK2.H) {
@@ -242,11 +242,12 @@ LocalImagePiAdic(MyMatrix<T> const &B,
   using IMat = std::vector<std::vector<int64_t>>;
   // the prime as the machine integer of the residue arithmetic below
   int64_t const p = ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(p_T));
+  size_t const p_sz = UniversalScalarConversion<size_t, Tint>(p_T);
   std::optional<LocalGenerator<T>> lg = FindLocalGenerator(B, Omega, p_T);
   if (!lg) {
     return {};
   }
-  int deg = static_cast<int>(lg->f.size()) - 1;
+  int deg = UniversalScalarConversion<int, size_t>(lg->f.size()) - 1;
   int r = B.rows();
   std::vector<std::pair<PolyQ, int>> fac =
       FactorModQWithMultiplicity(PolyReduceSigned(lg->f, p));
@@ -260,7 +261,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
   }
   LocalOKBasisGram<T> bg = LocalOKGramBasis(B, *lg, p_T);
   FieldGram<T> const &H = bg.H;
-  int m = static_cast<int>(H.n);
+  int m = UniversalScalarConversion<int, size_t>(H.n);
   // W: the rows x_i theta^t, index i deg + t
   std::vector<MyMatrix<T>> Spow = LocalGeneratorPowers(*lg, r, deg);
   MyMatrix<T> W(r, r);
@@ -277,7 +278,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
   T_residue pc_r = UniversalScalarConversion<T_small_prime, Tint>(pc);
   auto mod_pc = [&](T const &x) -> int64_t {
 #ifdef SANITY_CHECK_ABELIAN_QUADRATIC_MASS
-    if (ResModOf(GetDenominator_z(x), static_cast<T_residue>(p)) == 0) {
+    if (ResModOf(GetDenominator_z(x), UniversalScalarConversion<T_residue, int64_t>(p)) == 0) {
       std::cerr << "ABQUAD: a denominator divisible by p\n";
       throw TerminalException{1};
     }
@@ -290,6 +291,8 @@ LocalImagePiAdic(MyMatrix<T> const &B,
     PrimeIdealLocal<T> P = MakePrimeIdealLocal(*lg, g, e, p_T);
     NumberField<T> const &K = P.K;
     FiniteField F = MakeFiniteField(P.ell_u, g);
+    // the prime as a residue modulus (P.ell_u is p)
+    T_small_prime const p_u = P.ell_u;
     int fr = P.f_res;
     // the conjugate of pi; the involution must be trivial on F_P
     ElemE<T> pibar = EConj(P.pi, K);
@@ -366,7 +369,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
     // F_q-linear algebra on F_P = F_q^fr
     auto coeffs = [&](FqElt const &a) -> std::vector<int64_t> {
       std::vector<int64_t> v(fr, 0);
-      for (size_t i = 0; i < a.size() && static_cast<int>(i) < fr; i++) {
+      for (size_t i = 0; i < a.size() && UniversalScalarConversion<int, size_t>(i) < fr; i++) {
         v[i] = a[i];
       }
       return v;
@@ -383,57 +386,34 @@ LocalImagePiAdic(MyMatrix<T> const &B,
       return M;
     };
     // affine solutions of rows [coefficients | rhs] over F_q (all of
-    // F_q^nvar when there is no row)
+    // F_q^nvar when there is no row), by the solver of MassLocalImage.h
     auto affine = [&](IMat const &aug, size_t nvar)
-        -> std::optional<std::pair<std::vector<int64_t>, IMat>> {
-      if (aug.empty()) {
-        IMat ker;
-        for (size_t v = 0; v < nvar; v++) {
-          std::vector<int64_t> e1(nvar, 0);
-          e1[v] = 1;
-          ker.push_back(e1);
-        }
-        return std::make_pair(std::vector<int64_t>(nvar, 0), ker);
-      }
-      T_small_prime p_u = P.ell_u;
-      int n_row = static_cast<int>(aug.size());
-      int n_var = static_cast<int>(nvar);
-      ModMatrix A(n_row, n_var + 1);
+        -> std::optional<AffineSpaceModP> {
+      int const n_row = UniversalScalarConversion<int, size_t>(aug.size());
+      int const n_var = UniversalScalarConversion<int, size_t>(nvar);
+      ModMatrix coef(n_row, n_var);
+      ModVector rhs(aug.size());
       for (int i = 0; i < n_row; i++) {
-        for (int j = 0; j <= n_var; j++) {
-          A(i, j) = ResModSigned(aug[i][j], p_u);
-        }
-      }
-      // a pivot in the column of the right-hand side: no solution
-      RowSpaceModP rs = ComputeRowSpaceModP(std::move(A), p_u);
-      std::vector<int64_t> part(nvar, 0);
-      for (size_t i = 0; i < rs.pivots.size(); i++) {
-        if (rs.pivots[i] == nvar) {
-          return {};
-        }
-        part[rs.pivots[i]] = ResToSigned(rs.basis(static_cast<int>(i), n_var));
-      }
-      ModMatrix K = FreeKernelBasisModP(rs, n_var, p_u);
-      IMat ker(K.rows(), std::vector<int64_t>(nvar));
-      for (int i = 0; i < K.rows(); i++) {
+        std::vector<int64_t> const &row = aug[UniversalScalarConversion<size_t, int>(i)];
         for (int j = 0; j < n_var; j++) {
-          ker[i][j] = ResToSigned(K(i, j));
+          coef(i, j) = ResModSigned(row[UniversalScalarConversion<size_t, int>(j)], p_u);
         }
+        rhs[UniversalScalarConversion<size_t, int>(i)] = ResModSigned(row[nvar], p_u);
       }
-      return std::make_pair(part, ker);
+      return AffineSolutionsModP(coef, rhs, p_u);
     };
     auto from_coeffs = [&](std::vector<int64_t> const &v, size_t off) -> FqElt {
       return FqFromCoeffs(F, std::vector<int64_t>(
-                                 v.begin() + static_cast<long>(off),
-                                 v.begin() + static_cast<long>(off + fr)));
+                                 v.begin() + UniversalScalarConversion<std::ptrdiff_t, size_t>(off),
+                                 v.begin() + UniversalScalarConversion<std::ptrdiff_t, size_t>(off) + fr));
     };
     using Row = std::vector<FqElt>;
     // the affine space of the rows y with y Hn x_k^T = Hn_ik and x_k Hn
     // y^T = Hn_ki for the rows x_k of the prefix, on the coefficients of
     // the m entries of y over F_q
     auto row_aff = [&](std::vector<Row> const &prefix, int i)
-        -> std::optional<std::pair<std::vector<int64_t>, IMat>> {
-      size_t nvar = static_cast<size_t>(m * fr);
+        -> std::optional<AffineSpaceModP> {
+      size_t nvar = UniversalScalarConversion<size_t, int>(m * fr);
       IMat aug;
       for (size_t k = 0; k < prefix.size(); k++) {
         for (int side = 0; side < 2; side++) {
@@ -503,14 +483,14 @@ LocalImagePiAdic(MyMatrix<T> const &B,
           }
           return;
         }
-        size_t nvar = static_cast<size_t>(m * fr);
-        std::optional<std::pair<std::vector<int64_t>, IMat>> sol = row_aff(ys, i);
+        std::optional<AffineSpaceModP> sol = row_aff(ys, i);
         if (!sol) {
           return;
         }
+        size_t const dim = AffineSpaceDimModP(*sol);
         size_t n_y = 1;
-        for (size_t u = 0; u < sol->second.size(); u++) {
-          n_y *= static_cast<size_t>(p);
+        for (size_t u = 0; u < dim; u++) {
+          n_y *= p_sz;
           if (n_y > bounds.max_row_listing) {
             over = true;
             return;
@@ -521,20 +501,11 @@ LocalImagePiAdic(MyMatrix<T> const &B,
             over = true;
             return;
           }
-          std::vector<int64_t> v = sol->first;
-          size_t t2 = u;
-          for (auto const &kv : sol->second) {
-            int64_t cc = static_cast<int64_t>(t2 % static_cast<size_t>(p));
-            t2 /= static_cast<size_t>(p);
-            if (cc != 0) {
-              for (size_t a = 0; a < nvar; a++) {
-                v[a] = ResModI64(v[a] + ResMulI64(cc, kv[a], p), p);
-              }
-            }
-          }
+          std::vector<int64_t> v = SignedOfModVector(
+              AffineSpacePointModP(*sol, DigitsModP(u, dim, p_u), p_u));
           std::vector<FqElt> y(m);
           for (int b = 0; b < m; b++) {
-            y[b] = from_coeffs(v, static_cast<size_t>(b * fr));
+            y[b] = from_coeffs(v, UniversalScalarConversion<size_t, int>(b * fr));
           }
           if (hn_form(y, y) != Hn[i][i]) {
             continue;
@@ -545,7 +516,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
             Mrows.push_back(yy);
           }
           Mrows.push_back(y);
-          if (!FqLeftKernel(F, Mrows, Mrows.size(), static_cast<size_t>(m)).empty()) {
+          if (!FqLeftKernel(F, Mrows, Mrows.size(), UniversalScalarConversion<size_t, int>(m)).empty()) {
             continue;
           }
           ys.push_back(y);
@@ -594,7 +565,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
     }
     // the affine space of the Delta lifting g from pi^j to pi^{j+1}
     auto lift_space = [&](GMat const &gm, int j)
-        -> std::optional<std::pair<std::vector<int64_t>, IMat>> {
+        -> std::optional<AffineSpaceModP> {
       GMat gs = star(gm);
       GMat E = matmul(matmul(gm, H), gs);
       for (int a = 0; a < m; a++) {
@@ -610,12 +581,12 @@ LocalImagePiAdic(MyMatrix<T> const &B,
       }
       GMat A1 = matmul(H, gs), A2 = matmul(gm, H);
       FqElt uj_res = ures[j];
-      size_t nvar = static_cast<size_t>(m * m * fr);
+      size_t nvar = UniversalScalarConversion<size_t, int>(m * m * fr);
       IMat aug;
       for (int a = 0; a < m; a++) {
         for (int b = 0; b < m; b++) {
-          std::vector<IMat> coef(static_cast<size_t>(m * m));
-          std::vector<bool> has(static_cast<size_t>(m * m), false);
+          std::vector<IMat> coef(UniversalScalarConversion<size_t, int>(m * m));
+          std::vector<bool> has(UniversalScalarConversion<size_t, int>(m * m), false);
           auto add = [&](int cidx, FqElt const &cf) {
             if (cf.is_zero()) {
               return;
@@ -646,7 +617,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
                 continue;
               }
               for (int t = 0; t < fr; t++) {
-                row[static_cast<size_t>(cidx * fr + t)] = coef[cidx][u][t];
+                row[UniversalScalarConversion<size_t, int>(cidx * fr + t)] = coef[cidx][u][t];
               }
             }
             row[nvar] = (p - rc[u]) % p;
@@ -656,29 +627,22 @@ LocalImagePiAdic(MyMatrix<T> const &B,
       }
       return affine(aug, nvar);
     };
-    auto n_lifts = [&](std::pair<std::vector<int64_t>, IMat> const &sp) -> size_t {
-      size_t n_y = CheckedPow<size_t>(static_cast<size_t>(p), sp.second.size());
-      return n_y;
+    auto n_lifts = [&](AffineSpaceModP const &sp) -> size_t {
+      return CheckedPow<size_t>(
+          p_sz, UniversalScalarConversion<int, size_t>(AffineSpaceDimModP(sp)));
     };
     // g + pi^j Delta, Delta the particular solution plus the sum of the
     // coefficient vector cvec times the kernel
     auto make_lift_vec = [&](GMat const &gm, int j,
-                             std::pair<std::vector<int64_t>, IMat> const &sp,
-                             std::vector<int64_t> const &cvec) -> GMat {
-      size_t nvar = sp.first.size();
-      std::vector<int64_t> v = sp.first;
-      for (size_t u = 0; u < sp.second.size(); u++) {
-        if (cvec[u] != 0) {
-          for (size_t a = 0; a < nvar; a++) {
-            v[a] = ResModI64(v[a] + ResMulI64(cvec[u], sp.second[u][a], p), p);
-          }
-        }
-      }
+                             AffineSpaceModP const &sp,
+                             ModVector const &cvec) -> GMat {
+      std::vector<int64_t> v =
+          SignedOfModVector(AffineSpacePointModP(sp, cvec, p_u));
       ElemE<T> pij = PiPower(j, P);
       GMat g2 = gm;
       for (int a = 0; a < m; a++) {
         for (int b = 0; b < m; b++) {
-          FqElt dlt = from_coeffs(v, static_cast<size_t>((a * m + b) * fr));
+          FqElt dlt = from_coeffs(v, UniversalScalarConversion<size_t, int>((a * m + b) * fr));
           if (!dlt.is_zero()) {
             g2(a, b) += EMul(LiftResidue(dlt, K), pij, K);
           }
@@ -688,33 +652,27 @@ LocalImagePiAdic(MyMatrix<T> const &B,
     };
     // the lift of index u: the coefficients are the digits of u in base p
     auto make_lift = [&](GMat const &gm, int j,
-                         std::pair<std::vector<int64_t>, IMat> const &sp,
+                         AffineSpaceModP const &sp,
                          size_t u) -> GMat {
-      std::vector<int64_t> cvec(sp.second.size());
-      size_t t2 = u;
-      for (auto &cc : cvec) {
-        cc = static_cast<int64_t>(t2 % static_cast<size_t>(p));
-        t2 /= static_cast<size_t>(p);
-      }
-      return make_lift_vec(gm, j, sp, cvec);
+      return make_lift_vec(gm, j, sp, DigitsModP(u, AffineSpaceDimModP(sp), p_u));
     };
     auto list_levels = [&]() -> void {
     list_level1();
     for (int j = 1; j < kT && !level_over; j++) {
       std::vector<GMat> next;
       for (auto const &gm : level) {
-        std::optional<std::pair<std::vector<int64_t>, IMat>> sp = lift_space(gm, j);
+        std::optional<AffineSpaceModP> sp = lift_space(gm, j);
         if (!sp) {
           continue;
         }
         // p^{dim}, stopped beyond max_solution
         size_t n_y = 1;
         bool too_many = false;
-        for (size_t u = 0; u < sp->second.size() && !too_many; u++) {
-          if (n_y > max_solution / static_cast<size_t>(p)) {
+        for (size_t u = 0; u < AffineSpaceDimModP(*sp) && !too_many; u++) {
+          if (n_y > max_solution / p_sz) {
             too_many = true;
           } else {
-            n_y *= static_cast<size_t>(p);
+            n_y *= p_sz;
           }
         }
         if (too_many || next.size() + n_y > max_solution) {
@@ -737,7 +695,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
       if (j >= Kpi) {
         return true;
       }
-      std::optional<std::pair<std::vector<int64_t>, IMat>> sp = lift_space(gm, j);
+      std::optional<AffineSpaceModP> sp = lift_space(gm, j);
       if (!sp) {
         return false;
       }
@@ -762,12 +720,12 @@ LocalImagePiAdic(MyMatrix<T> const &B,
           PolyZ<Tint> t = PolyZReduce(PolyZMul(eps, yz), lg->f, mod);
           ElemE<T> tot(deg, T(0));
           for (int u = 0; u < deg; u++) {
-            tot[u] = T(t[u]) / T(dz);
+            tot[u] = UniversalScalarConversion<T, Tint>(t[u]) / UniversalScalarConversion<T, Tint>(dz);
           }
           if (i == j) {
             // + (1 - eps)
             for (int u = 0; u < deg; u++) {
-              tot[u] -= T(eps[u]);
+              tot[u] -= UniversalScalarConversion<T, Tint>(eps[u]);
             }
             tot[0] += 1;
           }
@@ -812,10 +770,10 @@ LocalImagePiAdic(MyMatrix<T> const &B,
     auto run_chain = [&](std::vector<IMat> &out_gens) -> bool {
       // the orbits are kept in a table of all the rows over F_P: not done
       // beyond 2^24 rows
-      size_t nd = static_cast<size_t>(m * fr);
+      size_t nd = UniversalScalarConversion<size_t, int>(m * fr);
       size_t n_pts = 1;
       for (size_t u = 0; u < nd; u++) {
-        n_pts *= static_cast<size_t>(p);
+        n_pts *= p_sz;
         if (n_pts > (size_t(1) << 24)) {
           return false;
         }
@@ -825,7 +783,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
         for (int b = m - 1; b >= 0; b--) {
           std::vector<int64_t> cf = coeffs(y[b]);
           for (int u = fr - 1; u >= 0; u--) {
-            idx = idx * static_cast<size_t>(p) + static_cast<size_t>(((cf[u] % p) + p) % p);
+            idx = idx * p_sz + UniversalScalarConversion<size_t, int64_t>(((cf[u] % p) + p) % p);
           }
         }
         return idx;
@@ -835,8 +793,8 @@ LocalImagePiAdic(MyMatrix<T> const &B,
         for (int b = 0; b < m; b++) {
           std::vector<int64_t> cf(fr);
           for (int u = 0; u < fr; u++) {
-            cf[u] = static_cast<int64_t>(idx % static_cast<size_t>(p));
-            idx /= static_cast<size_t>(p);
+            cf[u] = UniversalScalarConversion<int64_t, size_t>(idx % p_sz);
+            idx /= p_sz;
           }
           y[b] = FqFromCoeffs(F, cf);
         }
@@ -849,48 +807,35 @@ LocalImagePiAdic(MyMatrix<T> const &B,
       // independent of the prefix, until f is true
       auto for_each_row = [&](std::vector<Row> const &prefix, int i,
                               std::function<bool(Row const &)> const &f) -> void {
-        std::optional<std::pair<std::vector<int64_t>, IMat>> sol =
+        std::optional<AffineSpaceModP> sol =
             row_aff(prefix, i);
         if (!sol) {
           return;
         }
-        size_t dim = sol->second.size();
-        std::vector<int64_t> cc(dim, 0);
+        ModVector cc(AffineSpaceDimModP(*sol), 0);
         while (!over2) {
           if (++n_node2 > max_node2) {
             over2 = true;
             return;
           }
-          std::vector<int64_t> v = sol->first;
-          for (size_t u = 0; u < dim; u++) {
-            if (cc[u] != 0) {
-              for (size_t a2 = 0; a2 < nd; a2++) {
-                v[a2] = ResModI64(v[a2] + ResMulI64(cc[u], sol->second[u][a2], p), p);
-              }
-            }
-          }
+          std::vector<int64_t> v =
+              SignedOfModVector(AffineSpacePointModP(*sol, cc, p_u));
           Row y(m);
           for (int b2 = 0; b2 < m; b2++) {
-            y[b2] = from_coeffs(v, static_cast<size_t>(b2 * fr));
+            y[b2] = from_coeffs(v, UniversalScalarConversion<size_t, int>(b2 * fr));
           }
           if (hn_form(y, y) == Hn[i][i]) {
             FqMat Mrows(prefix.begin(), prefix.end());
             Mrows.push_back(y);
-            if (FqLeftKernel(F, Mrows, Mrows.size(), static_cast<size_t>(m))
+            if (FqLeftKernel(F, Mrows, Mrows.size(), UniversalScalarConversion<size_t, int>(m))
                     .empty() &&
                 f(y)) {
               return;
             }
           }
-          size_t u = 0;
-          while (u < dim && cc[u] == p - 1) {
-            cc[u] = 0;
-            u++;
-          }
-          if (u == dim) {
+          if (!NextCoefficientsModP(cc, p_u)) {
             return;
           }
-          cc[u]++;
         }
       };
       // a solution modulo pi^{Kpi} extending the solution gm modulo pi^j,
@@ -905,27 +850,20 @@ LocalImagePiAdic(MyMatrix<T> const &B,
           over2 = true;
           return {};
         }
-        std::optional<std::pair<std::vector<int64_t>, IMat>> sp =
+        std::optional<AffineSpaceModP> sp =
             lift_space(gm, j);
         if (!sp) {
           return {};
         }
-        size_t dim = sp->second.size();
-        std::vector<int64_t> cv(dim, 0);
+        ModVector cv(AffineSpaceDimModP(*sp), 0);
         while (!over2) {
           std::optional<GMat> res = path(make_lift_vec(gm, j, *sp, cv), j + 1);
           if (res) {
             return res;
           }
-          size_t u = 0;
-          while (u < dim && cv[u] == p - 1) {
-            cv[u] = 0;
-            u++;
-          }
-          if (u == dim) {
+          if (!NextCoefficientsModP(cv, p_u)) {
             return {};
           }
-          cv[u]++;
         }
         return {};
       };
@@ -1049,7 +987,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
           return false;
         }
 #ifdef DEBUG_ABELIAN_QUADRATIC_MASS
-        log_order += std::log(static_cast<double>(orbit_len));
+        log_order += std::log(UniversalScalarConversion<double, size_t>(orbit_len));
 #endif
       }
       // the layers
@@ -1058,16 +996,16 @@ LocalImagePiAdic(MyMatrix<T> const &B,
         Id(a2, a2) = EZetaPower(0, K);
       }
       for (int j = 1; j < kT; j++) {
-        std::optional<std::pair<std::vector<int64_t>, IMat>> sp =
+        std::optional<AffineSpaceModP> sp =
             lift_space(Id, j);
         if (!sp) {
           return false;
         }
-        size_t dim = sp->second.size();
+        size_t dim = AffineSpaceDimModP(*sp);
         std::vector<GMat> lifts;
         bool all = true;
         for (size_t u = 0; u < dim; u++) {
-          std::vector<int64_t> cv(dim, 0);
+          ModVector cv(dim, 0);
           cv[u] = 1;
           std::optional<GMat> g = path(make_lift_vec(Id, j, *sp, cv), j + 1);
           if (over2) {
@@ -1082,51 +1020,37 @@ LocalImagePiAdic(MyMatrix<T> const &B,
         if (all) {
           elems.insert(elems.end(), lifts.begin(), lifts.end());
 #ifdef DEBUG_ABELIAN_QUADRATIC_MASS
-          log_order += static_cast<double>(dim) * std::log(static_cast<double>(p));
+          log_order += UniversalScalarConversion<double, size_t>(dim) * std::log(UniversalScalarConversion<double, int64_t>(p));
 #endif
         } else {
           // the liftable subspace, by enumerating the space
           size_t n_el = 1;
           for (size_t u = 0; u < dim; u++) {
-            n_el *= static_cast<size_t>(p);
+            n_el *= p_sz;
             if (n_el > bounds.max_layer_tries) {
               return false;
             }
           }
-          IMat basis_cv;
+          ModMatrix basis_cv;
           for (size_t s2 = 0; s2 < n_el; s2++) {
-            std::vector<int64_t> cv(dim);
-            size_t tt = s2;
-            for (size_t u = 0; u < dim; u++) {
-              cv[u] = static_cast<int64_t>(tt % static_cast<size_t>(p));
-              tt /= static_cast<size_t>(p);
-            }
+            ModVector cv = DigitsModP(s2, dim, p_u);
             std::optional<GMat> g = path(make_lift_vec(Id, j, *sp, cv), j + 1);
             if (over2) {
               return false;
             }
             if (g) {
-              IMat test = basis_cv;
-              test.push_back(cv);
-              size_t rk = 0;
-              {
-                IMat aug2 = test;
-                for (auto &row : aug2) {
-                  row.push_back(0);
-                }
-                std::optional<std::pair<std::vector<int64_t>, IMat>> kk =
-                    affine(aug2, dim);
-                rk = (kk) ? dim - kk->second.size() : 0;
-              }
-              if (rk == test.size()) {
+              ModMatrix test = basis_cv;
+              AppendModRow(test, cv);
+              if (RankModPrime(test, p_u) ==
+                  UniversalScalarConversion<size_t, Eigen::Index>(test.rows())) {
                 basis_cv = test;
                 elems.push_back(*g);
               }
             }
           }
 #ifdef DEBUG_ABELIAN_QUADRATIC_MASS
-          log_order += static_cast<double>(basis_cv.size()) *
-                       std::log(static_cast<double>(p));
+          log_order += UniversalScalarConversion<double, Eigen::Index>(basis_cv.rows()) *
+                       std::log(UniversalScalarConversion<double, int64_t>(p));
 #endif
         }
       }

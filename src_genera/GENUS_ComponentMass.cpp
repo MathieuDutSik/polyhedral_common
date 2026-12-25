@@ -144,13 +144,14 @@ void PrintQuadHeckeL(std::string const &FileGram, std::string const &FileOmega,
                      int prec_bits) {
   MyMatrix<T> B = ReadMatrixFile<T>(FileGram);
   std::vector<MyMatrix<T>> Omega = ReadListMatrixFile<T>(FileOmega);
-  if (Omega.empty() || B.rows() % static_cast<int>(Omega.size()) != 0) {
+  int n_omega = UniversalScalarConversion<int, size_t>(Omega.size());
+  if (n_omega == 0 || B.rows() % n_omega != 0) {
     std::cerr << "GENUS_ComponentMass: the rank of " << FileGram
               << " is not a multiple of the number of matrices of "
               << FileOmega << "\n";
     throw TerminalException{1};
   }
-  int m = B.rows() / static_cast<int>(Omega.size());
+  int m = B.rows() / n_omega;
   AbelianField FK = MakeAbelianRealField(n, gens);
   std::optional<std::pair<NumberField<T>, ElemE<T>>> Kd =
       QuadDiscriminantK(B, Omega);
@@ -188,10 +189,12 @@ void PrintQuadHeckeL(std::string const &FileGram, std::string const &FileOmega,
     }
     std::optional<mpfr::mpreal> L =
         QuadHeckeLNegative<mpfr::mpreal>(*Ld, prec_bits, false);
+    // the decimal digits of prec_bits bits, log10(2) = 0.30103...
+    int prec_digits = UniversalScalarConversion<int, int64_t>(
+        (UniversalScalarConversion<int64_t, int>(prec_bits) * 30103) / 100000 +
+        5);
     if (L) {
-      std::cout << "L: "
-                << L->toString(static_cast<int>(prec_bits * 0.30103) + 5)
-                << "\n";
+      std::cout << "L: " << L->toString(prec_digits) << "\n";
     } else {
       std::cout << "L: fail\n";
     }
@@ -200,7 +203,8 @@ void PrintQuadHeckeL(std::string const &FileGram, std::string const &FileOmega,
         QuadHeckeLNegative<ArbReal>(*Ld, prec_bits, false);
     if (La) {
       std::cout << "Larb: "
-                << La->str(static_cast<slong>(prec_bits * 0.30103) + 5) << "\n";
+                << La->str(UniversalScalarConversion<slong, int>(prec_digits))
+                << "\n";
     } else {
       std::cout << "Larb: fail\n";
     }

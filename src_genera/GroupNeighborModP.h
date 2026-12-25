@@ -121,7 +121,7 @@ inline GroupSubmodule MakeGroupSubmodule(RowSpaceModP const &space,
     ModMatrix a(k, k);
     for (int i = 0; i < k; i++) {
       for (int j = 0; j < k; j++) {
-        a(i, j) = img(i, static_cast<int>(space.pivots[j]));
+        a(i, j) = img(i, UniversalScalarConversion<int, size_t>(space.pivots[j]));
       }
     }
     sm.act.push_back(a);
@@ -157,7 +157,7 @@ inline std::vector<ModMatrix> HomGroupModules(GroupSubmodule const &S,
   int k = S.space.basis.rows();
   int l = T.space.basis.rows();
   int n_var = k * l;
-  int n_eq = static_cast<int>(S.act.size()) * k * l;
+  int n_eq = UniversalScalarConversion<int, size_t>(S.act.size()) * k * l;
   // the equations, as the columns of a matrix with n_var rows
   ModMatrix M = ZeroMatrix<T_residue>(n_var, n_eq);
   int e = 0;
@@ -251,11 +251,9 @@ struct IrreducibleType {
   bool isotypic_isotropic;
 };
 
-#ifdef SANITY_CHECK_GROUP_NEIGHBOR_MOD_P
 // The bound on the iterations of IrreducibleSubmodule, a safety net far
-// beyond what a correct run needs.
+// beyond what a correct run needs, the same with and without SANITY_CHECK.
 size_t const GROUP_NEIGHBOR_MAX_SPLIT_ITERATIONS = 10000;
-#endif
 
 /*
   An irreducible submodule of the G-submodule W (echelon basis), with the
@@ -280,8 +278,8 @@ IrreducibleSubmodule(RowSpaceModP const &W, std::vector<ModMatrix> const &gens,
       v(0, j) = 0;
     }
     for (int r = 0; r < W.basis.rows(); r++) {
-      T_residue c =
-          static_cast<T_residue>(random_index(rng, static_cast<size_t>(p)));
+      T_residue c = UniversalScalarConversion<T_residue, size_t>(random_index(
+          rng, UniversalScalarConversion<size_t, T_small_prime>(p)));
       for (int j = 0; j < n; j++) {
         v(0, j) = ResAdd(v(0, j), ResMul(c, W.basis(r, j), p), p);
       }
@@ -289,17 +287,14 @@ IrreducibleSubmodule(RowSpaceModP const &W, std::vector<ModMatrix> const &gens,
   } while (IsZeroMatrix(v));
   RowSpaceModP S = SpinModule(v, gens, p);
   PolyQ xpol = PolyQ::X(p);
-#ifdef SANITY_CHECK_GROUP_NEIGHBOR_MOD_P
   size_t iter = 0;
-#endif
   while (true) {
-#ifdef SANITY_CHECK_GROUP_NEIGHBOR_MOD_P
     // a safety net: every iteration splits S or draws another element
     if (iter++ == GROUP_NEIGHBOR_MAX_SPLIT_ITERATIONS) {
-      std::cerr << "GROUP_NEIGHBOR: no irreducible submodule found\n";
+      std::cerr << "GROUP_NEIGHBOR: no irreducible submodule found in "
+                << GROUP_NEIGHBOR_MAX_SPLIT_ITERATIONS << " iterations\n";
       throw TerminalException{1};
     }
-#endif
     GroupSubmodule sm = MakeGroupSubmodule(S, gens, p);
     std::vector<ModMatrix> End = HomGroupModules(sm, sm, p);
     size_t d = End.size();
@@ -310,8 +305,8 @@ IrreducibleSubmodule(RowSpaceModP const &W, std::vector<ModMatrix> const &gens,
     // a random element of End_G(S)
     ModMatrix x = ZeroMatrix<T_residue>(k, k);
     for (auto const &E : End) {
-      T_residue c =
-          static_cast<T_residue>(random_index(rng, static_cast<size_t>(p)));
+      T_residue c = UniversalScalarConversion<T_residue, size_t>(random_index(
+          rng, UniversalScalarConversion<size_t, T_small_prime>(p)));
       for (int i = 0; i < k; i++) {
         for (int j = 0; j < k; j++) {
           x(i, j) = ResAdd(x(i, j), ResMul(c, E(i, j), p), p);
@@ -352,7 +347,7 @@ IrreducibleSubmodule(RowSpaceModP const &W, std::vector<ModMatrix> const &gens,
         PolyQ g = frobenius_gcd(e);
         if (g.size() > 1) {
           std::vector<PolyQ> fac =
-              EqualDegreeFactorization(PolyMonicQ(g), static_cast<int>(e));
+              EqualDegreeFactorization(PolyMonicQ(g), UniversalScalarConversion<int, size_t>(e));
           h = fac[0];
         }
       }
@@ -382,7 +377,8 @@ inline ModMatrix EquivariantProjector(RowSpaceModP const &U,
   int n = ListElt[0].rows();
   ModMatrix E0 = ZeroMatrix<T_residue>(n, n);
   for (size_t i = 0; i < U.pivots.size(); i++) {
-    E0.row(static_cast<int>(U.pivots[i])) = U.basis.row(static_cast<int>(i));
+    E0.row(UniversalScalarConversion<int, size_t>(U.pivots[i])) =
+        U.basis.row(UniversalScalarConversion<int, size_t>(i));
   }
   return GroupAverageConjugate(E0, ListElt, ListEltInv, p);
 }
@@ -433,7 +429,7 @@ IrreducibleTypes(int n, std::vector<ModMatrix> const &gens,
     tp.S0 = std::move(irr.S);
     tp.theta = std::move(irr.theta);
     tp.mu = std::move(irr.mu);
-    tp.f = static_cast<int>(tp.mu.size()) - 1;
+    tp.f = UniversalScalarConversion<int, size_t>(tp.mu.size()) - 1;
     int k = tp.S0.space.basis.rows();
     // the k x n matrices of the maps (the full module has the standard
     // basis)
@@ -444,7 +440,8 @@ IrreducibleTypes(int n, std::vector<ModMatrix> const &gens,
     for (auto const &X : HomMat) {
       ModMatrix test = span;
       AppendModRow(test, FlattenModMatrix(X));
-      if (RankModPrime(test, p) == static_cast<size_t>(span.rows())) {
+      if (RankModPrime(test, p) ==
+          UniversalScalarConversion<size_t, Eigen::Index>(span.rows())) {
         continue;
       }
       tp.Phi.push_back(X);
@@ -472,7 +469,7 @@ IrreducibleTypes(int n, std::vector<ModMatrix> const &gens,
               << " isotropic=" << tp.isotypic_isotropic << "\n";
 #endif
 #ifdef SANITY_CHECK_GROUP_NEIGHBOR_MOD_P
-    if (Iso.basis.rows() != k * static_cast<int>(tp.Phi.size())) {
+    if (Iso.basis.rows() != k * UniversalScalarConversion<int, size_t>(tp.Phi.size())) {
       std::cerr << "GROUP_NEIGHBOR: the isotypic part has dimension "
                 << Iso.basis.rows() << " instead of " << k * tp.Phi.size()
                 << "\n";
@@ -781,7 +778,7 @@ LiftIsotropicSubmodule(ModMatrix const &S_rows, ModMatrix const &A,
     for (int r = 0; r < img.rows(); r++) {
       ModMatrix X = rs.basis;
       AppendModRow(X, FlattenModMatrix(img.row(r)));
-      if (RankModPrime(X, p) != static_cast<size_t>(k)) {
+      if (RankModPrime(X, p) != UniversalScalarConversion<size_t, int>(k)) {
         std::cerr << "GROUP_NEIGHBOR: the lift is not G-stable\n";
         throw TerminalException{1};
       }
