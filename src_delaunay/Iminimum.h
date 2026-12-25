@@ -6,6 +6,7 @@
 #include "LatticeDelaunay.h"
 #include "Enumeration_k_space.h"
 #include <algorithm>
+#include <cstdlib>
 #include <optional>
 #include <set>
 #include <string>
@@ -439,6 +440,16 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
   size_t n_early_success = 0;
   size_t max_trap;
   bool aborted = false;
+  // Experimental: the relative threshold below which a sub target is
+  // treated as a failure, read from IMIN_SMALL_RATIO (default 0).
+  T small_ratio = get_small_ratio();
+  static T get_small_ratio() {
+    char const *env = std::getenv("IMIN_SMALL_RATIO");
+    if (env == nullptr) {
+      return T(0);
+    }
+    return ParseScalar<T>(std::string(env));
+  }
 #ifdef DEBUG_IMINIMUM
   size_t n_compute = 0;
   size_t n_replay = 0;
@@ -960,7 +971,12 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
       os << "IMINIMUM: trap dim=" << kW << " loss=" << loss
          << " sub_target=" << sub_target << "\n";
 #endif
-      if (sub_target <= 0) {
+      // A tiny positive sub target is also turned into a failure
+      // (outside the top section): the parent then joins the tuple into
+      // a higher rank trap whose loss is computed directly, which is
+      // tighter than the nested layer bounds. Failing is always sound.
+      if (sub_target <= 0 ||
+          (r < GramMat.rows() && sub_target < small_ratio * target)) {
         result.fails.push_back({tup});
         continue;
       }
