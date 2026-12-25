@@ -41,7 +41,7 @@ void compute_i_minimum_bound(int const &i, std::string const &FileGram,
   size_t max_trap = 1000000;
   IminimumBound<T, Tint, Tgroup> bnd(GramMat, i, max_trap, os);
   MyMatrix<Tint> S_top = IdentityMat<Tint>(n);
-  IminimumBoundResult<Tint> res = bnd.bound_rec(S_top, target, nullptr);
+  IminimumBoundResult<Tint> res = bnd.bound_rec(S_top, target);
   std::string status = "success";
   if (bnd.aborted) {
     status = "aborted";
