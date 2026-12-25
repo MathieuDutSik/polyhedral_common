@@ -5,10 +5,14 @@
 // clang-format off
 #include "Basic_string.h"
 #include "MAT_Matrix.h"
+#include <charconv>
+#include <cstdio>
 #include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <system_error>
+#include <type_traits>
 #include <vector>
 // clang-format on
 
@@ -26,6 +30,42 @@ inline std::string TrimWhitespace(std::string const &s) {
   }
   size_t b = s.find_last_not_of(" \t\n");
   return s.substr(a, b - a + 1);
+}
+
+/*
+  The value of type T written by the whole text s (a command-line argument,
+  an entry of a list), what naming it in the message. A machine integer
+  type is read by std::from_chars, which fails on a value out of its range
+  (a negative value for an unsigned type), the other types (mpz_class,
+  mpq_class, ...) by their operator>>, which must consume all of s. Ends
+  with a TerminalException when s is not such a value, unlike std::stoi
+  (std::invalid_argument) and ParseScalar (no check).
+ */
+template <typename T>
+T ParseCheckedScalar(std::string const &s, std::string const &what) {
+  std::string t = TrimWhitespace(s);
+  T val{};
+  bool ok = !t.empty();
+  if constexpr (std::is_integral_v<T>) {
+    char const *first = t.data();
+    char const *last = first + t.size();
+    // std::from_chars does not accept a leading +
+    if (ok && *first == '+') {
+      first++;
+    }
+    std::from_chars_result res = std::from_chars(first, last, val);
+    ok = ok && res.ec == std::errc() && res.ptr == last;
+  } else {
+    std::istringstream is(t);
+    ok = ok && static_cast<bool>(is >> val) && is.peek() == EOF;
+    CanonicalizeAfterRead(val);
+  }
+  if (!ok) {
+    std::cerr << "PARSING: " << what << " = \"" << s
+              << "\" is not a valid value (or is out of range)\n";
+    throw TerminalException{1};
+  }
+  return val;
 }
 
 /*
@@ -73,14 +113,17 @@ template <typename Tint> struct DescriptionTokenReader {
       throw TerminalException{1};
     }
   }
-  int next_int() { return ParseScalar<int>(next()); }
+  int next_int() {
+    return ParseCheckedScalar<int>(next(), "an integer of the description file");
+  }
   MyMatrix<Tint> next_matrix() {
     int n_row = next_int();
     int n_col = next_int();
     MyMatrix<Tint> M(n_row, n_col);
     for (int i = 0; i < n_row; i++) {
       for (int j = 0; j < n_col; j++) {
-        M(i, j) = ParseScalar<Tint>(next());
+        M(i, j) = ParseCheckedScalar<Tint>(
+            next(), "a matrix entry of the description file");
       }
     }
     return M;

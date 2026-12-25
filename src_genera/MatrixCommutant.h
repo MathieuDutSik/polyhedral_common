@@ -100,6 +100,7 @@ template <typename Tint>
 MyMatrix<Tint> IntegralKernelOfConditions(MyMatrix<Tint> const &Eq) {
   int N = Eq.rows();
   int n_cond = Eq.cols();
+  // a prime below 2^31, so that the reconstruction below works in int64_t
   T_small_prime const p = 2147483629;
   auto fallback = [&]() -> MyMatrix<Tint> {
     return NullspaceIntTrMat(MyMatrix<Tint>(Eq.transpose()));
@@ -130,10 +131,14 @@ MyMatrix<Tint> IntegralKernelOfConditions(MyMatrix<Tint> const &Eq) {
   if (d == 0) {
     return MyMatrix<Tint>(0, N);
   }
-  // the fractions n/m with |n|, m below sqrt(p/2) from a residue
+  // the fractions num / den with |num|, den at most bound = floor(sqrt(p /
+  // 2)) from a residue, unique when they exist
   int64_t const bound = 32767;
-  auto reconstruct = [&](T_residue a)
-      -> std::optional<std::pair<int64_t, int64_t>> {
+  struct Fraction {
+    int64_t num;
+    int64_t den;
+  };
+  auto reconstruct = [&](T_residue a) -> std::optional<Fraction> {
     int64_t r0 = ResToSigned(p), r1 = ResToSigned(a), t0 = 0, t1 = 1;
     while (r1 > bound) {
       int64_t q = r0 / r1;
@@ -148,23 +153,22 @@ MyMatrix<Tint> IntegralKernelOfConditions(MyMatrix<Tint> const &Eq) {
       return {};
     }
     if (t1 < 0) {
-      return std::pair<int64_t, int64_t>{-r1, -t1};
+      return Fraction{-r1, -t1};
     }
-    return std::pair<int64_t, int64_t>{r1, t1};
+    return Fraction{r1, t1};
   };
   // K(f, pivcol[i]) = -E[i][freecol[f]], K(f, freecol[f]) = 1
-  std::vector<std::vector<std::pair<int64_t, int64_t>>> Kfrac(
-      d, std::vector<std::pair<int64_t, int64_t>>(pivcol.size()));
+  std::vector<std::vector<Fraction>> Kfrac(d, std::vector<Fraction>(pivcol.size()));
   Tint D(1);
   for (int f = 0; f < d; f++) {
     for (size_t i = 0; i < pivcol.size(); i++) {
       T_residue a = ResNeg(E(static_cast<int>(i), freecol[f]), p);
-      std::optional<std::pair<int64_t, int64_t>> opt = reconstruct(a);
+      std::optional<Fraction> opt = reconstruct(a);
       if (!opt) {
         return fallback();
       }
       Kfrac[f][i] = *opt;
-      Tint den = UniversalScalarConversion<Tint, int64_t>(opt->second);
+      Tint den = UniversalScalarConversion<Tint, int64_t>(opt->den);
       D = LCMpair(D, den);
     }
   }
@@ -263,6 +267,7 @@ MyMatrix<Tint> IntegralKernelOfConditions(MyMatrix<Tint> const &Eq) {
   // the kernel again by the integral elimination: expensive
 #ifdef SANITY_CHECK_MATRIX_COMMUTANT_EXTENSIVE
   std::cerr << "COMMUTANT: SANITY_CHECK_MATRIX_COMMUTANT_EXTENSIVE\n";
+  // the integral elimination only for at most 400 unknowns (k <= 20)
   if (N <= 400) {
     MyMatrix<Tint> ref = fallback();
     if (ComputeRowHermiteNormalForm(ref).second !=

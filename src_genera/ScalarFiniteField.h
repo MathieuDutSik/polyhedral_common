@@ -416,7 +416,8 @@ struct FqTables {
   std::vector<int> inv;
 };
 
-inline size_t const fq_tables_max_q = 4096;
+// the largest q for which BuildFqTables is used: q^2 entries per table
+inline constexpr size_t fq_tables_max_q = 4096;
 
 inline FqTables BuildFqTables(FiniteField const &F) {
   FqCheckCodes(F);

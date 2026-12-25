@@ -22,6 +22,7 @@
 #include "NumberTheoryModular.h"
 #include "PolynomialRealRoots.h"
 #include "MAT_MatrixModPrime.h"
+#include "MatrixUtilities.h"
 #include <functional>
 #include <optional>
 #include <cstdint>
@@ -33,10 +34,6 @@
 
 #ifdef SANITY_CHECK
 # define SANITY_CHECK_CYCLOTOMIC_HERMITIAN_MASS
-#endif
-
-#ifdef DEBUG
-# define DEBUG_CYCLOTOMIC_HERMITIAN_MASS
 #endif
 
 /*
@@ -94,20 +91,12 @@ template <typename T>
 inline T StandardHermitianMassCyclotomic(int64_t d_in, int m) {
   int64_t d = NormalizeCyclotomicIndex(d_in);
   int64_t n = EulerPhi(d) / 2;
-  T res(1);
-  int64_t ex = 1 - n * m;
-  T two(2);
-  for (int64_t i = 0; i < (ex >= 0 ? ex : -ex); i++) {
-    if (ex >= 0) {
-      res *= two;
-    } else {
-      res /= two;
-    }
-  }
+  // the exponent 1 - n m is a field degree times a rank
+  T res = MyPowSigned<T>(T(2), UniversalScalarConversion<int, int64_t>(1 - n * m));
   for (int i = 1; i <= m; i++) {
     res *= ProductDirichletLValues<T>(d, i, i % 2);
   }
-  return (res < 0) ? T(-res) : res;
+  return T_abs(res);
 }
 
 // The mass of the genus of a Hermitian lattice of rank one over
@@ -132,20 +121,12 @@ inline T RankOneHermitianMassCyclotomic(int64_t d_in) {
 template <typename T>
 inline T StandardHermitianMassAbelian(AbelianField const &F, int m) {
   int64_t n = AbelianFieldDegree(F) / 2;
-  T res(1);
-  int64_t ex = 1 - n * m;
-  T two(2);
-  for (int64_t i = 0; i < (ex >= 0 ? ex : -ex); i++) {
-    if (ex >= 0) {
-      res *= two;
-    } else {
-      res /= two;
-    }
-  }
+  // the exponent 1 - n m is a field degree times a rank
+  T res = MyPowSigned<T>(T(2), UniversalScalarConversion<int, int64_t>(1 - n * m));
   for (int i = 1; i <= m; i++) {
     res *= ProductDirichletLValues<T>(F.n, i, i % 2, F.H);
   }
-  return (res < 0) ? T(-res) : res;
+  return T_abs(res);
 }
 
 /*
@@ -182,9 +163,8 @@ template <typename T>
 inline T RankOneHermitianMassAbelian(AbelianField const &F) {
   T res = StandardHermitianMassAbelian<T>(F, 1);
   for (auto const &pr : RamifiedPrimesCM(F)) {
-    for (int64_t i = 0; i < pr.second; i++) {
-      res /= 2;
-    }
+    // pr.second primes of K, at most [K : Q]
+    res /= MyPow<T>(T(2), UniversalScalarConversion<int, int64_t>(pr.second));
   }
   return res;
 }
@@ -243,29 +223,25 @@ inline int ValuationIndexOverlattice(MyMatrix<T> const &M,
                                      typename underlying_z_ring<T>::ring_type const &q) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   int r = M.cols();
-  Tint D(1);
-  for (int i = 0; i < M.rows(); i++) {
-    for (int j = 0; j < r; j++) {
-      D = LCMpair(D, GetDenominator_z(M(i, j)));
-    }
-  }
+  T D_T = MatrixDenominator(M);
+  Tint D = UniversalScalarConversion<Tint, T>(D_T);
   MyMatrix<Tint> G(M.rows() + r, r);
-  for (int i = 0; i < M.rows(); i++) {
-    for (int j = 0; j < r; j++) {
-      T v = M(i, j) * D;
-      G(i, j) = GetNumerator_z(v);
-    }
-  }
-  for (int i = 0; i < r; i++) {
-    for (int j = 0; j < r; j++) {
-      G(M.rows() + i, j) = (i == j) ? D : Tint(0);
-    }
-  }
+  G.topRows(M.rows()) = UniversalMatrixConversion<Tint, T>(MyMatrix<T>(M * D_T));
+  G.bottomRows(r) = IdentityMat<Tint>(r) * D;
   MyMatrix<Tint> Bz = GetZbasis(G);
   T idx = T(Tint(1)) / T(DeterminantMat(Bz));
   idx *= MyPow<T>(T(D), r);
   return RationalValuation(idx, q);
 }
+
+/*
+  The bound given to JordanFromIdempotent on the number of lengths it
+  computes, from v = v_q(det B) (plus v_q(disc f) when the different of a
+  generator enters): a safety margin on the steps until Pi^k e_P B^{-1} is
+  integral, not a proven bound; reaching it is an error under
+  SANITY_CHECK_CYCLOTOMIC_HERMITIAN_MASS.
+ */
+inline int JordanLengthBound(int v) { return 4 * v + 8; }
 
 /*
   The Jordan data from an idempotent: the prime cut out by E on X, of
@@ -291,7 +267,15 @@ JordanFromIdempotent(MyMatrix<T> const &B, MyMatrix<T> const &E,
   MyMatrix<T> Mk = Binv * E;
   while (true) {
     len.push_back(ValuationIndexOverlattice(Mk, q));
-    if (len.back() == 0 || len.size() > static_cast<size_t>(bound)) {
+    if (len.back() == 0) {
+      break;
+    }
+    if (len.size() > static_cast<size_t>(bound)) {
+#ifdef SANITY_CHECK_CYCLOTOMIC_HERMITIAN_MASS
+      std::cerr << "CYCLO: the lengths of the Jordan data do not vanish "
+                   "within the bound " << bound << "\n";
+      throw TerminalException{1};
+#endif
       break;
     }
     Mk *= Pi;
@@ -346,8 +330,8 @@ HermitianJordanAtPrime(MyMatrix<T> const &B, MyMatrix<T> const &S,
   int64_t e_ram = (qa == 1) ? 1 : qa / ql * (ql - 1);
   int64_t delta = (qa == 1) ? 0 : a * e_ram - qa / ql;
   int f = MultiplicativeOrder(ql, dp);
-  PolyZ<Tint> PhiD = CyclotomicPolynomial<Tint>(static_cast<int>(d));
-  PolyZ<Tint> PhiDp = CyclotomicPolynomial<Tint>(static_cast<int>(dp));
+  PolyZ<Tint> PhiD = CyclotomicPolynomial<Tint>(UniversalScalarConversion<int, int64_t>(d));
+  PolyZ<Tint> PhiDp = CyclotomicPolynomial<Tint>(UniversalScalarConversion<int, int64_t>(dp));
   std::vector<PolyQ> gs =
       EqualDegreeFactorization(PolyReduceSigned(PhiDp, q_u), f);
   // the precision: beyond the exponent of the discriminant group at q
@@ -395,7 +379,7 @@ HermitianJordanAtPrime(MyMatrix<T> const &B, MyMatrix<T> const &S,
     MyMatrix<T> E = idempotent_matrix(gs[i]);
     res.push_back(JordanFromIdempotent(B, E, Pi, f, static_cast<int>(e_ram),
                                        static_cast<int>(delta), pt.type,
-                                       pt.f_K, q, 4 * vdet + 8));
+                                       pt.f_K, q, JordanLengthBound(vdet)));
   }
   return res;
 }
@@ -432,7 +416,7 @@ inline T HermitianLocalFactorUnramified(HermitianLocalJordan const &hj,
  */
 template <typename T> struct HermitianLocalGram {
   NumberField<T> K;
-  std::vector<std::vector<ElemE<T>>> H;
+  FieldGram<T> H;
 };
 
 // The Gram matrix of LocalOKGram, theta = zeta of minimal polynomial Phi_d.
@@ -486,46 +470,6 @@ ComputeHermitianLocalGram(MyMatrix<T> const &B,
   abelian field.
  */
 
-// U H U^*, the rows of U being the new basis in the old one
-template <typename T>
-inline std::vector<std::vector<ElemE<T>>>
-HermitianCongruence(std::vector<std::vector<ElemE<T>>> const &H,
-                    std::vector<std::vector<ElemE<T>>> const &U,
-                    NumberField<T> const &K) {
-  int m = static_cast<int>(H.size());
-  std::vector<std::vector<ElemE<T>>> UH(m, std::vector<ElemE<T>>(m));
-  for (int a = 0; a < m; a++) {
-    for (int k = 0; k < m; k++) {
-      ElemE<T> sum(K.deg, T(0));
-      for (int i = 0; i < m; i++) {
-        if (!U[a][i].is_zero()) {
-          ElemE<T> t = EMul(U[a][i], H[i][k], K);
-          for (int u = 0; u < K.deg; u++) {
-            sum[u] += t[u];
-          }
-        }
-      }
-      UH[a][k] = sum;
-    }
-  }
-  std::vector<std::vector<ElemE<T>>> R(m, std::vector<ElemE<T>>(m));
-  for (int a = 0; a < m; a++) {
-    for (int b = 0; b < m; b++) {
-      ElemE<T> sum(K.deg, T(0));
-      for (int k = 0; k < m; k++) {
-        if (!U[b][k].is_zero()) {
-          ElemE<T> t = EMul(UH[a][k], EConj(U[b][k], K), K);
-          for (int u = 0; u < K.deg; u++) {
-            sum[u] += t[u];
-          }
-        }
-      }
-      R[a][b] = sum;
-    }
-  }
-  return R;
-}
-
 /*
   The dyadic ramified prime P of E over the prime p of K, following the
   method above with what was particular to Q(zeta_{2^a})
@@ -554,13 +498,13 @@ template <typename T> struct GenericDyadic {
 
 template <typename T>
 inline int GDVal(ElemE<T> const &x, GenericDyadic<T> const &C) {
-  return x.is_zero() ? (1 << 28) : C.val(x);
+  return x.is_zero() ? VALUATION_OF_ZERO : C.val(x);
 }
 
 template <typename T>
 inline int GDTraceVal(ElemE<T> const &c, GenericDyadic<T> const &C) {
   int v = GDVal(c, C);
-  if (v >= (1 << 27)) {
+  if (v >= VALUATION_OF_ZERO / 2) {
     return v;
   }
   int num = v + C.d;
@@ -569,29 +513,39 @@ inline int GDTraceVal(ElemE<T> const &c, GenericDyadic<T> const &C) {
 }
 
 template <typename T>
-inline int GDNormVal(std::vector<std::vector<ElemE<T>>> const &G,
-                     GenericDyadic<T> const &C) {
-  int n = static_cast<int>(G.size());
-  int res = 1 << 28;
-  for (int i = 0; i < n; i++) {
-    res = std::min(res, GDVal(G[i][i], C));
-    for (int j = i + 1; j < n; j++) {
-      res = std::min(res, GDTraceVal(G[i][j], C));
+inline int GDNormVal(FieldGram<T> const &G, GenericDyadic<T> const &C) {
+  int res = VALUATION_OF_ZERO;
+  for (size_t i = 0; i < G.n; i++) {
+    res = std::min(res, GDVal(G(i, i), C));
+    for (size_t j = i + 1; j < G.n; j++) {
+      res = std::min(res, GDTraceVal(G(i, j), C));
     }
   }
   return res;
 }
 
+/*
+  x (pi pi-bar)^{-k}, k = w / 2 rounded toward zero, w = v_P(x): a P-unit
+  when w is even (x in K at a prime ramified over K). pipibar_inv is the
+  inverse of pipibar.
+ */
+template <typename T>
+inline ElemE<T> UnitPartByPiPiBar(ElemE<T> x, int w, ElemE<T> const &pipibar,
+                                  ElemE<T> const &pipibar_inv,
+                                  NumberField<T> const &K) {
+  for (int i = 0; i < w / 2; i++) {
+    x = EMul(x, pipibar_inv, K);
+  }
+  for (int i = 0; i < -w / 2; i++) {
+    x = EMul(x, pipibar, K);
+  }
+  return x;
+}
+
 template <typename T>
 inline bool GDIsLocalNorm(ElemE<T> x, GenericDyadic<T> const &C) {
   NumberField<T> const &K = C.K;
-  int w = GDVal(x, C);
-  for (int i = 0; i < w / 2; i++) {
-    x = EMul(x, C.pipibar_inv, K);
-  }
-  for (int i = 0; i < -w / 2; i++) {
-    x = EMul(x, C.pipibar, K);
-  }
+  x = UnitPartByPiPiBar(x, GDVal(x, C), C.pipibar, C.pipibar_inv, K);
   size_t nr = C.reps.size();
   int len = 2 * C.d;
   // y = sum_{i < len} a_i pi^i, a_0 a nonzero representative
@@ -651,51 +605,50 @@ inline std::vector<std::vector<size_t>> GDLines(int m, size_t nr) {
 
 // L + R pi^{-1} y, y = sum_i a_i x_i, a_lead = 1
 template <typename T>
-inline std::vector<std::vector<ElemE<T>>>
-GDOverlattice(std::vector<std::vector<ElemE<T>>> const &H,
-              std::vector<size_t> const &a, GenericDyadic<T> const &C) {
-  int m = static_cast<int>(H.size());
+inline FieldGram<T> GDOverlattice(FieldGram<T> const &H,
+                                  std::vector<size_t> const &a,
+                                  GenericDyadic<T> const &C) {
+  size_t m = H.n;
   ElemE<T> zero(C.K.deg, T(0));
-  std::vector<std::vector<ElemE<T>>> U(m, std::vector<ElemE<T>>(m, zero));
-  int j = -1;
-  for (int i = 0; i < m; i++) {
-    U[i][i] = C.one;
-    if (j < 0 && a[i] != 0) {
+  FieldGram<T> U(m, C.K);
+  size_t j = m;
+  for (size_t i = 0; i < m; i++) {
+    U(i, i) = C.one;
+    if (j == m && a[i] != 0) {
       j = i;
     }
   }
-  for (int i = 0; i < m; i++) {
-    U[j][i] = (a[i] != 0) ? EMul(C.reps[a[i]], C.pi_inv, C.K) : zero;
+  for (size_t i = 0; i < m; i++) {
+    U(j, i) = (a[i] != 0) ? EMul(C.reps[a[i]], C.pi_inv, C.K) : zero;
   }
-  return HermitianCongruence(H, U, C.K);
+  return FieldGramCongruence(U, H, C.K, true);
 }
 
 // the kernel of x -> sum_i a_i c_i modulo pi, a_lead = 1
 template <typename T>
-inline std::vector<std::vector<ElemE<T>>>
-GDSublattice(std::vector<std::vector<ElemE<T>>> const &H,
-             std::vector<size_t> const &a, GenericDyadic<T> const &C) {
-  int m = static_cast<int>(H.size());
-  ElemE<T> zero(C.K.deg, T(0));
-  std::vector<std::vector<ElemE<T>>> U(m, std::vector<ElemE<T>>(m, zero));
-  int j = -1;
-  for (int i = 0; i < m; i++) {
+inline FieldGram<T> GDSublattice(FieldGram<T> const &H,
+                                 std::vector<size_t> const &a,
+                                 GenericDyadic<T> const &C) {
+  size_t m = H.n;
+  FieldGram<T> U(m, C.K);
+  size_t j = m;
+  for (size_t i = 0; i < m; i++) {
     if (a[i] != 0) {
       j = i;
       break;
     }
   }
-  for (int i = 0; i < m; i++) {
+  for (size_t i = 0; i < m; i++) {
     if (i == j) {
-      U[i][j] = C.pi;
+      U(i, j) = C.pi;
     } else {
-      U[i][i] = C.one;
+      U(i, i) = C.one;
       if (a[i] != 0) {
-        U[i][j] = zero - C.reps[a[i]];
+        U(i, j) = -C.reps[a[i]];
       }
     }
   }
-  return HermitianCongruence(H, U, C.K);
+  return FieldGramCongruence(U, H, C.K, true);
 }
 
 template <typename T> struct GDSymbolEntry {
@@ -708,21 +661,20 @@ template <typename T> struct GDSymbolEntry {
 
 template <typename T>
 inline std::vector<GDSymbolEntry<T>>
-GDKirschmerSymbol(std::vector<std::vector<ElemE<T>>> const &H,
-                  GenericDyadic<T> const &C) {
+GDKirschmerSymbol(FieldGram<T> const &H, GenericDyadic<T> const &C) {
   std::vector<LocalJordanComponent<T>> comps =
       LocalJordanSplitVal<T>(H, C.K, C.val, true, JordanForm::Hermitian,
                              nullptr);
   std::vector<int> scales, nvals, ranks;
   std::vector<ElemE<T>> dets;
   for (auto const &comp : comps) {
-    int nv = 1 << 28;
+    int nv = VALUATION_OF_ZERO;
     int rk = 0;
     ElemE<T> det = C.one;
     for (auto &G : comp.pieces) {
       nv = std::min(nv, GDNormVal(G, C));
-      rk += static_cast<int>(G.size());
-      det = EMul(det, JordanPieceDet(G, C.K), C.K);
+      rk += static_cast<int>(G.n);
+      det = EMul(det, G.determinant(C.K), C.K);
     }
     scales.push_back(comp.s);
     nvals.push_back(nv);
@@ -733,7 +685,7 @@ GDKirschmerSymbol(std::vector<std::vector<ElemE<T>>> const &H,
   ElemE<T> det_partial = C.one;
   size_t t = scales.size();
   for (size_t i = 0; i < t; i++) {
-    int v = 1 << 28;
+    int v = VALUATION_OF_ZERO;
     for (size_t j = 0; j < t; j++) {
       int shift = std::max(0, scales[i] - scales[j]);
       v = std::min(v, nvals[j] + 2 * shift);
@@ -784,50 +736,24 @@ inline bool GDIsLocallyIsometric(std::vector<GDSymbolEntry<T>> const &S1,
   elements: the chain method described above.
  */
 template <typename T>
-inline T HermitianDyadicChainFactor(std::vector<std::vector<ElemE<T>>> const &H,
+inline T HermitianDyadicChainFactor(FieldGram<T> const &H,
                                     GenericDyadic<T> const &C, T const &qK) {
   NumberField<T> const &K = C.K;
-  int m = static_cast<int>(H.size());
+  int m = static_cast<int>(H.n);
   std::vector<std::vector<size_t>> lines = GDLines(m, C.reps.size());
-  auto maximal_factor = [&](std::vector<std::vector<ElemE<T>>> const &H0) -> T {
+  auto maximal_factor = [&](FieldGram<T> const &H0) -> T {
     if (m % 2 == 1) {
       return T(1) / T(2);
     }
-    std::vector<std::vector<ElemE<T>>> G = H0;
-    ElemE<T> det = C.one;
-    for (int c = 0; c < m; c++) {
-      int piv = -1;
-      for (int i = c; i < m; i++) {
-        if (!G[i][c].is_zero()) {
-          piv = i;
-          break;
-        }
-      }
+    ElemE<T> det = H0.determinant(K);
 #ifdef SANITY_CHECK_CYCLOTOMIC_HERMITIAN_MASS
-      if (piv < 0) {
-        std::cerr << "CYCLO: degenerate Hermitian form\n";
-        throw TerminalException{1};
-      }
-#endif
-      if (piv != c) {
-        std::swap(G[piv], G[c]);
-        for (auto &x : det) {
-          x = -x;
-        }
-      }
-      det = EMul(det, G[c][c], K);
-      ElemE<T> inv = EInv(G[c][c], K);
-      for (int i = c + 1; i < m; i++) {
-        ElemE<T> t = EMul(G[i][c], inv, K);
-        for (int j = c; j < m; j++) {
-          G[i][j] -= EMul(t, G[c][j], K);
-        }
-      }
+    if (det.is_zero()) {
+      std::cerr << "CYCLO: degenerate Hermitian form\n";
+      throw TerminalException{1};
     }
+#endif
     if ((m * (m - 1) / 2) % 2 == 1) {
-      for (auto &x : det) {
-        x = -x;
-      }
+      det = -det;
     }
     if (GDIsLocalNorm(det, C)) {
       return T(1);
@@ -836,19 +762,19 @@ inline T HermitianDyadicChainFactor(std::vector<std::vector<ElemE<T>>> const &H,
     return (qm - 1) / (2 * qK + 2);
   };
   int nL = GDNormVal(H, C);
-  auto find_over = [&](std::vector<std::vector<ElemE<T>>> const &H0)
-      -> std::optional<std::vector<std::vector<ElemE<T>>>> {
+  auto find_over =
+      [&](FieldGram<T> const &H0) -> std::optional<FieldGram<T>> {
     for (auto const &a : lines) {
-      std::vector<std::vector<ElemE<T>>> Hn = GDOverlattice(H0, a, C);
+      FieldGram<T> Hn = GDOverlattice(H0, a, C);
       if (GDNormVal(Hn, C) >= nL) {
         return Hn;
       }
     }
     return {};
   };
-  std::vector<std::vector<std::vector<ElemE<T>>>> chain{H};
+  std::vector<FieldGram<T>> chain{H};
   while (true) {
-    std::optional<std::vector<std::vector<ElemE<T>>>> opt = find_over(chain.back());
+    std::optional<FieldGram<T>> opt = find_over(chain.back());
     if (!opt) {
       break;
     }
@@ -918,7 +844,7 @@ HermitianLocalFactorDyadic(MyMatrix<T> const &B,
   and unit_class the quadratic character of the residue of a P-unit of K.
  */
 template <typename T, typename Fval, typename Fclass>
-inline T HermitianRamifiedOddFactor(std::vector<std::vector<ElemE<T>>> const &H,
+inline T HermitianRamifiedOddFactor(FieldGram<T> const &H,
                                     NumberField<T> const &K,
                                     Fval const &val,
                                     ElemE<T> const &pipibar, T const &qK,
@@ -935,14 +861,8 @@ inline T HermitianRamifiedOddFactor(std::vector<std::vector<ElemE<T>>> const &H,
     int det = 0;
     if (comp.s % 2 == 0) {
       ElemE<T> u = LocalComponentDet(comp, K);
-      int w = u.is_zero() ? (1 << 28) : val(u);
-      for (int i = 0; i < w / 2; i++) {
-        u = EMul(u, pinv, K);
-      }
-      for (int i = 0; i < -w / 2; i++) {
-        u = EMul(u, pipibar, K);
-      }
-      det = unit_class(u);
+      int w = u.is_zero() ? VALUATION_OF_ZERO : val(u);
+      det = unit_class(UnitPartByPiPiBar(u, w, pipibar, pinv, K));
     }
     blocks.push_back({comp.s, comp.rank(), det});
   }

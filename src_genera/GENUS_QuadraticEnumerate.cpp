@@ -12,6 +12,7 @@
 #include "NumberFieldOrder_parsing.h"
 #include "Arithmetic_dispatch_types.h"
 #include "Namelist.h"
+#include "parsing.h"
 #include <fstream>
 #include <numeric>
 #include <string>
@@ -86,18 +87,6 @@ The output file, or stdout / stderr";
   return FullNamelist(ListBlock);
 }
 
-// The degree phi(n) / |<H, -1>| of the real subfield of Q(zeta_n).
-inline int64_t AbelianRealDegree(int64_t n, std::vector<int64_t> gens) {
-  int64_t phi = 0;
-  for (int64_t a = 1; a <= n; a++) {
-    if (std::gcd(a, n) == 1) {
-      phi++;
-    }
-  }
-  gens.push_back(n - 1);
-  return phi / static_cast<int64_t>(SubgroupOfUnits(n, gens).size());
-}
-
 template <typename T, typename Tint>
 void WriteQuadEnumResult(std::ostream &os, NumberField<T> const &K, int m,
                          std::vector<MyMatrix<T>> const &h,
@@ -163,6 +152,12 @@ void process(FullNamelist const &eFull) {
       throw TerminalException{1};
     }
   }
+  std::optional<std::string> form_error =
+      NumberFieldOrderRealifiedRingError(ord, m, h);
+  if (form_error) {
+    std::cerr << prog << ": " << FormFile << ": " << *form_error << "\n";
+    throw TerminalException{1};
+  }
   RealifiedRing<T, Tint> ring = NumberFieldOrderRealifiedRing<T, Tint>(ord, m, h);
   MyMatrix<T> B_T = UniversalMatrixConversion<T, Tint>(ring.B);
   if (!IsPositiveDefinite(B_T, std::cerr)) {
@@ -174,7 +169,7 @@ void process(FullNamelist const &eFull) {
   std::optional<T> mass;
   std::string str_mass = BlockDATA.get_string("TotalMass");
   if (str_mass != "unset") {
-    mass = ParseScalar<T>(str_mass);
+    mass = ParseCheckedScalar<T>(str_mass, prog + ": TotalMass");
   }
   int64_t conductor = BlockDATA.get_int("AbelianConductor");
   OrderLattice<T, Tint> L0 = OrderLatticeOfBasis(ord, ring, seed.basis);
@@ -184,16 +179,26 @@ void process(FullNamelist const &eFull) {
     for (int g : BlockDATA.get_list_int("AbelianGenerators")) {
       gens.push_back(g);
     }
-    if (AbelianRealDegree(conductor, gens) != d) {
+    std::optional<std::string> field_error =
+        SubgroupOfUnitsError(conductor, gens);
+    if (field_error) {
+      std::cerr << prog << ": AbelianConductor and AbelianGenerators: "
+                << *field_error << "\n";
+      throw TerminalException{1};
+    }
+    // the real subfield of Q(zeta_n) fixed by <H, -1>, of degree phi(n) /
+    // |<H, -1>|
+    AbelianField FK = MakeAbelianRealField(conductor, gens);
+    if (AbelianFieldDegree(FK) != d) {
       std::cerr << prog << ": the abelian field is not of the degree of "
                 << "FieldPolynomial\n";
       throw TerminalException{1};
     }
-    opt_FK = MakeAbelianRealField(conductor, gens);
+    opt_FK = FK;
   }
   // the mass (MassOrderLattice.h): over the abelian field when K is given
   // as one, else over any totally real K
-  OrderLatticeMass<T> om = MassOfOrderLattice<T, Tint, Tgroup>(
+  OrderLatticeMass<T> om = MassOfOrderLattice<T, Tint>(
       L0, opt_FK, ParseQuadLValueMethod(BlockDATA.get_string("lvalue")),
       std::cerr);
   if (om.mass) {

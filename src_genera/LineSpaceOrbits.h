@@ -81,6 +81,37 @@ bool IsScalarModP(MyMatrix<Tint> const &eGen, T_small_prime p) {
   return true;
 }
 
+/*
+  The rows of the matrix g modulo 2 as bit masks, the bit j of the row i
+  being g(i, j) mod 2, for g of size at most the number of bits of Tmask;
+  and the image x g of the row vector of mask x, the XOR of the rows over
+  the bits of x.
+ */
+template <typename Tmask, typename Tint>
+std::vector<Tmask> RowMasksModTwo(MyMatrix<Tint> const &g) {
+  int n = g.rows();
+  std::vector<Tmask> rows(n, 0);
+  for (int i = 0; i < n; i++) {
+    for (int j = 0; j < n; j++) {
+      if (ResModOf(g(i, j), static_cast<T_residue>(2)) != 0) {
+        rows[i] |= Tmask(1) << j;
+      }
+    }
+  }
+  return rows;
+}
+
+template <typename Tmask>
+Tmask RowMaskImage(Tmask x, std::vector<Tmask> const &rows) {
+  Tmask w = 0;
+  for (size_t i = 0; i < rows.size(); i++) {
+    if ((x >> i) & 1) {
+      w ^= rows[i];
+    }
+  }
+  return w;
+}
+
 template <typename Tint>
 ProjectiveLineSelection
 ProjectiveLineOrbitRepresentativesGeneric(
@@ -151,6 +182,9 @@ ProjectiveLineOrbitRepresentativesGeneric(
   classes, and the orbits 3 times faster; the orbits are a negligible part of
   an expansion, so this is disabled by default.
  */
+// the number of generators multiplied in each random product
+int const LINE_ORBIT_RANDOM_PRODUCT_LENGTH = 20;
+
 template <typename Tint>
 ProjectiveLineSelection
 ProjectiveLineOrbitRepresentativesP2(int n,
@@ -161,30 +195,11 @@ ProjectiveLineOrbitRepresentativesP2(int n,
   // the generators as the masks of their rows mod 2, the identity dropped
   std::vector<std::vector<uint32_t>> ListRows;
   for (auto &eGen : ListGen) {
-    if (IsScalarModP(eGen, 2)) {
-      continue;
+    if (!IsScalarModP(eGen, 2)) {
+      ListRows.push_back(RowMasksModTwo<uint32_t>(eGen));
     }
-    std::vector<uint32_t> rows(n, 0);
-    for (int i = 0; i < n; i++) {
-      for (int j = 0; j < n; j++) {
-        if (ResModOf(eGen(i, j), static_cast<T_residue>(2)) != 0) {
-          rows[i] |= uint32_t(1) << j;
-        }
-      }
-    }
-    ListRows.push_back(std::move(rows));
   }
   // v (g1 g2) = (v g1) g2: the rows of g1 g2 are the images of the rows of g1
-  auto apply = [&](uint32_t mask, std::vector<uint32_t> const &rows)
-      -> uint32_t {
-    uint32_t w = 0;
-    for (int i = 0; i < n; i++) {
-      if ((mask >> i) & 1) {
-        w ^= rows[i];
-      }
-    }
-    return w;
-  };
   if (n_random > 0 && !ListRows.empty()) {
     std::vector<std::vector<uint32_t>> ListProd;
     for (int k = 0; k < n_random; k++) {
@@ -192,11 +207,11 @@ ProjectiveLineOrbitRepresentativesP2(int n,
       for (int i = 0; i < n; i++) {
         prod[i] = uint32_t(1) << i;
       }
-      for (int step = 0; step < 20; step++) {
+      for (int step = 0; step < LINE_ORBIT_RANDOM_PRODUCT_LENGTH; step++) {
         std::vector<uint32_t> const &g =
             ListRows[random_index(*rng, ListRows.size())];
         for (int i = 0; i < n; i++) {
-          prod[i] = apply(prod[i], g);
+          prod[i] = RowMaskImage(prod[i], g);
         }
       }
       bool is_identity = true;
@@ -400,7 +415,7 @@ struct OrderLineSpace {
     }
     return IndexOfProjectiveLine(v, F.q);
   }
-  std::vector<int64_t> line_vector(size_t const &idx) const {
+  std::vector<int64_t> line_vector(size_t idx) const {
     return vector_of_codes(ProjectiveLineOfIndex(m, F.q, idx));
   }
   // the vector of coordinates c (codes of F_q) on the F_q-basis
@@ -527,12 +542,11 @@ LineSpaceOrbitRepresentatives(OrderLineSpace const &ls,
                               std::vector<MyMatrix<Tint>> const &l_gen) {
   int n = ls.n;
   int64_t ell = ls.ell();
+  T_small_prime p_u = ls.F.p;
   if (ls.is_standard()) {
-    T_small_prime p = UniversalScalarConversion<T_small_prime, int64_t>(ell);
-    return ProjectiveLineOrbitRepresentatives<Tint>(n, p, l_gen);
+    return ProjectiveLineOrbitRepresentatives<Tint>(n, p_u, l_gen);
   }
   size_t n_line = ls.n_line();
-  T_small_prime p_u = UniversalScalarConversion<T_small_prime, int64_t>(ell);
   std::vector<std::vector<int64_t>> gen_red;
   for (auto const &g : l_gen) {
     if (IsScalarModP(g, p_u)) {

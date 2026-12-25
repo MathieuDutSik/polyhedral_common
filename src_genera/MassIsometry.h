@@ -3,6 +3,7 @@
 #define SRC_GENERA_MASSISOMETRY_H_
 
 // clang-format off
+#include "ArithmeticFunctions.h"
 #include "LocalDensity.h"
 #include "MassGenus.h"
 #include "MassGroupComponents.h"
@@ -77,7 +78,8 @@ template <typename T> struct IsometryComponentMass {
 };
 
 template <typename T> struct IsometryMassResult {
-  int order;
+  // |G|, the group being listed
+  size_t order;
   std::vector<IsometryComponent<T>> components;
   std::vector<IsometryComponentMass<T>> component_masses;
   T index;
@@ -90,8 +92,8 @@ template <typename T> struct IsometryMassResult {
   // the multiplicity factors of a component are beyond the bounds
   // (IsometryComponentMass::local_factor_missing)
   bool local_correction_open = false;
-  // the group has more than IsometryMassBounds::max_group elements, with
-  // TOO_LONG_ISOMETRY_MASS: nothing computed
+  // the group has more than IsometryMassBounds::max_group elements:
+  // nothing computed
   bool too_long = false;
   /*
     The mass of the genus of the pair. It is set only when it is proved:
@@ -120,6 +122,14 @@ struct IsometryMassBounds {
   // an enumeration before it is complete, so it is not done by default.
   bool allow_image_assumption = false;
 };
+
+/*
+  The number of Cayley transforms (CayleyLocalElements) added to -1 and
+  sigma before the image of the local centralizer on a glue module is
+  searched (LocalImageOnModule): a heuristic count, which decides only
+  how often the search is needed, not its result.
+ */
+inline constexpr size_t CAYLEY_ELEMENTS_GLUE_IMAGE = 12;
 
 /*
   The mass of a component according to the kind of its centralizer
@@ -187,10 +197,11 @@ ComponentMassValue<T> ComponentMass(IsometryComponent<T> const &comp,
  */
 template <typename T, typename Tint>
 IsometryMassResult<T>
-IsometryGenusMassComponents(MyMatrix<T> const &A, int order,
+IsometryGenusMassComponents(MyMatrix<T> const &A, size_t order,
                             std::vector<IsometryComponent<T>> const &components,
                             IsometryMassBounds const &bounds,
-                            [[maybe_unused]] std::ostream &os) {
+                            std::ostream &os) {
+  using Tring = typename underlying_z_ring<T>::ring_type;
   int n = A.rows();
   IsometryMassResult<T> res;
   res.order = order;
@@ -247,15 +258,9 @@ IsometryGenusMassComponents(MyMatrix<T> const &A, int order,
     }
   }
   res.glue_factor = T(1);
-  Tint index_i = UniversalScalarConversion<Tint, T>(res.index);
-  std::vector<Tint> primes;
-  if (index_i > 1) {
-    primes = FactorsInt(index_i);
-    std::sort(primes.begin(), primes.end());
-    primes.erase(std::unique(primes.begin(), primes.end()), primes.end());
-  }
-  for (Tint const &q_i : primes) {
-    int64_t q = UniversalScalarConversion<int64_t, Tint>(q_i);
+  std::vector<Tint> primes =
+      PrimeDivisors(UniversalScalarConversion<Tint, T>(res.index));
+  for (Tint const &q : primes) {
     std::vector<PrimaryQuadModule> mods;
     std::vector<size_t> comp_pos;
     for (size_t c = 0; c < res.components.size(); c++) {
@@ -297,39 +302,37 @@ IsometryGenusMassComponents(MyMatrix<T> const &A, int order,
         list_image.push_back("scalar");
         continue;
       }
-      {
-        /*
-          A cyclic component (d >= 3, one element acting) is a lattice over
-          Z[sigma] = Z[zeta_d], the maximal order of Q(zeta_d), with an even
-          trace form: the image of its local unitary group is the whole
-          centralizer of sigma in O(D(L_d)_q) (Brandhorst-Hofmann, Finite
-          subgroups of automorphisms of K3 surfaces, Theorem 6.12 with
-          Proposition 6.9). An empty entry means all the equivariant
-          isometries, for the listing and for the graph.
-         */
-        IsometryComponent<T> const &comp_c = res.components[comp_pos[s]];
-        if (comp_c.d >= 3 && comp_c.extra_sigma.empty()) {
-          // all the equivariant isometries against the image: two more
-          // enumerations, expensive
+      IsometryComponent<T> const &comp = res.components[comp_pos[s]];
+      /*
+        A cyclic component (d >= 3, one element acting) is a lattice over
+        Z[sigma] = Z[zeta_d], the maximal order of Q(zeta_d), with an even
+        trace form: the image of its local unitary group is the whole
+        centralizer of sigma in O(D(L_d)_q) (Brandhorst-Hofmann, Finite
+        subgroups of automorphisms of K3 surfaces, Theorem 6.12 with
+        Proposition 6.9). An empty entry means all the equivariant
+        isometries, for the listing and for the graph.
+       */
+      if (comp.d >= 3 && comp.extra_sigma.empty()) {
+        // all the equivariant isometries against the image: two more
+        // enumerations, expensive
 #ifdef SANITY_CHECK_ISOMETRY_MASS_EXTENSIVE
-          std::cerr << "ISOM_MASS: SANITY_CHECK_ISOMETRY_MASS_EXTENSIVE\n";
-          std::optional<std::vector<ModuleAut>> all_eq =
-              EquivariantModuleIsometries(mods[s], bounds.max_module,
-                                          bounds.max_group);
-          std::optional<std::vector<ModuleAut>> img_c =
-              LocalImageOnModule<T, Tint>(comp_c, mods[s], os);
-          if (all_eq && img_c && all_eq->size() != img_c->size()) {
-            std::cerr << "ISOM_MASS: SANITY: the image on a cyclic component "
-                         "has " << img_c->size() << " elements, not all the "
-                      << all_eq->size() << " equivariant isometries\n";
-            throw TerminalException{1};
-          }
-          std::cerr << "ISOM_MASS: SANITY_CHECK_ISOMETRY_MASS_EXTENSIVE, done\n";
-#endif
-          image_groups.push_back({});
-          list_image.push_back("full");
-          continue;
+        std::cerr << "ISOM_MASS: SANITY_CHECK_ISOMETRY_MASS_EXTENSIVE\n";
+        std::optional<std::vector<ModuleAut>> all_eq =
+            EquivariantModuleIsometries(mods[s], bounds.max_module,
+                                        bounds.max_group);
+        std::optional<std::vector<ModuleAut>> img_c =
+            LocalImageOnModule<T, Tint>(comp, mods[s], os);
+        if (all_eq && img_c && all_eq->size() != img_c->size()) {
+          std::cerr << "ISOM_MASS: SANITY: the image on a cyclic component "
+                       "has " << img_c->size() << " elements, not all the "
+                    << all_eq->size() << " equivariant isometries\n";
+          throw TerminalException{1};
         }
+        std::cerr << "ISOM_MASS: SANITY_CHECK_ISOMETRY_MASS_EXTENSIVE, done\n";
+#endif
+        image_groups.push_back({});
+        list_image.push_back("full");
+        continue;
       }
       std::optional<std::vector<ModuleAut>> full = EquivariantModuleIsometries(
           mods[s], bounds.max_module, bounds.max_group);
@@ -337,7 +340,6 @@ IsometryGenusMassComponents(MyMatrix<T> const &A, int order,
         // a lower bound first: -1 and, for a cyclic component, sigma are
         // in the local group; if they generate all the equivariant
         // isometries the image is full without a search
-        IsometryComponent<T> const &comp = res.components[comp_pos[s]];
         std::vector<MyVector<T>> gens = PrimaryModuleGenerators(comp, mods[s]);
         int kc = comp.gram.rows();
         std::vector<ModuleAut> lower{ModuleActionOfIsometry(
@@ -348,21 +350,19 @@ IsometryGenusMassComponents(MyMatrix<T> const &A, int order,
               comp, mods[s], gens,
               UniversalMatrixConversion<Tint, T>(comp.sigma)));
         }
-        bool is_full =
-            ModuleGroupClosureSize(mods[s], lower, full->size()) ==
-            full->size();
+        auto generates_full = [&]() -> bool {
+          return ModuleGroupClosureSize(mods[s], lower, full->size()) ==
+                 full->size();
+        };
+        bool is_full = generates_full();
         if (!is_full) {
           // and elements of the local group by the Cayley transform
-          int c = 0;
-          for (int64_t x = mods[s].N; x > 1; x /= mods[s].q) {
-            c++;
-          }
-          for (auto const &g :
-               CayleyLocalElements<T, Tint>(comp, mods[s].q, c, 12)) {
+          int c = ModuleExponentValuation(mods[s]);
+          for (auto const &g : CayleyLocalElements<T, Tint>(
+                   comp, q, c, CAYLEY_ELEMENTS_GLUE_IMAGE)) {
             lower.push_back(ModuleActionOfIsometry(comp, mods[s], gens, g));
           }
-          is_full = ModuleGroupClosureSize(mods[s], lower, full->size()) ==
-                    full->size();
+          is_full = generates_full();
         }
         if (is_full) {
           image_groups.push_back(full);
@@ -371,7 +371,7 @@ IsometryGenusMassComponents(MyMatrix<T> const &A, int order,
         }
       }
       std::optional<std::vector<ModuleAut>> img =
-          LocalImageOnModule<T, Tint>(res.components[comp_pos[s]], mods[s], os);
+          LocalImageOnModule<T, Tint>(comp, mods[s], os);
       if (!img) {
         if (!bounds.allow_image_assumption) {
           std::cerr << "ISOM_MASS: the image of the local centralizer on the "
@@ -395,10 +395,10 @@ IsometryGenusMassComponents(MyMatrix<T> const &A, int order,
         image_proper = true;
       }
     }
-    std::optional<GlueOrbitResult<typename underlying_z_ring<T>::ring_type>> opt =
-        GlueOrbit<typename underlying_z_ring<T>::ring_type>(
-        q, mods, glue_gens, image_groups, image_proper, bounds.max_module,
-        bounds.max_group, bounds.max_orbit, bounds.max_vertices, os);
+    std::optional<GlueOrbitResult<Tring>> opt = GlueOrbit<Tring>(
+        UniversalScalarConversion<Tring, Tint>(q), mods, glue_gens,
+        image_groups, image_proper, bounds.max_module, bounds.max_group,
+        bounds.max_orbit, bounds.max_vertices, os);
     if (!opt) {
       // a case not done: the orbit of the glue is beyond the bounds of the
       // listing (max_module, max_group, max_orbit) and of the graph
@@ -412,15 +412,14 @@ IsometryGenusMassComponents(MyMatrix<T> const &A, int order,
     os << "ISOM_MASS: q=" << q << " |H_q|=" << opt->glue_order
        << " orbit=" << opt->orbit_size << "\n";
 #endif
-    res.glue_factor *= UniversalScalarConversion<T, typename underlying_z_ring<T>::ring_type>(
-        opt->orbit_size);
+    res.glue_factor *= UniversalScalarConversion<T, Tring>(opt->orbit_size);
     res.glue.push_back(*opt);
   }
 #ifdef SANITY_CHECK_ISOMETRY_MASS
   {
     T prod(1);
     for (auto const &gl : res.glue) {
-      prod *= UniversalScalarConversion<T, int64_t>(static_cast<int64_t>(gl.glue_order));
+      prod *= UniversalScalarConversion<T, size_t>(gl.glue_order);
     }
     if (prod != res.index) {
       std::cerr << "ISOM_MASS: the glue has order " << prod
@@ -458,17 +457,26 @@ IsometryMassResult<T> GroupGenusMass(MyMatrix<T> const &A,
                                      std::vector<MyMatrix<T>> const &list_g,
                                      IsometryMassBounds const &bounds,
                                      std::ostream &os) {
+#ifdef SANITY_CHECK_ISOMETRY_MASS
+  // the input is checked by the programs (IsometryInputError)
   if (list_g.empty()) {
     std::cerr << "ISOM_MASS: the group needs at least one generator\n";
     throw TerminalException{1};
   }
+  for (auto const &g : list_g) {
+    std::optional<std::string> err = IsometryInputError(A, g);
+    if (err) {
+      std::cerr << "ISOM_MASS: " << *err << "\n";
+      throw TerminalException{1};
+    }
+  }
+#endif
   std::vector<MyMatrix<T>> ListP;
   for (auto const &g : list_g) {
-    CheckIsometryInput(A, g);
     ListP.push_back(g.transpose());
   }
   if (ListP.size() == 1) {
-    int order = static_cast<int>(FiniteMatrixOrder(ListP[0]));
+    size_t order = FiniteMatrixOrder(ListP[0]);
     return IsometryGenusMassComponents<T, Tint>(
         A, order, IsometryComponents<T, Tint>(A, ListP[0], order), bounds, os);
   }
@@ -493,7 +501,7 @@ IsometryMassResult<T> GroupGenusMass(MyMatrix<T> const &A,
       commuting ? AbelianGroupComponents<T, Tint>(A, *elts)
                 : FiniteGroupComponents<T, Tint>(A, ListP, *elts, os);
   return IsometryGenusMassComponents<T, Tint>(
-      A, static_cast<int>(elts->size()), components, bounds, os);
+      A, elts->size(), components, bounds, os);
 }
 
 template <typename T>

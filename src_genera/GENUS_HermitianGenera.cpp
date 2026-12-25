@@ -8,6 +8,7 @@
 #include "HermitianGenera.h"
 #include "Arithmetic_dispatch_types.h"
 #include "Namelist.h"
+#include "parsing.h"
 #include <fstream>
 #include <set>
 #include <string>
@@ -146,7 +147,8 @@ bool process(FullNamelist const &eFull) {
   std::string str_det = BlockDATA.get_string("Determinant");
   std::vector<IdealFactor<Tint>> l_det;
   if (str_det.find('(') == std::string::npos) {
-    Tint n_det = ParseScalar<Tint>(str_det);
+    Tint n_det = ParseCheckedScalar<Tint>(
+        str_det, "GENUS_HermitianGenera: Determinant");
     if (n_det < 1) {
       std::cerr << "GENUS_HermitianGenera: the determinant n must be "
                    "positive\n";
@@ -242,10 +244,7 @@ bool process(FullNamelist const &eFull) {
         throw TerminalException{1};
       }
       int smin = val_of(l_min, p.i_P, 0);
-      int smax = val_of(l_max, p.i_P, max_given ? 0 : dv);
-      if (!max_given) {
-        smax = dv;
-      }
+      int smax = max_given ? val_of(l_max, p.i_P, 0) : dv;
       bmap[p.i_P] = HermGeneraBounds{dv, smin, smax};
     }
     l_bound.push_back({ell, bmap});
@@ -255,8 +254,7 @@ bool process(FullNamelist const &eFull) {
   std::cerr << "GENUS_HermitianGenera: " << l_genus.size() << " genera\n";
   if (BlockMETHOD.get_bool("CheckSeed")) {
     for (auto const &sym : l_genus) {
-      HermSeed<T, Tint> seed = HermSeedFromSymbol<T, Tint>(ord, sym, std::cerr);
-      (void)seed;
+      (void)HermSeedFromSymbol<T, Tint>(ord, sym, std::cerr);
     }
     std::cerr << "GENUS_HermitianGenera: a lattice of every genus built\n";
   }

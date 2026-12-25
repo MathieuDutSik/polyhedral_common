@@ -42,36 +42,36 @@ template <typename T> UnivariatePolynomial<T> PolyMonomial(T const &c, int d) {
   return P;
 }
 
+// A + s B, s = 1 or -1
 template <typename T>
-UnivariatePolynomial<T> operator+(UnivariatePolynomial<T> const &A,
-                                  UnivariatePolynomial<T> const &B) {
-  UnivariatePolynomial<T> C;
-  size_t len = std::max(A.coeff.size(), B.coeff.size());
-  C.coeff.assign(len, T(0));
-  for (size_t i = 0; i < A.coeff.size(); i++) {
-    C.coeff[i] += A.coeff[i];
+UnivariatePolynomial<T> PolyAddSigned(UnivariatePolynomial<T> const &A,
+                                      UnivariatePolynomial<T> const &B,
+                                      int s) {
+  UnivariatePolynomial<T> C = A;
+  if (C.coeff.size() < B.coeff.size()) {
+    C.coeff.resize(B.coeff.size(), T(0));
   }
   for (size_t i = 0; i < B.coeff.size(); i++) {
-    C.coeff[i] += B.coeff[i];
+    if (s > 0) {
+      C.coeff[i] += B.coeff[i];
+    } else {
+      C.coeff[i] -= B.coeff[i];
+    }
   }
   C.normalize();
   return C;
 }
 
 template <typename T>
+UnivariatePolynomial<T> operator+(UnivariatePolynomial<T> const &A,
+                                  UnivariatePolynomial<T> const &B) {
+  return PolyAddSigned(A, B, 1);
+}
+
+template <typename T>
 UnivariatePolynomial<T> operator-(UnivariatePolynomial<T> const &A,
                                   UnivariatePolynomial<T> const &B) {
-  UnivariatePolynomial<T> C;
-  size_t len = std::max(A.coeff.size(), B.coeff.size());
-  C.coeff.assign(len, T(0));
-  for (size_t i = 0; i < A.coeff.size(); i++) {
-    C.coeff[i] += A.coeff[i];
-  }
-  for (size_t i = 0; i < B.coeff.size(); i++) {
-    C.coeff[i] -= B.coeff[i];
-  }
-  C.normalize();
-  return C;
+  return PolyAddSigned(A, B, -1);
 }
 
 template <typename T>

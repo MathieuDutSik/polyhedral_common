@@ -8,10 +8,8 @@
 #include "ResidueArithmetic.h"
 #include "MAT_Matrix.h"
 #include "SiegelSpecialValues.h"
-#include "ResidueArithmetic.h"
 #include <cstdint>
 #include <map>
-#include <tuple>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -99,6 +97,11 @@ template <typename Tint> struct PadicClass {
   int val;
   Tint unit;
 };
+
+// The class of -1.
+template <typename Tint> PadicClass<Tint> PadicMinusOne(Tint const &p) {
+  return {0, Tint(UnitModulus(p) - 1)};
+}
 
 template <typename Tint>
 PadicClass<Tint> PadicMul(PadicClass<Tint> const &x, PadicClass<Tint> const &y,
@@ -190,8 +193,23 @@ template <typename Tint> struct SiegelJordanBlock {
   int e;
   SiegelBlockKind kind;
   Tint unit;
+  bool operator==(SiegelJordanBlock const &) const = default;
 };
 
+template <typename Tint>
+bool operator<(SiegelJordanBlock<Tint> const &a,
+               SiegelJordanBlock<Tint> const &b) {
+  if (a.e != b.e) {
+    return a.e < b.e;
+  }
+  if (a.kind != b.kind) {
+    return a.kind < b.kind;
+  }
+  return a.unit < b.unit;
+}
+
+// The Jordan blocks of a form at p; also the key of the caches of the
+// Siegel series and of the rank one densities.
 template <typename Tint> struct SiegelJordanBlocks {
   Tint p;
   std::vector<SiegelJordanBlock<Tint>> blocks;
@@ -202,19 +220,16 @@ template <typename Tint> struct SiegelJordanBlocks {
     }
     return d;
   }
+  bool operator==(SiegelJordanBlocks const &) const = default;
 };
 
 template <typename Tint>
-using T_SiegelBlocksKey =
-    std::tuple<Tint, std::vector<std::tuple<int, int, Tint>>>;
-
-template <typename Tint>
-T_SiegelBlocksKey<Tint> SiegelBlocksKey(SiegelJordanBlocks<Tint> const &q) {
-  std::vector<std::tuple<int, int, Tint>> v;
-  for (auto const &b : q.blocks) {
-    v.emplace_back(b.e, static_cast<int>(b.kind), b.unit);
+bool operator<(SiegelJordanBlocks<Tint> const &a,
+               SiegelJordanBlocks<Tint> const &b) {
+  if (a.p != b.p) {
+    return a.p < b.p;
   }
-  return {q.p, v};
+  return a.blocks < b.blocks;
 }
 
 // The rational diagonal entries of the form the blocks describe (for the
@@ -273,8 +288,7 @@ int HasseInvariantOMeara(SiegelJordanBlocks<Tint> const &q) {
       res *= HilbertSymbolClass(diag[i], diag[j], p);
     }
   }
-  PadicClass<Tint> minus_one = {0, Tint(UnitModulus(p) - 1)};
-  return res * HilbertSymbolClass(GramDetClass(q), minus_one, p);
+  return res * HilbertSymbolClass(GramDetClass(q), PadicMinusOne(p), p);
 }
 
 template <typename Tint>
@@ -298,7 +312,7 @@ int EtaInvariant(SiegelJordanBlocks<Tint> const &q) {
   int n = q.dim();
   PadicClass<Tint> det = GramDetClass(q);
   int h1 = HilbertSymbolClass(det, PadicSignedPower((n - 1) / 2, det, p), p);
-  PadicClass<Tint> minus_one = {0, Tint(UnitModulus(p) - 1)};
+  PadicClass<Tint> minus_one = PadicMinusOne(p);
   int h2 = HilbertSymbolClass(minus_one, minus_one, p);
   int exp_h2 = ((n * n - 1) / 8) % 2;
   return HasseInvariantOMeara(q) * h1 * ((exp_h2 == 0) ? 1 : h2);
@@ -343,7 +357,13 @@ MyMatrix<T> BracketAction(MyMatrix<T> const &A, MyMatrix<T> const &B) {
 template <typename T, typename Tint>
 std::pair<int, int> FindMinOrderEntry(MyMatrix<T> const &S, Tint const &p) {
   int n = S.rows();
-  std::vector<std::tuple<int, int, int>> list;
+  // the non-zero entries (i, j), i <= j, with their orders
+  struct OrderedEntry {
+    int val;
+    int i;
+    int j;
+  };
+  std::vector<OrderedEntry> list;
   int min_val = 0;
   bool first = true;
   for (int i = 0; i < n; i++) {
@@ -353,7 +373,7 @@ std::pair<int, int> FindMinOrderEntry(MyMatrix<T> const &S, Tint const &p) {
       }
       T val = (i == j) ? S(i, j) : T(2) * S(i, j);
       int v = PadicFromRational<T, Tint>(val, p).val;
-      list.emplace_back(v, i, j);
+      list.push_back({v, i, j});
       if (first || v < min_val) {
         min_val = v;
         first = false;
@@ -367,14 +387,14 @@ std::pair<int, int> FindMinOrderEntry(MyMatrix<T> const &S, Tint const &p) {
   }
 #endif
   bool want_diag = (p != 2);
-  for (auto const &[v, i, j] : list) {
-    if (v == min_val && ((i == j) == want_diag)) {
-      return {i, j};
+  for (auto const &x : list) {
+    if (x.val == min_val && ((x.i == x.j) == want_diag)) {
+      return {x.i, x.j};
     }
   }
-  for (auto const &[v, i, j] : list) {
-    if (v == min_val) {
-      return {i, j};
+  for (auto const &x : list) {
+    if (x.val == min_val) {
+      return {x.i, x.j};
     }
   }
   return {0, 0};
@@ -440,16 +460,19 @@ template <typename T, typename Tint>
 SiegelJordanBlocks<Tint> JordanBlocksOdd(MyMatrix<T> const &B, Tint const &p) {
   std::vector<T> diag = JordanDiagonalOdd<T, Tint>(B, p);
   Tint nonres = LeastNonResidue(p);
+  std::vector<PadicClass<Tint>> classes;
+  for (T const &x : diag) {
+    classes.push_back(PadicFromRational<T, Tint>(x, p));
+  }
   std::vector<SiegelJordanBlock<Tint>> res;
   size_t i = 0;
-  while (i < diag.size()) {
-    PadicClass<Tint> c0 = PadicFromRational<T, Tint>(diag[i], p);
-    int e = c0.val;
+  while (i < classes.size()) {
+    int e = classes[i].val;
     Tint prod(1);
     size_t j = i;
     std::vector<SiegelJordanBlock<Tint>> part;
-    while (j < diag.size()) {
-      PadicClass<Tint> c = PadicFromRational<T, Tint>(diag[j], p);
+    while (j < classes.size()) {
+      PadicClass<Tint> const &c = classes[j];
       if (c.val != e) {
         break;
       }
@@ -597,10 +620,7 @@ std::vector<SiegelJordanBlock<Tint>> JordanSplitting2(MyMatrix<T> S) {
       raw.push_back({c.val, SiegelBlockKind::Unit, c.unit});
     } else {
       int e = PadicFromRational<T, Tint>(M(0, 1), p).val + 1;
-      T scale = MyPow<T>(T(2), e - 1);
-      for (int i = e - 1; i < 0; i++) {
-        scale /= T(2);
-      }
+      T scale = MyPowSigned<T>(T(2), e - 1);
       T det = (M(0, 0) * M(1, 1) - M(0, 1) * M(1, 0)) / (scale * scale);
       PadicClass<Tint> c = PadicFromRational<T, Tint>(det, p);
       bool is_y = (c.val == 0 && c.unit == 3);
@@ -726,7 +746,7 @@ UnivariatePolynomial<T> SiegelSeriesDim2(SiegelJordanBlocks<Tint> const &q) {
   // det_4 = 4 * Gram_det, and the local class of the fundamental
   // discriminant of -det_4
   PadicClass<Tint> det4 = PadicMul(GramDetClass(q), PadicFromRational<T, Tint>(T(4), p), p);
-  PadicClass<Tint> x = {det4.val, Tint(UnitModulus(p) - det4.unit)};
+  PadicClass<Tint> x = PadicSignedPower(1, det4, p);
   int val_fd;
   int kron_fd;
   if (p != 2) {
@@ -830,8 +850,15 @@ SiegelJordanBlocks<Tint> BlocksPrepend(std::vector<SiegelJordanBlock<Tint>> cons
 
 // The four coefficients of Katsurada's Theorem 4.2 (p = 2), for the binary
 // block b1 (two units, or h / y) in front of q2.
+template <typename T> struct KatsuradaCoefficients42 {
+  RationalFunction<T> c11;
+  RationalFunction<T> c10;
+  RationalFunction<T> c21;
+  RationalFunction<T> c20;
+};
+
 template <typename T, typename Tint>
-std::vector<RationalFunction<T>>
+KatsuradaCoefficients42<T>
 KatsuradaTheorem42Coefficients(std::vector<SiegelJordanBlock<Tint>> const &b1,
                                SiegelJordanBlocks<Tint> const &q2) {
   bool b1_unit = (b1[0].kind == SiegelBlockKind::Unit);
@@ -928,14 +955,13 @@ KatsuradaTheorem42Coefficients(std::vector<SiegelJordanBlock<Tint>> const &b1,
   and a sweep over many matrices meets the same tails again and again.
  */
 template <typename T, typename Tint> struct SiegelSeriesCache {
-  std::map<T_SiegelBlocksKey<Tint>, UnivariatePolynomial<T>> map;
+  std::map<SiegelJordanBlocks<Tint>, UnivariatePolynomial<T>> map;
 };
 
 template <typename T, typename Tint>
 UnivariatePolynomial<T> SiegelSeriesPolynomialBlocks(SiegelJordanBlocks<Tint> const &q,
                                                      SiegelSeriesCache<T, Tint> &cache) {
-  auto key = SiegelBlocksKey(q);
-  auto iter = cache.map.find(key);
+  auto iter = cache.map.find(q);
   if (iter != cache.map.end()) {
     return iter->second;
   }
@@ -979,10 +1005,10 @@ UnivariatePolynomial<T> SiegelSeriesPolynomialBlocks(SiegelJordanBlocks<Tint> co
         start = 2;
       }
       SiegelJordanBlocks<Tint> q2 = BlocksTail(q, start);
-      std::vector<RationalFunction<T>> c =
+      KatsuradaCoefficients42<T> c =
           KatsuradaTheorem42Coefficients<T, Tint>(b1, q2);
-      RationalFunction<T> const &c11 = c[0], &c10 = c[1], &c21 = c[2],
-                                &c20 = c[3];
+      RationalFunction<T> const &c11 = c.c11, &c10 = c.c10, &c21 = c.c21,
+                                &c20 = c.c20;
       T two(2), four(4);
       UnivariatePolynomial<T> F2 = SiegelSeriesPolynomialBlocks(q2, cache);
       RationalFunction<T> coef0 = c11 * RatScaleVariable(c21, two);
@@ -995,7 +1021,7 @@ UnivariatePolynomial<T> SiegelSeriesPolynomialBlocks(SiegelJordanBlocks<Tint> co
       res = RatToPolynomial(sum);
     }
   }
-  cache.map[key] = res;
+  cache.map[q] = res;
   return res;
 }
 

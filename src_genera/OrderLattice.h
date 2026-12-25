@@ -147,6 +147,17 @@ OrderLatticeOfBasis(NumberFieldOrder<T, Tint> const &ord,
       OrderLatticeOfForms(ord, ring.B, ring.l_ring_basis), A);
 }
 
+// The lattice O_E of rank 1 with the form h(x, y) = x conj(y).
+template <typename T, typename Tint>
+OrderLattice<T, Tint>
+OrderLatticeOfUnitForm(NumberFieldOrder<T, Tint> const &ord) {
+  int d = ord.deg;
+  std::vector<MyMatrix<T>> h(d, ZeroMatrix<T>(1, 1));
+  h[0](0, 0) = T(1);
+  RealifiedRing<T, Tint> ring = NumberFieldOrderRealifiedRing<T, Tint>(ord, 1, h);
+  return OrderLatticeOfBasis(ord, ring, IdentityMat<T>(d));
+}
+
 /*
   The pair (G, G Omega^T) of the lattice of basis A (rows in the ambient
   space): G its trace form, Omega the multiplication by theta on the basis.
@@ -178,29 +189,21 @@ bool OrderLatticeIsUnimodularAt(OrderLattice<T, Tint> const &L, Tint const &ell)
   int m = L.n() / d;
   Tint det = DeterminantMat(L.G);
   Tint disc = DeterminantMat(L.ord->trace_norm_form());
-  int v_det = 0, v_disc = 0;
-  while (det != 0 && det % ell == 0) {
-    det /= ell;
-    v_det++;
-  }
-  while (disc % ell == 0) {
-    disc /= ell;
-    v_disc++;
-  }
-  if (v_det != m * v_disc) {
+  int v_det = (det == 0) ? 0 : IntegerValuation(det, ell);
+  if (v_det != m * IntegerValuation(disc, ell)) {
     return false;
   }
   // The row i of Omega_a G is (Tr(e_a h(y_i, x_j)))_j, see form: the
   // coordinates of the h(y_i, x_j) on e have no ell in their denominators.
-  std::vector<MyMatrix<Tint>> l_tr;
+  std::vector<MyMatrix<T>> l_tr;
   for (auto const &O : L.Omega) {
-    l_tr.push_back(O * L.G);
+    l_tr.push_back(UniversalMatrixConversion<T, Tint>(MyMatrix<Tint>(O * L.G)));
   }
   T ell_frac = UniversalScalarConversion<T, Tint>(ell);
   for (int c = 0; c < d; c++) {
     MyMatrix<T> H = ZeroMatrix<T>(L.n(), L.n());
     for (int a = 0; a < d; a++) {
-      H += L.tr_inv(c, a) * UniversalMatrixConversion<T, Tint>(l_tr[a]);
+      H += L.tr_inv(c, a) * l_tr[a];
     }
     for (int i = 0; i < L.n(); i++) {
       for (int j = 0; j < L.n(); j++) {
@@ -232,28 +235,43 @@ MyMatrix<Tint> OrderIdealTimesLattice(OrderLattice<T, Tint> const &L,
   return GetZbasis(Gen);
 }
 
-// The P-valuation of the norm ideal n(L) at a prime P: the values of the
-// quadratic form x -> h(x, x) on the Z-span of a Z-basis z are spanned by
-// the h(z_k, z_k) and the Tr_{E/K_0} h(z_k, z_l).
+/*
+  The P-valuation of the norm ideal at a prime P of the lattice of basis B
+  (rows, rational, in the coordinates of L): the values of the quadratic
+  form x -> h(x, x) on the Z-span of a Z-basis z are spanned by the h(z_k,
+  z_k) and the Tr_{E/K_0} h(z_k, z_l), computed on the D z_k, D a common
+  denominator, and divided by D^2.
+ */
 template <typename T, typename Tint>
-int OrderLatticeNormValAt(OrderLattice<T, Tint> const &L,
-                  PrimeIdeal<Tint> const &P) {
+int OrderLatticeNormValOfBasis(OrderLattice<T, Tint> const &L,
+                               PrimeIdeal<Tint> const &P,
+                               MyMatrix<T> const &B) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
-  int n = L.n();
+  T D = MatrixDenominator(B);
+  T D2 = D * D;
   MyMatrix<T> C = UniversalMatrixConversion<T, Tint>(ord.conj).transpose();
-  int best = 1 << 28;
-  for (int k = 0; k < n; k++) {
-    MyVector<Tint> ek = ZeroVector<Tint>(n);
-    ek(k) = 1;
-    best = std::min(best, PrimeIdealVal(ord, P, L.form(ek, ek)));
-    for (int l = k + 1; l < n; l++) {
-      MyVector<Tint> el = ZeroVector<Tint>(n);
-      el(l) = 1;
-      MyVector<T> h = L.form(ek, el);
-      best = std::min(best, PrimeIdealVal(ord, P, MyVector<T>(h + C * h)));
+  std::vector<MyVector<Tint>> l_b;
+  for (int i = 0; i < B.rows(); i++) {
+    l_b.push_back(
+        UniversalVectorConversion<Tint, T>(MyVector<T>(D * GetMatrixRow(B, i))));
+  }
+  int best = VALUATION_OF_ZERO;
+  for (size_t k = 0; k < l_b.size(); k++) {
+    MyVector<T> hkk = L.form(l_b[k], l_b[k]) / D2;
+    best = std::min(best, PrimeIdealVal(ord, P, hkk));
+    for (size_t l = k + 1; l < l_b.size(); l++) {
+      MyVector<T> h = L.form(l_b[k], l_b[l]);
+      best = std::min(best, PrimeIdealVal(ord, P, MyVector<T>((h + C * h) / D2)));
     }
   }
   return best;
+}
+
+// The P-valuation of the norm ideal n(L) at a prime P.
+template <typename T, typename Tint>
+int OrderLatticeNormValAt(OrderLattice<T, Tint> const &L,
+                          PrimeIdeal<Tint> const &P) {
+  return OrderLatticeNormValOfBasis(L, P, IdentityMat<T>(L.n()));
 }
 
 // clang-format off

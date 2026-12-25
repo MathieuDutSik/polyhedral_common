@@ -24,7 +24,7 @@ GenusSpec<Tint> ReadGenusSpec(FullNamelist const &eFull) {
   SingleBlock const &BlockRW = eFull.get_block("RANDOM_WALK");
   GenusSpec<Tint> spec;
   spec.prime = Tint(BlockMETHOD.get_int("prime"));
-  if (spec.prime != Tint(0) && !IsSmallPrime(spec.prime)) {
+  if (spec.prime != Tint(0) && !IsPrime(spec.prime)) {
     std::cerr << "GENUS: prime = " << spec.prime << " is neither 0 nor a prime\n";
     throw TerminalException{1};
   }

@@ -19,8 +19,8 @@
   discriminant D < 0, by the primitive positive definite binary quadratic
   forms (a, b, c), b^2 - 4 a c = D: Gauss reduction (Cohen, A Course in
   Computational Algebraic Number Theory, Algorithm 5.4.2), Dirichlet
-  composition (Shanks, as in Cohen, Algorithm 5.4.7), the identity (1, D mod 2, ...) and the inverse
-  (a, -b, c). The form (a, b, c) is the class of the ideal a Z + ((-b +
+  composition (Shanks, as in Cohen, Algorithm 5.4.7) and the identity
+  (1, D mod 2, ...). The form (a, b, c) is the class of the ideal a Z + ((-b +
   sqrt D) / 2) Z.
 
   References:
@@ -64,33 +64,6 @@ template <typename Tint> BinaryForm<Tint> BinaryFormReduce(BinaryForm<Tint> f) {
   }
 }
 
-template <typename Tint>
-void BinaryFormExtendedGcd(Tint const &x, Tint const &y, Tint &u, Tint &v,
-                           Tint &d) {
-  // u x + v y = d = gcd(x, y) >= 0
-  Tint r0 = x, r1 = y, u0(1), u1(0), v0(0), v1(1);
-  while (r1 != 0) {
-    Tint q = QuoInt(r0, r1);
-    Tint r2 = r0 - q * r1;
-    r0 = r1;
-    r1 = r2;
-    Tint u2 = u0 - q * u1;
-    u0 = u1;
-    u1 = u2;
-    Tint v2 = v0 - q * v1;
-    v0 = v1;
-    v1 = v2;
-  }
-  if (r0 < 0) {
-    r0 = -r0;
-    u0 = -u0;
-    v0 = -v0;
-  }
-  u = u0;
-  v = v0;
-  d = r0;
-}
-
 // The composition of two forms of discriminant D, reduced.
 template <typename Tint>
 BinaryForm<Tint> BinaryFormCompose(BinaryForm<Tint> f1, BinaryForm<Tint> f2,
@@ -100,13 +73,15 @@ BinaryForm<Tint> BinaryFormCompose(BinaryForm<Tint> f1, BinaryForm<Tint> f2,
   }
   Tint s = (f1.b + f2.b) / Tint(2);
   Tint n = f2.b - s;
-  Tint u, v, d, y1;
+  // y1 a2 + v a1 = d = gcd(a1, a2), then x2 s - y2 d = d1 = gcd(s, d)
+  Tint d, y1;
   if (ResInt(f2.a, f1.a) == 0) {
     y1 = Tint(0);
     d = f1.a;
   } else {
-    BinaryFormExtendedGcd(f2.a, f1.a, u, v, d);
-    y1 = u;
+    PairGCD_dot<Tint> g = ComputePairGcdDot(f2.a, f1.a);
+    y1 = g.a;
+    d = g.gcd;
   }
   Tint x2, y2, d1;
   if (ResInt(s, d) == 0) {
@@ -114,8 +89,10 @@ BinaryForm<Tint> BinaryFormCompose(BinaryForm<Tint> f1, BinaryForm<Tint> f2,
     x2 = Tint(0);
     d1 = d;
   } else {
-    BinaryFormExtendedGcd(s, d, x2, y2, d1);
-    y2 = -y2;
+    PairGCD_dot<Tint> g = ComputePairGcdDot(s, d);
+    x2 = g.a;
+    y2 = -g.b;
+    d1 = g.gcd;
   }
   Tint v1 = f1.a / d1;
   Tint v2 = f2.a / d1;
@@ -144,10 +121,6 @@ template <typename Tint> BinaryForm<Tint> BinaryFormIdentity(Tint const &D) {
   return f;
 }
 
-template <typename Tint> BinaryForm<Tint> BinaryFormInverse(BinaryForm<Tint> const &f) {
-  return BinaryFormReduce(BinaryForm<Tint>{f.a, -f.b, f.c});
-}
-
 // The reduced primitive forms of discriminant D: the class group.
 template <typename Tint>
 std::vector<BinaryForm<Tint>> BinaryFormAllReduced(Tint const &D) {
@@ -155,10 +128,12 @@ std::vector<BinaryForm<Tint>> BinaryFormAllReduced(Tint const &D) {
   Tint absD = -D;
   for (Tint a(1); Tint(3) * a * a <= absD; a += 1) {
     for (Tint b = -a + 1; b <= a; b += 1) {
-      if (ResInt(Tint(b * b - D), Tint(4 * a)) != 0) {
+      Tint num = b * b - D;
+      Tint four_a = Tint(4) * a;
+      if (ResInt(num, four_a) != 0) {
         continue;
       }
-      Tint c = (b * b - D) / (Tint(4) * a);
+      Tint c = num / four_a;
       if (c < a || (c == a && b < 0)) {
         continue;
       }
@@ -183,8 +158,8 @@ template <typename Tint> struct ClassGroupQuotient {
   size_t order_quotient() const { return order_group / sub.size(); }
   BinaryForm<Tint> canonical(BinaryForm<Tint> const &f) const {
     BinaryForm<Tint> best = BinaryFormCompose(f, sub[0], D);
-    for (auto const &g : sub) {
-      BinaryForm<Tint> h = BinaryFormCompose(f, g, D);
+    for (size_t i = 1; i < sub.size(); i++) {
+      BinaryForm<Tint> h = BinaryFormCompose(f, sub[i], D);
       if (h < best) {
         best = h;
       }

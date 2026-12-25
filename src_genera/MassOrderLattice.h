@@ -54,7 +54,7 @@ template <typename T> struct OrderLatticeMass {
   std::string origin;
 };
 
-template <typename T, typename Tint, typename Tgroup>
+template <typename T, typename Tint>
 OrderLatticeMass<T>
 MassOfOrderLattice(OrderLattice<T, Tint> const &L,
                    std::optional<AbelianField> const &abelian,
@@ -94,7 +94,7 @@ MassOfOrderLattice(OrderLattice<T, Tint> const &L,
   } else {
     formulas.push_back(
         {"standard mass from numerical L-values", [&]() -> std::optional<T> {
-          return HermMassAnyField<T, Tint, Tgroup>(L, os);
+          return HermMassAnyField<T, Tint>(L, os);
         }});
   }
   OrderLatticeMass<T> res;

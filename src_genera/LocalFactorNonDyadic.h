@@ -113,8 +113,7 @@ inline T HermitianLocalFactorNonDyadic(PrimeIdealType type,
   if (ram && m % 2 == 0) {
     N += m / 2;
   }
-  T qpow = MyPow<T>(qK, (N >= 0 ? N : -N));
-  return (N >= 0) ? T(qpow * f) : T(f / qpow);
+  return MyPowSigned<T>(qK, UniversalScalarConversion<int, int64_t>(N)) * f;
 }
 
 /*
@@ -178,8 +177,7 @@ inline T QuadLocalFactorOdd(std::vector<LocalJordanBlock> blocks,
   }
 #endif
   int64_t N = N2 / 2;
-  T qpow = MyPow<T>(qf, (N >= 0 ? N : -N));
-  return (N >= 0) ? T(qpow * f) : T(f / qpow);
+  return MyPowSigned<T>(qf, UniversalScalarConversion<int, int64_t>(N)) * f;
 }
 // clang-format off
 #endif  // SRC_GENERA_LOCALFACTORNONDYADIC_H_

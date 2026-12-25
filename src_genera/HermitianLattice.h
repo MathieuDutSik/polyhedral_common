@@ -29,6 +29,10 @@
 #include <vector>
 // clang-format on
 
+#ifdef DEBUG
+# define DEBUG_HERMITIAN_LATTICE
+#endif
+
 #ifdef SANITY_CHECK
 # define SANITY_CHECK_HERMITIAN_LATTICE
 #endif
@@ -75,8 +79,8 @@
     (the norm class of the determinant)
  */
 
-// d with d = 2 mod 4 replaced by d / 2, and the matrix of a primitive
-// root of unity of that order: sigma, or -sigma for d = 2 mod 4.
+// The matrix of a primitive root of unity of order NormalizeCyclotomicIndex(d)
+// (d / 2 for d = 2 mod 4): sigma, or -sigma for d = 2 mod 4.
 template <typename T>
 MyMatrix<T> HermPrimitiveRoot(MyMatrix<T> const &P, int64_t d) {
   if (d % 4 == 2) {
@@ -85,14 +89,6 @@ MyMatrix<T> HermPrimitiveRoot(MyMatrix<T> const &P, int64_t d) {
   return P;
 }
 
-
-
-/*
-  The order of the kernel on D(L) = L^# / L of the endomorphisms x -> x M_t
-  (M_t integral, invertible over Q, preserving L): with x = y G^-1, the y of
-  Z^n with y G^-1 M_t integral, a lattice containing Z^n G, of index the
-  order sought.
- */
 /*
   A basis (rows) of the lattice of the y in the lattice of basis S (rows,
   rational) with y A_t integral for all t (A_t invertible over Q).
@@ -101,25 +97,13 @@ template <typename T, typename Tint>
 MyMatrix<T> HermIntegralPreimage(MyMatrix<T> const &S,
                                  std::vector<MyMatrix<T>> const &As) {
   int n = S.cols();
-  std::vector<T> ListDenS;
-  for (int i = 0; i < S.rows(); i++) {
-    for (int j = 0; j < n; j++) {
-      ListDenS.push_back(GetDenominator(S(i, j)));
-    }
-  }
-  T denS = LCMlist(ListDenS);
+  T denS = MatrixDenominator(S);
   // K: the current lattice scaled by denS, integral
   MyMatrix<Tint> K = UniversalMatrixConversion<Tint, T>(MyMatrix<T>(S * denS));
   for (auto const &A : As) {
     // {y : y A in Z^n} = Z^n A^-1, scaled by denS: denS Z^n A^-1
     MyMatrix<T> Ainv = Inverse(A);
-    std::vector<T> ListDen;
-    for (int i = 0; i < n; i++) {
-      for (int j = 0; j < n; j++) {
-        ListDen.push_back(GetDenominator(Ainv(i, j) * denS));
-      }
-    }
-    T den = LCMlist(ListDen);
+    T den = MatrixDenominator(MyMatrix<T>(Ainv * denS));
     MyMatrix<Tint> B =
         UniversalMatrixConversion<Tint, T>(MyMatrix<T>(Ainv * denS * den));
     Tint den_i = UniversalScalarConversion<Tint, T>(den);
@@ -134,22 +118,17 @@ MyMatrix<T> HermIntegralPreimage(MyMatrix<T> const &S,
   return UniversalMatrixConversion<T, Tint>(K) / denS;
 }
 
+/*
+  The order of the kernel on D(L) = L^# / L of the endomorphisms x -> x M_t
+  (M_t integral, invertible over Q, preserving L): with x = y G^-1, the y of
+  Z^n with y G^-1 M_t integral, a lattice containing Z^n G, of index the
+  order sought.
+ */
 template <typename T, typename Tint>
 Tint HermKernelOrder(MyMatrix<T> const &G, std::vector<MyMatrix<T>> const &Ms) {
   // the x of L^# (basis G^-1) with x M integral, over L = Z^n
   MyMatrix<T> K = HermIntegralPreimage<T, Tint>(Inverse(G), Ms);
   return UniversalScalarConversion<Tint, T>(T(1) / T_abs(DeterminantMat(K)));
-}
-
-// The valuation of the positive integer x at l.
-template <typename Tint> int HermValuation(Tint x, int64_t l) {
-  int v = 0;
-  Tint l_i = UniversalScalarConversion<Tint, int64_t>(l);
-  while (ResInt(x, l_i) == 0) {
-    x /= l_i;
-    v++;
-  }
-  return v;
 }
 
 /*
@@ -198,16 +177,17 @@ std::vector<PolyQ> HermCyclotomicFactorsModL(int64_t m, int64_t l) {
       MultiplicativeOrder(l, m));
 }
 
-template <typename T>
-HermPrimeCuts<T> HermGetPrimeCuts(MyMatrix<T> const &Z, int64_t dn, int64_t l,
-                                  int cut_power) {
-  using Tint = typename underlying_z_ring<T>::ring_type;
+template <typename T, typename Tint>
+HermPrimeCuts<T> HermGetPrimeCuts(MyMatrix<T> const &Z, int64_t dn,
+                                  Tint const &l_T, int cut_power) {
   int n = Z.rows();
+  // the residue arithmetic modulo l (the factors of Phi_m) starts here
+  int64_t l = ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(l_T));
   int64_t la = PrimePowerPart(dn, l);
   int64_t m = dn / la;
   HermPrimeCuts<T> res;
   if (la == 1) {
-    res.U = UniversalScalarConversion<T, int64_t>(l) * IdentityMat<T>(n);
+    res.U = UniversalScalarConversion<T, Tint>(l_T) * IdentityMat<T>(n);
   } else {
     res.U = IdentityMat<T>(n) - MatrixPower(Z, m);
   }
@@ -228,22 +208,22 @@ HermPrimeCuts<T> HermGetPrimeCuts(MyMatrix<T> const &Z, int64_t dn, int64_t l,
   above l, as a sorted list over the P.
  */
 template <typename T, typename Tint>
-std::map<int64_t, std::vector<std::vector<int>>>
+std::map<Tint, std::vector<std::vector<int>>>
 HermitianLocalStructure(MyMatrix<T> const &G, MyMatrix<T> const &P,
                         int64_t d) {
   int n = G.rows();
   int64_t dn = NormalizeCyclotomicIndex(d);
   MyMatrix<T> Z = HermPrimitiveRoot(P, d);
   Tint detG = UniversalScalarConversion<Tint, T>(T_abs(DeterminantMat(G)));
-  std::map<int64_t, std::vector<std::vector<int>>> res;
+  std::map<Tint, std::vector<std::vector<int>>> res;
   if (detG == 1) {
     return res;
   }
-  for (auto const &[l_i, mult] : FactorsIntMap(detG)) {
-    int64_t l = ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(l_i));
-    // the P-adic lengths are at most e v_l(det): a cut of that power kills
-    // the parts at the other primes
-    int64_t e = EulerPhi(PrimePowerPart(dn, l));
+  for (auto const &[l, mult] : FactorsIntMap(detG)) {
+    // the P-adic lengths are at most e v_l(det), e = phi(l^a) for d = l^a
+    // m: a cut of that power kills the parts at the other primes
+    Tint la = PrimePowerPart(UniversalScalarConversion<Tint, int64_t>(dn), l);
+    int64_t e = EulerPhi(UniversalScalarConversion<int64_t, Tint>(la));
     int imax = static_cast<int>(e * static_cast<int64_t>(mult)) + 1;
     HermPrimeCuts<T> pc = HermGetPrimeCuts(Z, dn, l, imax);
     std::vector<std::optional<MyMatrix<T>>> cuts;
@@ -266,7 +246,7 @@ HermitianLocalStructure(MyMatrix<T> const &G, MyMatrix<T> const &P,
           Ms.push_back(*cut);
         }
         Tint ord = HermKernelOrder<T, Tint>(G, Ms);
-        int v = HermValuation(ord, l);
+        int v = static_cast<int>(prime_valuation(ord, l));
 #ifdef SANITY_CHECK_HERMITIAN_LATTICE
         if (v % f != 0) {
           std::cerr << "HERM_LATTICE: the kernel order is not a power of q\n";
@@ -376,8 +356,8 @@ std::string HermitianPairInvariant(MyMatrix<T> const &G, MyMatrix<T> const &P,
  */
 template <typename T, typename Tint>
 std::vector<std::pair<MyMatrix<T>, MyMatrix<T>>>
-OrderLatticeNeighbors(MyMatrix<T> const &G, MyMatrix<T> const &P, int64_t d,
-              int64_t l, bool over, bool under, bool first_only) {
+HermPairNeighbors(MyMatrix<T> const &G, MyMatrix<T> const &P, int64_t d,
+                  Tint const &l, bool over, bool under, bool first_only) {
   int n = G.rows();
   int64_t dn = NormalizeCyclotomicIndex(d);
   MyMatrix<T> Z = HermPrimitiveRoot(P, d);
@@ -521,10 +501,10 @@ HermStandardPair(int64_t d, int b, PolyZ<Tint> const &a) {
   for (size_t k = 0; k < a.size(); k++) {
     // binomial expansion
     Tint binom(1);
-    for (int64_t s = 0; s <= static_cast<int64_t>(k); s++) {
-      lau[static_cast<int64_t>(k) - 2 * s] += a[k] * binom;
-      binom = binom * UniversalScalarConversion<Tint, int64_t>(static_cast<int64_t>(k) - s) /
-              UniversalScalarConversion<Tint, int64_t>(s + 1);
+    int kk = static_cast<int>(k);
+    for (int s = 0; s <= kk; s++) {
+      lau[kk - 2 * s] += a[k] * binom;
+      binom = binom * Tint(kk - s) / Tint(s + 1);
     }
   }
   auto tr = [&](bool with_a, int64_t j) -> Tint {
@@ -587,18 +567,16 @@ HermStandardPair(int64_t d, int b, PolyZ<Tint> const &a) {
 template <typename T, typename Tint, typename Tgroup>
 std::vector<std::pair<MyMatrix<T>, MyMatrix<T>>>
 HermitianPiecesSearch(
-    int64_t d, int b, Tint const &N,
+    int64_t d, [[maybe_unused]] int b, Tint const &N,
     std::vector<std::pair<MyMatrix<T>, MyMatrix<T>>> const &starts,
     std::ostream &os) {
   using Tpair = std::pair<MyMatrix<T>, MyMatrix<T>>;
   auto det_of = [](MyMatrix<T> const &G) -> Tint {
     return UniversalScalarConversion<Tint, T>(T_abs(DeterminantMat(G)));
   };
-  std::vector<int64_t> primes;
+  std::vector<Tint> primes;
   if (N > 1) {
-    for (auto const &[l_i, mult] : FactorsIntMap(N)) {
-      primes.push_back(ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(l_i)));
-    }
+    primes = PrimeDivisors(N);
   }
   // the greedy descent: one overlattice neighbor at a time at a prime l of
   // the determinant, while l does not divide N or the power of l in det
@@ -610,13 +588,11 @@ HermitianPiecesSearch(
         return pr;
       }
       bool moved = false;
-      for (auto const &[l_i, mult] : FactorsIntMap(det)) {
-        int64_t l = ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(l_i));
-        int vN = HermValuation(N, l);
-        if (static_cast<int>(mult) <= vN) {
+      for (auto const &[l, mult] : FactorsIntMap(det)) {
+        if (mult <= prime_valuation(N, l)) {
           continue;
         }
-        std::vector<Tpair> nbs = OrderLatticeNeighbors<T, Tint>(
+        std::vector<Tpair> nbs = HermPairNeighbors<T, Tint>(
             pr.first, pr.second, d, l, true, false, true);
         if (!nbs.empty()) {
           pr = nbs[0];
@@ -638,30 +614,32 @@ HermitianPiecesSearch(
   };
   std::map<std::vector<MyMatrix<T>>, Tpair> visited;
   std::deque<Tpair> queue;
+#ifdef DEBUG_HERMITIAN_LATTICE
   size_t n_dropped = 0;
-  // the invariants are taken after the descent, where the determinants
-  // are small (those of the starts are large, and so are the powers of the
-  // cuts)
+#endif
   for (auto const &start : starts) {
     std::optional<Tpair> opt = descend(start);
     if (!opt) {
+#ifdef DEBUG_HERMITIAN_LATTICE
       n_dropped++;
+#endif
       continue;
     }
     if (visited.emplace(class_key(*opt), *opt).second) {
       queue.push_back(*opt);
     }
   }
+#ifdef DEBUG_HERMITIAN_LATTICE
   os << "HERM_PIECES: d=" << d << " b=" << b << " N=" << N << ": "
      << starts.size() << " starts, " << n_dropped << " dropped, "
      << visited.size() << " classes after the descent\n";
+#endif
   while (!queue.empty()) {
     Tpair pr = queue.front();
     queue.pop_front();
-    for (int64_t l : primes) {
-      for (auto const &nb :
-           OrderLatticeNeighbors<T, Tint>(pr.first, pr.second, d, l, true, true,
-                                  false)) {
+    for (Tint const &l : primes) {
+      for (auto const &nb : HermPairNeighbors<T, Tint>(
+               pr.first, pr.second, d, l, true, true, false)) {
         if (ResInt(N, det_of(nb.first)) != 0) {
           continue;
         }
@@ -672,13 +650,20 @@ HermitianPiecesSearch(
     }
   }
   std::vector<Tpair> res;
-  std::set<std::string> invariants;
   for (auto const &[key, pr] : visited) {
     res.push_back(pr);
+  }
+#ifdef DEBUG_HERMITIAN_LATTICE
+  // the invariants, taken after the descent, where the determinants are
+  // small (those of the starts are large, and so are the powers of the
+  // cuts)
+  std::set<std::string> invariants;
+  for (auto const &pr : res) {
     invariants.insert(HermitianPairInvariant<T, Tint>(pr.first, pr.second, d));
   }
   os << "HERM_PIECES: " << res.size() << " classes, " << invariants.size()
      << " invariants\n";
+#endif
   return res;
 }
 
@@ -788,12 +773,9 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
   }
   // the bound
   int R = b * phi;
-  double bound_tr = std::exp(
-      (std::log(HermiteConstantPower(R)) +
-       std::log(UniversalScalarConversion<double, Tint>(N))) /
-      phi);
-  T Btr = UniversalScalarConversion<T, int64_t>(
-      static_cast<int64_t>(std::ceil(bound_tr * (1 + 1e-9))) + 1);
+  // (gamma_R^R N)^{1/phi}, rounded up: an exact upper bound
+  T Btr = UniversalScalarConversion<T, Tint>(IntegerRootCeil<T, Tint>(
+      HermiteConstantPower<T>(R) * UniversalScalarConversion<T, Tint>(N), phi));
   T bound2 = Btr * Btr;
   // Tr_{E/Q} on the coordinates, and the form Tr(x y) on Kb
   MyVector<T> tvec(phi);
@@ -827,9 +809,8 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
         G(k, l) = x;
       }
     }
-    for (int64_t sv = 1;; sv++) {
-      T s2 = UniversalScalarConversion<T, int64_t>(sv * sv);
-      MyMatrix<T> Gs = s2 * G;
+    for (T s(1);; s += 1) {
+      MyMatrix<T> Gs = (s * s) * G;
       if (IsEvenIntegralGram(Gs)) {
         return Gs;
       }
@@ -844,9 +825,8 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
       Tint det = det_of(pr.first);
       bool moved = false;
       if (det > 1) {
-        for (auto const &[l_i, mult] : FactorsIntMap(det)) {
-          int64_t l = ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(l_i));
-          std::vector<Tpair> nbs = OrderLatticeNeighbors<T, Tint>(
+        for (Tint const &l : PrimeDivisors(det)) {
+          std::vector<Tpair> nbs = HermPairNeighbors<T, Tint>(
               pr.first, pr.second, d, l, true, false, true);
           if (!nbs.empty()) {
             pr = nbs[0];
@@ -867,7 +847,9 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
   };
   std::map<std::vector<MyMatrix<T>>, Tpair> rank_one;
   std::set<std::vector<MyMatrix<T>>> seen_twists;
+#ifdef DEBUG_HERMITIAN_LATTICE
   size_t n_delta = 0;
+#endif
   // Tr(delta^2) <= Btr^2 (the conjugates of delta are positive): the
   // vectors of Q-norm at most bound2, up to sign, the sign fixed by Tr > 0
   auto f_delta = [&](MyVector<Tint> const &v,
@@ -886,7 +868,9 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
     if (!IsPositiveDefinite(G, std::cerr)) {
       return;
     }
+#ifdef DEBUG_HERMITIAN_LATTICE
     n_delta++;
+#endif
     // the twists of delta and delta u u-bar, u a unit, are isometric
     if (seen_twists.insert(class_key(Tpair{G, Z})).second) {
       Tpair top = ascend(Tpair{G, Z});
@@ -912,9 +896,11 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
     }
     starts.push_back({G, P});
   }
+#ifdef DEBUG_HERMITIAN_LATTICE
   os << "HERM_PIECES: Hermite starts, trace bound " << Btr << ", " << n_delta
      << " determinants, " << seen_twists.size() << " classes of twists, "
      << starts.size() << " rank one maximal classes\n";
+#endif
   return starts;
 }
 

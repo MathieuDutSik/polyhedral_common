@@ -23,6 +23,8 @@
   matrices).
  */
 
+constexpr int MAX_NEIGHBOR_PRIME = 100000;
+
 template <typename T, typename Tint>
 void process(std::string const &FileDesc, std::string const &OutFormat,
              std::string const &OutFile) {
@@ -40,8 +42,8 @@ void process(std::string const &FileDesc, std::string const &OutFormat,
     throw TerminalException{1};
   }
   MyMatrix<T> A = read_herm_lattice_basis<T, Tint>(tr, ord, ring);
-  MyMatrix<T> G = A * UniversalMatrixConversion<T, Tint>(ring.B) *
-                  A.transpose();
+  MyMatrix<T> B_T = UniversalMatrixConversion<T, Tint>(ring.B);
+  MyMatrix<T> G = A * B_T * A.transpose();
   if (DeterminantMat(G) == 0) {
     std::cerr << "GENUS_HermitianIndefinite: the form is degenerate\n";
     throw TerminalException{1};
@@ -55,7 +57,10 @@ void process(std::string const &FileDesc, std::string const &OutFormat,
                  "genera)\n";
     throw TerminalException{1};
   }
-  Tint max_prime(100000);
+  // the largest split prime of the neighbors searched: the search stops
+  // as soon as every class is found, so the bound is only reached when the
+  // split primes up to it do not generate the class group quotient
+  Tint max_prime(MAX_NEIGHBOR_PRIME);
   HermIndefiniteResult<T, Tint> res =
       HermIndefiniteRepresentatives<T, Tint>(ord, ring, A, max_prime,
                                              std::cerr);
@@ -69,8 +74,7 @@ void process(std::string const &FileDesc, std::string const &OutFormat,
   auto f = [&](std::ostream &os) -> void {
     std::vector<MyMatrix<T>> l_gram;
     for (auto const &B : res.l_basis) {
-      l_gram.push_back(B * UniversalMatrixConversion<T, Tint>(ring.B) *
-                       B.transpose());
+      l_gram.push_back(B * B_T * B.transpose());
     }
     if (OutFormat == "CPP") {
       os << l_gram.size() << "\n";

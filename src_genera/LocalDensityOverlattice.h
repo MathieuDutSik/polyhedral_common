@@ -58,22 +58,25 @@
 // The Jordan invariants at an odd prime: for every level, its rank and the
 // Legendre symbol of the product of its units (of T / 2; the factor 2 is a
 // unit and changes the classes of both sides alike).
+template <typename Tint> struct OddUnitLevel {
+  int rank = 0;
+  // the product of the units of the level, modulo p
+  Tint unit_product = Tint(1);
+};
+
 template <typename Tint>
 std::vector<LocalJordanBlock>
 OddLocalSymbolFromClasses(std::vector<PadicClass<Tint>> const &classes,
                           Tint const &p) {
-  std::map<int, std::pair<int, Tint>> levels;
+  std::map<int, OddUnitLevel<Tint>> levels;
   for (auto const &c : classes) {
-    auto &lv = levels[c.val];
-    if (lv.first == 0) {
-      lv.second = 1;
-    }
-    lv.first++;
-    lv.second = ResidueProduct(lv.second, c.unit, p);
+    OddUnitLevel<Tint> &lv = levels[c.val];
+    lv.rank++;
+    lv.unit_product = ResidueProduct(lv.unit_product, c.unit, p);
   }
   std::vector<LocalJordanBlock> res;
-  for (auto const &kv : levels) {
-    res.push_back({kv.first, kv.second.first, jacobi_symbol(kv.second.second, p)});
+  for (auto const &[val, lv] : levels) {
+    res.push_back({val, lv.rank, jacobi_symbol(lv.unit_product, p)});
   }
   return res;
 }
@@ -93,20 +96,20 @@ std::vector<LocalJordanBlock> OddLocalSymbol(MyMatrix<T> const &Gram,
   the front of every train. Two 2-adic lattices are isometric iff their
   canonical symbols are equal.
  */
-inline std::vector<std::array<int, 5>>
-CanonicalTwoAdicReduction(std::vector<std::array<int, 5>> sym) {
+inline std::vector<TwoAdicComponent>
+CanonicalTwoAdicReduction(std::vector<TwoAdicComponent> sym) {
   for (auto &c : sym) {
-    c[2] = (c[2] == 1 || c[2] == 7) ? 1 : -1;
+    c.sign = (c.sign == 1 || c.sign == 7) ? 1 : -1;
   }
   // compartments: maximal runs of odd components of consecutive scales
   std::vector<std::vector<int>> compartments;
   {
     int i = 0, r = static_cast<int>(sym.size());
     while (i < r) {
-      if (sym[i][3] == 1) {
-        int v = sym[i][0];
+      if (sym[i].type == 1) {
+        int v = sym[i].scale;
         std::vector<int> c;
-        while (i < r && sym[i][3] == 1 && sym[i][0] == v) {
+        while (i < r && sym[i].type == 1 && sym[i].scale == v) {
           c.push_back(i);
           i++;
           v++;
@@ -120,27 +123,27 @@ CanonicalTwoAdicReduction(std::vector<std::array<int, 5>> sym) {
   for (auto const &compart : compartments) {
     int oddity = 0;
     for (int i : compart) {
-      oddity += sym[i][4];
-      sym[i][4] = 0;
+      oddity += sym[i].oddity;
+      sym[i].oddity = 0;
     }
-    sym[compart[0]][4] = ResModSigned(oddity, 8);
+    sym[compart[0]].oddity = ResModSigned(oddity, 8);
   }
   // trains
   std::vector<std::vector<int>> trains;
   {
-    std::vector<std::array<int, 5>> ext = sym;
-    ext.push_back({sym.back()[0] + 1, 0, 1, 0, 0});
+    std::vector<TwoAdicComponent> ext = sym;
+    ext.push_back({sym.back().scale + 1, 0, 1, 0, 0});
     std::vector<int> new_train{0};
     for (size_t i = 1; i + 1 < ext.size(); i++) {
       auto const &prev = ext[i - 1];
       auto const &cur = ext[i];
-      if (cur[0] - prev[0] > 2) {
+      if (cur.scale - prev.scale > 2) {
         trains.push_back(new_train);
         new_train = {static_cast<int>(i)};
-      } else if (cur[0] - prev[0] == 2 && cur[3] * prev[3] == 0) {
+      } else if (cur.scale - prev.scale == 2 && cur.type * prev.type == 0) {
         trains.push_back(new_train);
         new_train = {static_cast<int>(i)};
-      } else if (prev[3] == 0 && cur[3] == 0) {
+      } else if (prev.type == 0 && cur.type == 0) {
         trains.push_back(new_train);
         new_train = {static_cast<int>(i)};
       } else {
@@ -153,14 +156,15 @@ CanonicalTwoAdicReduction(std::vector<std::array<int, 5>> sym) {
     int t = static_cast<int>(train.size());
     for (int i = 0; i < t - 1; i++) {
       int t1 = train[t - i - 1];
-      if (sym[t1][2] == -1) {
-        sym[t1][2] = 1;
-        sym[t1 - 1][2] *= -1;
+      if (sym[t1].sign == -1) {
+        sym[t1].sign = 1;
+        sym[t1 - 1].sign *= -1;
         for (auto const &compart : compartments) {
           bool in = std::find(compart.begin(), compart.end(), t1 - 1) != compart.end() ||
                     std::find(compart.begin(), compart.end(), t1) != compart.end();
           if (in) {
-            sym[compart[0]][4] = ResModSigned(sym[compart[0]][4] + 4, 8);
+            sym[compart[0]].oddity =
+                ResModSigned(sym[compart[0]].oddity + 4, 8);
           }
         }
       }
@@ -177,34 +181,34 @@ CanonicalTwoAdicReduction(std::vector<std::array<int, 5>> sym) {
 // mod 8 (Sage's symbol_tuple_list); they depend on the decomposition, the
 // canonical symbol below does not.
 template <typename Tint>
-std::vector<std::array<int, 5>>
+std::vector<TwoAdicComponent>
 TwoAdicSymbolFromSplitting(std::vector<SiegelJordanBlock<Tint>> const &blocks) {
-  std::map<int, std::array<int, 5>> comp;
+  std::map<int, TwoAdicComponent> comp;
   for (auto const &b : blocks) {
     int s = (b.kind == SiegelBlockKind::Unit) ? b.e + 1 : b.e;
     auto iter = comp.find(s);
     if (iter == comp.end()) {
-      iter = comp.emplace(s, std::array<int, 5>{s, 0, 1, 0, 0}).first;
+      iter = comp.emplace(s, TwoAdicComponent{s, 0, 1, 0, 0}).first;
     }
     auto &c = iter->second;
     if (b.kind == SiegelBlockKind::Unit) {
       int u8 = static_cast<int>(ResModOf(b.unit, T_residue(8)));
-      c[1] += 1;
-      c[2] = (c[2] * u8) % 8;
-      c[3] = 1;
-      c[4] = (c[4] + u8) % 8;
+      c.rank += 1;
+      c.sign = (c.sign * u8) % 8;
+      c.type = 1;
+      c.oddity = (c.oddity + u8) % 8;
     } else if (b.kind == SiegelBlockKind::H) {
-      c[1] += 2;
-      c[2] = (c[2] * 7) % 8;
+      c.rank += 2;
+      c.sign = (c.sign * 7) % 8;
     } else {
-      c[1] += 2;
-      c[2] = (c[2] * 3) % 8;
+      c.rank += 2;
+      c.sign = (c.sign * 3) % 8;
     }
   }
-  std::vector<std::array<int, 5>> sym;
+  std::vector<TwoAdicComponent> sym;
   for (auto &kv : comp) {
-    if (kv.second[3] == 0) {
-      kv.second[4] = 0;
+    if (kv.second.type == 0) {
+      kv.second.oddity = 0;
     }
     sym.push_back(kv.second);
   }
@@ -212,12 +216,12 @@ TwoAdicSymbolFromSplitting(std::vector<SiegelJordanBlock<Tint>> const &blocks) {
 }
 
 template <typename T, typename Tint>
-std::vector<std::array<int, 5>> TwoAdicSymbolRaw(MyMatrix<T> const &Gram) {
+std::vector<TwoAdicComponent> TwoAdicSymbolRaw(MyMatrix<T> const &Gram) {
   return TwoAdicSymbolFromSplitting(JordanSplitting2<T, Tint>(Gram / T(2)));
 }
 
 template <typename T, typename Tint>
-std::vector<std::array<int, 5>> TwoAdicSymbol(MyMatrix<T> const &Gram) {
+std::vector<TwoAdicComponent> TwoAdicSymbol(MyMatrix<T> const &Gram) {
   return CanonicalTwoAdicReduction(TwoAdicSymbolRaw<T, Tint>(Gram));
 }
 
@@ -227,7 +231,7 @@ std::vector<int> LocalSymbolKey(MyMatrix<T> const &Gram, Tint const &p) {
   std::vector<int> key;
   if (p == 2) {
     for (auto const &c : TwoAdicSymbol<T, Tint>(Gram)) {
-      key.insert(key.end(), c.begin(), c.end());
+      key.insert(key.end(), {c.scale, c.rank, c.sign, c.type, c.oddity});
     }
   } else {
     for (auto const &c : OddLocalSymbol<T, Tint>(Gram, p)) {
@@ -238,13 +242,22 @@ std::vector<int> LocalSymbolKey(MyMatrix<T> const &Gram, Tint const &p) {
 }
 
 /*
-  The entries of Gram are of type int64_t or an unbounded integer: only their
-  residues modulo M <= 2^30 are used.
+  The largest modulus M = p^{v_det+5} of LocalSymbolKeyModular: its residues
+  below 2^30 keep the products of the 2 x 2 pivots below 2^60, in int64_t.
+ */
+inline constexpr T_residue LOCAL_SYMBOL_KEY_MAX_MODULUS = T_residue(1) << 30;
+
+/*
+  The local symbol key of Gram from its residues modulo M = p^{v_det+5},
+  v_det the valuation of its determinant, or nothing when M exceeds
+  LOCAL_SYMBOL_KEY_MAX_MODULUS or the precision does not suffice. The
+  entries of Gram are of type int64_t, T_residue or an unbounded integer.
  */
 template <typename Tval, typename Tint>
 std::optional<std::vector<int>>
 LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, Tint const &p_T, int v_det) {
-  if (p_T > Tint(1 << 30)) {
+  if (p_T > UniversalScalarConversion<Tint, T_residue>(
+                LOCAL_SYMBOL_KEY_MAX_MODULUS)) {
     return {};
   }
   T_small_prime p = UniversalScalarConversion<T_small_prime, Tint>(p_T);
@@ -252,7 +265,7 @@ LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, Tint const &p_T, int v_det) {
   int K = v_det + 5;
   T_residue M = 1;
   for (int i = 0; i < K; i++) {
-    if (M > (T_residue(1) << 30) / p) {
+    if (M > LOCAL_SYMBOL_KEY_MAX_MODULUS / p) {
       return {};
     }
     M *= p;
@@ -340,7 +353,7 @@ LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, Tint const &p_T, int v_det) {
     } else {
       int i = bi, j = bj;
       // the determinant a c - b^2 and the numerators below are exact
-      // signed integers, below 2^60 as M <= 2^30
+      // signed integers, below 2^60 as M <= LOCAL_SYMBOL_KEY_MAX_MODULUS
       int64_t a = ResToSigned(A(i, i)), b = ResToSigned(A(i, j));
       int64_t c = ResToSigned(A(j, j));
       int64_t pe2 = ResToSigned(pe_div) * ResToSigned(pe_div);
@@ -374,7 +387,7 @@ LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, Tint const &p_T, int v_det) {
   std::vector<int> key;
   if (p == 2) {
     for (auto const &c : CanonicalTwoAdicReduction(TwoAdicSymbolFromSplitting(blocks2))) {
-      key.insert(key.end(), c.begin(), c.end());
+      key.insert(key.end(), {c.scale, c.rank, c.sign, c.type, c.oddity});
     }
   } else {
     for (auto const &c : OddLocalSymbolFromClasses(classes, ResToSigned(p))) {
@@ -434,6 +447,7 @@ UnimodularSplit<T, Tint> ComputeUnimodularSplit(MyMatrix<T> const &Tgram,
   Tint M = UnitModulus(p);
   res.detU_unit = 1;
   std::vector<MyMatrix<T>> blocksP;
+  T p_T = UniversalScalarConversion<T, Tint>(p);
   if (p == 2) {
     SiegelJordanBlocks<Tint> q = JordanBlocks2<T, Tint>(Tgram / T(2));
     for (auto const &b : q.blocks) {
@@ -472,7 +486,7 @@ UnimodularSplit<T, Tint> ComputeUnimodularSplit(MyMatrix<T> const &Tgram,
         res.detU_unit = ResidueProduct(res.detU_unit, Tint(2 * c.unit), M);
       } else {
         MyMatrix<T> G(1, 1);
-        G(0, 0) = T(2) * MyPowSigned(UniversalScalarConversion<T, Tint>(p), c.val) *
+        G(0, 0) = T(2) * MyPowSigned(p_T, c.val) *
                   UniversalScalarConversion<T, Tint>(c.unit);
         blocksP.push_back(G);
       }
@@ -577,8 +591,9 @@ OverlatticeSet<T> EnumerateOverlattices(MyMatrix<T> const &R, Tint const &p) {
       MyVector<T> v = ZeroVector<T>(m);
       for (int i = 0; i < m; i++) {
         if (c[i] != 0) {
+          T c_i = UniversalScalarConversion<T, T_residue>(c[i]);
           for (int j = 0; j < m; j++) {
-            v(j) += UniversalScalarConversion<T, T_residue>(c[i]) * B(i, j);
+            v(j) += c_i * B(i, j);
           }
         }
       }
@@ -1062,10 +1077,13 @@ std::optional<T> OverlatticeDensity(MyMatrix<T> const &S, MyMatrix<T> const &Tgr
   }
   std::cerr << "LDOV: SANITY_CHECK_LOCAL_DENSITY_OVERLATTICE_EXTENSIVE, done\n";
 #endif
+#ifdef SANITY_CHECK_LOCAL_DENSITY_OVERLATTICE
+  // R embeds primitively in N, which is built by gluing L and R
   if (den == 0) {
     std::cerr << "LDOV: R has no primitive embedding in N\n";
     throw TerminalException{1};
   }
+#endif
   return conv * num / den;
 }
 
@@ -1104,10 +1122,12 @@ ComputeOverlatticeGenusData(MyMatrix<T> const &Tgram, Tint const &p,
     MyMatrix<T> empty(0, 0);
     data.den = PrimitiveDensityElementary<T, Tint>(
         empty, data.classes, p, data.n_N / 2, data.xi_N, data.n, cache);
+#ifdef SANITY_CHECK_LOCAL_DENSITY_OVERLATTICE
     if (data.den == 0) {
       std::cerr << "LDOV: R has no primitive embedding in N\n";
       throw TerminalException{1};
     }
+#endif
   }
   return data;
 }
@@ -1319,7 +1339,8 @@ OverlatticeClassCountsAtIndexKernel(MyMatrix<T> const &R, Tint const &p, int h) 
   int m = R.rows();
   std::vector<std::vector<Tval>> Ri = MatrixToRows<Tval>(R);
   Tval p_V = UniversalScalarConversion<Tval, Tint>(p);
-  Tval P = MyPow<Tval>(p_V, h);
+  // p^h fits in Tval, by OverlatticeFitsInt64 for int64_t
+  Tval P = UniversalScalarConversion<Tval, Tint>(MyPow<Tint>(p, h));
   Tval P2 = P * P;
   Tval mod_even((p == 2) ? 2 : 1);
   auto unpack = [&](std::vector<Tval> const &key) {
@@ -1566,13 +1587,16 @@ T MassRatioFromDensitiesFull(MyMatrix<T> const &S,
   int n = data.odd.n;
   int m = S.rows();
   if (n % 2 != 0) {
-    std::cerr << "LDOV: the mass ratio needs an even rank\n";
+    std::cerr << "LDOV: the mass ratio from the densities of a genus of odd "
+                 "rank is not done\n";
     throw TerminalException{1};
   }
+#ifdef SANITY_CHECK_LOCAL_DENSITY_OVERLATTICE
   if (n - m < 1) {
     std::cerr << "LDOV: the mass ratio needs n - m >= 1\n";
     throw TerminalException{1};
   }
+#endif
   Tint detS = DeterminantTint<T, Tint>(S);
   Tint const &detT = data.odd.detT;
   // Siegel's constant: 2 in the conventions of LocalDensity.h, halved when

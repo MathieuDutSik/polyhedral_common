@@ -6,6 +6,7 @@
 #include "PolynomialUtilities.h"
 #include "Basic_random.h"
 #include "PrimeDecomposition.h"
+#include "FieldGram.h"
 #include <vector>
 // clang-format on
 
@@ -27,31 +28,38 @@
   v_i, v_j), theta being any generator of K.
  */
 template <typename T>
-inline std::vector<std::vector<ElemE<T>>>
+inline FieldGram<T>
 LocalOKGramFromVectors(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
                        std::vector<MyVector<T>> const &chosen) {
   int r = B.rows();
   int deg = static_cast<int>(lg.f.size()) - 1;
   int m = static_cast<int>(chosen.size());
-  std::vector<MyMatrix<T>> Spow{IdentityMat<T>(r)};
-  for (int t = 1; t < deg; t++) {
-    Spow.push_back(Spow.back() * lg.S);
-  }
+  std::vector<MyMatrix<T>> Spow = LocalGeneratorPowers(lg, r, deg);
   using Tint = typename underlying_z_ring<T>::ring_type;
   MyMatrix<T> Tm = UniversalMatrixConversion<T, Tint>(PowerTraceMatrix(lg.f));
   MyMatrix<T> Tinv = Inverse(Tm);
-  std::vector<std::vector<ElemE<T>>> H(m, std::vector<ElemE<T>>(m));
+  // the theta^t v_i and the B v_j
+  std::vector<std::vector<MyVector<T>>> Sv(m);
+  std::vector<MyVector<T>> Bv;
+  for (int i = 0; i < m; i++) {
+    for (int t = 0; t < deg; t++) {
+      Sv[i].push_back(Spow[t].transpose() * chosen[i]);
+    }
+    Bv.push_back(B * chosen[i]);
+  }
+  FieldGram<T> H;
+  H.n = static_cast<size_t>(m);
+  H.entries.resize(H.n * H.n);
   for (int i = 0; i < m; i++) {
     for (int j = 0; j < m; j++) {
       ElemE<T> val(deg, T(0));
       for (int t = 0; t < deg; t++) {
-        MyVector<T> w = Spow[t].transpose() * chosen[i];
-        T bt = w.dot(B * chosen[j]);
+        T bt = Sv[i][t].dot(Bv[j]);
         for (int s2 = 0; s2 < deg; s2++) {
           val[s2] += bt * Tinv(t, s2);
         }
       }
-      H[i][j] = val;
+      H(i, j) = val;
     }
   }
   return H;
@@ -128,7 +136,7 @@ LocalModuleBasis(std::vector<MyMatrix<T>> const &ListA, int m,
  */
 template <typename T> struct LocalOKBasisGram {
   std::vector<MyVector<T>> basis;
-  std::vector<std::vector<ElemE<T>>> H;
+  FieldGram<T> H;
 };
 
 template <typename T>
@@ -137,19 +145,15 @@ LocalOKGramBasis(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
                  typename underlying_z_ring<T>::ring_type const &q) {
   int r = B.rows();
   int deg = static_cast<int>(lg.f.size()) - 1;
-  std::vector<MyMatrix<T>> Spow{IdentityMat<T>(r)};
-  for (int t = 1; t < deg; t++) {
-    Spow.push_back(Spow.back() * lg.S);
-  }
   using Tint = typename underlying_z_ring<T>::ring_type;
   std::vector<MyVector<T>> chosen =
-      LocalModuleBasis(Spow, r / deg, UniversalScalarConversion<T_small_prime, Tint>(q));
-  std::vector<std::vector<ElemE<T>>> H = LocalOKGramFromVectors(B, lg, chosen);
+      LocalModuleBasis(LocalGeneratorPowers(lg, r, deg), r / deg, UniversalScalarConversion<T_small_prime, Tint>(q));
+  FieldGram<T> H = LocalOKGramFromVectors(B, lg, chosen);
   return {std::move(chosen), std::move(H)};
 }
 
 template <typename T>
-inline std::vector<std::vector<ElemE<T>>>
+inline FieldGram<T>
 LocalOKGram(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
             typename underlying_z_ring<T>::ring_type const &q) {
   return LocalOKGramBasis(B, lg, q).H;

@@ -142,13 +142,14 @@ template <typename Tint> struct PrimeIdeal {
   uint64_t q() const { return F.q; }
 };
 
+// sum_k c_k res(e_k), the c_k the residues modulo ell of the coordinates
 template <typename Tint>
-FqElt PrimeIdealResidue(PrimeIdeal<Tint> const &P, MyVector<Tint> const &a) {
+FqElt PrimeIdealResidueOfCoordinates(PrimeIdeal<Tint> const &P,
+                                     std::vector<int64_t> const &l_c) {
   FqElt res = FqZero();
-  for (int k = 0; k < a.size(); k++) {
-    int64_t c = order_residue(a(k), ResToSigned(P.F.p));
-    if (c != 0) {
-      FqElt term = FqMul(P.F, FqFromCoeffs(P.F, std::vector<int64_t>{c}),
+  for (size_t k = 0; k < l_c.size(); k++) {
+    if (l_c[k] != 0) {
+      FqElt term = FqMul(P.F, FqFromCoeffs(P.F, std::vector<int64_t>{l_c[k]}),
                          P.res_basis[k]);
       res = FqAdd(P.F, res, term);
     }
@@ -156,19 +157,23 @@ FqElt PrimeIdealResidue(PrimeIdeal<Tint> const &P, MyVector<Tint> const &a) {
   return res;
 }
 
+template <typename Tint>
+FqElt PrimeIdealResidue(PrimeIdeal<Tint> const &P, MyVector<Tint> const &a) {
+  std::vector<int64_t> l_c;
+  for (int k = 0; k < a.size(); k++) {
+    l_c.push_back(order_residue(a(k), ResToSigned(P.F.p)));
+  }
+  return PrimeIdealResidueOfCoordinates(P, l_c);
+}
+
 // The residue of an element of E with denominators prime to ell.
 template <typename T, typename Tint>
 FqElt PrimeIdealResidueRat(PrimeIdeal<Tint> const &P, MyVector<T> const &a) {
-  FqElt res = FqZero();
+  std::vector<int64_t> l_c;
   for (int k = 0; k < a.size(); k++) {
-    int64_t c = order_residue_rat(a(k), ResToSigned(P.F.p));
-    if (c != 0) {
-      FqElt term = FqMul(P.F, FqFromCoeffs(P.F, std::vector<int64_t>{c}),
-                         P.res_basis[k]);
-      res = FqAdd(P.F, res, term);
-    }
+    l_c.push_back(order_residue_rat(a(k), ResToSigned(P.F.p)));
   }
-  return res;
+  return PrimeIdealResidueOfCoordinates(P, l_c);
 }
 
 /*
@@ -226,6 +231,51 @@ std::optional<MyVector<Tint>> FirstSmallRowCombination(MyMatrix<Tint> const &B,
 }
 
 /*
+  The bound on the sum of the absolute values of the coefficients in the
+  searches of FirstSmallRowCombination that cannot fail (a uniformizer, an
+  element outside finitely many primes): a safety net, the elements sought
+  having a positive density, so that a small sum is reached quickly.
+ */
+inline constexpr int PRIME_IDEAL_MAX_COMBINATION_SUM = 1000;
+
+/*
+  The Z-lattice spanned by the rows of Ker (integral, d columns) and by ell
+  Z^d: the preimage in Z^d of the subspace of F_ell^d spanned by Ker.
+ */
+template <typename Tint>
+MyMatrix<Tint> LatticeOfRowsModEll(MyMatrix<Tint> const &Ker,
+                                   Tint const &ell) {
+  int d = Ker.cols();
+  MyMatrix<Tint> Gen = ZeroMatrix<Tint>(Ker.rows() + d, d);
+  Gen.topRows(Ker.rows()) = Ker;
+  for (int a = 0; a < d; a++) {
+    Gen(Ker.rows() + a, a) = ell;
+  }
+  return GetZbasis(Gen);
+}
+
+/*
+  The Z-basis of the product of the ideals of Z-bases A and B (rows on e):
+  the products of their basis elements.
+ */
+template <typename T, typename Tint>
+MyMatrix<Tint> OrderIdealProduct(NumberFieldOrder<T, Tint> const &ord,
+                                 MyMatrix<Tint> const &A,
+                                 MyMatrix<Tint> const &B) {
+  int d = ord.deg;
+  MyMatrix<Tint> Gen(A.rows() * B.rows(), d);
+  for (int i = 0; i < A.rows(); i++) {
+    for (int j = 0; j < B.rows(); j++) {
+      MyVector<Tint> pr = ord.product(GetMatrixRow(A, i), GetMatrixRow(B, j));
+      for (int c = 0; c < d; c++) {
+        Gen(i * B.rows() + j, c) = pr(c);
+      }
+    }
+  }
+  return GetZbasis(Gen);
+}
+
+/*
   An element of the Z-lattice of the rows of B (the ideal P, or P cap K_0)
   of valuation 1 at P and outside the primes of l_other (the other primes
   above ell), by FirstSmallRowCombination.
@@ -246,7 +296,8 @@ PrimeIdealFindUniformizer(MyMatrix<Tint> const &B, PrimeIdeal<Tint> const &P,
     return true;
   };
   std::optional<MyVector<Tint>> opt =
-      FirstSmallRowCombination(B, is_uniformizer, 1000);
+      FirstSmallRowCombination(B, is_uniformizer,
+                               PRIME_IDEAL_MAX_COMBINATION_SUM);
 #ifdef SANITY_CHECK_PRIME_IDEAL
   if (!opt) {
     std::cerr << "PRIMEIDEAL: no uniformizer found at " << P.name << "\n";
@@ -304,22 +355,11 @@ PrimeIdealUniformizer(std::vector<PrimeIdeal<Tint>> const &l_prime,
 template <typename T, typename Tint>
 MyMatrix<Tint> const &PrimeIdealPowerBasis(NumberFieldOrder<T, Tint> const &ord,
                                            PrimeIdeal<Tint> const &P, int k) {
-  int d = ord.deg;
   if (P.powers.empty()) {
     P.powers.push_back(P.ideal);
   }
   while (static_cast<int>(P.powers.size()) < k) {
-    MyMatrix<Tint> const &A = P.powers.back();
-    MyMatrix<Tint> Gen(A.rows() * P.ideal.rows(), d);
-    for (int i = 0; i < A.rows(); i++) {
-      for (int j = 0; j < P.ideal.rows(); j++) {
-        MyVector<Tint> pr = ord.product(GetMatrixRow(A, i), GetMatrixRow(P.ideal, j));
-        for (int c = 0; c < d; c++) {
-          Gen(i * P.ideal.rows() + j, c) = pr(c);
-        }
-      }
-    }
-    P.powers.push_back(GetZbasis(Gen));
+    P.powers.push_back(OrderIdealProduct(ord, P.powers.back(), P.ideal));
   }
   return P.powers[k - 1];
 }
@@ -360,7 +400,7 @@ int PrimeIdealVal(NumberFieldOrder<T, Tint> const &ord, PrimeIdeal<Tint> const &
                  MyVector<T> const &a) {
   int d = ord.deg;
   if (IsZeroVector(a)) {
-    return 1 << 28;
+    return VALUATION_OF_ZERO;
   }
   Tint const &ell_T = P.ell;
   Tint den(1);
@@ -368,9 +408,10 @@ int PrimeIdealVal(NumberFieldOrder<T, Tint> const &ord, PrimeIdeal<Tint> const &
     den = LCMpair(den, GetDenominator_z(a(k)));
   }
   // a = num / den: v_P(a) = v_P(num) - e v_ell(den)
+  T den_T = UniversalScalarConversion<T, Tint>(den);
   MyVector<Tint> num(d);
   for (int k = 0; k < d; k++) {
-    num(k) = UniversalScalarConversion<Tint, T>(a(k) * UniversalScalarConversion<T, Tint>(den));
+    num(k) = UniversalScalarConversion<Tint, T>(a(k) * den_T);
   }
   int val = 0;
   while (den % ell_T == 0) {
@@ -480,10 +521,7 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
   auto primary_idempotent = [&](ModVector const &eps, ModVector const &z,
                                 PolyQ const &mu, PolyQ const &g,
                                 int mult) -> ModVector {
-    PolyQ gk(ell_u, {1});
-    for (int i = 0; i < mult; i++) {
-      gk = gk * g;
-    }
+    PolyQ gk = PolyPowQ(g, mult);
     PolyQ rest = mu / gk;
     PolyQ u = rest * PolyInverseModQ(rest % gk, gk);
     return A.product(eps, A.poly_at(u, z));
@@ -522,11 +560,7 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
     P.z = z_lift;
     // eps R, then the residues: a eps = sum_k c_k z^k eps + (eps R)
     std::vector<ModVector> eps_rad;
-    for (int i = 0; i < Rad.rows(); i++) {
-      ModVector r(d);
-      for (int a = 0; a < d; a++) {
-        r[a] = ResModOf(Rad(i, a), ell_u);
-      }
+    for (auto const &r : rad_rows) {
       eps_rad.push_back(A.product(eps, r));
     }
     std::vector<ModVector> zk_eps;
@@ -576,35 +610,17 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
     }
     MyMatrix<Tint> Ker =
         NullspaceMatMod(RowsToMatrix<Tint>(res_rows, P.f), ell);
-    MyMatrix<Tint> Gen(Ker.rows() + d, d);
-    for (int i = 0; i < Ker.rows(); i++) {
-      for (int a = 0; a < d; a++) {
-        Gen(i, a) = Ker(i, a);
-      }
-    }
-    for (int a = 0; a < d; a++) {
-      for (int b = 0; b < d; b++) {
-        Gen(Ker.rows() + a, b) = (a == b) ? ell : Tint(0);
-      }
-    }
-    P.ideal = GetZbasis(Gen);
-    MyMatrix<Tint> Gen2(d * d, d);
-    for (int i = 0; i < d; i++) {
-      for (int j = 0; j < d; j++) {
-        MyVector<Tint> pr = ord.product(GetMatrixRow(P.ideal, i),
-                                        GetMatrixRow(P.ideal, j));
-        for (int a = 0; a < d; a++) {
-          Gen2(i * d + j, a) = pr(a);
-        }
-      }
-    }
-    P.ideal_sq = GetZbasis(Gen2);
+    P.ideal = LatticeOfRowsModEll(Ker, ell);
+    P.ideal_sq = OrderIdealProduct(ord, P.ideal, P.ideal);
     return P;
   };
   std::vector<PrimeIdeal<Tint>> l_prime;
+  // the number of candidates z tried: by a single z, then block by block
+  // (most z generate, so this is a safety net)
+  int const max_iter = 1000;
   // First, one generator z of A / R: distinct irreducible factors of total
   // degree dim A / R in its minimal polynomial, one per prime.
-  for (int iter = 0; iter < 1000 && l_prime.empty(); iter++) {
+  for (int iter = 0; iter < max_iter && l_prime.empty(); iter++) {
     ModVector z = next_z();
     PolyQ mu = min_poly(A.one(), z);
     std::vector<std::pair<PolyQ, int>> fac = FactorModQWithMultiplicity(mu);
@@ -628,7 +644,7 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
   if (l_prime.empty()) {
     std::vector<ModVector> open{A.one()};
     std::vector<std::tuple<ModVector, ModVector, PolyQ>> done;
-    for (int iter = 0; iter < 1000 && !open.empty(); iter++) {
+    for (int iter = 0; iter < max_iter && !open.empty(); iter++) {
       ModVector z = next_z();
       std::vector<ModVector> next_open;
       for (auto const &eps : open) {

@@ -38,7 +38,7 @@ MyMatrix<psys::T> read_rational_matrix(std::string const &file) {
   return M;
 }
 
-using Level = RingElementName;
+using Level = RingElementName<psys::Tint>;
 
 }  // namespace
 
@@ -60,10 +60,10 @@ int main(int argc, char *argv[]) {
     std::string file_hecke = argv[2];
     int eDimMax = ParseScalar<int>(argv[3]);
     std::vector<std::string> l_sub = STRING_Split(argv[4], ",");
-    std::vector<Level> l_level = parse_ring_elements(argv[5]);
-    std::vector<int64_t> l_prime;
+    std::vector<Level> l_level = parse_ring_elements<psys::Tint>(argv[5]);
+    std::vector<psys::Tint> l_prime;
     for (auto &str : STRING_Split(argv[6], ",")) {
-      l_prime.push_back(ParseScalar<int64_t>(str));
+      l_prime.push_back(ParseScalar<psys::Tint>(str));
     }
     std::string prefix = argv[7];
     std::ostream &os = std::cerr;
@@ -136,15 +136,22 @@ int main(int argc, char *argv[]) {
       for (auto &N : l_level) {
         FiniteIndexSubgroup<psys::Tint> gamma{};
         gamma.type = sub;
-        gamma.N = psys::Tint(static_cast<long>(N.a));
+        gamma.N = N.a;
         gamma.n = ring.n();
         if (ring.d == 2) {
-          gamma.set_field_ideal(ring.m, ring.s, ring.p, {{N.a, N.b}});
+          // the ideal arithmetic of FiniteIndexSubgroup is in machine
+          // integers (checked conversions)
+          gamma.set_field_ideal(ring.m, UniversalScalarConversion<int64_t, psys::Tint>(ring.s),
+                                UniversalScalarConversion<int64_t, psys::Tint>(ring.p),
+                                {{UniversalScalarConversion<int64_t, psys::Tint>(N.a),
+                                  UniversalScalarConversion<int64_t, psys::Tint>(N.b)}});
         } else if (N.b != 0) {
           std::cerr << "PROJ_HeckeOperators: a level a+bw needs a ring of integers\n";
           throw TerminalException{1};
         }
-        for (auto &prime : l_prime) {
+        for (auto &prime_T : l_prime) {
+          // the homology modulo the prime is computed in machine integers
+          int64_t prime = UniversalScalarConversion<int64_t, psys::Tint>(prime_T);
           HeckeHomologyResult<psys::T> result =
               compute_hecke_homology(psys::ProjectiveComplexView{cx}, hcm, gamma, true, false, false, prime, os);
           std::string file = prefix + "_" + sub + "_" + N.name + ".g";

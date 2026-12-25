@@ -11,9 +11,11 @@
 #include "ScalarPolynomialModQ.h"
 #include "MAT_MatrixModPrime.h"
 #include "MassCyclotomicHermitian.h"
+#include "MatrixUtilities.h"
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -111,7 +113,7 @@ AbelianJordanAtPrime(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
     delta = vv / (m * f_res);
   }
   return JordanFromIdempotent(B, E, Pi, f_res, ap.e, delta, ap.type, ap.f_K, q,
-                              4 * (vdet + vdiscf) + 8);
+                              JordanLengthBound(vdet + vdiscf));
 }
 
 /*
@@ -124,7 +126,7 @@ AbelianJordanAtPrime(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
 // basis: the vectors of X spanning eps_P X over O_{E_P}, at a common index
 // divisor (PrimeLocalGenerators); otherwise those of LocalOKGram.
 template <typename T>
-inline std::vector<std::vector<ElemE<T>>>
+inline FieldGram<T>
 AbelianLocalHermitianGram(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
                           PrimeIdealLocal<T> const &P,
                           std::vector<MyVector<T>> const *basis) {
@@ -138,8 +140,7 @@ inline T AbelianLocalFactorRamified(MyMatrix<T> const &B,
                                     PrimeIdealLocal<T> &ap,
                                     std::vector<MyVector<T>> const *basis) {
   using Tint = typename underlying_z_ring<T>::ring_type;
-  std::vector<std::vector<ElemE<T>>> H =
-      AbelianLocalHermitianGram(B, lg, ap, basis);
+  FieldGram<T> H = AbelianLocalHermitianGram(B, lg, ap, basis);
   NumberField<T> const &K = ap.K;
   T qK = MyPow<T>(UniversalScalarConversion<T, Tint>(ap.ell), ap.f_K);
   // pi = g(theta), and pi pi-bar
@@ -167,8 +168,7 @@ inline T AbelianLocalFactorDyadic(MyMatrix<T> const &B,
                                   LocalGenerator<T> const &lg,
                                   PrimeIdealLocal<T> &ap, int d,
                                   std::vector<MyVector<T>> const *basis) {
-  std::vector<std::vector<ElemE<T>>> H =
-      AbelianLocalHermitianGram(B, lg, ap, basis);
+  FieldGram<T> H = AbelianLocalHermitianGram(B, lg, ap, basis);
   GenericDyadic<T> C;
   C.K = ap.K;
   C.val = [&ap](ElemE<T> const &x) -> int { return LocalVal(x, ap); };
@@ -235,42 +235,18 @@ PrimeIdempotentsByRefinement(MyMatrix<T> const &B,
   int vdet = RationalValuation(DeterminantMat(B), q);
   int N = vdet + 6;
   Tint Q = MyPow<Tint>(q, N);
-  Tint const &qz = q;
   T_small_prime q_u = UniversalScalarConversion<T_small_prime, Tint>(q);
-  auto reduce_mod = [&](MyMatrix<T> M, Tint const &mod) {
-    for (int i = 0; i < M.rows(); i++) {
-      for (int j = 0; j < M.cols(); j++) {
-        Tint num = GetNumerator_z(M(i, j)), den = GetDenominator_z(M(i, j));
-        Tint inv = mod_inv(ResInt(den, mod), mod);
-        Tint prod = num * inv;
-        Tint v = ResInt(prod, mod);
-        M(i, j) = UniversalScalarConversion<T, Tint>(v);
-      }
-    }
-    return M;
-  };
   auto lift_idempotent = [&](MyMatrix<T> E) {
     for (int it = 0; it < 64; it++) {
       MyMatrix<T> E2 = E * E;
       MyMatrix<T> En =
-          reduce_mod(MyMatrix<T>(E2 * T(3) - E2 * E * T(2)), Q);
+          MatrixResiduesModInteger(MyMatrix<T>(E2 * T(3) - E2 * E * T(2)), Q);
       if (En == E) {
         break;
       }
       E = En;
     }
     return E;
-  };
-  auto is_zero_mod_q = [&](MyMatrix<T> const &M) -> bool {
-    MyMatrix<T> R = reduce_mod(M, qz);
-    for (int i = 0; i < R.rows(); i++) {
-      for (int j = 0; j < R.cols(); j++) {
-        if (R(i, j) != 0) {
-          return false;
-        }
-      }
-    }
-    return true;
   };
   std::vector<MyMatrix<T>> idem{IdentityMat<T>(r)};
   for (int i0 = 0; i0 < deg && idem.size() < static_cast<size_t>(n_primes); i0++) {
@@ -297,16 +273,13 @@ PrimeIdempotentsByRefinement(MyMatrix<T> const &B,
       std::vector<MyMatrix<T>> next;
       for (auto const &eps : idem) {
         for (auto const &[g, mult] : fac) {
-          PolyQ P(g.q, {1});
-          for (int k = 0; k < mult; k++) {
-            P = P * g;
-          }
+          PolyQ P = PolyPowQ(g, mult);
           PolyQ Qp = fq / P;
           PolyQ e0 = Qp * PolyInverseModQ(Qp, P);
           MyMatrix<T> Eg = lift_idempotent(
-              reduce_mod(PolyOfMatrixQ(e0, S), Q));
-          MyMatrix<T> prod = reduce_mod(MyMatrix<T>(eps * Eg), Q);
-          if (!is_zero_mod_q(prod)) {
+              MatrixResiduesModInteger(PolyOfMatrixQ(e0, S), Q));
+          MyMatrix<T> prod = MatrixResiduesModInteger(MyMatrix<T>(eps * Eg), Q);
+          if (!IsZeroMatrixModInteger(prod, q)) {
             next.push_back(lift_idempotent(prod));
           }
         }
@@ -335,30 +308,6 @@ UnramifiedFactorsByIdempotents(MyMatrix<T> const &B,
   int vdet = RationalValuation(DeterminantMat(B), q);
   int N = vdet + 6;
   Tint Q = MyPow<Tint>(q, N);
-  Tint const &qz = q;
-  auto reduce_mod = [&](MyMatrix<T> M, Tint const &mod) {
-    for (int i = 0; i < M.rows(); i++) {
-      for (int j = 0; j < M.cols(); j++) {
-        Tint num = GetNumerator_z(M(i, j)), den = GetDenominator_z(M(i, j));
-        Tint inv = mod_inv(ResInt(den, mod), mod);
-        Tint prod = num * inv;
-        Tint v = ResInt(prod, mod);
-        M(i, j) = UniversalScalarConversion<T, Tint>(v);
-      }
-    }
-    return M;
-  };
-  auto is_zero_mod_q = [&](MyMatrix<T> const &M) -> bool {
-    MyMatrix<T> R = reduce_mod(M, qz);
-    for (int i = 0; i < R.rows(); i++) {
-      for (int j = 0; j < R.cols(); j++) {
-        if (R(i, j) != 0) {
-          return false;
-        }
-      }
-    }
-    return true;
-  };
   std::vector<MyMatrix<T>> idem =
       PrimeIdempotentsByRefinement(B, Omega, q, dE.g);
   if (idem.size() != static_cast<size_t>(dE.g)) {
@@ -368,9 +317,10 @@ UnramifiedFactorsByIdempotents(MyMatrix<T> const &B,
   MyMatrix<T> Binv = Inverse(B);
   std::vector<int> conj_of(idem.size(), -1);
   for (size_t i = 0; i < idem.size(); i++) {
-    MyMatrix<T> Es = reduce_mod((Binv * idem[i] * B).transpose(), Q);
+    MyMatrix<T> Es = MatrixResiduesModInteger(
+        MyMatrix<T>((Binv * idem[i] * B).transpose()), Q);
     for (size_t j = 0; j < idem.size(); j++) {
-      if (is_zero_mod_q(MyMatrix<T>(Es - idem[j]))) {
+      if (IsZeroMatrixModInteger(MyMatrix<T>(Es - idem[j]), q)) {
         conj_of[i] = static_cast<int>(j);
       }
     }
@@ -389,11 +339,11 @@ UnramifiedFactorsByIdempotents(MyMatrix<T> const &B,
     size_t j = static_cast<size_t>(conj_of[i]);
     done.insert(i);
     done.insert(j);
-    int f_res = static_cast<int>(dE.f);
+    int f_res = dE.f;
     PrimeTypeData pt = PrimeTypeOverK0(j == i, false, f_res);
     res *= HermitianLocalFactorUnramified<T>(
         JordanFromIdempotent(B, idem[i], Pi, f_res, 1, 0, pt.type, pt.f_K, q,
-                             4 * vdet + 8),
+                             JordanLengthBound(vdet)),
         q);
   }
   return res;
@@ -434,8 +384,14 @@ HermitianMassAbelianLattice(MyMatrix<T> const &B,
   DirichletGroup G = ComputeDirichletGroup(F.n);
   std::vector<std::vector<int64_t>> XK = FieldCharacters(G, F.H, true);
   std::vector<std::vector<int64_t>> XE = FieldCharacters(G, F.H, false);
-  for (Tint const &q_T : primes) {
-    Tint const &q = q_T;
+  // d = v_p(d(E / K)) at the primes over 2, all ramified over K: v_2
+  // |disc E| - 2 v_2 |disc K| = g f_K d, g the number of primes over 2
+  auto dyadic_different_exponent = [&](int g_primes, int f_K) -> int {
+    int vE = DiscriminantValuationCharacters(G, XE, 2);
+    int vK = DiscriminantValuationCharacters(G, XK, 2);
+    return (vE - 2 * vK) / (g_primes * f_K);
+  };
+  for (Tint const &q : primes) {
     std::optional<LocalGenerator<T>> lg = FindLocalGenerator(B, Omega, q);
     if (!lg) {
       // a common index divisor
@@ -465,11 +421,9 @@ HermitianMassAbelianLattice(MyMatrix<T> const &B,
       for (auto const &pg : *pgs) {
         PrimeIdealLocal<T> ap = MakePrimeIdealLocal(pg.lg, pg.g, pg.e, q);
         ap.type = PrimeIdealType::Ramified;
-        ap.f_K = static_cast<int>(dK.f);
+        ap.f_K = dK.f;
         if (q == 2) {
-          int vE = DiscriminantValuationCharacters(G, XE, 2);
-          int vK = DiscriminantValuationCharacters(G, XK, 2);
-          int dexp = (vE - 2 * vK) / (static_cast<int>(dE.g) * ap.f_K);
+          int dexp = dyadic_different_exponent(dE.g, ap.f_K);
           res *= AbelianLocalFactorDyadic(B, pg.lg, ap, dexp, &pg.basis);
         } else {
           res *= AbelianLocalFactorRamified(B, pg.lg, ap, &pg.basis);
@@ -490,12 +444,8 @@ HermitianMassAbelianLattice(MyMatrix<T> const &B,
       done.insert(aps[i].conj_index);
       if (aps[i].type == PrimeIdealType::Ramified) {
         if (q == 2) {
-          // d = v_p(d(E / K)): the g primes over 2 are all ramified over
-          // K, so v_2 |disc E| - 2 v_2 |disc K| = g f_K d
-          int vE = DiscriminantValuationCharacters(G, XE, 2);
-          int vK = DiscriminantValuationCharacters(G, XK, 2);
-          int g_primes = static_cast<int>(aps.size());
-          int dexp = (vE - 2 * vK) / (g_primes * aps[i].f_K);
+          int dexp = dyadic_different_exponent(static_cast<int>(aps.size()),
+                                               aps[i].f_K);
           res *= AbelianLocalFactorDyadic<T>(B, *lg, aps[i], dexp, nullptr);
         } else {
           res *= AbelianLocalFactorRamified<T>(B, *lg, aps[i], nullptr);

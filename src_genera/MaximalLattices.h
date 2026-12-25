@@ -73,7 +73,8 @@ std::vector<MyMatrix<T>> SelfAdjointCommutantBasis(GroupLattice<T> const &M) {
   return UnflattenMatrices(IntegralSpaceSaturation(Sol), n);
 }
 
-// The same for the order Z rho(G) spanned by the elements of G on M.
+// A maximal order at p containing the order Z rho(G) spanned by the
+// elements of G on M (MaximalOrderOfSpanAt, max_elt its bound).
 template <typename T, typename Tint>
 std::optional<MaximalOrderData<T, Tint>>
 MaximalOrderAt(GroupLattice<T> const &M, Tint const &p, size_t max_elt) {
@@ -82,7 +83,7 @@ MaximalOrderAt(GroupLattice<T> const &M, Tint const &p, size_t max_elt) {
     ListP.push_back(g.transpose());
   }
   std::vector<MyMatrix<T>> elts;
-  for (auto const &x : GroupElementsAndInverses(ListP).first) {
+  for (auto const &x : GroupElementsAndInverses(ListP).elements) {
     elts.push_back(x.transpose());
   }
   return MaximalOrderOfSpanAt<T, Tint>(elts, p, max_elt);
@@ -113,15 +114,15 @@ bool MaximalLatticesUniqueAt(GroupLattice<T> const &M, Tint const &p) {
       }
     }
   }
-  int d = static_cast<int>(C.size());
-  if (static_cast<int>(SelfAdjointCommutantBasis<T, Tint>(M).size()) == d) {
+  size_t d = C.size();
+  if (SelfAdjointCommutantBasis<T, Tint>(M).size() == d) {
     return false;
   }
   // O_K (Round 2), and its self-adjoint part O_{K^+}
-  std::vector<MyMatrix<T>> OK = CommutativeMaximalOrder<T, Tint>(C, n);
+  std::vector<MyMatrix<T>> OK = CommutativeMaximalOrder<T, Tint>(C);
   MyMatrix<T> const &A = M.gram;
   MyMatrix<T> Ainv = Inverse(A);
-  T nd = UniversalScalarConversion<T, int>(n / d);
+  T nd(n / static_cast<int>(d));
   // Tr_{K/Q}(x y), the trace on M_n divided by n / d
   auto trace_form = [&](std::vector<MyMatrix<T>> const &B) -> MyMatrix<T> {
     return TraceGramMatrix(B, nd);
@@ -132,15 +133,8 @@ bool MaximalLatticesUniqueAt(GroupLattice<T> const &M, Tint const &p) {
   }
   MyMatrix<Tint> Eq = UniversalMatrixConversion<Tint, T>(
       RemoveFractionMatrix(FlattenMatrices(diffs)));
-  MyMatrix<Tint> U = NullspaceIntMat(Eq);
-  std::vector<MyMatrix<T>> OK0;
-  for (int i = 0; i < U.rows(); i++) {
-    MyMatrix<T> y = ZeroMatrix<T>(n, n);
-    for (int j = 0; j < U.cols(); j++) {
-      y += UniversalScalarConversion<T, Tint>(U(i, j)) * OK[j];
-    }
-    OK0.push_back(y);
-  }
+  MyMatrix<T> U = UniversalMatrixConversion<T, Tint>(NullspaceIntMat(Eq));
+  std::vector<MyMatrix<T>> OK0 = CombinationsOfBasis(U, OK);
   Tint two(2);
   int vK = RationalValuation<T, Tint>(T_abs(DeterminantMat(trace_form(OK))),
                                       two);
@@ -180,18 +174,8 @@ GroupLattice<T> UpToMaximalLattice(GroupLattice<T> const &L,
     Gen = Concatenate(Gen, MyMatrix<T>(LL.gens[k].transpose()));
   }
   LL = GroupLatticeOfRows(LL, Gen);
-  T p_T = UniversalScalarConversion<T, Tint>(p);
-  T scale(1);
-  for (int e = 0; e < 2 * order.a; e++) {
-    scale *= p_T;
-  }
-  T den(1);
-  for (int i = 0; i < nL; i++) {
-    for (int j = 0; j < nL; j++) {
-      den = LCMpair(den, GetDenominator(LL.gram(i, j)));
-    }
-  }
-  Tint den_i = UniversalScalarConversion<Tint, T>(den);
+  T scale = MyPow<T>(UniversalScalarConversion<T, Tint>(p), 2 * order.a);
+  Tint den_i = UniversalScalarConversion<Tint, T>(MatrixDenominator(LL.gram));
   while (ResInt(den_i, p) == 0) {
     den_i /= p;
   }

@@ -11,6 +11,7 @@
 #include "QuadraticGenera.h"
 #include "QuadraticGenusSeed.h"
 #include "OrderLatticeNeighbor.h"
+#include "parsing.h"
 #include <algorithm>
 #include <chrono>
 #include <fstream>
@@ -118,6 +119,11 @@ void PrintUsage() {
 template <typename T, typename Tint>
 void ProcessLabels(std::string const &file) {
   std::ifstream is(file);
+  if (!is.good()) {
+    std::cerr << "GENUS_GenusSymbols labels: the file " << file
+              << " cannot be read\n";
+    throw TerminalException{1};
+  }
   std::string line;
   int n_ok = 0, n_fail = 0;
   while (std::getline(is, line)) {
@@ -126,14 +132,24 @@ void ProcessLabels(std::string const &file) {
     }
     std::istringstream ls(line);
     std::string label;
-    int n;
+    int n = 0;
     ls >> label >> n;
+    if (!ls || n < 1) {
+      std::cerr << "GENUS_GenusSymbols labels: the line \"" << line
+                << "\" does not start with a label and a rank\n";
+      throw TerminalException{1};
+    }
     MyMatrix<T> G(n, n);
     for (int i = 0; i < n; i++) {
       for (int j = i; j < n; j++) {
         ls >> G(i, j);
         G(j, i) = G(i, j);
       }
+    }
+    if (!ls) {
+      std::cerr << "GENUS_GenusSymbols labels: the line \"" << line
+                << "\" has fewer than " << n * (n + 1) / 2 << " entries\n";
+      throw TerminalException{1};
     }
     auto start = std::chrono::steady_clock::now();
     std::string stage = "parse";
@@ -153,7 +169,7 @@ void ProcessLabels(std::string const &file) {
         throw TerminalException{1};
       }
       stage = "representative";
-      MyMatrix<T> R = GenusSymbolRepresentative<T, Tint>(s, std::cerr);
+      (void)GenusSymbolRepresentative<T, Tint>(s, std::cerr);
       std::cout << "OK " << label << " " << elapsed() << "\n";
       n_ok++;
     } catch (TerminalException const &e) {
@@ -270,7 +286,7 @@ bool ProcessLocalGenera(std::string const &str_poly, std::string const &str_p,
   std::vector<std::string> l_poly = STRING_Split(str_poly, ",");
   NumberFieldOrder<T, Tint> ord =
       TotallyRealOrderOfPolynomial<T, Tint>(l_poly, name);
-  Tint p = ParseScalar<Tint>(str_p);
+  Tint p = ParseCheckedScalar<Tint>(str_p, name + ": p");
   if (p < 2 || !IsPrime(p)) {
     std::cerr << name << ": " << p << " is not a prime\n";
     throw TerminalException{1};
@@ -279,12 +295,8 @@ bool ProcessLocalGenera(std::string const &str_poly, std::string const &str_p,
     std::cerr << name << ": needs m >= 1, dv >= 0 and max_scale >= 0\n";
     throw TerminalException{1};
   }
-  int d = ord.deg;
   // the lattice O_K, h = 1, for the local data at the dyadic primes
-  std::vector<MyMatrix<T>> h(d, ZeroMatrix<T>(1, 1));
-  h[0](0, 0) = T(1);
-  RealifiedRing<T, Tint> ring = NumberFieldOrderRealifiedRing<T, Tint>(ord, 1, h);
-  OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, IdentityMat<T>(d));
+  OrderLattice<T, Tint> L = OrderLatticeOfUnitForm(ord);
   std::vector<QuadFileSymbol<Tint>> l_file;
   for (auto const &file : files) {
     l_file.push_back(QuadSymbolOfFile<T, Tint>(file));
@@ -326,15 +338,13 @@ bool ProcessLocalGenera(std::string const &str_poly, std::string const &str_p,
         if (ent.ell != p || ent.name != pname) {
           continue;
         }
-        int v = 0;
         bool in_range = true;
         for (auto const &b : ent.sym.blocks) {
-          v += b.scale * b.rank;
           if (b.scale < 0 || b.scale > max_scale) {
             in_range = false;
           }
         }
-        if (v != dv || !in_range) {
+        if (ent.sym.det_valuation() != dv || !in_range) {
           continue;
         }
         n_lat++;
@@ -385,7 +395,7 @@ QuadDetValuations(NumberFieldOrder<T, Tint> const &ord,
                   std::string const &str_det, std::string const &name) {
   std::map<std::pair<Tint, size_t>, int> dv_of;
   if (str_det.find('(') == std::string::npos) {
-    Tint n_det = ParseScalar<Tint>(str_det);
+    Tint n_det = ParseCheckedScalar<Tint>(str_det, name + ": det");
     if (n_det < 1) {
       std::cerr << name << ": the determinant n must be positive\n";
       throw TerminalException{1};
@@ -401,6 +411,11 @@ QuadDetValuations(NumberFieldOrder<T, Tint> const &ord,
     }
     std::map<std::pair<Tint, size_t>, int> val;
     for (auto const &f : *opt) {
+      if (!IsPrime(f.ell)) {
+        std::cerr << name << ": " << f.ell << " in (" << f.ell << "," << f.k
+                  << ") is not a prime\n";
+        throw TerminalException{1};
+      }
       std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, f.ell);
       if (f.k >= l_prime.size()) {
         std::cerr << name << ": there is no prime (" << f.ell << "," << f.k
@@ -435,7 +450,7 @@ std::vector<int> QuadNegatives(NumberFieldOrder<T, Tint> const &ord, int m,
       throw TerminalException{1};
     }
     for (int i = 0; i < ord.deg; i++) {
-      negatives[i] = std::stoi(l[i]);
+      negatives[i] = ParseCheckedScalar<int>(l[i], name + ": a signature");
       if (negatives[i] < 0 || negatives[i] > m) {
         std::cerr << name << ": a signature is not in [0, " << m << "]\n";
         throw TerminalException{1};
@@ -468,8 +483,8 @@ void ProcessCountField(std::string const &str_poly, int m,
     std::cerr << name << ": the rank must be positive\n";
     throw TerminalException{1};
   }
-  Tint nmin = ParseScalar<Tint>(str_nmin);
-  Tint nmax = ParseScalar<Tint>(str_nmax);
+  Tint nmin = ParseCheckedScalar<Tint>(str_nmin, name + ": nmin");
+  Tint nmax = ParseCheckedScalar<Tint>(str_nmax, name + ": nmax");
   if (nmin < 1) {
     std::cerr << name << ": the determinants must be positive\n";
     throw TerminalException{1};
@@ -561,15 +576,21 @@ bool process(int argc, char *argv[], int &exit_status) {
   }
   if (mode == "local_genera" && argc >= 7) {
     std::vector<std::string> files(argv + 7, argv + argc);
-    if (!ProcessLocalGenera<T, Tint>(argv[2], argv[3], std::stoi(argv[4]),
-                                     std::stoi(argv[5]), std::stoi(argv[6]),
-                                     files)) {
+    std::string const name = "GENUS_GenusSymbols local_genera";
+    if (!ProcessLocalGenera<T, Tint>(
+            argv[2], argv[3], ParseCheckedScalar<int>(argv[4], name + ": m"),
+            ParseCheckedScalar<int>(argv[5], name + ": dv"),
+            ParseCheckedScalar<int>(argv[6], name + ": max_scale"), files)) {
       exit_status = 2;
     }
     return true;
   }
   if ((mode == "genera" || mode == "genera_reps") && (argc == 5 || argc == 6)) {
-    if (!ProcessGenera<T, Tint>(argv[2], std::stoi(argv[3]), argv[4],
+    if (!ProcessGenera<T, Tint>(argv[2],
+                                ParseCheckedScalar<int>(
+                                    argv[3],
+                                    "GENUS_GenusSymbols " + mode + ": m"),
+                                argv[4],
                                 argc == 6 ? std::string(argv[5]) : std::string(),
                                 mode == "genera_reps", QuadParity::All)) {
       exit_status = 2;
@@ -590,7 +611,10 @@ bool process(int argc, char *argv[], int &exit_status) {
   bool over_field = argc >= 3 && std::string(argv[2]).find(',') != std::string::npos;
   QuadParity parity = even ? QuadParity::Even : QuadParity::Odd;
   if (mode == "count" && over_field && (argc == 6 || argc == 7)) {
-    ProcessCountField<T, Tint>(argv[2], std::stoi(argv[3]), argv[4], argv[5],
+    ProcessCountField<T, Tint>(argv[2],
+                               ParseCheckedScalar<int>(
+                                   argv[3], "GENUS_GenusSymbols count: m"),
+                               argv[4], argv[5],
                                argc == 7 ? std::string(argv[6]) : std::string(),
                                parity);
     return true;
@@ -609,16 +633,20 @@ bool process(int argc, char *argv[], int &exit_status) {
         return false;
       }
     }
-    if (!ProcessGenera<T, Tint>(argv[2], std::stoi(argv[3]), argv[4], str_neg,
-                                build, parity)) {
+    if (!ProcessGenera<T, Tint>(argv[2],
+                                ParseCheckedScalar<int>(
+                                    argv[3], "GENUS_GenusSymbols list: m"),
+                                argv[4], str_neg, build, parity)) {
       exit_status = 2;
     }
     return true;
   }
   if (mode == "count" && argc == 5) {
-    int n = std::stoi(argv[2]);
-    Tint dmin = ParseScalar<Tint>(argv[3]);
-    Tint dmax = ParseScalar<Tint>(argv[4]);
+    int n = ParseCheckedScalar<int>(argv[2], "GENUS_GenusSymbols count: n");
+    Tint dmin =
+        ParseCheckedScalar<Tint>(argv[3], "GENUS_GenusSymbols count: dmin");
+    Tint dmax =
+        ParseCheckedScalar<Tint>(argv[4], "GENUS_GenusSymbols count: dmax");
     for (Tint d = dmin; d <= dmax; d += 1) {
       std::vector<GenusSymbol<Tint>> l =
           EnumerateGenusSymbols<Tint>(n, d, even);
@@ -627,8 +655,8 @@ bool process(int argc, char *argv[], int &exit_status) {
     return true;
   }
   if (mode == "list" && argc >= 4) {
-    int n = std::stoi(argv[2]);
-    Tint d = ParseScalar<Tint>(argv[3]);
+    int n = ParseCheckedScalar<int>(argv[2], "GENUS_GenusSymbols list: n");
+    Tint d = ParseCheckedScalar<Tint>(argv[3], "GENUS_GenusSymbols list: d");
     bool build = (argc > 4 && std::string(argv[4]) == "build");
     bool gram = (argc > 5 && std::string(argv[5]) == "gram");
     std::vector<GenusSymbol<Tint>> l = EnumerateGenusSymbols<Tint>(n, d, even);

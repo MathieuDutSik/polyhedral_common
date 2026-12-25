@@ -5,6 +5,7 @@
 // clang-format off
 #include "PolynomialUtilities.h"
 #include "CheckedArithmetic.h"
+#include "MatrixUtilities.h"
 #include "ScalarFiniteField.h"
 #include "ScalarNumberField.h"
 #include "ScalarPolynomialModQ.h"
@@ -88,7 +89,7 @@ inline KrylovData<T> KrylovMinimalPolynomial(MyMatrix<T> const &S) {
     pw.push_back(w);
   }
 #ifdef SANITY_CHECK_PRIME_DECOMPOSITION
-  std::cerr << "ABHERM: no minimal polynomial\n";
+  std::cerr << "PRIMEDEC: no minimal polynomial\n";
   throw TerminalException{1};
 #endif
   __builtin_unreachable();
@@ -110,7 +111,7 @@ inline ElemE<T> ConjugateOfGenerator(MyMatrix<T> const &B,
   std::optional<MyVector<T>> sol = SolutionMat(kd.basis, w);
 #ifdef SANITY_CHECK_PRIME_DECOMPOSITION
   if (!sol) {
-    std::cerr << "PRIME_DECOMP: the conjugate of theta is not in Q(theta)\n";
+    std::cerr << "PRIMEDEC: the conjugate of theta is not in Q(theta)\n";
     throw TerminalException{1};
   }
 #endif
@@ -121,6 +122,84 @@ inline ElemE<T> ConjugateOfGenerator(MyMatrix<T> const &B,
   }
   return conj;
 }
+
+/*
+  The vectors of deg coefficients in [-bound, bound], by increasing sum of
+  the absolute values (and, for a given sum, in a fixed order): the small
+  elements sum_i c_i e_i of O_E tried as generators.
+ */
+inline std::vector<std::vector<int>> SmallCoefficientVectors(int deg,
+                                                             int bound) {
+  int width = 2 * bound + 1;
+  std::vector<std::vector<int>> cands;
+  int n_tot = CheckedPow<int>(width, deg);
+  for (int u = 0; u < n_tot; u++) {
+    std::vector<int> c(deg);
+    int t = u;
+    for (int i = 0; i < deg; i++) {
+      c[i] = t % width - bound;
+      t /= width;
+    }
+    cands.push_back(c);
+  }
+  auto size_of = [](std::vector<int> const &c) -> int {
+    int n = 0;
+    for (int x : c) {
+      n += std::abs(x);
+    }
+    return n;
+  };
+  std::stable_sort(cands.begin(), cands.end(),
+                   [&](std::vector<int> const &a, std::vector<int> const &b) {
+                     return size_of(a) < size_of(b);
+                   });
+  return cands;
+}
+
+/*
+  The matrix S = sum_i c_i Omega_i of the element of coefficients c, its
+  Krylov data and its minimal polynomial f, when it generates E (deg f =
+  [E : Q]) with f integral; nothing otherwise.
+ */
+template <typename T> struct SmallGeneratorCandidate {
+  MyMatrix<T> S;
+  KrylovData<T> kd;
+  PolyZ<typename underlying_z_ring<T>::ring_type> f;
+};
+
+template <typename T>
+std::optional<SmallGeneratorCandidate<T>>
+SmallGeneratorOfCoefficients(std::vector<MyMatrix<T>> const &Omega,
+                             std::vector<int> const &c) {
+  using Tint = typename underlying_z_ring<T>::ring_type;
+  int deg = static_cast<int>(Omega.size());
+  int r = Omega[0].rows();
+  MyMatrix<T> S = ZeroMatrix<T>(r, r);
+  for (int i = 0; i < deg; i++) {
+    if (c[i] != 0) {
+      S += Omega[i] * T(c[i]);
+    }
+  }
+  KrylovData<T> kd = KrylovMinimalPolynomial(S);
+  if (static_cast<int>(kd.minpoly.size()) != deg + 1) {
+    return {};
+  }
+  PolyZ<Tint> f;
+  for (auto const &x : kd.minpoly) {
+    if (GetDenominator_z(x) != 1) {
+      return {};
+    }
+    f.push_back(GetNumerator_z(x));
+  }
+  return SmallGeneratorCandidate<T>{std::move(S), std::move(kd), std::move(f)};
+}
+
+// The bounds of the coefficients of the small elements tried as generators:
+// most elements generate, so the smallest ones nearly always suffice, and
+// the larger bound at a common index divisor is for the primes there to be
+// all separated by some candidate.
+inline constexpr int LOCAL_GENERATOR_COEFF_BOUND = 2;
+inline constexpr int PRIME_LOCAL_GENERATOR_COEFF_BOUND = 3;
 
 /*
   A generator theta of E in O_E with q prime to the index, its matrix S on
@@ -136,79 +215,41 @@ template <typename T> struct LocalGenerator {
   std::vector<int> c = {};
 };
 
+// The matrices of theta^t on X (of rank r), 0 <= t < deg, lg.S being that
+// of theta.
+template <typename T>
+inline std::vector<MyMatrix<T>>
+LocalGeneratorPowers(LocalGenerator<T> const &lg, int r, int deg) {
+  std::vector<MyMatrix<T>> Spow{IdentityMat<T>(r)};
+  for (int t = 1; t < deg; t++) {
+    Spow.push_back(Spow.back() * lg.S);
+  }
+  return Spow;
+}
+
 template <typename T>
 inline std::optional<LocalGenerator<T>>
 FindLocalGenerator(MyMatrix<T> const &B,
                    std::vector<MyMatrix<T>> const &Omega,
                    typename underlying_z_ring<T>::ring_type const &q) {
-  using Tint = typename underlying_z_ring<T>::ring_type;
   int deg = static_cast<int>(Omega.size());
-  int r = B.rows();
-  int m = r / deg;
+  int m = B.rows() / deg;
   // disc O_E = det(Tr(omega_i omega_j)), Tr_{E/Q} = Tr on X / m
-  MyMatrix<T> Tr(deg, deg);
-  for (int i = 0; i < deg; i++) {
-    for (int j = 0; j < deg; j++) {
-      MyMatrix<T> P = Omega[i] * Omega[j];
-      T t(0);
-      for (int u = 0; u < r; u++) {
-        t += P(u, u);
-      }
-      Tr(i, j) = t / UniversalScalarConversion<T, int64_t>(m);
-    }
-  }
-  int vdisc = RationalValuation(DeterminantMat(Tr), q);
-  MyMatrix<T> Binv = Inverse(B);
-  // combinations with coefficients in [-2, 2], by increasing size
-  std::vector<std::vector<int>> cands;
-  int n_tot = CheckedPow<int>(5, deg);
-  for (int u = 0; u < n_tot; u++) {
-    std::vector<int> c(deg);
-    int t = u;
-    for (int i = 0; i < deg; i++) {
-      c[i] = t % 5 - 2;
-      t /= 5;
-    }
-    cands.push_back(c);
-  }
-  std::stable_sort(cands.begin(), cands.end(),
-                   [](std::vector<int> const &a, std::vector<int> const &b) {
-                     int na = 0, nb = 0;
-                     for (int x : a) {
-                       na += std::abs(x);
-                     }
-                     for (int x : b) {
-                       nb += std::abs(x);
-                     }
-                     return na < nb;
-                   });
-  for (auto const &c : cands) {
-    MyMatrix<T> S = ZeroMatrix<T>(r, r);
-    for (int i = 0; i < deg; i++) {
-      if (c[i] != 0) {
-        S += Omega[i] * T(c[i]);
-      }
-    }
-    KrylovData<T> kd = KrylovMinimalPolynomial(S);
-    if (static_cast<int>(kd.minpoly.size()) != deg + 1) {
-      continue;
-    }
-    PolyZ<Tint> f;
-    bool integral = true;
-    for (auto const &x : kd.minpoly) {
-      if (GetDenominator_z(x) != 1) {
-        integral = false;
-      }
-      f.push_back(GetNumerator_z(x));
-    }
-    if (!integral) {
+  int vdisc = RationalValuation(DeterminantMat(TraceGramMatrix(Omega, T(m))), q);
+  for (auto const &c :
+       SmallCoefficientVectors(deg, LOCAL_GENERATOR_COEFF_BOUND)) {
+    std::optional<SmallGeneratorCandidate<T>> opt =
+        SmallGeneratorOfCoefficients(Omega, c);
+    if (!opt) {
       continue;
     }
     // disc f = det(Tr(theta^{i+j}))
-    if (RationalValuation(DeterminantMat(PowerTraceMatrix(f)), q) != vdisc) {
+    if (RationalValuation(DeterminantMat(PowerTraceMatrix(opt->f)), q) !=
+        vdisc) {
       continue;
     }
-    return LocalGenerator<T>{S, f, ConjugateOfGenerator(B, S, kd), c};
+    return LocalGenerator<T>{opt->S, opt->f,
+                             ConjugateOfGenerator(B, opt->S, opt->kd), c};
   }
   return {};
 }
@@ -230,14 +271,13 @@ inline PolyZ<Tint> AbelianPrimeIdempotentPoly(PolyZ<Tint> const &f,
                                         int N) {
   Tint Q = MyPow<Tint>(q, N);
   PolyQ fq = PolyReduceSigned(f, g.q);
-  PolyQ P(g.q, {1});
-  for (int i = 0; i < e; i++) {
-    P = P * g;
-  }
+  PolyQ P = PolyPowQ(g, e);
   PolyQ Qp = fq / P;
   PolyQ e0 = Qp * PolyInverseModQ(Qp, P);
   PolyZ<Tint> ez = PolyZOfPolyQ<Tint>(e0);
   ez = PolyZReduce(ez, f, Q);
+  // the precision of the idempotent doubles at each step (from q to q^2,
+  // ...), so 64 steps reach any int N; the loop ends at the fixed point
   for (int it = 0; it < 64; it++) {
     PolyZ<Tint> e2 = PolyZReduce(PolyZMul(ez, ez), f, Q);
     PolyZ<Tint> e3 = PolyZReduce(PolyZMul(e2, ez), f, Q);
@@ -363,7 +403,7 @@ template <typename T>
 inline int LocalVal(ElemE<T> const &x, PrimeIdealLocal<T> &P) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   if (x.is_zero()) {
-    return 1 << 28;
+    return VALUATION_OF_ZERO;
   }
   auto [y, d] = ClearDenominators(x);
   int k = IntegerValuation(d, P.ell);
@@ -406,7 +446,7 @@ inline FqElt LocalResidue(ElemE<T> const &x, PrimeIdealLocal<T> &P) {
   for (auto const &c : z) {
 #ifdef SANITY_CHECK_PRIME_DECOMPOSITION
     if (ResInt(c, qk) != 0) {
-      std::cerr << "ABQUAD: the residue of a non integral element\n";
+      std::cerr << "PRIMEDEC: the residue of a non integral element\n";
       throw TerminalException{1};
     }
 #endif
@@ -445,16 +485,16 @@ PrimeIdealsLocalOverQ(LocalGenerator<T> const &lg,
   T_small_prime q_u = UniversalScalarConversion<T_small_prime, Tint>(q);
   std::vector<std::pair<PolyQ, int>> fac =
       FactorModQWithMultiplicity(PolyReduceSigned(lg.f, q_u));
-  // the conjugate of the prime of g: the factor dividing g(conj(x))
+  // the conjugate of the prime of g: the factor dividing g(conj(x)), with
+  // c the conjugate of theta (q-integral) modulo q
+  std::vector<T_residue> cc;
+  for (auto const &x : lg.conj) {
+    cc.push_back(ResModOfRational<T, Tint>(x, q_u));
+  }
+  PolyQ c(q_u, std::move(cc));
+  PolyQ fq = PolyReduceSigned(lg.f, q_u);
   auto compose_conj = [&](PolyQ const &g) -> PolyQ {
-    // g(c(x)) modulo f and q, c the conjugate of theta (q-integral), by
-    // Horner
-    std::vector<T_residue> cc;
-    for (auto const &x : lg.conj) {
-      cc.push_back(ResModOfRational<T, Tint>(x, q_u));
-    }
-    PolyQ c(q_u, std::move(cc));
-    PolyQ fq = PolyReduceSigned(lg.f, q_u);
+    // g(c(x)) modulo f and q, by Horner
     PolyQ res(q_u);
     for (size_t i = g.size(); i-- > 0;) {
       res = (res * c) % fq + PolyQ(q_u, {g[i]});
@@ -510,7 +550,6 @@ inline bool DedekindMaximalAt(PolyZ<Tint> const &f,
       prod = PolyZMul(prod, gz);
     }
   }
-  Tint const &qz = q;
   std::vector<T_residue> Fc;
   for (size_t k = 0; k < f.size(); k++) {
     Tint c = f[k];
@@ -518,7 +557,7 @@ inline bool DedekindMaximalAt(PolyZ<Tint> const &f,
       c -= prod[k];
     }
     // exact: f = prod modulo q
-    Tint d = QuoInt(c, qz);
+    Tint d = QuoInt(c, q);
     Fc.push_back(ResModOf(d, g.q));
   }
   PolyQ Fq(g.q, std::move(Fc));
@@ -543,14 +582,11 @@ inline PolyZ<Tint> HenselPrimeFactor(PolyZ<Tint> const &f,
                                      std::vector<std::pair<PolyQ, int>> const &fac,
                                      size_t i, Tint const &ell, int N) {
   T_small_prime q = fac[i].first.q;
-  PolyQ G0(q, {1}), H0(q, {1});
+  PolyQ G0 = PolyPowQ(fac[i].first, fac[i].second);
+  PolyQ H0(q, {1});
   for (size_t j = 0; j < fac.size(); j++) {
-    for (int k = 0; k < fac[j].second; k++) {
-      if (j == i) {
-        G0 = G0 * fac[j].first;
-      } else {
-        H0 = H0 * fac[j].first;
-      }
+    if (j != i) {
+      H0 = H0 * PolyPowQ(fac[j].first, fac[j].second);
     }
   }
   PolyQ t = PolyInverseModQ(H0, G0);
@@ -563,14 +599,6 @@ inline PolyZ<Tint> HenselPrimeFactor(PolyZ<Tint> const &f,
     }
     for (size_t a = 0; a < B.size(); a++) {
       A[a] += pk * UniversalScalarConversion<Tint, int64_t>(ResToSigned(B[a]));
-    }
-  };
-  auto reduce = [](PolyZ<Tint> &A, Tint const &Q) -> void {
-    for (auto &x : A) {
-      x = ResInt(x, Q);
-      if (x < 0) {
-        x += Q;
-      }
     }
   };
   Tint pk = ell;
@@ -598,8 +626,8 @@ inline PolyZ<Tint> HenselPrimeFactor(PolyZ<Tint> const &f,
     add_scaled(G, qr.second, pk);
     add_scaled(H, s * D + qr.first * H0, pk);
     pk *= ell;
-    reduce(G, pk);
-    reduce(H, pk);
+    PolyZReduceCoefficients(G, pk);
+    PolyZReduceCoefficients(H, pk);
   }
 #ifdef SANITY_CHECK_PRIME_DECOMPOSITION
   {
@@ -640,9 +668,11 @@ inline PolyZ<Tint> HenselPrimeFactor(PolyZ<Tint> const &f,
     (-p^N / 2, p^N / 2], is tried as a divisor of f over Z: a factor g of f
     over Q, monic in Z[x] (Gauss), is such a product, and so is f / g, one
     of them taking at most half of the factors.
-  The products are 2^{r - 1} at most for r factors: more than 20 at every
-  prime tried is a case not done.
+  The products are 2^{r - 1} at most for r factors: more than
+  IRREDUCIBLE_OVER_Q_MAX_FACTORS at every prime tried is a case not done.
  */
+inline constexpr size_t IRREDUCIBLE_OVER_Q_MAX_FACTORS = 20;
+
 template <typename T, typename Tint>
 bool IsIrreducibleOverQ(PolyZ<Tint> const &f, int n_prime = 10) {
   int d = static_cast<int>(f.size()) - 1;
@@ -658,15 +688,16 @@ bool IsIrreducibleOverQ(PolyZ<Tint> const &f, int n_prime = 10) {
   }
   // the resultant of f and f', d - 1 shifts of f and d of f'
   int ns = 2 * d - 1;
+  std::vector<T> f_T = UniversalStdVectorScalarConversion<T, Tint>(f);
   MyMatrix<T> Syl = ZeroMatrix<T>(ns, ns);
   for (int i = 0; i < d - 1; i++) {
     for (int j = 0; j <= d; j++) {
-      Syl(i, i + j) = UniversalScalarConversion<T, Tint>(f[j]);
+      Syl(i, i + j) = f_T[j];
     }
   }
   for (int i = 0; i < d; i++) {
     for (int j = 0; j < d; j++) {
-      Syl(d - 1 + i, i + j) = T(j + 1) * UniversalScalarConversion<T, Tint>(f[j + 1]);
+      Syl(d - 1 + i, i + j) = T(j + 1) * f_T[j + 1];
     }
   }
   Tint res = UniversalScalarConversion<Tint, T>(DeterminantMat(Syl));
@@ -717,9 +748,10 @@ bool IsIrreducibleOverQ(PolyZ<Tint> const &f, int n_prime = 10) {
     return true;
   }
   size_t r = fac_best.size();
-  if (r > 20) {
+  if (r > IRREDUCIBLE_OVER_Q_MAX_FACTORS) {
     std::cerr << "PRIMEDEC: IsIrreducibleOverQ, " << r << " factors modulo "
-              << p_best << " at best, more than 20 is not done\n";
+              << p_best << " at best, more than "
+              << IRREDUCIBLE_OVER_Q_MAX_FACTORS << " is not done\n";
     throw TerminalException{1};
   }
   Tint norm1(0);
@@ -774,12 +806,7 @@ bool IsIrreducibleOverQ(PolyZ<Tint> const &f, int n_prime = 10) {
         PolyZ<Tint> g{Tint(1)};
         for (size_t i : idx) {
           g = PolyZMul(g, lifts[i]);
-          for (auto &x : g) {
-            x = ResInt(x, pN);
-            if (x < 0) {
-              x += pN;
-            }
-          }
+          PolyZReduceCoefficients(g, pN);
         }
         for (auto &x : g) {
           if (x > half) {
@@ -834,69 +861,34 @@ PrimeLocalGenerators(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega
                      typename underlying_z_ring<T>::ring_type const &q,
                      PrimeDecompositionData const &dK, bool cm) {
   using Tint = typename underlying_z_ring<T>::ring_type;
-  int e_ram = static_cast<int>(dK.e);
+  int e_ram = dK.e;
   int deg = static_cast<int>(Omega.size());
   int r = B.rows();
   int m = r / deg;
-  int f_res = static_cast<int>(dK.f);
+  int f_res = dK.f;
   T_small_prime q_u = UniversalScalarConversion<T_small_prime, Tint>(q);
   auto red = [&](T const &x) -> T_residue {
     return ResModOfRational<T, Tint>(x, q_u);
   };
   // the small elements of O_K, by increasing size
-  std::vector<std::vector<int>> cands;
-  int n_tot = CheckedPow<int>(7, deg);
-  for (int u = 0; u < n_tot; u++) {
-    std::vector<int> c(deg);
-    int t = u;
-    for (int i = 0; i < deg; i++) {
-      c[i] = t % 7 - 3;
-      t /= 7;
-    }
-    cands.push_back(c);
-  }
-  std::stable_sort(cands.begin(), cands.end(),
-                   [](std::vector<int> const &a, std::vector<int> const &b) {
-                     int na = 0, nb = 0;
-                     for (int x : a) {
-                       na += std::abs(x);
-                     }
-                     for (int x : b) {
-                       nb += std::abs(x);
-                     }
-                     return na < nb;
-                   });
-  std::set<std::vector<int64_t>> found;
+  std::set<std::vector<T_residue>> found;
   std::vector<PrimeLocalGenerator<T>> res;
-  for (auto const &c : cands) {
+  for (auto const &c :
+       SmallCoefficientVectors(deg, PRIME_LOCAL_GENERATOR_COEFF_BOUND)) {
     if (found.size() == static_cast<size_t>(dK.g)) {
       break;
     }
-    MyMatrix<T> S = ZeroMatrix<T>(r, r);
-    for (int i = 0; i < deg; i++) {
-      if (c[i] != 0) {
-        S += Omega[i] * T(c[i]);
-      }
-    }
-    KrylovData<T> kd = KrylovMinimalPolynomial(S);
-    if (static_cast<int>(kd.minpoly.size()) != deg + 1) {
+    std::optional<SmallGeneratorCandidate<T>> opt =
+        SmallGeneratorOfCoefficients(Omega, c);
+    if (!opt) {
       continue;
     }
-    PolyZ<Tint> f;
-    bool integral = true;
-    for (auto const &x : kd.minpoly) {
-      if (GetDenominator_z(x) != 1) {
-        integral = false;
-      }
-      f.push_back(GetNumerator_z(x));
-    }
-    if (!integral) {
-      continue;
-    }
+    MyMatrix<T> const &S = opt->S;
+    PolyZ<Tint> const &f = opt->f;
     // the conjugate of theta: theta itself for a totally real field
     ElemE<T> conj(deg, T(0));
     if (cm) {
-      conj = ConjugateOfGenerator(B, S, kd);
+      conj = ConjugateOfGenerator(B, S, opt->kd);
     } else if (deg > 1) {
       conj[1] = T(1);
     }
@@ -909,7 +901,7 @@ PrimeLocalGenerators(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega
         continue;
       }
       MyMatrix<T> E = AbelianPrimeIdempotent(lg, g, e_ram, q, 1);
-      std::vector<int64_t> key;
+      std::vector<T_residue> key;
       for (int i = 0; i < r; i++) {
         for (int j = 0; j < r; j++) {
           key.push_back(red(E(i, j)));
@@ -921,10 +913,7 @@ PrimeLocalGenerators(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega
       found.insert(key);
       // m vectors with O_{K_P}-span eps_P X
       int ef = e_ram * f_res;
-      std::vector<MyMatrix<T>> Spow{IdentityMat<T>(r)};
-      for (int t = 1; t < ef; t++) {
-        Spow.push_back(Spow.back() * S);
-      }
+      std::vector<MyMatrix<T>> Spow = LocalGeneratorPowers(lg, r, ef);
       std::vector<MyVector<T>> chosen;
       ModMatrix acc(0, r);
       auto try_add = [&](MyVector<T> const &v) -> void {
@@ -948,8 +937,8 @@ PrimeLocalGenerators(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega
       }
 #ifdef SANITY_CHECK_PRIME_DECOMPOSITION
       if (static_cast<int>(chosen.size()) != m) {
-        std::cerr << "PRIME_DECOMP: no local basis at a prime over the common index "
-                     "divisor "
+        std::cerr << "PRIMEDEC: no local basis at a prime over the common "
+                     "index divisor "
                   << q << "\n";
         throw TerminalException{1};
       }

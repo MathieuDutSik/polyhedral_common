@@ -7,6 +7,8 @@
 #include "GenusEnumerationGroup.h"
 #include "GenusEnumeration_parsing.h"
 #include "GenusEnumerationGroup_parsing.h"
+#include "parsing.h"
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -30,7 +32,8 @@
 template <typename T, typename Tint, typename Tgroup>
 void process(std::string const &FileGram, std::string const &FileIsom,
              std::string const &FileMass, std::string const &OutFormat,
-             std::string const &prime_str, size_t max_prime, PairMethods const &methods,
+             std::string const &prime_str, size_t max_n_prime,
+             PairMethods const &methods,
              std::ostream &os) {
   std::vector<MyMatrix<T>> ListGram = ReadListMatrixFile<T>(FileGram);
   std::vector<MyMatrix<T>> ListIsom = ReadListMatrixFile<T>(FileIsom);
@@ -60,17 +63,24 @@ void process(std::string const &FileGram, std::string const &FileIsom,
     }
     ListSeed.push_back({A, ListG});
   }
-  Tint prime = ParseScalar<Tint>(prime_str);
-  if (prime != Tint(0) && !IsSmallPrime(prime)) {
+  Tint prime =
+      ParseCheckedScalar<Tint>(prime_str, "GENUS_EnumerateIsometry: prime");
+  if (prime != Tint(0) && !IsPrime(prime)) {
     std::cerr << "GENUS_EnumerateIsometry: prime = " << prime_str
               << " is neither 0 nor a prime\n";
+    throw TerminalException{1};
+  }
+  std::optional<std::string> seed_error =
+      GenusEnumerationAbelianGroupInputError<T, Tint>(ListSeed, prime);
+  if (seed_error) {
+    std::cerr << "GENUS_EnumerateIsometry: " << *seed_error << "\n";
     throw TerminalException{1};
   }
   using Tmass = typename GenusEnumerationGroupResult<T, Tint, Tgroup>::Tmass;
   Tmass TotalMass = ReadMassFile<Tmass>(FileMass);
   GenusEnumerationGroupResult<T, Tint, Tgroup> result =
       GenusEnumerationAbelianGroup<T, Tint, Tgroup>(
-          ListSeed, TotalMass, prime, max_prime, methods,
+          ListSeed, TotalMass, prime, max_n_prime, methods,
           std::cerr);
   WriteGenusEnumerationGroupResult(os, result, OutFormat);
   CheckGenusEnumerationGroupResult(result);
@@ -151,12 +161,21 @@ int main(int argc, char *argv[]) {
     std::string OutFormat = (argc >= 5) ? argv[4] : "Summary";
     std::string OutFile = (argc >= 6) ? argv[5] : "stderr";
     std::string prime = (argc >= 7) ? argv[6] : "0";
-    size_t max_prime = (argc >= 8) ? std::stoul(argv[7]) : 6;
+    // checked before the enumeration, whose result is lost otherwise
+    if (OutFormat != "Summary" && OutFormat != "GAP") {
+      std::cerr << "GENUS_EnumerateIsometry: OutFormat = " << OutFormat
+                << " is not Summary or GAP\n";
+      throw TerminalException{1};
+    }
+    size_t max_n_prime =
+        (argc >= 8) ? ParseCheckedScalar<size_t>(
+                          argv[7], "GENUS_EnumerateIsometry: max_prime")
+                    : 6;
     add_rational_integer_arithmetics_by_library(
         dispatch, [&]<typename T, typename Tint>() -> void {
           auto f = [&](std::ostream &os) -> void {
             process<T, Tint, Tgroup>(FileGram, FileIsom, FileMass, OutFormat, prime,
-                                     max_prime, methods, os);
+                                     max_n_prime, methods, os);
           };
           FILE_PrintStderrStdoutFile(OutFile, f);
         });

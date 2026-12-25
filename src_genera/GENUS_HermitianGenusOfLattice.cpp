@@ -42,6 +42,11 @@ void process(std::string const &FileDesc, std::string const &out) {
   }
   NumberFieldOrder<T, Tint> const &ord = *opt_ord;
   MyMatrix<T> A = read_herm_lattice_basis<T, Tint>(tr, ord, ring);
+  if (DeterminantMat(MyMatrix<T>(A * UniversalMatrixConversion<T, Tint>(ring.B) *
+                                 A.transpose())) == 0) {
+    std::cerr << "GENUS_HermitianGenusOfLattice: the form is degenerate\n";
+    throw TerminalException{1};
+  }
   OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, A);
   std::string sym = OrderGenusSymbolString(GenusSymbolOfOrderLattice(L));
   auto f = [&](std::ostream &os) -> void { os << sym << "\n"; };

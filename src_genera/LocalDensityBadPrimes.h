@@ -9,7 +9,6 @@
 #include "LocalDensityOddPrime.h"
 #include "SymmetricOrbitCounting.h"
 #include "hash_functions.h"
-#include "ResidueArithmetic.h"
 #include <algorithm>
 #include <cstdint>
 #include <functional>
@@ -176,7 +175,7 @@ template <typename Tint> struct BlockDistributionKey {
 };
 
 template <typename Tint> struct RankOneDensityKey {
-  T_SiegelBlocksKey<Tint> blocks;
+  SiegelJordanBlocks<Tint> blocks;
   int val;
   Tint unit;
   bool operator==(RankOneDensityKey const &) const = default;
@@ -213,11 +212,11 @@ struct DensityKeyHash {
   template <typename Tint>
   size_t operator()(RankOneDensityKey<Tint> const &key) const {
     size_t seed = 0;
-    add(seed, std::get<0>(key.blocks));
-    for (auto const &[a, b, c] : std::get<1>(key.blocks)) {
-      add(seed, a);
-      add(seed, b);
-      add(seed, c);
+    add(seed, key.blocks.p);
+    for (auto const &b : key.blocks.blocks) {
+      add(seed, b.e);
+      add(seed, static_cast<int>(b.kind));
+      add(seed, b.unit);
     }
     add(seed, key.val);
     add(seed, key.unit);
@@ -286,13 +285,8 @@ std::vector<T> BlockValueDistribution(ResidueClasses const &rc,
                                       SiegelJordanBlock<Tint> const &b) {
   T_residue M = rc.modulus;
   std::vector<int64_t> hist(M, 0);
-  T_residue pe = 1;
-  for (int i = 0; i < b.e && pe < M; i++) {
-    pe *= rc.p;
-  }
-  if (b.e >= rc.k) {
-    pe = 0;
-  }
+  // p^e modulo M = p^k
+  T_residue pe = (b.e >= rc.k) ? 0 : CheckedPow<T_residue>(rc.p, b.e);
   if (b.kind == SiegelBlockKind::Unit) {
     T_residue pe_u = ResMul(pe, ResModOf(b.unit, M), M);
     for (T_residue x = 0; x < M; x++) {
@@ -363,17 +357,17 @@ T CountRepresentationsModPk(ResidueClasses const &rc,
 
 // The Z_p classes of LocalDensityOddPrime.h: the residue field F_p and the
 // Legendre symbol of a unit.
-template <typename T, typename Tint>
+template <typename Tint>
 OddSquareClass OddSquareClassOf(PadicClass<Tint> const &c, Tint const &p) {
   return {c.val, jacobi_symbol(ResInt(c.unit, p), p)};
 }
 
-template <typename T, typename Tint>
+template <typename Tint>
 std::vector<OddSquareClass>
 OddSquareClassesOf(std::vector<PadicClass<Tint>> const &D, Tint const &p) {
   std::vector<OddSquareClass> res;
   for (auto const &c : D) {
-    res.push_back(OddSquareClassOf<T, Tint>(c, p));
+    res.push_back(OddSquareClassOf<Tint>(c, p));
   }
   return res;
 }
@@ -391,9 +385,9 @@ T RankOneDensityOdd(SiegelJordanBlocks<Tint> const &q, PadicClass<Tint> const &a
       throw TerminalException{1};
     }
 #endif
-    D.push_back(OddSquareClassOf<T, Tint>({b.e, b.unit}, p));
+    D.push_back(OddSquareClassOf<Tint>({b.e, b.unit}, p));
   }
-  return RankOneDensityOddSq<T>(D, OddSquareClassOf<T, Tint>(a, p),
+  return RankOneDensityOddSq<T>(D, OddSquareClassOf<Tint>(a, p),
                                 MakeOddResidueField<T, Tint>(p));
 }
 
@@ -408,7 +402,7 @@ T RankOneDensityCounting(SiegelJordanBlocks<Tint> const &q, PadicClass<Tint> con
 template <typename T, typename Tint>
 T RankOneDensity(SiegelJordanBlocks<Tint> const &q, PadicClass<Tint> const &a,
                  BadPrimeDensityCache<T, Tint> &cache) {
-  RankOneDensityKey<Tint> cache_key{SiegelBlocksKey(q), a.val, a.unit};
+  RankOneDensityKey<Tint> cache_key{q, a.val, a.unit};
   auto cache_iter = cache.rank_one.find(cache_key);
   if (cache_iter != cache.rank_one.end()) {
     return cache_iter->second;
@@ -440,7 +434,7 @@ T RankOneDensity(SiegelJordanBlocks<Tint> const &q, PadicClass<Tint> const &a,
 template <typename T, typename Tint>
 T RankOneDensityCounting(SiegelJordanBlocks<Tint> const &q, PadicClass<Tint> const &a,
                          BadPrimeDensityCache<T, Tint> &cache) {
-  RankOneDensityKey<Tint> cache_key{SiegelBlocksKey(q), a.val, a.unit};
+  RankOneDensityKey<Tint> cache_key{q, a.val, a.unit};
   Tint const &p = q.p;
   int n = q.dim();
   int e_max = 0;
@@ -477,13 +471,17 @@ T RankOneDensityCounting(SiegelJordanBlocks<Tint> const &q, PadicClass<Tint> con
   alpha_p(Sigma, C) for Sigma = diag(s_1, ..., s_j) and C = diag(c_1, ...)
   given by their p-adic classes, p odd, by counting; k is raised until two
   consecutive levels agree. Nothing when the counting would exceed the
-  budget (p^{kj} times the number of orbits).
+  budget, an estimate of the number of operations of a level (p^{kj} times
+  the number of orbits times the classes of C); COUNTING_DENSITY_BUDGET is
+  the default.
  */
+inline constexpr double COUNTING_DENSITY_BUDGET = 4.0e8;
+
 template <typename T, typename Tint>
 std::optional<T> CountingDensity(std::vector<PadicClass<Tint>> const &Sigma,
                                  std::vector<PadicClass<Tint>> const &Cdiag,
                                  Tint const &p, BadPrimeDensityCache<T, Tint> &cache,
-                                 double budget = 4.0e8) {
+                                 double budget = COUNTING_DENSITY_BUDGET) {
   auto class_list = [](std::vector<PadicClass<Tint>> const &L)
       -> std::vector<std::pair<int, Tint>> {
     std::vector<std::pair<int, Tint>> v;
@@ -613,8 +611,8 @@ template <typename T, typename Tint>
 T DensityOddDiagonal(std::vector<PadicClass<Tint>> const &Sigma,
                      std::vector<PadicClass<Tint>> const &Cdiag, Tint const &p,
                      [[maybe_unused]] BadPrimeDensityCache<T, Tint> &cache) {
-  T total = DensityOddDiagonalSq<T>(OddSquareClassesOf<T, Tint>(Sigma, p),
-                                    OddSquareClassesOf<T, Tint>(Cdiag, p),
+  T total = DensityOddDiagonalSq<T>(OddSquareClassesOf<Tint>(Sigma, p),
+                                    OddSquareClassesOf<Tint>(Cdiag, p),
                                     MakeOddResidueField<T, Tint>(p));
 #ifdef SANITY_CHECK_LOCAL_DENSITY_BAD_PRIMES_EXTENSIVE
   std::cerr << "LDBP: SANITY_CHECK_LOCAL_DENSITY_BAD_PRIMES_EXTENSIVE, "
@@ -722,18 +720,6 @@ std::optional<T> UnitChainDensity(MyMatrix<T> const &S,
 // The representation mass M_S / mass(G)
 //
 
-/*
-  M_S / mass(G) for the genus G of the even lattice Tgram, of even rank n
-  and odd determinant, and a positive definite even S of rank m with
-  n - m >= 3, from the local densities alone:
-
-      2 * (generic part) * prod_{p | 2 det S det T} alpha_p(S, T),
-
-  alpha_p from the Siegel series where T is unimodular at p (p = 2 always,
-  T_2 being even unimodular), and at the odd primes dividing det T from the
-  unit chain and the reduction formula (DensityOddDiagonal). The optional
-  return is kept for the cases a later extension may refuse.
- */
 /*
   What the densities need of the genus, computed once: its rank and
   determinant, and the diagonal Jordan classes of T / 2 at every odd prime

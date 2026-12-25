@@ -182,25 +182,28 @@ template <typename T> MyMatrix<T> AdeGramMatrix(AdeType const &t) {
 template <typename Tint> Tint AutOrderIrreducible(char letter, int r) {
   Tint fact(1);
   for (int i = 2; i <= r; i++) {
-    fact *= UniversalScalarConversion<Tint, int64_t>(i);
+    fact *= Tint(i);
   }
   if (letter == 'A') {
-    return (r == 1) ? Tint(2) : Tint(2) * fact * UniversalScalarConversion<Tint, int64_t>(r + 1);
+    // W(A_r) = S_{r + 1}, times -1 for r >= 2
+    return (r == 1) ? Tint(2) : Tint(2) * fact * Tint(r + 1);
   }
   if (letter == 'D') {
+    // W(D_r) = 2^{r - 1} r!, times the diagram automorphisms: S_3 for
+    // D_4, Z/2 otherwise
     if (r == 4) {
-      return UniversalScalarConversion<Tint, int64_t>(1152);
+      return Tint(1152);
     }
-    Tint pow2 = MyPow<Tint>(Tint(2), r);
-    return pow2 * fact;
+    return MyPow<Tint>(Tint(2), r) * fact;
   }
+  // W(E_6) times Z/2, W(E_7), W(E_8)
   if (r == 6) {
-    return UniversalScalarConversion<Tint, int64_t>(103680);
+    return Tint(103680);
   }
   if (r == 7) {
-    return UniversalScalarConversion<Tint, int64_t>(2903040);
+    return Tint(2903040);
   }
-  return UniversalScalarConversion<Tint, int64_t>(696729600);
+  return Tint(696729600);
 }
 
 template <typename Tint> Tint AutOrderAde(AdeType const &t) {
@@ -213,7 +216,8 @@ template <typename Tint> Tint AutOrderAde(AdeType const &t) {
     }
     Tint a = AutOrderIrreducible<Tint>(t[i].first, t[i].second);
     for (size_t k = i; k < j; k++) {
-      res *= a * UniversalScalarConversion<Tint, int64_t>(static_cast<int64_t>(k - i + 1));
+      // the permutations of the isomorphic components
+      res *= a * UniversalScalarConversion<Tint, size_t>(k - i + 1);
     }
     i = j;
   }
@@ -648,7 +652,7 @@ Tint RootEmbeddingNumber(AdeType const &R, AdeType const &T,
       Tnew.insert(Tnew.end(), C.begin(), C.end());
       Tint val = RootEmbeddingNumber(Rrest, AdeCanonical(Tnew), cache);
       total += UniversalScalarConversion<Tint, int64_t>(count) *
-               UniversalScalarConversion<Tint, int64_t>(static_cast<int64_t>(mult)) * val;
+               UniversalScalarConversion<Tint, size_t>(mult) * val;
     }
   }
   total *= AutOrderIrreducible<Tint>(R1[0].first, R1[0].second);

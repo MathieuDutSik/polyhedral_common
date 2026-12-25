@@ -10,15 +10,17 @@
 #include "GenusEnumeration.h"
 #include "LatticeOrbitSplitCanonical.h"
 #include "GroupNeighborModP.h"
-#include "ResidueArithmetic.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <memory>
 #include <numeric>
 #include <optional>
 #include <set>
+#include <sstream>
+#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -376,11 +378,10 @@ EigenvectorNeighborVector(EigenspaceData const &ed, ModVector const &c,
   // e = v_p(2): the neighbor needs v_p((v, v)) >= e + 2, the isotropy
   // modulo p is v_p >= e + 1, and the valuation e + 1 is corrected.
   int e = (p == 2) ? 1 : 0;
-  [[maybe_unused]] bool is_pm1 = ed.is_real;
   int val = (q == 0) ? e + 2 : IntegerValuation(q, p);
   if (val < e + 1) {
 #ifdef SANITY_CHECK_GENUS_ENUMERATION_GROUP
-    if (!is_pm1) {
+    if (!ed.is_real) {
       std::cerr << "GENUS_GROUP: an eigenvector of an eigenvalue != +-1 is "
                    "not isotropic\n";
       throw TerminalException{1};
@@ -390,7 +391,7 @@ EigenvectorNeighborVector(EigenspaceData const &ed, ModVector const &c,
   }
   if (val == e + 1) {
 #ifdef SANITY_CHECK_GENUS_ENUMERATION_GROUP
-    if (!is_pm1) {
+    if (!ed.is_real) {
       std::cerr << "GENUS_GROUP: an eigenvector of an eigenvalue != +-1 is "
                    "not isotropic modulo p^2\n";
       throw TerminalException{1};
@@ -398,10 +399,8 @@ EigenvectorNeighborVector(EigenspaceData const &ed, ModVector const &c,
 #endif
     /*
       v <- v - a p u with u an eigenvector modulo p^2 and (v, u) a unit,
-      a = (q / p^{e+1}) / (2 (v, u) / p^e) modulo p: then
-      (v - a p u, v - a p u) = q - 2 a p (v, u) + a^2 p^2 (u, u) has
-      valuation >= e + 2, the last term because (u, u) is even. The
-      correction stays in the eigenlattice, so v remains an eigenvector.
+      a of GenusIsotropyCorrection. The correction stays in the
+      eigenlattice, so v remains an eigenvector.
      */
     std::optional<ModVector> opt_u;
     Tint bvu;
@@ -422,11 +421,7 @@ EigenvectorNeighborVector(EigenspaceData const &ed, ModVector const &c,
       // unimodular L_p
       return {};
     }
-    Tint p_T = UniversalScalarConversion<Tint, T_small_prime>(p);
-    Tint q_red = q / MyPow(p_T, e + 1);
-    Tint twob_red = (Tint(2) * bvu) / MyPow(p_T, e);
-    T_residue a =
-        ResMul(ResModOf(q_red, p), ResInv(ResModOf(twob_red, p), p), p);
+    T_residue a = GenusIsotropyCorrection(q, bvu, p);
     // a p u_i is below p^4, which 64 bits do not hold for every p
     T_residue ap = ResMul(a, p, p2);
     for (int i = 0; i < n; i++) {
@@ -687,6 +682,48 @@ double EigenNeighborCost(std::vector<MyMatrix<Tint>> const &ListP_int,
 }
 
 /*
+  A prime p = 1 mod m moved, or added, in second position of the ordered
+  primes res, m > 2: the first one of res, or else the first prime beyond
+  them for which is_usable holds. See OrderedNeighborPrimes.
+ */
+template <typename Tint, typename F>
+void GenusGroupFullySplitPrimeSecond(std::vector<Tint> &res, Tint const &m,
+                                     F is_usable) {
+  size_t i_full = res.size();
+  for (size_t i2 = 0; i2 < res.size(); i2++) {
+    if (ResInt(res[i2], m) == Tint(1)) {
+      i_full = i2;
+      break;
+    }
+  }
+  if (i_full == res.size()) {
+    Tint q = res.empty() ? Tint(1) : *std::max_element(res.begin(), res.end());
+    while (true) {
+      q = NextPrime(q);
+      if (ResInt(q, m) == Tint(1) && is_usable(q)) {
+        break;
+      }
+    }
+    res.push_back(q);
+    i_full = res.size() - 1;
+  }
+  if (i_full > 1) {
+    Tint q = res[i_full];
+    res.erase(res.begin() + static_cast<std::ptrdiff_t>(i_full));
+    res.insert(res.begin() + 1, q);
+  }
+}
+
+/*
+  The numbers of good primes whose costs are compared by
+  OrderedNeighborPrimes and OrderedNeighborPrimesModule. The second is
+  smaller as the cost of a prime is a decomposition of L/pL into isotypic
+  parts there, against the eigenspaces only for the first.
+ */
+size_t const GENUS_GROUP_EIGEN_CANDIDATE_PRIMES = 12;
+size_t const GENUS_GROUP_MODULE_CANDIDATE_PRIMES = 8;
+
+/*
   The good primes in the order of the cost of their neighbors: the number
   of points sum_chi (p^k_chi - 1) / (p - 1) of the projective spaces of the
   joint eigenspaces defined over F_p, of dimensions k_chi. At p != 1 mod m
@@ -704,10 +741,9 @@ std::vector<Tint> OrderedNeighborPrimes(std::vector<MyMatrix<T>> const &ListP,
   std::vector<MyMatrix<Tint>> ListP_int =
       UniversalStdVectorMatrixConversion<Tint, T>(ListP);
   // the first good primes with an eigenspace over F_p
-  size_t n_cand = 12;
   std::vector<std::pair<double, Tint>> ListCost;
   Tint p(1);
-  while (ListCost.size() < n_cand) {
+  while (ListCost.size() < GENUS_GROUP_EIGEN_CANDIDATE_PRIMES) {
     p = NextPrime(p);
     if (!IsGoodNeighborPrime(p, m, det, scalar)) {
       continue;
@@ -734,63 +770,35 @@ std::vector<Tint> OrderedNeighborPrimes(std::vector<MyMatrix<T>> const &ListP,
     cheapest one among the candidates or the next one beyond them.
    */
   if (m > 2) {
-    size_t i_full = res.size();
-    for (size_t i2 = 0; i2 < res.size(); i2++) {
-      if (ResInt(res[i2], m) == Tint(1)) {
-        i_full = i2;
-        break;
-      }
-    }
-    if (i_full == res.size()) {
-      Tint q = res.empty() ? Tint(1) : *std::max_element(res.begin(), res.end());
-      while (true) {
-        q = NextPrime(q);
-        if (ResInt(q, m) == Tint(1) &&
-            IsGoodNeighborPrime(q, m, det, scalar) &&
-            !ComputeJointEigenspaces(ListP_int, UniversalScalarConversion<T_small_prime, Tint>(q))
-                 .empty()) {
-          break;
-        }
-      }
-      res.push_back(q);
-      i_full = res.size() - 1;
-    }
-    if (i_full > 1) {
-      Tint q = res[i_full];
-      res.erase(res.begin() + static_cast<std::ptrdiff_t>(i_full));
-      res.insert(res.begin() + 1, q);
-    }
+    GenusGroupFullySplitPrimeSecond(res, m, [&](Tint const &q) -> bool {
+      return IsGoodNeighborPrime(q, m, det, scalar) &&
+             !ComputeJointEigenspaces(
+                  ListP_int, UniversalScalarConversion<T_small_prime, Tint>(q))
+                  .empty();
+    });
   }
   return res;
 }
+
+/*
+  The elements of a finite matrix group, with inverses[i] the inverse of
+  elements[i].
+ */
+template <typename T> struct GroupElementsWithInverses {
+  std::vector<MyMatrix<T>> elements;
+  std::vector<MyMatrix<T>> inverses;
+};
 
 /*
   The elements of the finite group generated by the ListP (on the rows),
   with their inverses, by closure.
  */
 template <typename T>
-std::pair<std::vector<MyMatrix<T>>, std::vector<MyMatrix<T>>>
+GroupElementsWithInverses<T>
 GroupElementsAndInverses(std::vector<MyMatrix<T>> const &ListP) {
-  int n = ListP[0].rows();
-  auto flatten = [&](MyMatrix<T> const &M) -> std::vector<T> {
-    std::vector<T> v;
-    for (int i = 0; i < n; i++) {
-      for (int j = 0; j < n; j++) {
-        v.push_back(M(i, j));
-      }
-    }
-    return v;
-  };
-  std::vector<MyMatrix<T>> elts{IdentityMat<T>(n)};
-  std::set<std::vector<T>> seen{flatten(elts[0])};
-  for (size_t pos = 0; pos < elts.size(); pos++) {
-    for (auto const &h : ListP) {
-      MyMatrix<T> x = elts[pos] * h;
-      if (seen.insert(flatten(x)).second) {
-        elts.push_back(x);
-      }
-    }
-  }
+  // the group is finite and listed in full: no bound
+  std::vector<MyMatrix<T>> elts =
+      *GroupElementsClosure(ListP, std::numeric_limits<size_t>::max());
   std::vector<MyMatrix<T>> inv;
   for (auto const &x : elts) {
     inv.push_back(Inverse(x));
@@ -835,15 +843,14 @@ GroupModuleAtPrime ComputeGroupModuleAtPrime(MyMatrix<T> const &A,
                                              std::vector<MyMatrix<T>> const &ListP,
                                              T_small_prime p) {
   GroupModuleAtPrime gm;
-  std::pair<std::vector<MyMatrix<T>>, std::vector<MyMatrix<T>>> ei =
-      GroupElementsAndInverses(ListP);
+  GroupElementsWithInverses<T> ei = GroupElementsAndInverses(ListP);
   std::vector<ModMatrix> elt, eltinv;
   T_residue p2 = ResiduePrimePower(p, 2);
-  for (size_t i = 0; i < ei.first.size(); i++) {
-    elt.push_back(ModMatrixOfMatrix(ei.first[i], p));
-    eltinv.push_back(ModMatrixOfMatrix(ei.second[i], p));
-    gm.elt2.push_back(ModMatrixOfMatrix(ei.first[i], p2));
-    gm.eltinv2.push_back(ModMatrixOfMatrix(ei.second[i], p2));
+  for (size_t i = 0; i < ei.elements.size(); i++) {
+    elt.push_back(ModMatrixOfMatrix(ei.elements[i], p));
+    eltinv.push_back(ModMatrixOfMatrix(ei.inverses[i], p));
+    gm.elt2.push_back(ModMatrixOfMatrix(ei.elements[i], p2));
+    gm.eltinv2.push_back(ModMatrixOfMatrix(ei.inverses[i], p2));
   }
   for (auto const &P : ListP) {
     gm.gens.push_back(ModMatrixOfMatrix(P, p));
@@ -912,7 +919,7 @@ OrderedNeighborPrimesModule(MyMatrix<T> const &A,
   std::vector<std::pair<double, Tint>> ListCost;
   // 2 included: it is good when |G| and det are odd
   Tint p(1);
-  while (ListCost.size() < 8) {
+  while (ListCost.size() < GENUS_GROUP_MODULE_CANDIDATE_PRIMES) {
     p = NextPrime(p);
     if (!IsGoodNeighborPrime(p, m, det, false)) {
       continue;
@@ -928,30 +935,9 @@ OrderedNeighborPrimesModule(MyMatrix<T> const &A,
   // inert in the center of a unitary component the local unitary group is
   // compact and its neighbors do not connect the classes
   if (m > 2) {
-    size_t i_full = res.size();
-    for (size_t i2 = 0; i2 < res.size(); i2++) {
-      if (ResInt(res[i2], m) == Tint(1)) {
-        i_full = i2;
-        break;
-      }
-    }
-    if (i_full == res.size()) {
-      Tint q = res.empty() ? Tint(2) : *std::max_element(res.begin(), res.end());
-      while (true) {
-        q = NextPrime(q);
-        if (ResInt(q, m) == Tint(1) &&
-            IsGoodNeighborPrime(q, m, det, false)) {
-          break;
-        }
-      }
-      res.push_back(q);
-      i_full = res.size() - 1;
-    }
-    if (i_full > 1) {
-      Tint q = res[i_full];
-      res.erase(res.begin() + static_cast<std::ptrdiff_t>(i_full));
-      res.insert(res.begin() + 1, q);
-    }
+    GenusGroupFullySplitPrimeSecond(res, m, [&](Tint const &q) -> bool {
+      return IsGoodNeighborPrime(q, m, det, false);
+    });
   }
   return res;
 }
@@ -1035,19 +1021,144 @@ GroupNeighborPair(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &ListP,
 }
 
 /*
+  A seed (A, isometries g on the columns) as GenusEnumerationAbelianGroup
+  uses it: the isometries P = g^T on the rows, the lcm of their orders
+  (in Tint, an unbounded integer), whether they commute, and det A.
+ */
+template <typename T, typename Tint> struct GroupSeedData {
+  std::vector<MyMatrix<T>> ListP;
+  Tint m_gen;
+  bool commuting;
+  T det;
+};
+
+template <typename T, typename Tint>
+GroupSeedData<T, Tint>
+ComputeGroupSeedData(MyMatrix<T> const &A,
+                     std::vector<MyMatrix<T>> const &ListIsom) {
+  GroupSeedData<T, Tint> sd{{}, Tint(1), true, DeterminantMat(A)};
+  for (auto const &g : ListIsom) {
+    MyMatrix<T> P = g.transpose();
+#ifdef SANITY_CHECK_GENUS_ENUMERATION_GROUP
+    if (P * A * P.transpose() != A) {
+      std::cerr << "GENUS_GROUP: a seed isometry does not preserve its "
+                   "Gram matrix, which the callers ensure\n";
+      throw TerminalException{1};
+    }
+#endif
+    for (auto const &Q : sd.ListP) {
+      if (P * Q != Q * P) {
+        sd.commuting = false;
+      }
+    }
+    MyMatrix<Tint> P_int = UniversalMatrixConversion<Tint, T>(P);
+    sd.m_gen = LCMpair(sd.m_gen, UniversalScalarConversion<Tint, uint64_t>(
+                                     FiniteMatrixOrder(P_int)));
+    sd.ListP.push_back(P);
+  }
+  return sd;
+}
+
+/*
+  The data of the group G that all the seeds share: its exponent m (the
+  lcm of the orders of all the elements, as those of the generators do not
+  see the primes of |G| when they do not commute), the number of
+  generators, det, whether the generators are all scalar and whether they
+  commute. They are those of the first seed.
+ */
+template <typename T, typename Tint> struct GroupSeedInvariants {
+  Tint m;
+  size_t n_gen;
+  T det;
+  bool scalar;
+  bool abelian;
+};
+
+template <typename T, typename Tint>
+GroupSeedInvariants<T, Tint>
+GroupSeedInvariantsOfFirst(GroupSeedData<T, Tint> const &sd) {
+#ifdef SANITY_CHECK_GENUS_ENUMERATION_GROUP
+  if (sd.ListP.empty()) {
+    std::cerr << "GENUS_GROUP: a seed has no isometry, which the "
+                 "callers ensure\n";
+    throw TerminalException{1};
+  }
+#endif
+  Tint m = sd.m_gen;
+  if (!sd.commuting) {
+    for (auto const &x : GroupElementsAndInverses(sd.ListP).elements) {
+      MyMatrix<Tint> x_int = UniversalMatrixConversion<Tint, T>(x);
+      m = LCMpair(m, UniversalScalarConversion<Tint, uint64_t>(
+                         FiniteMatrixOrder(x_int)));
+    }
+  }
+  return {m, sd.ListP.size(), sd.det, AllScalarIsometries(sd.ListP),
+          sd.commuting};
+}
+
+// Whether a further seed has the invariants of the first one (the exponent
+// is compared from the generators when they commute).
+template <typename T, typename Tint>
+bool GroupSeedMatchesInvariants(GroupSeedInvariants<T, Tint> const &inv,
+                                GroupSeedData<T, Tint> const &sd) {
+  return sd.commuting == inv.abelian && (!inv.abelian || sd.m_gen == inv.m) &&
+         sd.ListP.size() == inv.n_gen && sd.det == inv.det;
+}
+
+/*
+  The reason why the seeds and the prime cannot be given to
+  GenusEnumerationAbelianGroup, for the programs to check their input
+  before the enumeration; empty when they can. The seeds must be present,
+  each with at least one isometry, and share the exponent of their group
+  (when it is abelian), the number of isometries and the determinant; a
+  prime != 0 must not divide m det (IsGoodNeighborPrime).
+ */
+template <typename T, typename Tint>
+std::optional<std::string> GenusEnumerationAbelianGroupInputError(
+    std::vector<std::pair<MyMatrix<T>, std::vector<MyMatrix<T>>>> const
+        &ListSeed,
+    Tint const &prime) {
+  if (ListSeed.empty()) {
+    return "there is no seed";
+  }
+  std::optional<GroupSeedInvariants<T, Tint>> inv;
+  for (auto const &eSeed : ListSeed) {
+    if (eSeed.second.empty()) {
+      return "a seed has no isometry";
+    }
+    GroupSeedData<T, Tint> sd =
+        ComputeGroupSeedData<T, Tint>(eSeed.first, eSeed.second);
+    if (!inv) {
+      inv = GroupSeedInvariantsOfFirst(sd);
+    } else if (!GroupSeedMatchesInvariants(*inv, sd)) {
+      return "the seeds have different exponents, numbers of isometries or "
+             "determinants";
+    }
+  }
+  if (prime != Tint(0) &&
+      !IsGoodNeighborPrime(prime, inv->m, inv->det, inv->scalar)) {
+    std::ostringstream os;
+    os << "the prime " << prime << " divides m det (m = " << inv->m
+       << " the exponent of the group)";
+    return os.str();
+  }
+  return {};
+}
+
+/*
   The enumeration. ListSeed holds pairs (Gram, isometries on the columns),
   the isometries commuting and generating a finite abelian group G of
   exponent m. With prime != 0 only that prime is used (any good prime).
   With prime = 0 the good primes are brought in one after the other in the
   order of OrderedNeighborPrimes, as in the iterate strategy of
-  GenusEnumeration, at most max_prime of them.
+  GenusEnumeration, at most max_n_prime of them.
  */
 template <typename T, typename Tint, typename Tgroup>
 GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
     std::vector<std::pair<MyMatrix<T>, std::vector<MyMatrix<T>>>> const
         &ListSeed,
     typename GenusEnumerationGroupResult<T, Tint, Tgroup>::Tmass const &TotalMass,
-    Tint const &prime, size_t max_prime, PairMethods const &methods,
+    Tint const &prime, size_t max_n_prime, PairMethods const &methods,
     std::ostream &os) {
   using Tresult = GenusEnumerationGroupResult<T, Tint, Tgroup>;
   using Tmass = typename Tresult::Tmass;
@@ -1063,10 +1174,10 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
   std::vector<std::pair<MyMatrix<T>, std::vector<MyMatrix<T>>>> ListPairWork;
   std::vector<IntAutomorphismGroup<Tint, Tgroup>> ListAutInfo;
   std::map<std::vector<MyMatrix<T>>, size_t> MapCanonic;
-  // m: the exponent of the group (-1 before the first seed), an unbounded
-  // integer: a least common multiple of element orders
+  // m: the exponent of the group, an unbounded integer: a least common
+  // multiple of element orders; m, det, scalar and abelian are those of
+  // the first seed (GroupSeedInvariantsOfFirst)
   Tint m(-1);
-  size_t n_gen = 0;
   T det(0);
   bool scalar = false;
   // commuting generators: the eigenvectors; otherwise the G-submodules
@@ -1107,7 +1218,12 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
   // or medium, at once or in an orbit phase: there is nothing left to visit
   // in it
   std::set<std::tuple<size_t, size_t, size_t>> orbits_done;
+  // the random points of a space in the first round, multiplied by
+  // sample_growth in each further round, of which there are at most
+  // max_final_rounds
   size_t n_sample = 200;
+  size_t const sample_growth = 4;
+  size_t const max_final_rounds = 6;
   size_t i_round = 0;
   bool more_rounds = false;
   // the medium spaces whose orbits were deferred, by prime index
@@ -1129,11 +1245,9 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
         return 1;
       }
       // in TintGroup: the order of the centralizer is unbounded
-      TintGroup bound = UniversalScalarConversion<TintGroup, uint64_t>(
-                            static_cast<uint64_t>(orbit_budget)) *
-                        ListAutInfo[pos].order;
-      if (UniversalScalarConversion<TintGroup, uint64_t>(
-              static_cast<uint64_t>(n_point)) <= bound) {
+      TintGroup bound =
+          GenusCountAs<TintGroup>(orbit_budget) * ListAutInfo[pos].order;
+      if (GenusCountAs<TintGroup>(n_point) <= bound) {
         orbits_done.insert(space);
         return 3;
       }
@@ -1148,6 +1262,23 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
     }
     more_rounds = true;
     return 2;
+  };
+  // The random points of the modes 2 and 3 of visit_mode in a space of
+  // n_point points of the class pos at p, given to visit until it returns
+  // true. The seed is fixed per round.
+  auto visit_random = [&](int mode, size_t pos, T_small_prime p,
+                          size_t n_point, auto &visit) -> void {
+    if (mode != 2 && mode != 3) {
+      return;
+    }
+    std::mt19937_64 rng_point(static_cast<uint64_t>(pos) * 7919ULL +
+                              p * 104729ULL + i_round);
+    size_t n_draw = (mode == 3) ? n_sample_before_orbits : n_sample;
+    for (size_t i_s = 0; i_s < n_draw; i_s++) {
+      if (visit(random_index(rng_point, n_point))) {
+        break;
+      }
+    }
   };
   /*
     The data of the two algorithms of recognition (see PairMethods): the
@@ -1478,65 +1609,41 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
     }
     return res;
   };
+  // the seeds and the prime are checked by the callers
+  // (GenusEnumerationAbelianGroupInputError when they come from the input)
+  bool first_seed = true;
   for (auto &eSeed : ListSeed) {
     MyMatrix<T> const &A = eSeed.first;
-    std::vector<MyMatrix<T>> ListP;
-    // the lcm of the orders, in Tint until it is known to be small
-    Tint m_seed(1);
-    bool commuting = true;
-    for (auto const &g : eSeed.second) {
-      MyMatrix<T> P = g.transpose();
-      if (P * A * P.transpose() != A) {
-        std::cerr << "GENUS_GROUP: a seed isometry does not preserve its "
-                     "Gram matrix (g^T A g = A is expected)\n";
-        throw TerminalException{1};
-      }
-      for (auto const &Q : ListP) {
-        if (P * Q != Q * P) {
-          commuting = false;
-        }
-      }
-      MyMatrix<Tint> P_int = UniversalMatrixConversion<Tint, T>(P);
-      m_seed = LCMpair(m_seed, UniversalScalarConversion<Tint, uint64_t>(
-                                   FiniteMatrixOrder(P_int)));
-      ListP.push_back(P);
+    GroupSeedData<T, Tint> sd =
+        ComputeGroupSeedData<T, Tint>(A, eSeed.second);
+    if (first_seed) {
+      GroupSeedInvariants<T, Tint> inv = GroupSeedInvariantsOfFirst(sd);
+      m = inv.m;
+      det = inv.det;
+      scalar = inv.scalar;
+      abelian = inv.abelian;
+      first_seed = false;
     }
-    if (m == -1) {
-      if (ListP.empty()) {
-        std::cerr << "GENUS_GROUP: a seed has no isometry\n";
-        throw TerminalException{1};
-      }
-      abelian = commuting;
-      if (!abelian) {
-        // the exponent from all the elements: the orders of the
-        // generators do not see the primes of |G|
-        std::vector<MyMatrix<T>> elts =
-            GroupElementsAndInverses(ListP).first;
-        for (auto const &x : elts) {
-          MyMatrix<Tint> x_int = UniversalMatrixConversion<Tint, T>(x);
-          m_seed = LCMpair(m_seed, UniversalScalarConversion<Tint, uint64_t>(
-                                       FiniteMatrixOrder(x_int)));
-        }
-      }
-      m = m_seed;
-      n_gen = ListP.size();
-      det = DeterminantMat(A);
-      scalar = AllScalarIsometries(ListP);
-    } else if ((abelian && m != m_seed) || commuting != abelian ||
-               ListP.size() != n_gen || DeterminantMat(A) != det) {
+#ifdef SANITY_CHECK_GENUS_ENUMERATION_GROUP
+    if (!GroupSeedMatchesInvariants(
+            GroupSeedInvariants<T, Tint>{m, ListSeed[0].second.size(), det,
+                                         scalar, abelian},
+            sd)) {
       std::cerr << "GENUS_GROUP: the seeds have different exponents, numbers "
-                   "of isometries or determinants\n";
+                   "of isometries or determinants, which the callers check\n";
       throw TerminalException{1};
     }
+#endif
     if (result.accumulated_mass >= TotalMass) {
       break;
     }
-    (void)f_insert(A, ListP);
+    (void)f_insert(A, sd.ListP);
   }
   auto expand_at_module = [&](size_t pos, T_small_prime p, size_t i_prime) -> void {
     MyMatrix<T> A = ListPairWork[pos].first;
     std::vector<MyMatrix<T>> ListP = ListPairWork[pos].second;
     GroupModuleAtPrime gm = ComputeGroupModuleAtPrime(A, ListP, p);
+    ModMatrix A_p = ModMatrixOfMatrix(A, p);
     std::vector<size_t> order(gm.types.size());
     for (size_t i = 0; i < order.size(); i++) {
       order[i] = i;
@@ -1546,7 +1653,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
     });
     std::vector<ModMatrix> ListCent;
     for (auto const &h : ListAutInfo[pos].ListGen) {
-      ListCent.push_back(ModMatrixOfMatrix(UniversalMatrixConversion<T, Tint>(h), p));
+      ListCent.push_back(ModMatrixOfMatrix(h, p));
     }
     for (size_t i_type : order) {
       IrreducibleType const &tp = gm.types[i_type];
@@ -1619,7 +1726,6 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
               }
             }
           }
-          ModMatrix A_p = ModMatrixOfMatrix(A, p);
           ModMatrix SAS = ModMatrixProduct(
               ModMatrixProduct(S_rows, A_p, p),
               ModMatrix(S_rows.transpose()), p);
@@ -1641,17 +1747,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
         return closed;
       };
       int mode = visit_mode(n_point, pos, i_type);
-      if (mode == 2 || mode == 3) {
-        std::mt19937_64 rng_point(static_cast<uint64_t>(pos) * 7919ULL +
-                                  p * 104729ULL +
-                                  i_round);
-        size_t n_draw = (mode == 3) ? n_sample_before_orbits : n_sample;
-        for (size_t i_s = 0; i_s < n_draw; i_s++) {
-          if (visit(random_index(rng_point, n_point))) {
-            break;
-          }
-        }
-      }
+      visit_random(mode, pos, p, n_point, visit);
       if (mode == 1 || (mode == 3 && !closed)) {
         IndexOrbitForEach(n_point, ListAct.size(), image, visit);
       }
@@ -1732,17 +1828,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
           };
       size_t n_line = NumberProjectiveLines(static_cast<int>(k), p);
       int mode = visit_mode(n_line, pos, i_space);
-      if (mode == 2 || mode == 3) {
-        std::mt19937_64 rng_point(static_cast<uint64_t>(pos) * 7919ULL +
-                                  p * 104729ULL +
-                                  i_round);
-        size_t n_draw = (mode == 3) ? n_sample_before_orbits : n_sample;
-        for (size_t i_s = 0; i_s < n_draw; i_s++) {
-          if (visit_line(random_index(rng_point, n_line))) {
-            break;
-          }
-        }
-      }
+      visit_random(mode, pos, p, n_line, visit_line);
       if (mode == 1 || (mode == 3 && !closed)) {
         // the form on the coordinates, for the eigenvalues +-1 only: the
         // other eigenspaces are totally isotropic
@@ -1769,13 +1855,15 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
   };
   // the primes that may be used, in this order
   std::vector<Tint> ListCandidate;
-  size_t n_prime_max = max_prime;
+  size_t n_prime_max = max_n_prime;
   if (prime != Tint(0)) {
+#ifdef SANITY_CHECK_GENUS_ENUMERATION_GROUP
     if (!IsGoodNeighborPrime(prime, m, det, scalar)) {
       std::cerr << "GENUS_GROUP: the prime " << prime
-                << " divides m det\n";
+                << " divides m det, which the callers check\n";
       throw TerminalException{1};
     }
+#endif
     if (abelian) {
       std::vector<MyMatrix<Tint>> ListP_int =
           UniversalStdVectorMatrixConversion<Tint, T>(ListPairWork[0].second);
@@ -1853,9 +1941,10 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
     next_expand[i_work]++;
   }
   // more random points while the mass is not closed
-  while (more_rounds && result.accumulated_mass < TotalMass && i_round < 6) {
+  while (more_rounds && result.accumulated_mass < TotalMass &&
+         i_round < max_final_rounds) {
     i_round++;
-    n_sample *= 4;
+    n_sample *= sample_growth;
     more_rounds = false;
     for (size_t i_prime = 0;
          i_prime < result.ListPrimeUsed.size() &&
@@ -1873,21 +1962,6 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
   os << "|GENUS_GROUP: GenusEnumerationGroup|=" << time_total << "\n";
 #endif
   return result;
-}
-
-// The cyclic case: one isometry per seed.
-template <typename T, typename Tint, typename Tgroup>
-GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationGroup(
-    std::vector<std::pair<MyMatrix<T>, MyMatrix<T>>> const &ListSeed,
-    typename GenusEnumerationGroupResult<T, Tint, Tgroup>::Tmass const &TotalMass,
-    Tint const &prime, size_t max_prime, PairMethods const &methods,
-    std::ostream &os) {
-  std::vector<std::pair<MyMatrix<T>, std::vector<MyMatrix<T>>>> ListSeedGroup;
-  for (auto const &eSeed : ListSeed) {
-    ListSeedGroup.push_back({eSeed.first, {eSeed.second}});
-  }
-  return GenusEnumerationAbelianGroup<T, Tint, Tgroup>(
-      ListSeedGroup, TotalMass, prime, max_prime, methods, os);
 }
 
 template <typename T, typename Tint, typename Tgroup>
@@ -1956,9 +2030,12 @@ void WriteGenusEnumerationGroupResult(
     os << "]);\n";
     return;
   }
+#ifdef SANITY_CHECK_GENUS_ENUMERATION_GROUP
   std::cerr << "GENUS_GROUP: unknown OutFormat=" << OutFormat
-            << " (Summary or GAP)\n";
+            << " (Summary or GAP), which GENUS_EnumerateIsometry checks\n";
   throw TerminalException{1};
+#endif
+  __builtin_unreachable();
 }
 
 // clang-format off

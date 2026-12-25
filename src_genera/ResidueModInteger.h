@@ -6,7 +6,9 @@
 #include "ResidueArithmetic.h"
 #include "MAT_MatrixMod.h"
 #include "MAT_MatrixModInt64.h"
+#include <cstdlib>
 #include <numeric>
+#include <type_traits>
 #include <vector>
 // clang-format on
 
@@ -43,16 +45,21 @@ template <typename T> int64_t order_residue_rat(T const &x, int64_t const &ell) 
 }
 
 /*
-  w = z A modulo m, A n x n and flattened, the residues in [0, m). This is
+  w = z A modulo m, A n x n and flattened, the residues in [0, m), as
+  int64_t (the rows of LineSpace) or as T_residue (a ModVector). This is
   the inner loop of the orbits on the lines: in 64 bits for m < 2^31, where
   the products of two residues fit, and by ResMul otherwise.
  */
-inline void ResidueRowTimesMatrix(std::vector<int64_t> const &z,
-                                  std::vector<int64_t> const &A, int n,
-                                  int64_t m, std::vector<int64_t> &w) {
-  if (m < (int64_t(1) << 31)) {
+template <typename Tres>
+inline void ResidueRowTimesMatrix(std::vector<Tres> const &z,
+                                  std::vector<Tres> const &A, int n,
+                                  std::type_identity_t<Tres> m,
+                                  std::vector<Tres> &w) {
+  static_assert(std::is_same_v<Tres, int64_t> ||
+                std::is_same_v<Tres, T_residue>);
+  if (m < (Tres(1) << 31)) {
     for (int j = 0; j < n; j++) {
-      int64_t sum = 0;
+      Tres sum = 0;
       for (int i = 0; i < n; i++) {
         sum = (sum + z[i] * A[i * n + j]) % m;
       }
@@ -69,9 +76,17 @@ inline void ResidueRowTimesMatrix(std::vector<int64_t> const &z,
                           static_cast<T_residue>(A[i * n + j]), m_u),
                    m_u);
     }
-    w[j] = ResToSigned(sum);
+    if constexpr (std::is_same_v<Tres, T_residue>) {
+      w[j] = sum;
+    } else {
+      w[j] = ResToSigned(sum);
+    }
   }
 }
+
+// The bound on the modulus of HnfKeyModM: its products of two residues,
+// below M^2, fit in int64_t.
+constexpr int64_t HNF_KEY_MOD_M_MAX_MODULUS = int64_t(1) << 31;
 
 /*
   The Hermite normal form, flattened (n x n, row major), of the sublattice
@@ -84,7 +99,7 @@ inline void ResidueRowTimesMatrix(std::vector<int64_t> const &z,
  */
 inline std::vector<int64_t> HnfKeyModM(std::vector<std::vector<int64_t>> rows,
                                        int n, int64_t M) {
-  if (M >= (int64_t(1) << 31)) {
+  if (M >= HNF_KEY_MOD_M_MAX_MODULUS) {
     std::cerr << "HnfKeyModM: the modulus " << M << " is too large\n";
     throw TerminalException{1};
   }
@@ -105,18 +120,21 @@ inline std::vector<int64_t> HnfKeyModM(std::vector<std::vector<int64_t>> rows,
   for (int col = 0; col < n; col++) {
     // Euclid on the column among the rows from start on
     while (true) {
-      int i_min = -1;
+      // i_min == rows.size() while no nonzero entry is found
+      size_t i_min = rows.size();
       for (size_t i = start; i < rows.size(); i++) {
-        if (rows[i][col] != 0 && (i_min == -1 || std::abs(rows[i][col]) < std::abs(rows[i_min][col]))) {
+        if (rows[i][col] != 0 &&
+            (i_min == rows.size() ||
+             std::abs(rows[i][col]) < std::abs(rows[i_min][col]))) {
           i_min = i;
         }
       }
-      if (i_min == -1) {
+      if (i_min == rows.size()) {
         break;
       }
       bool other = false;
       for (size_t i = start; i < rows.size(); i++) {
-        if (static_cast<int>(i) != i_min && rows[i][col] != 0) {
+        if (i != i_min && rows[i][col] != 0) {
           int64_t q = rows[i][col] / rows[i_min][col];
           rows[i][col] -= q * rows[i_min][col];
           for (int j = col + 1; j < n; j++) {

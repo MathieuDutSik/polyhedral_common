@@ -10,6 +10,7 @@
 #include "GenusSymbol.h"
 #include "IsometryGlueFactors_parsing.h"
 #include "MassAbelianQuadraticLocal_parsing.h"
+#include "parsing.h"
 #include <optional>
 #include <set>
 #include <string>
@@ -105,7 +106,29 @@ std::optional<T> ReadDeterminantArg(std::string const &s) {
   if (s == "any") {
     return {};
   }
-  return T(s);
+  return ParseCheckedScalar<T>(s, "GENUS_GlueIsometry: the determinant");
+}
+
+// The pair (A, g) read from the files, an even lattice and an isometry.
+template <typename T>
+void CheckIsometryPair(std::string const &FileGram, std::string const &FileIsom,
+                       MyMatrix<T> const &A, MyMatrix<T> const &g) {
+  std::optional<std::string> err = IsometryInputError(A, g);
+  if (err) {
+    std::cerr << "GENUS_GlueIsometry: " << FileGram << ", " << FileIsom
+              << ": " << *err << "\n";
+    throw TerminalException{1};
+  }
+}
+
+// A factor without any piece (a file of pieces that is empty) gives no pair.
+template <typename T>
+void ReportEmptyFactors(std::vector<IsometryFactor<T>> const &factors) {
+  for (auto const &f : factors) {
+    if (f.rank < 0) {
+      std::cerr << "GENUS_GlueIsometry: " << f.desc << ": no piece\n";
+    }
+  }
 }
 
 template <typename T>
@@ -155,7 +178,8 @@ void process(std::string const &mode, std::string const &FileGram1,
   // the target total of the genera of pairs, given or computed
   std::optional<T> target_total;
   if (target && *target != "auto") {
-    target_total = T(*target);
+    target_total =
+        ParseCheckedScalar<T>(*target, "GENUS_GlueIsometry: target");
   }
   if (mode == "factors") {
     // FileGram1 the lattice, FileIsom1 the spec file of the factors (the
@@ -167,6 +191,7 @@ void process(std::string const &mode, std::string const &FileGram1,
       A = B0 * A * B0.transpose();
     }
     std::vector<IsometryFactor<T>> factors = ReadIsometryFactors<T>(FileIsom1);
+    ReportEmptyFactors(factors);
     if (target && *target == "auto") {
       // over the genus of the lattice given, odd or even: the pieces of the
       // even sublattice carry the same rational representation
@@ -185,22 +210,34 @@ void process(std::string const &mode, std::string const &FileGram1,
     // FileGram1 the lattice, FileIsom1 the rank r of the +1-piece, FileGram2
     // the list of the other pieces: the factors "file FileGram2" and
     // "orth 1 r"
+    MyMatrix<T> A = ReadMatrixFile<T>(FileGram1);
+    int r = ParseCheckedScalar<int>(FileIsom1,
+                                    "GENUS_GlueIsometry: the rank r");
+    if (r < 0 || r > A.rows()) {
+      std::cerr << "GENUS_GlueIsometry: the rank " << r << " is not in [0, "
+                << A.rows() << "]\n";
+      throw TerminalException{1};
+    }
     std::vector<IsometryFactor<T>> factors{
         MakeFileFactor<T>(FileGram2, std::vector<int64_t>{1})};
-    if (std::stoi(FileIsom1) > 0) {
-      factors.push_back(MakeOrthFactor<T>({1}, std::stoi(FileIsom1)));
+    ReportEmptyFactors(factors);
+    if (r > 0) {
+      factors.push_back(MakeOrthFactor<T>({1}, r));
     }
-    ListGlued = FactorSeeds<T, Tint, Tgroup>(ReadMatrixFile<T>(FileGram1),
-                                             factors, std::cerr);
+    ListGlued = FactorSeeds<T, Tint, Tgroup>(A, factors, std::cerr);
   } else if (mode == "involutions") {
     // FileGram1 the lattice, FileIsom1 the rank of the +1-eigenspace
     ListGlued = InvolutionSeeds<T, Tint, Tgroup>(
-        ReadMatrixFile<T>(FileGram1), std::stoi(FileIsom1), std::cerr);
+        ReadMatrixFile<T>(FileGram1),
+        ParseCheckedScalar<int>(FileIsom1, "GENUS_GlueIsometry: the rank r"),
+        std::cerr);
   } else {
     MyMatrix<T> A1 = ReadMatrixFile<T>(FileGram1);
     MyMatrix<T> g1 = ReadMatrixFile<T>(FileIsom1);
     MyMatrix<T> A2 = ReadMatrixFile<T>(FileGram2);
     MyMatrix<T> g2 = ReadMatrixFile<T>(FileIsom2);
+    CheckIsometryPair(FileGram1, FileIsom1, A1, g1);
+    CheckIsometryPair(FileGram2, FileIsom2, A2, g2);
     std::optional<T> det = ReadDeterminantArg<T>(det_arg);
     IsometryGlueBounds bounds;
     ListGlued = GlueIsometryPairs<T, Tint, Tgroup>(A1, g1, A2, g2, det, bounds,
@@ -328,14 +365,9 @@ void process(std::string const &mode, std::string const &FileGram1,
             PairCentralizer<T, Tint, Tgroup>(A0, ListP, methods.automorphism,
                                              std::cerr)
                 .ListGen;
-        std::optional<std::vector<OddOverlattice<T>>> odd =
+        std::vector<OddOverlattice<T>> odd =
             OddOverlatticeOrbits<T, Tint>(A0, ListP, ListGen);
-        if (!odd) {
-          std::cerr << "GENUS_GlueIsometry: D(L_0)[2] is too large for the "
-                       "odd overlattices (TOO_LONG_ISOMETRY_GLUE_FACTORS)\n";
-          throw TerminalException{1};
-        }
-        for (auto const &ov : *odd) {
+        for (auto const &ov : odd) {
           MyMatrix<T> AL = ov.basis * A0 * ov.basis.transpose();
           if (GenusSymbolOfGram<T, Tint>(AL) != S_odd) {
             continue;

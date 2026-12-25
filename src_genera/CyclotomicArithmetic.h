@@ -16,6 +16,10 @@
 # define SANITY_CHECK_CYCLOTOMIC_ARITHMETIC
 #endif
 
+#ifdef DEBUG
+# define DEBUG_CYCLOTOMIC_ARITHMETIC
+#endif
+
 /*
   Cyclotomic fields and Dirichlet characters: the cyclotomic polynomials,
   the group of the characters modulo d and their conductors, elements of
@@ -27,6 +31,11 @@
     Springer, 1997. (Chapter 3: the Dirichlet characters and their
     conductors; Proposition 4.1 and Theorem 4.2: B_{n,chi} and L(1 - n, chi)
     = -B_{n,chi} / n)
+
+  The moduli d of the characters and the indices e of the cyclotomic
+  fields are machine integers: the group of the characters modulo d keeps a
+  table of d entries (the discrete logarithms), and Q(zeta_e) is of degree
+  phi(e), so they are bounded by the size of objects in memory.
  */
 
 // The polynomials have integer coefficients, by increasing degree.
@@ -43,14 +52,14 @@ inline PolyZ<Tint> ExactMonicPolynomialDivision(PolyZ<Tint> num,
       num[k + j] -= c * den[j];
     }
   }
-  for (int j = 0; j < dd; j++) {
 #ifdef SANITY_CHECK_CYCLOTOMIC_ARITHMETIC
+  for (int j = 0; j < dd; j++) {
     if (num[j] != 0) {
       std::cerr << "CYCLO: the division of polynomials is not exact\n";
       throw TerminalException{1};
     }
-#endif
   }
+#endif
   return quo;
 }
 
@@ -61,9 +70,10 @@ template <typename Tint> inline PolyZ<Tint> CyclotomicPolynomial(int d) {
   PolyZ<Tint> num(d + 1, Tint(0));
   num[0] = -1;
   num[d] = 1;
-  for (int e = 1; e < d; e++) {
-    if (d % e == 0) {
-      num = ExactMonicPolynomialDivision(num, CyclotomicPolynomial<Tint>(e));
+  for (int64_t e : DivisorsOf<int64_t>(d)) {
+    if (e < d) {
+      num = ExactMonicPolynomialDivision(
+          num, CyclotomicPolynomial<Tint>(static_cast<int>(e)));
     }
   }
   return num;
@@ -96,18 +106,8 @@ inline DirichletGroup ComputeDirichletGroup(int64_t d) {
   // the cyclic factors, one or two per prime power q^a dividing d, each by
   // a generator modulo q^a lifted to Z/d by the CRT (1 at the other primes)
   std::vector<std::pair<int64_t, int64_t>> factors;
-  {
-    int64_t x = d;
-    for (int64_t q = 2; q <= x; q++) {
-      if (x % q == 0) {
-        int64_t qa = 1;
-        while (x % q == 0) {
-          x /= q;
-          qa *= q;
-        }
-        factors.push_back({q, qa});
-      }
-    }
+  for (int64_t q : PrimeDivisors<int64_t>(d)) {
+    factors.push_back({q, PrimePowerPart<int64_t>(d, q)});
   }
   // generators modulo q^a with their orders
   struct Cyc {
@@ -201,6 +201,18 @@ inline int64_t CharacterExponent(DirichletGroup const &G,
   return s % G.e;
 }
 
+// Whether chi is trivial on the units of l_a.
+inline bool CharacterTrivialOn(DirichletGroup const &G,
+                               std::vector<int64_t> const &t,
+                               std::vector<int64_t> const &l_a) {
+  for (int64_t a : l_a) {
+    if (CharacterExponent(G, t, a) != 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
 inline std::vector<std::vector<int64_t>>
 ListCharacters(DirichletGroup const &G) {
   std::vector<std::vector<int64_t>> res{{}};
@@ -225,10 +237,7 @@ ListCharacters(DirichletGroup const &G) {
 inline std::pair<int64_t, std::vector<int64_t>>
 PrimitiveCharacter(DirichletGroup const &G, std::vector<int64_t> const &t) {
   int64_t d = G.d;
-  for (int64_t f = 1; f <= d; f++) {
-    if (d % f != 0) {
-      continue;
-    }
+  for (int64_t f : DivisorsOf<int64_t>(d)) {
     bool trivial = true;
     for (int64_t a : G.units) {
       if ((a - 1) % f == 0 && CharacterExponent(G, t, a) != 0) {
@@ -266,31 +275,20 @@ PrimitiveCharacter(DirichletGroup const &G, std::vector<int64_t> const &t) {
 }
 
 /*
-  An element of Q(zeta_e) as its coefficients on 1, zeta, ..., zeta^{e-1}
-  (not reduced), and the reduction modulo Phi_e to the power basis of
-  degree phi(e).
+  An element of Q(zeta_e) is given by its coefficients on 1, zeta, ...,
+  zeta^{e-1} (not reduced), and reduced to the power basis of degree
+  phi(e) by PolyReduceMonic with Phi_e, of coefficients in T here.
  */
-template <typename T>
-std::vector<T> ReduceCyclotomic(std::vector<T> const &x, int64_t e) {
+template <typename T> std::vector<T> CyclotomicPolynomialT(int64_t e) {
   using Tint = typename underlying_z_ring<T>::ring_type;
-  PolyZ<Tint> Phi = CyclotomicPolynomial<Tint>(static_cast<int>(e));
-  int deg = static_cast<int>(Phi.size()) - 1;
-  std::vector<T> r = x;
-  for (int k = static_cast<int>(r.size()) - 1; k >= deg; k--) {
-    T c = r[k];
-    if (c != 0) {
-      for (int j = 0; j <= deg; j++) {
-        r[k - deg + j] -= c * UniversalScalarConversion<T, Tint>(Phi[j]);
-      }
-    }
-  }
-  r.resize(deg);
-  return r;
+  return UniversalStdVectorScalarConversion<T, Tint>(
+      CyclotomicPolynomial<Tint>(static_cast<int>(e)));
 }
 
 // N_{Q(zeta_e)/Q}(x), x in the power basis, as the determinant of the
 // multiplication by x.
-template <typename T> T NormCyclotomic(std::vector<T> const &x, int64_t e) {
+template <typename T>
+T NormCyclotomic(std::vector<T> const &x, std::vector<T> const &PhiT) {
   int deg = static_cast<int>(x.size());
   MyMatrix<T> M(deg, deg);
   std::vector<T> cur = x;
@@ -303,7 +301,7 @@ template <typename T> T NormCyclotomic(std::vector<T> const &x, int64_t e) {
     for (int i = 0; i < deg; i++) {
       next[i + 1] = cur[i];
     }
-    cur = ReduceCyclotomic(next, e);
+    cur = PolyReduceMonic(next, PhiT);
   }
   return DeterminantMat(M);
 }
@@ -382,39 +380,32 @@ inline T ProductDirichletLValues(int64_t d, int k, int parity,
   int64_t phi_e = EulerPhi(e);
   T real_prod(1);
   T norm_prod(1);
+  std::vector<T> PhiT = CyclotomicPolynomialT<T>(e);
+  // N(-B / k) = N(B) / k^{phi(e)}, phi(e) even
+  T kpow = MyPow<T>(T(k), static_cast<int>(phi_e));
+#ifdef DEBUG_CYCLOTOMIC_ARITHMETIC
   size_t n_char = 0;
+#endif
   size_t n_complex = 0;
   for (auto &t : ListCharacters(G)) {
     // the characters of the subfield fixed by H: trivial on H
-    bool on_field = true;
-    for (int64_t h : H) {
-      if (CharacterExponent(G, t, h) != 0) {
-        on_field = false;
-      }
-    }
-    if (!on_field) {
+    if (!CharacterTrivialOn(G, t, H)) {
       continue;
     }
     // with Hsub (a supergroup of H): only the characters not trivial on
     // it, those of the field fixed by H that are not of the field fixed by
     // Hsub
-    if (!Hsub.empty()) {
-      bool on_sub = true;
-      for (int64_t h : Hsub) {
-        if (CharacterExponent(G, t, h) != 0) {
-          on_sub = false;
-        }
-      }
-      if (on_sub) {
-        continue;
-      }
+    if (!Hsub.empty() && CharacterTrivialOn(G, t, Hsub)) {
+      continue;
     }
     int64_t ex_m1 = (d <= 2) ? 0 : CharacterExponent(G, t, d - 1);
     int par = (ex_m1 == 0) ? 0 : 1;
     if (par != parity) {
       continue;
     }
+#ifdef DEBUG_CYCLOTOMIC_ARITHMETIC
     n_char++;
+#endif
     std::pair<int64_t, std::vector<int64_t>> prim = PrimitiveCharacter(G, t);
     std::vector<T> Bk =
         GeneralizedBernoulliCyclotomic<T>(k, prim.first, prim.second, e);
@@ -433,18 +424,14 @@ inline T ProductDirichletLValues(int64_t d, int k, int parity,
       real_prod *= -val / T(k);
     } else {
       n_complex++;
-      std::vector<T> Bred = ReduceCyclotomic(Bk, e);
-      T kk(k);
-      T kpow = MyPow<T>(kk, phi_e);
-      // N(-B / k) = N(B) / k^{phi(e)}, phi(e) even
-      norm_prod *= NormCyclotomic(Bred, e) / kpow;
+      std::vector<T> Bred = PolyReduceMonic(Bk, PhiT);
+      norm_prod *= NormCyclotomic(Bred, PhiT) / kpow;
     }
   }
-#ifdef DEBUG_CYCLOTOMIC_HERMITIAN_MASS
+#ifdef DEBUG_CYCLOTOMIC_ARITHMETIC
   std::cerr << "CYCLO: d=" << d << " k=" << k << " parity=" << parity
             << " characters=" << n_char << " complex=" << n_complex << "\n";
 #endif
-  (void)n_char;
   if (n_complex == 0) {
     return real_prod;
   }

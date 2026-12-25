@@ -9,7 +9,9 @@
 #include "HermitianGenusSymbol_parsing.h"
 #include "Namelist.h"
 #include "MassAbelianQuadraticLocal_parsing.h"
+#include "parsing.h"
 #include <map>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -103,17 +105,29 @@ The precision of L(1 - r, chi) printed by output = hecke, 0 for none";
   return FullNamelist(ListBlock);
 }
 
-// The integers of a comma separated list.
-inline std::vector<int64_t> ParseIntList(std::string const &lst) {
+// The integers of a comma separated list, the entry what of the namelist.
+inline std::vector<int64_t> ParseIntList(std::string const &lst,
+                                         std::string const &what) {
   std::vector<int64_t> res;
   std::stringstream ss(lst);
   std::string tok;
   while (std::getline(ss, tok, ',')) {
     if (!tok.empty()) {
-      res.push_back(std::stoll(tok));
+      res.push_back(
+          ParseCheckedScalar<int64_t>(tok, "GENUS_ComponentMass: " + what));
     }
   }
   return res;
+}
+
+// The input (n, H) of an abelian field, checked before the computation.
+inline void CheckAbelianFieldInput(std::optional<std::string> const &error,
+                                   std::string const &what) {
+  if (error) {
+    std::cerr << "GENUS_ComponentMass: n and " << what << ": " << *error
+              << "\n";
+    throw TerminalException{1};
+  }
 }
 
 /*
@@ -130,6 +144,12 @@ void PrintQuadHeckeL(std::string const &FileGram, std::string const &FileOmega,
                      int prec_bits) {
   MyMatrix<T> B = ReadMatrixFile<T>(FileGram);
   std::vector<MyMatrix<T>> Omega = ReadListMatrixFile<T>(FileOmega);
+  if (Omega.empty() || B.rows() % static_cast<int>(Omega.size()) != 0) {
+    std::cerr << "GENUS_ComponentMass: the rank of " << FileGram
+              << " is not a multiple of the number of matrices of "
+              << FileOmega << "\n";
+    throw TerminalException{1};
+  }
   int m = B.rows() / static_cast<int>(Omega.size());
   AbelianField FK = MakeAbelianRealField(n, gens);
   std::optional<std::pair<NumberField<T>, ElemE<T>>> Kd =
@@ -138,7 +158,7 @@ void PrintQuadHeckeL(std::string const &FileGram, std::string const &FileOmega,
     std::cout << "fail\n";
     return;
   }
-  auto f_none = [](int64_t, std::vector<QuadHeckePrime> const &) -> void {};
+  auto f_none = [](auto const &, std::vector<QuadHeckePrime> const &) -> void {};
   std::optional<QuadHeckeCharacter<T>> C = ComputeQuadHeckeCharacter(
       B, Omega, FK, Kd->second, Kd->first, m, X, true, f_none);
   if (!C) {
@@ -162,6 +182,10 @@ void PrintQuadHeckeL(std::string const &FileGram, std::string const &FileOmega,
   if (prec_bits > 0) {
     std::optional<QuadHeckeLData<T>> Ld =
         MakeQuadHeckeLData(B, Omega, FK, Kd->second, Kd->first, m);
+    if (!Ld) {
+      std::cout << "L: fail\n";
+      return;
+    }
     std::optional<mpfr::mpreal> L =
         QuadHeckeLNegative<mpfr::mpreal>(*Ld, prec_bits, false);
     if (L) {
@@ -207,9 +231,6 @@ void ProcessOrderComponentMass(std::string const &LatticeFile,
                                std::string const &output, int64_t n,
                                std::vector<int64_t> const &gens,
                                QuadLValueMethod lvalue) {
-  using Tidx = uint32_t;
-  using Telt = permutalib::SingleSidedPerm<Tidx>;
-  using Tgroup = permutalib::Group<Telt, mpz_class>;
   if (LatticeFile == "unset") {
     std::cerr << "GENUS_ComponentMass: field = order needs LatticeFile\n";
     throw TerminalException{1};
@@ -228,6 +249,9 @@ void ProcessOrderComponentMass(std::string const &LatticeFile,
   bool quadratic = ord.conj == IdentityMat<Tint>(d);
   std::optional<AbelianField> abelian;
   if (n > 0) {
+    CheckAbelianFieldInput(quadratic ? SubgroupOfUnitsError(n, gens)
+                                     : AbelianCMFieldError(n, gens),
+                           "H");
     abelian = quadratic ? MakeAbelianRealField(n, gens)
                         : MakeAbelianCMField(n, gens);
     if (AbelianFieldDegree(*abelian) != d) {
@@ -237,7 +261,7 @@ void ProcessOrderComponentMass(std::string const &LatticeFile,
     }
   }
   OrderLatticeMass<T> om =
-      MassOfOrderLattice<T, Tint, Tgroup>(L, abelian, lvalue, std::cerr);
+      MassOfOrderLattice<T, Tint>(L, abelian, lvalue, std::cerr);
   if (output == "mass") {
     std::cout << "return rec(mass:=";
     PrintOptional(om.mass);
@@ -295,7 +319,7 @@ void ProcessComponentMass(FullNamelist const &eFull) {
   std::string field = BlockDATA.get_string("field");
   int64_t n = BlockDATA.get_int("n");
   std::string H = BlockDATA.get_string("H");
-  std::vector<int64_t> gens = ParseIntList(H == "unset" ? "" : H);
+  std::vector<int64_t> gens = ParseIntList(H == "unset" ? "" : H, "H");
   int m = BlockDATA.get_int("rank");
   std::string HE = BlockDATA.get_string("HE");
   std::string GramFile = BlockDATA.get_string("GramFile");
@@ -303,6 +327,12 @@ void ProcessComponentMass(FullNamelist const &eFull) {
   std::string output = BlockMETHOD.get_string("output");
   QuadLValueMethod lvalue =
       ParseQuadLValueMethod(BlockMETHOD.get_string("lvalue"));
+  if (field == "abelian_cm") {
+    CheckAbelianFieldInput(AbelianCMFieldError(n, gens), "H");
+  }
+  if (field == "abelian_real") {
+    CheckAbelianFieldInput(SubgroupOfUnitsError(n, gens), "H");
+  }
   if (field == "order") {
     ProcessOrderComponentMass<T, Tint>(BlockDATA.get_string("LatticeFile"),
                                        output, n, gens, lvalue);
@@ -350,7 +380,9 @@ void ProcessComponentMass(FullNamelist const &eFull) {
     bool square = (HE == "square");
     std::optional<AbelianField> FE;
     if (HE != "unset" && !square) {
-      FE = MakeAbelianCMField(n, ParseIntList(HE));
+      std::vector<int64_t> gens_E = ParseIntList(HE, "HE");
+      CheckAbelianFieldInput(AbelianCMFieldError(n, gens_E), "HE");
+      FE = MakeAbelianCMField(n, gens_E);
     }
     std::cout << "return rec(standard_mass:=";
     PrintOptional(StandardQuadraticMassAbelian<T>(FK, m, square, FE));

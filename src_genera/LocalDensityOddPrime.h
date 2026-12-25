@@ -73,23 +73,41 @@ T QuadraticFormValueCountSq(int r, int d, bool c_zero, int c_sign,
   return base + MyPowSigned(F.q, (r - 1) / 2) * T(eta);
 }
 
+// A level pi^e T_e of a diagonal form: the rank of T_e and the square
+// class of its determinant.
+struct OddLevel {
+  int rank = 0;
+  int sign = 1;
+};
+
+// The levels of the diagonal D, by valuation.
+inline std::map<int, OddLevel>
+OddLevelsOfDiagonal(std::vector<OddSquareClass> const &D) {
+  std::map<int, OddLevel> levels;
+  for (auto const &c : D) {
+    OddLevel &lv = levels[c.val];
+    lv.rank++;
+    lv.sign *= c.sign;
+  }
+  return levels;
+}
+
 /*
   alpha_P(a, T) for T = T_0 + pi T_1 + pi^2 T_2 + ... diagonal, given by
-  its levels (the rank and the square class of the determinant of each),
-  a = pi^v u (RankOneDensityOddLevels of LocalDensityBadPrimes.h):
+  its levels, a = pi^v u:
       alpha(u, T) = #{T_0 = u} / q^{r-1},
       alpha(pi a', T) = (#{T_0 = 0} - 1) / q^{r-1} + q^{1-r} alpha(a', T'),
   with T' = pi T_0 + T_1 + pi T_2 + ...
  */
 template <typename T>
-T RankOneDensityOddLevelsSq(std::map<int, std::pair<int, int>> const &levels,
-                            int v, int u, OddResidueField<T> const &F) {
+T RankOneDensityOddLevelsSq(std::map<int, OddLevel> const &levels, int v,
+                            int u, OddResidueField<T> const &F) {
   int r0 = 0;
   int d0 = 1;
   auto iter = levels.find(0);
   if (iter != levels.end()) {
-    r0 = iter->second.first;
-    d0 = iter->second.second;
+    r0 = iter->second.rank;
+    d0 = iter->second.sign;
   }
   if (v == 0) {
     if (r0 == 0) {
@@ -103,15 +121,11 @@ T RankOneDensityOddLevelsSq(std::map<int, std::pair<int, int>> const &levels,
     c0 = (QuadraticFormValueCountSq<T>(r0, d0, true, 1, F) - T(1)) /
          MyPowSigned(F.q, r0 - 1);
   }
-  std::map<int, std::pair<int, int>> next;
-  for (auto const &kv : levels) {
-    int e = (kv.first == 0) ? 1 : kv.first - 1;
-    auto &lv = next[e];
-    if (lv.first == 0) {
-      lv.second = 1;
-    }
-    lv.first += kv.second.first;
-    lv.second *= kv.second.second;
+  std::map<int, OddLevel> next;
+  for (auto const &[e, level] : levels) {
+    OddLevel &lv = next[(e == 0) ? 1 : e - 1];
+    lv.rank += level.rank;
+    lv.sign *= level.sign;
   }
   return c0 + MyPowSigned(F.q, 1 - r0) *
                   RankOneDensityOddLevelsSq<T>(next, v - 1, u, F);
@@ -121,16 +135,8 @@ T RankOneDensityOddLevelsSq(std::map<int, std::pair<int, int>> const &levels,
 template <typename T>
 T RankOneDensityOddSq(std::vector<OddSquareClass> const &D,
                       OddSquareClass const &a, OddResidueField<T> const &F) {
-  std::map<int, std::pair<int, int>> levels;
-  for (auto const &c : D) {
-    auto &lv = levels[c.val];
-    if (lv.first == 0) {
-      lv.second = 1;
-    }
-    lv.first++;
-    lv.second *= c.sign;
-  }
-  return RankOneDensityOddLevelsSq<T>(levels, a.val, a.sign, F);
+  return RankOneDensityOddLevelsSq<T>(OddLevelsOfDiagonal(D), a.val, a.sign,
+                                      F);
 }
 
 /*
@@ -176,7 +182,7 @@ T DensityOddDiagonalSq(std::vector<OddSquareClass> const &Sigma,
 /*
   alpha_P(Sigma, C) for Sigma = diag(s_1, ..., s_j) with every s_i divisible
   by pi, C = C_0 + pi C_1 diagonal, C_0 unimodular of rank r: the reduction
-  formula of DensityOddNonUnits (LocalDensityBadPrimes.h), the sum over
+  formula, the sum over
   the totally isotropic subspaces W of C_0 / pi C_0 of the representations
   of Sigma / pi by G'_w = H^w + pi C_0'' + C_1, turned around by the Mobius
   inversion on the lattice of subspaces, with d = n j - j(j+1)/2:

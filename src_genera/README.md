@@ -257,7 +257,7 @@ an image of order about 6 10^13) in 4 s, mass 5/1008 closed by
 enumeration. The orbit of L/N is taken on the Howell normal forms of the
 subgroups (`HowellFormPrimePower`), not on their element lists.
 
-Tests: built with -DSANITY_CHECK_MULT, every image computed by generators
+Tests: built with -DSANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR_EXTENSIVE, every image computed by generators
 is compared with the listed image where the list fits (equality of the
 generated group element by element; for the K-linear generators,
 membership and equal order), and the Howell orbit with the orbit on
@@ -367,7 +367,7 @@ modulo p O where B alone fixes it modulo the prime above p (without them
 nearly all the solutions modulo 2 failed to lift); a placed column must
 keep the columns independent; the lifts g + p^j Delta are searched on the
 affine subspace of the Delta for which the next level is solvable (the
-residual is affine in Delta for j >= 2, checked under SANITY_CHECK_MULT,
+residual is affine in Delta for j >= 2, checked under SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR_EXTENSIVE,
 and checked on pairs for j = 1); the inverse used by the projection onto
 the commutant is cached; the orbits are closed incrementally; the basis
 of O starts with 1, so that the first vectors of S generate free modules.

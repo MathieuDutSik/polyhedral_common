@@ -74,9 +74,11 @@ template <typename T, typename Tint> struct QuadSeedPlaces {
     auto iter = extra.find({ell, k});
     if (iter == extra.end()) {
       std::vector<PrimeIdeal<Tint>> const &l_prime = gd->above(ell);
-      QuadGeneraPlace<T, Tint> pl{ell, k, l_prime[k].name, 0, 0, 2, {},
-                                  l_prime[k].q() % 4 == 3};
-      iter = extra.emplace(std::make_pair(ell, k), std::move(pl)).first;
+      iter = extra
+                 .emplace(std::make_pair(ell, k),
+                          QuadGeneraOddPlace<T, Tint>(ell, k, l_prime[k].name,
+                                                      0, 0, l_prime[k].f))
+                 .first;
     }
     return iter->second;
   }
@@ -90,25 +92,18 @@ template <typename T, typename Tint> struct QuadSeedPlaces {
                                   bits(ell, k, y2));
   }
   // the primes above the rational primes of the norm of y, or nothing when
-  // one is above 2^31
+  // one is beyond 2^QUAD_GENERA_MAX_PRIME_BITS (QuadGeneraNormPrimes)
   std::optional<std::set<std::pair<Tint, size_t>>>
   primes_of(MyVector<Tint> const &y) {
-    NumberFieldOrder<T, Tint> const &ord = *gd->ord;
-    Tint limit(1);
-    for (int i = 0; i < 31; i++) {
-      limit *= 2;
-    }
+    Tint limit = QuadGeneraPrimeLimit<Tint>();
     std::set<std::pair<Tint, size_t>> res;
-    Tint N = T_abs(DeterminantMat(ord.mult_matrix(y)));
-    if (N > 1) {
-      for (auto const &[ell, mult] : FactorsIntMap(N)) {
-        if (ell > limit) {
-          return {};
-        }
-        std::vector<PrimeIdeal<Tint>> const &l_prime = gd->above(ell);
-        for (size_t k = 0; k < l_prime.size(); k++) {
-          res.insert({ell, k});
-        }
+    for (Tint const &ell : QuadGeneraNormPrimes(*gd->ord, y)) {
+      if (ell > limit) {
+        return {};
+      }
+      std::vector<PrimeIdeal<Tint>> const &l_prime = gd->above(ell);
+      for (size_t k = 0; k < l_prime.size(); k++) {
+        res.insert({ell, k});
       }
     }
     return res;
@@ -126,7 +121,9 @@ void QuadSeedSearch(NumberFieldOrder<T, Tint> const &ord, F f,
   T prev(0);
   T bound = T(4 * ord.deg);
   bool stop = false;
-  [[maybe_unused]] size_t n_round = 0;
+#ifdef SANITY_CHECK_QUADRATIC_GENUS_SEED
+  size_t n_round = 0;
+#endif
   while (!stop) {
     // the shell prev < Tr(y^2) <= bound, sorted by the norm (the
     // enumeration does not list it in order), then by the coordinates
@@ -158,7 +155,7 @@ void QuadSeedSearch(NumberFieldOrder<T, Tint> const &ord, F f,
     bound *= 2;
 #ifdef SANITY_CHECK_QUADRATIC_GENUS_SEED
     n_round++;
-    if (!stop && n_round > 40) {
+    if (!stop && n_round > QUAD_GENERA_MAX_SEARCH_ROUNDS) {
       std::cerr << "QSEED: no element found after " << n_round
                 << " rounds of the search\n";
       throw TerminalException{1};
@@ -274,7 +271,8 @@ QuadSeedSpace(QuadGeneraGlobalData<T, Tint> &gd, QuadGenus<Tint> const &G,
     MyVector<Tint> mdelta = -delta;
     std::map<std::pair<Tint, size_t>, int> t_P;
     for (auto const &[ell, k] : l_P) {
-      int t = hasse_S.count({ell, k}) ? hasse_S[{ell, k}] : 1;
+      auto iter_h = hasse_S.find({ell, k});
+      int t = (iter_h == hasse_S.end()) ? 1 : iter_h->second;
       for (size_t i = 0; i < l_full.size(); i++) {
         for (size_t j = i + 1; j < l_full.size(); j++) {
           t *= pls.hilbert(ell, k, l_full[i], l_full[j]);
@@ -323,7 +321,7 @@ QuadSeedSpace(QuadGeneraGlobalData<T, Tint> &gd, QuadGenus<Tint> const &G,
   }
 #ifdef SANITY_CHECK_QUADRATIC_GENUS_SEED
   if (!result) {
-    std::cerr << "QSEED: no binary part found in rank 2\n";
+    std::cerr << "QSEED: no space of the genus found\n";
     throw TerminalException{1};
   }
 #endif

@@ -230,6 +230,15 @@ inline PolyQ PolyInverseModQ(PolyQ const &a, PolyQ const &b) {
   return PolyScaleQ(s0, ResInv(r0[0], q)) % b;
 }
 
+// g^e, e >= 0
+inline PolyQ PolyPowQ(PolyQ const &g, int e) {
+  PolyQ res(g.q, {1});
+  for (int i = 0; i < e; i++) {
+    res = res * g;
+  }
+  return res;
+}
+
 inline PolyQ PolyPowModQ(PolyQ base, uint64_t e, PolyQ const &m) {
   PolyQ res = PolyQ(m.q, {1}) % m;
   base = base % m;
@@ -313,28 +322,47 @@ template <typename Tint> PolyZ<Tint> PolyZOfPolyQ(PolyQ const &a) {
   return r;
 }
 
-// a polynomial over Z reduced modulo the monic Phi (Phi_d, or the minimal
-// polynomial of a generator), with the coefficients modulo Q = q^N in [0, Q)
-template <typename Tint>
-inline PolyZ<Tint> PolyZReduce(PolyZ<Tint> a, PolyZ<Tint> const &Phi,
-                               Tint const &Q) {
+/*
+  The remainder of a modulo the monic Phi (both by increasing degree, over
+  any ring Tring), with deg Phi coefficients: the reduction of the
+  polynomials over Z (PolyZReduce), of the elements of Q(zeta_e)
+  (CyclotomicArithmetic.h) and of the number fields (EReduce).
+ */
+template <typename Tring>
+inline std::vector<Tring> PolyReduceMonic(std::vector<Tring> a,
+                                          std::vector<Tring> const &Phi) {
   int deg = static_cast<int>(Phi.size()) - 1;
   for (int k = static_cast<int>(a.size()) - 1; k >= deg; k--) {
-    Tint c = a[k];
+    Tring c = a[k];
     if (c != 0) {
       for (int j = 0; j <= deg; j++) {
         a[k - deg + j] -= c * Phi[j];
       }
     }
   }
-  a.resize(deg, Tint(0));
+  a.resize(deg, Tring(0));
+  return a;
+}
+
+// the coefficients of a reduced to [0, Q), Q > 0
+template <typename Tint>
+inline void PolyZReduceCoefficients(PolyZ<Tint> &a, Tint const &Q) {
   for (auto &x : a) {
     x = ResInt(x, Q);
     if (x < 0) {
       x += Q;
     }
   }
-  return a;
+}
+
+// a polynomial over Z reduced modulo the monic Phi (Phi_d, or the minimal
+// polynomial of a generator), with the coefficients modulo Q = q^N in [0, Q)
+template <typename Tint>
+inline PolyZ<Tint> PolyZReduce(PolyZ<Tint> const &a, PolyZ<Tint> const &Phi,
+                               Tint const &Q) {
+  PolyZ<Tint> r = PolyReduceMonic(a, Phi);
+  PolyZReduceCoefficients(r, Q);
+  return r;
 }
 
 template <typename Tint>
@@ -357,13 +385,13 @@ FactorModQWithMultiplicity(PolyQ const &f_in) {
   PolyQ rem = f;
   int deg = f.degree();
   PolyQ xpol = PolyQ::X(q);
+  // y = x^{q^k} modulo rem, kept from one k to the next: rem only loses
+  // factors, so x^{q^{k-1}} modulo the old rem is also one modulo the new
+  PolyQ y = xpol;
   for (int k = 1; k <= deg && rem.degree() > 0; k++) {
     // x^{q^k} - x modulo rem: the product of the irreducible factors of
     // degree dividing k, the smaller ones being already removed
-    PolyQ y = xpol;
-    for (int i = 0; i < k; i++) {
-      y = PolyPowModQ(y, q, rem);
-    }
+    y = PolyPowModQ(y, q, rem);
     PolyQ g = PolyGcdQ(y - xpol, rem);
     if (g.degree() <= 0) {
       continue;
@@ -408,20 +436,8 @@ inline bool IsIrreducibleModP(PolyQ const &f) {
     return false;
   }
   // gcd(x^{p^{d/r}} - x, f) = 1 for the primes r dividing d
-  for (int r = 2; r <= d; r++) {
-    if (d % r != 0) {
-      continue;
-    }
-    bool is_prime = true;
-    for (int s = 2; s * s <= r; s++) {
-      if (r % s == 0) {
-        is_prime = false;
-      }
-    }
-    if (!is_prime) {
-      continue;
-    }
-    if (PolyGcdQ(frob_power(d / r) - x, f).degree() > 0) {
+  for (int64_t r : PrimeDivisors<int64_t>(d)) {
+    if (PolyGcdQ(frob_power(d / static_cast<int>(r)) - x, f).degree() > 0) {
       return false;
     }
   }

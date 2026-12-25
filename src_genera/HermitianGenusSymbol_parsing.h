@@ -56,10 +56,8 @@ MyMatrix<T> read_herm_lattice_basis(DescriptionTokenReader<Tint> &tr,
     // a generator in the realified coordinates (e_a times the i-th unit
     // vector at a m + i), then its multiples by the basis e of O_E
     MyMatrix<T> const &Binv = ord.basis_theta_inv;
-    std::vector<MyMatrix<T>> l_mult;
-    for (auto const &M : ring.l_ring_basis) {
-      l_mult.push_back(UniversalMatrixConversion<T, Tint>(M));
-    }
+    std::vector<MyMatrix<T>> l_mult =
+        UniversalStdVectorMatrixConversion<T, Tint>(ring.l_ring_basis);
     MyMatrix<T> Gens(r * d, n);
     for (int i = 0; i < r; i++) {
       MyVector<T> v = ZeroVector<T>(n);

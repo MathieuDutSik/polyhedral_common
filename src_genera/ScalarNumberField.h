@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "ScalarPolynomialModQ.h"
+#include "ValuationOfZero.h"
 #include "CyclotomicArithmetic.h"
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
@@ -20,6 +21,7 @@
 #ifdef SANITY_CHECK
 # define SANITY_CHECK_NUMBER_FIELD
 #endif
+
 
 /*
   The scalar type of the number fields: the elements of E = Q(theta) on
@@ -118,6 +120,8 @@ ElemE<T> operator*(std::type_identity_t<T> const &x, ElemE<T> a) {
   involution is the complex conjugation for a CM field (Hermitian forms)
   and the identity, conj = theta, for the quadratic forms. It is built by
   NumberFieldCyclotomic or NumberFieldOfPolynomial, not filled by hand.
+  The index d is a machine integer: the elements of Q(zeta_d) are reduced
+  from vectors of d coordinates, so d is bounded by the memory.
  */
 template <typename T> struct NumberField {
   using Tint = typename underlying_z_ring<T>::ring_type;
@@ -130,17 +134,8 @@ template <typename T> struct NumberField {
 template <typename T>
 inline ElemE<T> EReduce(std::vector<T> a, NumberField<T> const &K) {
   using Tint = typename NumberField<T>::Tint;
-  int deg = K.deg;
-  for (int k = static_cast<int>(a.size()) - 1; k >= deg; k--) {
-    T c = a[k];
-    if (c != 0) {
-      for (int j = 0; j <= deg; j++) {
-        a[k - deg + j] -= c * UniversalScalarConversion<T, Tint>(K.Phi[j]);
-      }
-    }
-  }
-  a.resize(deg, T(0));
-  return ElemE<T>(std::move(a));
+  return ElemE<T>(PolyReduceMonic(
+      std::move(a), UniversalStdVectorScalarConversion<T, Tint>(K.Phi)));
 }
 
 template <typename T>
@@ -162,7 +157,7 @@ inline ElemE<T> EZetaPower(int64_t t, NumberField<T> const &K) {
     // theta^t, t >= 0
 #ifdef SANITY_CHECK_NUMBER_FIELD
     if (t < 0) {
-      std::cerr << "CYCLO: a negative power of theta\n";
+      std::cerr << "NUMBERFIELD: a negative power of theta\n";
       throw TerminalException{1};
     }
 #endif
@@ -175,16 +170,23 @@ inline ElemE<T> EZetaPower(int64_t t, NumberField<T> const &K) {
   return EReduce(c, K);
 }
 
+// sum_i c_i x^i, by Horner
+template <typename T>
+inline ElemE<T> EEvalPolynomial(std::vector<T> const &c, ElemE<T> const &x,
+                                NumberField<T> const &K) {
+  ElemE<T> res(K.deg, T(0));
+  for (size_t i = c.size(); i-- > 0;) {
+    res = EMul(res, x, K);
+    res[0] += c[i];
+  }
+  return res;
+}
+
 template <typename T>
 inline ElemE<T> EConj(ElemE<T> const &a, NumberField<T> const &K) {
   if (K.d == 0) {
-    // a(conj(theta)) by Horner
-    ElemE<T> res(K.deg, T(0));
-    for (int i = K.deg - 1; i >= 0; i--) {
-      res = EMul(res, K.conj, K);
-      res[0] += a[i];
-    }
-    return res;
+    // a(conj(theta))
+    return EEvalPolynomial(a.c, K.conj, K);
   }
   std::vector<T> c(K.d, T(0));
   for (int t = 0; t < K.deg; t++) {
@@ -230,7 +232,7 @@ template <typename T>
 inline int ENormValuation(ElemE<T> const &a, NumberField<T> const &K,
                           typename underlying_z_ring<T>::ring_type const &q) {
   if (a.is_zero()) {
-    return 1 << 28;
+    return VALUATION_OF_ZERO;
   }
   return RationalValuation(DeterminantMat(EMulMatrix(a, K)), q);
 }
@@ -240,14 +242,13 @@ template <typename T>
 inline typename underlying_z_ring<T>::ring_type
 EResidue(ElemE<T> const &a, typename underlying_z_ring<T>::ring_type const &q) {
   using Tint = typename underlying_z_ring<T>::ring_type;
-  Tint const &qz = q;
   Tint res(0);
   for (auto &x : a) {
-    Tint num = ResInt(GetNumerator_z(x), qz);
-    Tint den = ResInt(GetDenominator_z(x), qz);
-    Tint prod = num * mod_inv(den, qz);
+    Tint num = ResInt(GetNumerator_z(x), q);
+    Tint den = ResInt(GetDenominator_z(x), q);
+    Tint prod = num * mod_inv(den, q);
     res += prod;
-    res = ResInt(res, qz);
+    res = ResInt(res, q);
   }
   return res;
 }
@@ -261,6 +262,15 @@ inline bool EIsOne(ElemE<T> const &a) {
 
 template <typename T>
 inline ElemE<T> EOne(NumberField<T> const &K) { return EZetaPower(0, K); }
+
+// Whether theta -> K.conj defines an involution of K = Q(theta), K.d = 0:
+// Phi(conj) = 0 and conj(conj(theta)) = theta.
+template <typename T> bool EIsInvolutionOfField(NumberField<T> const &K) {
+  using Tint = typename NumberField<T>::Tint;
+  ElemE<T> val = EEvalPolynomial(
+      UniversalStdVectorScalarConversion<T, Tint>(K.Phi), K.conj, K);
+  return val.is_zero() && EConj(K.conj, K) == EZetaPower(1, K);
+}
 
 // Q(zeta_d) with the complex conjugation, zeta -> zeta^{-1}.
 template <typename T> NumberField<T> NumberFieldCyclotomic(int64_t d) {
@@ -297,17 +307,9 @@ NumberField<T> NumberFieldOfPolynomial(PolyZ<typename NumberField<T>::Tint> cons
     throw TerminalException{1};
   }
   // the involution: Phi(conj) = 0 and conj(conj(theta)) = theta
-  ElemE<T> val(K.deg, T(0));
-  for (int i = K.deg; i >= 0; i--) {
-    val = EMul(val, conj, K);
-    val[0] += UniversalScalarConversion<T, typename NumberField<T>::Tint>(Phi[i]);
-  }
-  if (!val.is_zero()) {
-    std::cerr << "NUMBERFIELD: the image of theta is not a root of Phi\n";
-    throw TerminalException{1};
-  }
-  if (!(EConj(conj, K) == EZetaPower(1, K))) {
-    std::cerr << "NUMBERFIELD: the map of theta is not an involution\n";
+  if (!EIsInvolutionOfField(K)) {
+    std::cerr << "NUMBERFIELD: the image of theta does not define an "
+                 "involution of the field\n";
     throw TerminalException{1};
   }
 #endif
@@ -324,22 +326,14 @@ NumberField<T> NumberFieldOfPolynomial(PolyZ<typename NumberField<T>::Tint> cons
   return NumberFieldOfPolynomial<T>(Phi, EZetaPower(1, K));
 }
 
-// g(theta) in E = Q(theta), g with integer coefficients.
+// g(theta) in E = Q(theta), g modulo q lifted to its residues in [0, q).
 template <typename T>
 inline ElemE<T> EPolyOfTheta(PolyQ const &g, NumberField<T> const &K) {
-  ElemE<T> res(K.deg, T(0));
-  ElemE<T> pw = EZetaPower(0, K);
-  ElemE<T> theta = EZetaPower(1, K);
-  for (size_t i = 0; i < g.size(); i++) {
-    if (g[i] != 0) {
-      T g_i = UniversalScalarConversion<T, int64_t>(g[i]);
-      for (int t = 0; t < K.deg; t++) {
-        res[t] += g_i * pw[t];
-      }
-    }
-    pw = EMul(pw, theta, K);
+  std::vector<T> c;
+  for (T_residue x : g) {
+    c.push_back(UniversalScalarConversion<T, int64_t>(ResToSigned(x)));
   }
-  return res;
+  return EEvalPolynomial(c, EZetaPower(1, K), K);
 }
 
 // clang-format off

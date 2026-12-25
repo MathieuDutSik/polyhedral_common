@@ -14,8 +14,6 @@
 #include "Namelist.h"
 #include "ScalarNumberField_parsing.h"
 #include <map>
-#include <queue>
-#include <tuple>
 #include <optional>
 #include <string>
 #include <utility>
@@ -82,7 +80,6 @@ template <typename T>
 NumberField<T> NumberFieldOfAbelianCM(AbelianField const &F) {
   int64_t n = F.n;
   NumberField<T> Z = NumberFieldCyclotomic<T>(n);
-  std::set<int64_t> Hs(F.H.begin(), F.H.end());
   // the coset representatives of H in (Z/n)^*
   std::vector<int64_t> reps;
   std::set<int64_t> covered;
@@ -141,15 +138,13 @@ NumberField<T> NumberFieldOfAbelianCM(AbelianField const &F) {
     }
     PolyZ<typename NumberField<T>::Tint> Phi;
     for (auto const &c : poly) {
-      for (int k = 1; k < Z.deg; k++) {
 #ifdef SANITY_CHECK_HERMITIAN_ENUMERATION
+      for (int k = 1; k < Z.deg; k++) {
         if (c[k] != 0) {
           std::cerr << "HERMENUM: the minimal polynomial is not rational\n";
           throw TerminalException{1};
         }
-#endif
       }
-#ifdef SANITY_CHECK_HERMITIAN_ENUMERATION
       if (!IsInteger(c[0])) {
         std::cerr << "HERMENUM: the minimal polynomial is not integral\n";
         throw TerminalException{1};
@@ -212,6 +207,12 @@ std::optional<HermFieldInput<T>> HermFieldFromBlock(SingleBlock const &B,
     std::vector<int64_t> gens;
     for (int g : B.get_list_int("AbelianGenerators")) {
       gens.push_back(g);
+    }
+    std::optional<std::string> field_error =
+        AbelianCMFieldError(conductor, gens);
+    if (field_error) {
+      error = "AbelianConductor and AbelianGenerators: " + *field_error;
+      return {};
     }
     res.opt_F = MakeAbelianCMField(conductor, gens);
     res.K = NumberFieldOfAbelianCM<T>(*res.opt_F);

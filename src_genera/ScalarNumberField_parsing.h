@@ -48,12 +48,7 @@ NumberField<T> ParseNumberField(std::vector<std::string> const &l_poly,
     K.conj[k] = ParseScalar<T>(l_conj[k]);
   }
   // the checks of NumberFieldOfPolynomial, on the input
-  ElemE<T> val(deg, T(0));
-  for (int i = deg; i >= 0; i--) {
-    val = EMul(val, K.conj, K);
-    val[0] += UniversalScalarConversion<T, Tint>(Phi[i]);
-  }
-  if (!val.is_zero() || !(EConj(K.conj, K) == EZetaPower(1, K))) {
+  if (!EIsInvolutionOfField(K)) {
     std::cerr << input << ": the image of theta does not define an "
               << "involution of the field\n";
     throw TerminalException{1};

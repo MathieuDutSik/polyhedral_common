@@ -7,6 +7,14 @@
 #include "MatrixUtilities.h"
 // clang-format on
 
+// the place where the search of a local factor gives up, in the traces
+#ifdef DEBUG_MULTIPLICITY_LOCAL_FACTOR
+# define MULT_FACTOR_FAIL(tag) \
+  std::cerr << "MULT_FACTOR: gives up at check " << (tag) << "\n"
+#else
+# define MULT_FACTOR_FAIL(tag)
+#endif
+
 /*
   The local factor of the mass of a component at the primes dividing |G|,
   prod_p [O(X_p) : Stab(L_p)] for the multiplicity lattice X
@@ -17,6 +25,23 @@
   - J. A. Howell, Spans in the module (Z_m)^s, Linear Multilinear Algebra 19
     (1986), 67-77. (the Howell normal form)
  */
+/*
+  The bounds of the two attempts of the orbit bounds (bounds_factor
+  below): the size of the p-part of D(N) whose equivariant isometries are
+  listed and the order of their group. The first, small, comes before the
+  image searches, the second, larger, after them when they are beyond
+  their own bounds. Bounds on the time only: beyond them the bounds give
+  nothing and the factor is left to the searches, or not found.
+ */
+constexpr size_t MULT_FACTOR_BOUNDS_MAX_DN_FIRST = size_t(1) << 12;
+constexpr size_t MULT_FACTOR_BOUNDS_MAX_GROUP_FIRST = 100000;
+constexpr size_t MULT_FACTOR_BOUNDS_MAX_DN_SECOND = size_t(1) << 17;
+constexpr size_t MULT_FACTOR_BOUNDS_MAX_GROUP_SECOND = 2000000;
+// the number of Cayley transforms and of reflections tried for the lower
+// group of the bounds (a larger group only sharpens the lower bound)
+constexpr size_t MULT_FACTOR_N_CAYLEY = 16;
+constexpr size_t MULT_FACTOR_N_REFLECTIONS = 24;
+
 /*
   The product over the primes of [O(X_p) : Stab(L_p)].
   A: the Gram matrix of L; Xb: a basis of X (rows, coordinates of L); E: a
@@ -61,18 +86,9 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
   {
     MyMatrix<T> rows(0, n);
     for (size_t ig = 0; ig < elts.size() && static_cast<int>(ListGamma.size()) < w; ig++) {
-      MyMatrix<T> Y = Xb * elts[ig];
       MyMatrix<T> test(rows.rows() + m, n);
-      for (int i = 0; i < rows.rows(); i++) {
-        for (int j = 0; j < n; j++) {
-          test(i, j) = rows(i, j);
-        }
-      }
-      for (int i = 0; i < m; i++) {
-        for (int j = 0; j < n; j++) {
-          test(rows.rows() + i, j) = Y(i, j);
-        }
-      }
+      test.topRows(rows.rows()) = rows;
+      test.bottomRows(m) = Xb * elts[ig];
       if (RankMat(test) == test.rows()) {
         rows = test;
         ListGamma.push_back(ig);
@@ -89,12 +105,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
   // the basis B_V = {gamma_a x_i}, index a * m + i
   MyMatrix<T> BV(k, n);
   for (int a = 0; a < w; a++) {
-    MyMatrix<T> Y = Xb * elts[ListGamma[a]];
-    for (int i = 0; i < m; i++) {
-      for (int j = 0; j < n; j++) {
-        BV(a * m + i, j) = Y(i, j);
-      }
-    }
+    BV.middleRows(a * m, m) = Xb * elts[ListGamma[a]];
   }
 #ifdef SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR
   if (RankMat(BV) != k) {
@@ -112,12 +123,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
   // N = Z[G] X
   MyMatrix<T> Ngen(static_cast<int>(elts.size()) * m, n);
   for (size_t ig = 0; ig < elts.size(); ig++) {
-    MyMatrix<T> Y = Xb * elts[ig];
-    for (int i = 0; i < m; i++) {
-      for (int j = 0; j < n; j++) {
-        Ngen(static_cast<int>(ig) * m + i, j) = Y(i, j);
-      }
-    }
+    Ngen.middleRows(static_cast<int>(ig) * m, m) = Xb * elts[ig];
   }
   MyMatrix<Tint> Ngen_i = UniversalMatrixConversion<Tint, T>(Ngen);
   MyMatrix<T> Nb = UniversalMatrixConversion<T, Tint>(GetZbasis(Ngen_i));
@@ -153,15 +159,30 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
     return factor;
   }
   std::vector<Tint> primes =
-      FactorsInt(UniversalScalarConversion<Tint, T>(index));
-  std::sort(primes.begin(), primes.end());
-  primes.erase(std::unique(primes.begin(), primes.end()), primes.end());
+      PrimeDivisors(UniversalScalarConversion<Tint, T>(index));
   MyMatrix<T> GramX = Xb * A * Xb.transpose();
-  for (auto const &p_i : primes) {
-    int64_t p = UniversalScalarConversion<int64_t, Tint>(p_i);
+  MyMatrix<T> GramXinv = Inverse(GramX);
+  // X with the action of O_K (the K-linear maps: the Cayley transforms and
+  // the stabilizers commute with it), and its integral commutant, computed
+  // at the first prime that needs it
+  IsometryComponent<T> compX =
+      BuildIsometryComponent<T, Tint>(A, Xb, IdentityMat<T>(A.rows()), 1);
+  compX.extra_sigma = OmegaX;
+  std::optional<std::vector<MyMatrix<Tint>>> commX;
+  auto integral_commutant_X = [&]() -> std::vector<MyMatrix<Tint>> const & {
+    if (!commX) {
+      commX = IntegralCommutant<T, Tint>(compX);
+    }
+    return *commX;
+  };
+  for (auto const &p : primes) {
+    // the prime of the residues of the p-part of N^# / N below; the
+    // searches (MassLocalImage.h, MassGlue.h) take p and convert it
+    T_small_prime const p_s = UniversalScalarConversion<T_small_prime, Tint>(p);
     // the p-part of N^# / N: coordinates i with p | d_i, orders p^{v_i}
     std::vector<int> ListIdx;
     std::vector<int64_t> ListOrd;
+    std::vector<int> ListExp;
     int c = 0;
     for (int i = 0; i < k; i++) {
       T d = T_abs(UniversalScalarConversion<T, Tint>(Dm(i, i)));
@@ -174,7 +195,8 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       int v = RationalValuation(d, p);
       if (v > 0) {
         ListIdx.push_back(i);
-        ListOrd.push_back(ResiduePrimePower(p, v));
+        ListOrd.push_back(ResToSigned(ResiduePrimePower(p_s, v)));
+        ListExp.push_back(v);
         c = std::max(c, v);
       }
     }
@@ -187,11 +209,12 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
         T val = y(ListIdx[s]);
         // p-integral: numerator times the inverse of the denominator
         int64_t o = ListOrd[s];
-        res[s] = ResMulI64(ResModOfI64(GetNumerator_z(val), o),
-                        ResInvI64(ResModOfI64(GetDenominator_z(val), o), o), o);
+        res[s] = ResMulI64(order_residue(GetNumerator_z(val), o),
+                        ResInvI64(order_residue(GetDenominator_z(val), o), o), o);
       }
       return res;
     };
+#if defined(SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR_EXTENSIVE) || defined(DEBUG_MULTIPLICITY_LOCAL_FACTOR)
     // |N^#/N|_p, saturated: only the element lists of the sanity check
     // need it to fit (the orbit itself is on Howell forms)
     size_t q_size = 1;
@@ -205,7 +228,8 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
         q_size *= uo;
       }
     }
-    (void)q_fits;
+#endif
+#ifdef SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR_EXTENSIVE
     auto encode = [&](std::vector<int64_t> const &x) -> size_t {
       size_t idx = 0;
       for (size_t s = r; s-- > 0;) {
@@ -234,6 +258,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       }
       return std::vector<size_t>(seen.begin(), seen.end());
     };
+#endif
     // L / N
     std::vector<std::vector<int64_t>> Lgens;
     for (int i = 0; i < k; i++) {
@@ -294,21 +319,17 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
           }
           return UniversalMatrixConversion<Tint, T>(MyMatrix<T>(img * NbInv_c));
         };
-        IsometryComponent<T> compX = BuildIsometryComponent<T, Tint>(
-            A, Xb, IdentityMat<T>(A.rows()), 1);
-        // the Cayley transforms commute with O_K when it acts on X
-        compX.extra_sigma = OmegaX;
+        // the Cayley transforms commute with O_K when it acts on X (compX)
         std::vector<ModuleAut> lower{ModuleActionOfIsometry(
             compN, MN, gensMN, MyMatrix<Tint>(-IdentityMat<Tint>(k)))};
-        int cN = 0;
-        for (int64_t x = MN.N; x > 1; x /= p) {
-          cN++;
-        }
-        for (auto const &h : CayleyLocalElements<T, Tint>(compX, p, cN, 16)) {
+        int cN = ModuleExponentValuation(MN);
+        for (auto const &h : CayleyLocalElements<T, Tint>(compX, p, cN,
+                                                          MULT_FACTOR_N_CAYLEY)) {
           lower.push_back(ModuleActionOfIsometry(compN, MN, gensMN, on_N(h)));
         }
         if (OmegaX.empty()) {
-          for (auto const &h : LocalReflections<T, Tint>(GramX, p, cN, 24)) {
+          for (auto const &h : LocalReflections<T, Tint>(
+                   GramX, p, cN, MULT_FACTOR_N_REFLECTIONS)) {
             lower.push_back(ModuleActionOfIsometry(compN, MN, gensMN, on_N(h)));
           }
         }
@@ -333,7 +354,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
     std::optional<std::vector<ModRowsI64>> opt;
     bool rows_convention = !OmegaX.empty() && !quaternionic;
     if (!OmegaX.empty() && !quaternionic) {
-      opt = LocalImagePiAdic(GramX, OmegaX, p, c, bounds.max_solution);
+      opt = LocalImagePiAdic(GramX, OmegaX, p, c, bounds);
 #ifdef DEBUG_MULTIPLICITY_LOCAL_FACTOR
       os << "MULT_FACTOR: p=" << p << " pi-adic image "
          << (opt ? static_cast<long>(opt->size()) : -1L) << " elements\n";
@@ -341,17 +362,65 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
     }
     // the image of O(X_p) modulo p^c
     int e = 0;
-    {
-      MyMatrix<T> Ainv = Inverse(GramX);
-      for (int i = 0; i < m; i++) {
-        for (int j = 0; j < m; j++) {
-          if (Ainv(i, j) != T(0)) {
-            T den = GetDenominator(Ainv(i, j));
-            e = std::max(e, RationalValuation(den, p));
-          }
+    for (int i = 0; i < m; i++) {
+      for (int j = 0; j < m; j++) {
+        if (GramXinv(i, j) != T(0)) {
+          T den = GetDenominator(GramXinv(i, j));
+          e = std::max(e, RationalValuation(den, p));
         }
       }
     }
+    // the precision p^W of the generators and p^e A^{-1} modulo p^W, for
+    // the Newton steps
+    struct NewtonData {
+      T_residue pW_r;
+      ModRowsI64 Be;
+    };
+    auto newton_data = [&]() -> NewtonData {
+      Tint pW = MyPow<Tint>(p, MultiplicityNewtonPrecision(p));
+      T pe = MyPow<T>(UniversalScalarConversion<T, Tint>(p), e);
+      T_residue pW_r = UniversalScalarConversion<T_small_prime, Tint>(pW);
+      return {pW_r, ResidueRowsOfRational<T, Tint>(MyMatrix<T>(GramXinv * pe),
+                                                   pW_r, false)};
+    };
+    // O_K, the K-linear maps and the Lie lattice of the K-linear
+    // skew-adjoint maps, residues modulo p^W on the columns
+    struct KLinearData {
+      std::vector<ModRowsI64> Om, Lam, Lie;
+    };
+    auto k_linear_data = [&](T_residue pW_r) -> KLinearData {
+      auto to_cols = [&](MyMatrix<T> const &Y) -> ModRowsI64 {
+        // residues modulo p^W, which is all the generators read
+        return ResidueRowsOfRational<T, Tint>(Y, pW_r, true);
+      };
+      KLinearData kd;
+      for (auto const &W2 : OmegaX) {
+        kd.Om.push_back(to_cols(W2));
+      }
+      std::vector<MyMatrix<Tint>> CommCols;
+      for (auto const &Y : integral_commutant_X()) {
+        kd.Lam.push_back(to_cols(UniversalMatrixConversion<T, Tint>(Y)));
+        CommCols.push_back(MyMatrix<Tint>(Y.transpose()));
+      }
+      kd.Lie = ResidueMatrices(IntegralLieLatticeColumns<T, Tint>(GramX, CommCols),
+                               pW_r);
+      return kd;
+    };
+    // the K-linear endomorphisms of X as residues modulo the modulus of the
+    // listing
+    auto listing_basis = [&](int64_t listing_mod) -> std::vector<ModRowsI64> {
+      std::vector<ModRowsI64> basis;
+      for (auto const &Y : integral_commutant_X()) {
+        ModRowsI64 Ym(m, std::vector<int64_t>(m));
+        for (int i = 0; i < m; i++) {
+          for (int j = 0; j < m; j++) {
+            Ym[i][j] = CenteredResidueOfInteger(Y(i, j), listing_mod);
+          }
+        }
+        basis.push_back(Ym);
+      }
+      return basis;
+    };
     // exact (the generators read it modulo p^W, the listings modulo
     // p^{K+1}); the conversion throws beyond 64 bits
     ModRowsI64 A_mod = MatrixToRows<int64_t>(GramX);
@@ -362,19 +431,12 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
     // End_G = Q: generators of the image, complete by construction, with
     // p^e A^{-1} modulo p^W for the Newton steps
     if (!opt && OmegaX.empty()) {
-      int Wn = MultiplicityNewtonPrecision(p);
-      Tint pW = UniversalScalarConversion<Tint, int64_t>(1);
-      pW *= MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(p), Wn);
-      MyMatrix<T> Binv = Inverse(GramX);
-      T pe = MyPow<T>(UniversalScalarConversion<T, int64_t>(p), e);
-      T_residue pW_r = UniversalScalarConversion<T_small_prime, Tint>(pW);
-      ModRowsI64 Be = ResidueRowsOfRational<T, Tint>(MyMatrix<T>(Binv * pe),
-                                                     pW_r, false);
+      NewtonData nd = newton_data();
       LocalImageOrder order;
       std::vector<ModRowsI64> Lie = ResidueMatrices(
-          IntegralLieLatticeColumns<T, Tint>(GramX, {}), pW_r);
-      opt = LocalOrthogonalImageGenerators(A_mod, Be, {}, {}, {}, Lie, p, c, e,
-                                           bounds, &order);
+          IntegralLieLatticeColumns<T, Tint>(GramX, {}), nd.pW_r);
+      opt = LocalOrthogonalImageGenerators(A_mod, nd.Be, {}, {}, {}, Lie, p, c,
+                                           e, bounds, &order);
       gens_over_Q = opt.has_value();
 #ifdef DEBUG_MULTIPLICITY_LOCAL_FACTOR
       os << "MULT_FACTOR: p=" << p << " generators of the image "
@@ -385,33 +447,9 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
     // a center K beyond the pi-adic search: the same generators within the
     // integral commutant of O_K (K-linear maps), on the columns
     if (!opt && !OmegaX.empty()) {
-      int Wn = MultiplicityNewtonPrecision(p);
-      Tint pW = UniversalScalarConversion<Tint, int64_t>(1);
-      pW *= MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(p), Wn);
-      MyMatrix<T> Binv = Inverse(GramX);
-      T pe = MyPow<T>(UniversalScalarConversion<T, int64_t>(p), e);
-      T_residue pW_r = UniversalScalarConversion<T_small_prime, Tint>(pW);
-      ModRowsI64 Be = ResidueRowsOfRational<T, Tint>(MyMatrix<T>(Binv * pe),
-                                                     pW_r, false);
-      auto to_cols = [&](MyMatrix<T> const &Y) -> ModRowsI64 {
-        // residues modulo p^W, which is all the generators read
-        return ResidueRowsOfRational<T, Tint>(Y, pW_r, true);
-      };
-      std::vector<ModRowsI64> Om, Lam;
-      for (auto const &W2 : OmegaX) {
-        Om.push_back(to_cols(W2));
-      }
-      IsometryComponent<T> compX = BuildIsometryComponent<T, Tint>(
-          A, Xb, IdentityMat<T>(A.rows()), 1);
-      compX.extra_sigma = OmegaX;
-      std::vector<MyMatrix<Tint>> CommColsX;
-      for (auto const &Y : IntegralCommutant<T, Tint>(compX)) {
-        Lam.push_back(to_cols(UniversalMatrixConversion<T, Tint>(Y)));
-        CommColsX.push_back(MyMatrix<Tint>(Y.transpose()));
-      }
-      std::vector<ModRowsI64> LieX = ResidueMatrices(
-          IntegralLieLatticeColumns<T, Tint>(GramX, CommColsX),
-          pW_r);
+      NewtonData nd = newton_data();
+      T_residue pW_r = nd.pW_r;
+      KLinearData kd = k_linear_data(pW_r);
       // for a quaternion order, the forms B(w x, y) = x W GramX y^T, w in
       // the trace dual (the integral points of their span), as residues
       // modulo p^W
@@ -421,13 +459,13 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
         for (auto const &W2 : OmegaX) {
           Ls.push_back(MyMatrix<T>(W2 * GramX));
         }
-        for (auto const &N : QuatIntegralPoints<T, Tint>(Ls, m)) {
+        for (auto const &N : MatrixSpanIntegralPoints(Ls, m)) {
           Forms.push_back(ResidueRowsOfRational<T, Tint>(N, pW_r, false));
         }
       }
       LocalImageOrder order;
-      opt = LocalOrthogonalImageGenerators(A_mod, Be, Om, Lam, Forms, LieX, p,
-                                           c, e, bounds, &order);
+      opt = LocalOrthogonalImageGenerators(A_mod, nd.Be, kd.Om, kd.Lam, Forms,
+                                           kd.Lie, p, c, e, bounds, &order);
       if (opt) {
         rows_convention = false;
         gens_over_K = true;
@@ -440,8 +478,10 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
 #endif
     }
     if (!opt) {
-      if (std::optional<size_t> fb = bounds_factor(size_t(1) << 12, 100000)) {
-        factor *= UniversalScalarConversion<T, int64_t>(static_cast<int64_t>(*fb));
+      if (std::optional<size_t> fb =
+              bounds_factor(MULT_FACTOR_BOUNDS_MAX_DN_FIRST,
+                            MULT_FACTOR_BOUNDS_MAX_GROUP_FIRST)) {
+        factor *= UniversalScalarConversion<T, size_t>(*fb);
         continue;
       }
     }
@@ -451,71 +491,38 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       opt = LocalOrthogonalImage(A_mod, p, c, e, bounds);
     } else {
       // the K-linear endomorphisms of X, exact
-      IsometryComponent<T> compX = BuildIsometryComponent<T, Tint>(
-          A, Xb, IdentityMat<T>(A.rows()), 1);
-      compX.extra_sigma = OmegaX;
-      // the basis as residues modulo the modulus of the listing
       std::optional<int64_t> listing_mod = LocalImageModulus(p, c, e);
       if (listing_mod) {
-        std::vector<ModRowsI64> basis;
-        for (auto const &Y : IntegralCommutant<T, Tint>(compX)) {
-          ModRowsI64 Ym(m, std::vector<int64_t>(m));
-          for (int i = 0; i < m; i++) {
-            for (int j = 0; j < m; j++) {
-              Ym[i][j] = CenteredResidueOfInteger(Y(i, j), *listing_mod);
-            }
-          }
-          basis.push_back(Ym);
-        }
-        opt = LocalStabilizerImage(A_mod, basis, p, c, e, bounds);
+        opt = LocalStabilizerImage(A_mod, listing_basis(*listing_mod), p, c, e,
+                                   bounds);
       }
     }
     if (!opt) {
       // the search is beyond its bounds: the bounds again, with the p-part
       // of D(N) allowed to be larger
-      if (std::optional<size_t> fb = bounds_factor(size_t(1) << 17, 2000000)) {
-        factor *= UniversalScalarConversion<T, int64_t>(static_cast<int64_t>(*fb));
+      if (std::optional<size_t> fb =
+              bounds_factor(MULT_FACTOR_BOUNDS_MAX_DN_SECOND,
+                            MULT_FACTOR_BOUNDS_MAX_GROUP_SECOND)) {
+        factor *= UniversalScalarConversion<T, size_t>(*fb);
         continue;
       }
       MULT_FACTOR_FAIL(2128);
       return {};
     }
-#ifdef SANITY_CHECK_MULT
+#ifdef SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR_EXTENSIVE
+    std::cerr << "MULT_FACTOR: SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR_EXTENSIVE, "
+                 "comparing the generators of the local image with the "
+                 "pi-adic image and the listed image (p=" << p << ")\n";
     // the K-linear generators over Z_p against the pi-adic image (rows,
     // a list or generators): the generated groups must agree
     if (opt && !gens_over_K && rows_convention && !OmegaX.empty()) {
-      int Wn = MultiplicityNewtonPrecision(p);
-      Tint pW = UniversalScalarConversion<Tint, int64_t>(1);
-      pW *= MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(p), Wn);
-      MyMatrix<T> Binv = Inverse(GramX);
-      T pe = MyPow<T>(UniversalScalarConversion<T, int64_t>(p), e);
-      T_residue pW_r = UniversalScalarConversion<T_small_prime, Tint>(pW);
-      ModRowsI64 Be = ResidueRowsOfRational<T, Tint>(MyMatrix<T>(Binv * pe),
-                                                     pW_r, false);
-      auto to_cols = [&](MyMatrix<T> const &Y) -> ModRowsI64 {
-        // residues modulo p^W, which is all the generators read
-        return ResidueRowsOfRational<T, Tint>(Y, pW_r, true);
-      };
-      std::vector<ModRowsI64> Om, Lam;
-      for (auto const &W2 : OmegaX) {
-        Om.push_back(to_cols(W2));
-      }
-      IsometryComponent<T> compX3 = BuildIsometryComponent<T, Tint>(
-          A, Xb, IdentityMat<T>(A.rows()), 1);
-      compX3.extra_sigma = OmegaX;
-      std::vector<MyMatrix<Tint>> CommCols3;
-      for (auto const &Y : IntegralCommutant<T, Tint>(compX3)) {
-        Lam.push_back(to_cols(UniversalMatrixConversion<T, Tint>(Y)));
-        CommCols3.push_back(MyMatrix<Tint>(Y.transpose()));
-      }
-      std::vector<ModRowsI64> Lie3 = ResidueMatrices(
-          IntegralLieLatticeColumns<T, Tint>(GramX, CommCols3),
-          pW_r);
+      NewtonData nd = newton_data();
+      KLinearData kd = k_linear_data(nd.pW_r);
       LocalImageOrder order_k;
       std::optional<std::vector<ModRowsI64>> kg = LocalOrthogonalImageGenerators(
-          A_mod, Be, Om, Lam, {}, Lie3, p, c, e, bounds, &order_k);
+          A_mod, nd.Be, kd.Om, kd.Lam, {}, kd.Lie, p, c, e, bounds, &order_k);
       if (kg) {
-        int64_t pcl = ResToSigned(ResiduePrimePower(p, c));
+        int64_t pcl = ResToSigned(ResiduePrimePower(p_s, c));
         auto closure_of = [&](std::vector<ModRowsI64> const &gens, bool transpose,
                               size_t cap) -> std::set<ModRowsI64> {
           ModRowsI64 Idm(m, std::vector<int64_t>(m, 0));
@@ -580,23 +587,28 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
         }
         if (all_in &&
             LocalImageOrderValue<Tint>(order_k, p) ==
-                UniversalScalarConversion<Tint, uint64_t>(
-                    static_cast<uint64_t>(listed_set.size()))) {
-          std::cerr << "MULT_FACTOR: SANITY: the K-linear generators lie in the "
-                    << "pi-adic image, of the same order " << listed_set.size()
-                    << " (p=" << p << ")\n";
+                UniversalScalarConversion<Tint, size_t>(listed_set.size())) {
+# ifdef DEBUG_MULTIPLICITY_LOCAL_FACTOR
+          os << "MULT_FACTOR: SANITY: the K-linear generators lie in the "
+             << "pi-adic image, of the same order " << listed_set.size()
+             << " (p=" << p << ")\n";
+# endif
         } else {
-        std::set<ModRowsI64> c2 = closure_of(*opt, true, 2000000);
-        std::set<ModRowsI64> c1 = closure_of(*kg, false, c2.size());
-        if (c1 != c2) {
-          std::cerr << "MULT_FACTOR: SANITY: the K-linear generators give "
-                    << c1.size() << " elements, the pi-adic image "
-                    << c2.size() << " (p=" << p << ")\n";
-          throw TerminalException{1};
-        }
-        std::cerr << "MULT_FACTOR: SANITY: the K-linear generators give the "
-                  << c1.size() << " elements of the pi-adic image (p=" << p
-                  << ")\n";
+          // the closure of the pi-adic image, capped (a check only)
+          size_t const max_closure = 2000000;
+          std::set<ModRowsI64> c2 = closure_of(*opt, true, max_closure);
+          std::set<ModRowsI64> c1 = closure_of(*kg, false, c2.size());
+          if (c1 != c2) {
+            std::cerr << "MULT_FACTOR: SANITY: the K-linear generators give "
+                      << c1.size() << " elements, the pi-adic image "
+                      << c2.size() << " (p=" << p << ")\n";
+            throw TerminalException{1};
+          }
+# ifdef DEBUG_MULTIPLICITY_LOCAL_FACTOR
+          os << "MULT_FACTOR: SANITY: the K-linear generators give the "
+             << c1.size() << " elements of the pi-adic image (p=" << p
+             << ")\n";
+# endif
         }
       }
     }
@@ -607,23 +619,10 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       if (gens_over_Q) {
         listed = LocalOrthogonalImage(A_mod, p, c, e, bounds);
       } else {
-        IsometryComponent<T> compX2 = BuildIsometryComponent<T, Tint>(
-            A, Xb, IdentityMat<T>(A.rows()), 1);
-        compX2.extra_sigma = OmegaX;
-        std::vector<ModRowsI64> basis2;
         std::optional<int64_t> listing_mod = LocalImageModulus(p, c, e);
-        for (auto const &Y : listing_mod ? IntegralCommutant<T, Tint>(compX2)
-                                         : std::vector<MyMatrix<Tint>>{}) {
-          ModRowsI64 Ym(m, std::vector<int64_t>(m));
-          for (int i = 0; i < m; i++) {
-            for (int j = 0; j < m; j++) {
-              Ym[i][j] = CenteredResidueOfInteger(Y(i, j), *listing_mod);
-            }
-          }
-          basis2.push_back(Ym);
-        }
         if (listing_mod) {
-          listed = LocalStabilizerImage(A_mod, basis2, p, c, e, bounds);
+          listed = LocalStabilizerImage(A_mod, listing_basis(*listing_mod), p,
+                                        c, e, bounds);
         }
         if (listed) {
           // rows to columns
@@ -639,7 +638,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
         }
       }
       if (listed) {
-        int64_t pcl = ResToSigned(ResiduePrimePower(p, c));
+        int64_t pcl = ResToSigned(ResiduePrimePower(p_s, c));
         std::set<ModRowsI64> listed_set;
         for (auto const &g : *listed) {
           ModRowsI64 h = g;
@@ -679,11 +678,14 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
                     << listed_set.size() << " (p=" << p << ")\n";
           throw TerminalException{1};
         }
-        std::cerr << "MULT_FACTOR: SANITY: the generators give the "
-                  << listed_set.size() << " elements of the list (p=" << p
-                  << ")\n";
+# ifdef DEBUG_MULTIPLICITY_LOCAL_FACTOR
+        os << "MULT_FACTOR: SANITY: the generators give the "
+           << listed_set.size() << " elements of the list (p=" << p << ")\n";
+# endif
       }
     }
+    std::cerr << "MULT_FACTOR: SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR_EXTENSIVE, "
+                 "done\n";
 #endif
     // the action of an element on the generators f_s of the p-part: the
     // rows f_s (B_V coordinates) moved by 1 (x) g
@@ -726,6 +728,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       }
       return y;
     };
+#ifdef SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR_EXTENSIVE
     auto decode = [&](size_t idx) -> std::vector<int64_t> {
       std::vector<int64_t> x(r);
       for (size_t s = 0; s < r; s++) {
@@ -734,20 +737,18 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       }
       return x;
     };
+#endif
     // the orbit of L/N, each subgroup by its Howell normal form in (Z /
-    // p^C)^r, coordinate s scaled by p^{C - a_s} (ListOrd[s] = p^{a_s})
-    int Cexp = 0;
-    std::vector<int> aexp(r, 0);
-    for (size_t s2 = 0; s2 < r; s2++) {
-      for (int64_t o = ListOrd[s2]; o > 1; o /= p) {
-        aexp[s2]++;
-      }
-      Cexp = std::max(Cexp, aexp[s2]);
-    }
+    // p^C)^r, coordinate s scaled by p^{C - a_s} (ListOrd[s] = p^{a_s},
+    // a_s = ListExp[s]), C = c the largest a_s
+    std::vector<int> const &aexp = ListExp;
+    int Cexp = c;
     // the subgroups live in (Z / p^C)^r: p^C is the modulus, and x p^{C -
     // a_s} < p^C for x < p^{a_s}
-    int64_t pC = ResToSigned(ResiduePrimePower(p, Cexp));
-    auto powp = [&](int k) -> int64_t { return ResiduePrimePower(p, k); };
+    int64_t pC = ResToSigned(ResiduePrimePower(p_s, Cexp));
+    auto powp = [&](int k) -> int64_t {
+      return ResToSigned(ResiduePrimePower(p_s, k));
+    };
     auto canon = [&](std::vector<std::vector<int64_t>> const &gens_orig)
         -> ModRowsI64 {
       ModRowsI64 sc;
@@ -767,9 +768,6 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       }
       return x;
     };
-    // the element lists only serve the sanity check
-    (void)span;
-    (void)decode;
     ModRowsI64 L0c = canon(Lgens);
     std::set<ModRowsI64> orbit{L0c};
     std::vector<ModRowsI64> queue{L0c};
@@ -787,24 +785,26 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
         }
       }
     }
+#if defined(SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR_EXTENSIVE) || defined(DEBUG_MULTIPLICITY_LOCAL_FACTOR)
     // |L/N| from the form: the product of the p^{C - v} of the pivots
-    double logL = 0;
-    (void)logL;
+    Tint sizeL(1);
     for (auto const &row : L0c) {
       for (size_t s2 = 0; s2 < r; s2++) {
         if (row[s2] != 0) {
-          int v = 0;
-          for (int64_t x = row[s2]; x % p == 0; x /= p) {
-            v++;
-          }
-          logL += (Cexp - v) * std::log(static_cast<double>(p));
+          int v = ResValuation(static_cast<T_residue>(row[s2]), p_s, Cexp);
+          sizeL *= MyPow<Tint>(p, Cexp - v);
           break;
         }
       }
     }
-#ifdef SANITY_CHECK_MULT
+#endif
+#ifdef SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR_EXTENSIVE
+    std::cerr << "MULT_FACTOR: SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR_EXTENSIVE, "
+                 "comparing the orbit of L/N on Howell forms with the orbit "
+                 "on element lists\n";
     // the orbit on the sorted element lists, when L/N is small
-    if (q_fits && std::exp(logL) <= 200000.5) {
+    size_t const max_list = 200000;
+    if (q_fits && sizeL <= UniversalScalarConversion<Tint, size_t>(max_list)) {
       std::vector<size_t> L0 = span(Lgens);
       std::set<std::vector<size_t>> orbit_old{L0};
       std::vector<std::vector<size_t>> queue_old{L0};
@@ -823,24 +823,27 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
         }
       }
       if (orbit_old.size() != orbit.size() ||
-          static_cast<double>(L0.size()) != std::round(std::exp(logL))) {
+          UniversalScalarConversion<Tint, size_t>(L0.size()) != sizeL) {
         std::cerr << "MULT_FACTOR: SANITY: the Howell orbit " << orbit.size()
-                  << " (|L/N| " << std::exp(logL) << ") against "
+                  << " (|L/N| " << sizeL << ") against "
                   << orbit_old.size() << " (|L/N| " << L0.size() << ")\n";
         throw TerminalException{1};
       }
+# ifdef DEBUG_MULTIPLICITY_LOCAL_FACTOR
       os << "MULT_FACTOR: SANITY: the Howell orbit agrees, " << orbit.size()
          << "\n";
+# endif
     }
+    std::cerr << "MULT_FACTOR: SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR_EXTENSIVE, "
+                 "done\n";
 #endif
 #ifdef DEBUG_MULTIPLICITY_LOCAL_FACTOR
     os << "MULT_FACTOR: p=" << p << " c=" << c << " e=" << e
        << " |image of O(X_p)|=" << opt->size() << " |N^#/N|_p"
        << (q_fits ? "=" : ">=") << q_size
-       << " |L/N|_p=" << std::exp(logL) << " orbit=" << orbit.size() << "\n";
+       << " |L/N|_p=" << sizeL << " orbit=" << orbit.size() << "\n";
 #endif
-    factor *= UniversalScalarConversion<T, int64_t>(
-        static_cast<int64_t>(orbit.size()));
+    factor *= UniversalScalarConversion<T, size_t>(orbit.size());
   }
   return factor;
 }

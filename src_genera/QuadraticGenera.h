@@ -6,6 +6,7 @@
 #include "QuadraticLocalGenera.h"
 #include "HermitianGenusSymbol.h"
 #include "PolynomialRealRoots.h"
+#include "SiegelSpecialValues.h"
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -120,6 +121,24 @@ struct F2Vector {
       w[k] ^= x.w[k];
     }
   }
+  // the coordinates [offset, offset + dim) from the bits of x, dim <= 64
+  void add_bits(size_t offset, uint64_t x, size_t dim) {
+    for (size_t b = 0; b < dim; b++) {
+      if ((x >> b) & 1) {
+        flip(offset + b);
+      }
+    }
+  }
+  // the coordinates [offset, offset + dim) as bits, dim <= 64
+  uint64_t bits(size_t offset, size_t dim) const {
+    uint64_t r = 0;
+    for (size_t b = 0; b < dim; b++) {
+      if (get(offset + b)) {
+        r |= uint64_t(1) << b;
+      }
+    }
+    return r;
+  }
   // the highest set bit, or nothing for zero
   std::optional<size_t> highest() const {
     for (size_t k = w.size(); k-- > 0;) {
@@ -130,6 +149,18 @@ struct F2Vector {
     return {};
   }
 };
+
+// The sum of the l_v[i] over the i of the combination c.
+inline F2Vector F2CombinationSum(F2Vector const &c,
+                                 std::vector<F2Vector> const &l_v) {
+  F2Vector res;
+  for (size_t i = 0; i < l_v.size(); i++) {
+    if (c.get(i)) {
+      res.add(l_v[i]);
+    }
+  }
+  return res;
+}
 
 /*
   A basis in echelon form of a subspace of F_2^N, each row with its own
@@ -195,19 +226,20 @@ struct F2Echelon {
   theta_1 < ... < theta_n of the polynomial of theta: the approximations r_i
   within eps of theta_i, and the sign of g(theta_i) is that of g(r_i) when
   |g(r_i)| exceeds eps times a bound of |g'| on [r_i - eps, r_i + eps];
-  otherwise eps is reduced.
+  otherwise eps is reduced. eps starts at 2^-64 and is multiplied by
+  2^-64 at each refinement (the approximations are exact rationals: the
+  size of eps only sets the work of a refinement).
  */
 template <typename T> struct RealPlaceSigns {
   std::vector<T> poly;
+  T eps_step;
   T eps;
   std::vector<T> roots;
   explicit RealPlaceSigns(NumberField<T> const &K) {
     using Tint = typename NumberField<T>::Tint;
     poly = UniversalStdVectorScalarConversion<T, Tint>(K.Phi);
-    eps = T(1);
-    for (int i = 0; i < 64; i++) {
-      eps /= 2;
-    }
+    eps_step = T(1) / MyPow<T>(T(2), 64);
+    eps = eps_step;
     roots = real_roots_approximation(poly, eps);
   }
   size_t n_real() const { return roots.size(); }
@@ -235,9 +267,7 @@ template <typename T> struct RealPlaceSigns {
       if (res.size() == roots.size()) {
         return res;
       }
-      for (int i = 0; i < 64; i++) {
-        eps /= 2;
-      }
+      eps *= eps_step;
       roots = real_roots_approximation(poly, eps);
     }
   }
@@ -256,6 +286,44 @@ template <typename T, typename Tint> struct QuadGeneraPlace {
   // at an odd prime: whether (pi, pi) = (-1, pi) = -1, q = 3 mod 4
   bool hilbert_pi_pi;
 };
+
+/*
+  The place of the odd prime of index k above ell, of residue degree f: the
+  coordinates [offset, offset + 2) of V, and (pi, pi) = (-1, pi) = -1 iff
+  the residue field has q = ell^f = 3 mod 4 elements.
+ */
+template <typename T, typename Tint>
+QuadGeneraPlace<T, Tint> QuadGeneraOddPlace(Tint const &ell, size_t k,
+                                            std::string const &name, int dv,
+                                            size_t offset, int f) {
+  bool q_is_3_mod_4 = ResInt(ell, Tint(4)) == 3 && f % 2 == 1;
+  return {ell, k, name, dv, offset, 2, {}, q_is_3_mod_4};
+}
+
+/*
+  The rational primes of the norm of the nonzero y of O_K (coordinates on
+  e), increasing, and the bound 2^QUAD_GENERA_MAX_PRIME_BITS beyond which
+  an element is not used by the searches: its primes would need a residue
+  field of that size, and the elements without such a prime are enough.
+ */
+inline constexpr int QUAD_GENERA_MAX_PRIME_BITS = 31;
+
+template <typename Tint> Tint QuadGeneraPrimeLimit() {
+  return MyPow<Tint>(Tint(2), QUAD_GENERA_MAX_PRIME_BITS);
+}
+
+template <typename T, typename Tint>
+std::vector<Tint> QuadGeneraNormPrimes(NumberFieldOrder<T, Tint> const &ord,
+                                       MyVector<Tint> const &y) {
+  return PrimeDivisors(Tint(T_abs(DeterminantMat(ord.mult_matrix(y)))));
+}
+
+/*
+  The number of rounds of the searches by short vectors (the bound on
+  Tr(y^2) starts at 4 [K : Q] and is doubled at each round): a safety net,
+  the elements sought having a positive density.
+ */
+inline constexpr size_t QUAD_GENERA_MAX_SEARCH_ROUNDS = 40;
 
 // The Hilbert symbol at an odd prime of the classes (v, c) packed as v + 2c.
 inline int QuadGeneraOddHilbert(bool hilbert_pi_pi, uint64_t x, uint64_t y) {
@@ -290,7 +358,7 @@ QuadGeneraClassOfSymbol(QuadGeneraPlace<T, Tint> const &pl,
   }
   std::vector<uint64_t> entries;
   for (auto const &b : sym.blocks) {
-    uint64_t v = static_cast<uint64_t>(b.scale % 2);
+    uint64_t v = (b.scale % 2 != 0) ? 1 : 0;
     for (int i = 0; i < b.rank; i++) {
       uint64_t c = (i == 0 && b.det == -1) ? 1 : 0;
       entries.push_back(v | (c << 1));
@@ -411,12 +479,7 @@ F2Vector QuadGeneraImage(QuadGeneraGlobalData<T, Tint> &gd,
   MyVector<T> y_T = UniversalVectorConversion<T, Tint>(y);
   F2Vector res;
   for (auto &pl : gd.places) {
-    uint64_t bits = QuadGeneraPlaceBits(gd, pl, y_T);
-    for (size_t b = 0; b < pl.dim; b++) {
-      if ((bits >> b) & 1) {
-        res.flip(pl.offset + b);
-      }
-    }
+    res.add_bits(pl.offset, QuadGeneraPlaceBits(gd, pl, y_T), pl.dim);
   }
   std::vector<bool> neg = gd.signs.negative(ord.to_theta(y_T));
   for (size_t i = 0; i < neg.size(); i++) {
@@ -431,19 +494,10 @@ F2Vector QuadGeneraImage(QuadGeneraGlobalData<T, Tint> &gd,
 template <typename T, typename Tint>
 int QuadGeneraPairing(QuadGeneraGlobalData<T, Tint> const &gd,
                       F2Vector const &x, F2Vector const &y) {
-  auto slot = [](F2Vector const &z, size_t off, size_t dim) -> uint64_t {
-    uint64_t r = 0;
-    for (size_t b = 0; b < dim; b++) {
-      if (z.get(off + b)) {
-        r |= uint64_t(1) << b;
-      }
-    }
-    return r;
-  };
   int res = 1;
   for (auto const &pl : gd.places) {
-    uint64_t a = slot(x, pl.offset, pl.dim), b = slot(y, pl.offset, pl.dim);
-    res *= QuadGeneraPlaceHilbert(pl, a, b);
+    res *= QuadGeneraPlaceHilbert(pl, x.bits(pl.offset, pl.dim),
+                                  y.bits(pl.offset, pl.dim));
   }
   for (size_t i = 0; i < gd.signs.n_real(); i++) {
     if (x.get(gd.real_offset + i) && y.get(gd.real_offset + i)) {
@@ -491,8 +545,8 @@ std::pair<Tint, size_t> QuadGeneraNextPrime(QuadGeneraGlobalData<T, Tint> &gd,
   The search for W and the kernel, from the short vectors y of the trace
   form by increasing bound: the vector of y is its image in V, then at dim_V
   + j the parity of v_Q(y) for the j-th prime Q outside S. A y whose norm
-  has a prime factor above 2^31 is skipped (its primes would need a residue
-  field of that size; the other relations are enough).
+  has a prime factor beyond 2^QUAD_GENERA_MAX_PRIME_BITS is skipped
+  (QuadGeneraNormPrimes); the columns of its smaller primes are kept.
 
   A y whose vector is in the span of the others gives a product z of image
   zero and of even valuations: z is in the kernel or a square. It is kept
@@ -508,8 +562,7 @@ std::pair<Tint, size_t> QuadGeneraNextPrime(QuadGeneraGlobalData<T, Tint> &gd,
   dim_V / 2 and the kernel found reaches that bound.
  */
 template <typename T, typename Tint>
-void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd,
-                        [[maybe_unused]] std::ostream &os) {
+void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd, std::ostream &os) {
   NumberFieldOrder<T, Tint> const &ord = *gd.ord;
   size_t target = gd.dim_V / 2;
   std::map<std::pair<Tint, size_t>, size_t> col_of;
@@ -518,11 +571,8 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd,
   {
     int n = ord.deg;
     Tint disc = T_abs(DeterminantMat(ord.trace_norm_form()));
-    Tint nf(1), nn(1);
-    for (int i = 1; i <= n; i++) {
-      nf *= i;
-      nn *= n;
-    }
+    Tint nf = Factorial<Tint>(n);
+    Tint nn = MyPow<Tint>(Tint(n), n);
     Tint rhs = nf * nf * disc;
     for (Tint ell(3); ell * ell * nn * nn <= rhs; ell += 2) {
       if (!IsPrime(ell)) {
@@ -530,28 +580,16 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd,
       }
       std::vector<PrimeIdeal<Tint>> const &l_prime = gd.above(ell);
       for (size_t k = 0; k < l_prime.size(); k++) {
-        Tint q(1);
-        for (int i = 0; i < l_prime[k].f; i++) {
-          q *= ell;
-        }
+        Tint q = MyPow<Tint>(ell, l_prime[k].f);
         if (q * q * nn * nn <= rhs && !gd.in_S(ell, k)) {
           col_of.emplace(std::make_pair(ell, k), col_of.size());
         }
       }
     }
   }
-  Tint limit(1);
-  for (int i = 0; i < 31; i++) {
-    limit *= 2;
-  }
+  Tint limit = QuadGeneraPrimeLimit<Tint>();
   auto chi_of = [&](F2Vector const &c) -> F2Vector {
-    F2Vector res;
-    for (size_t i = 0; i < gd.l_y.size(); i++) {
-      if (c.get(i)) {
-        res.add(gd.chi_y[i]);
-      }
-    }
-    return res;
+    return F2CombinationSum(c, gd.chi_y);
   };
   auto add_chi_prime = [&]() -> void {
     std::pair<Tint, size_t> last =
@@ -566,7 +604,9 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd,
       }
     }
   };
-  size_t const max_chi_try = 16;
+  // the chi primes added for one element before it is given up as a square
+  // times the kernel elements kept
+  size_t constexpr max_chi_try = 16;
   auto try_kernel = [&](F2Vector const &c) -> void {
     for (size_t attempt = 0; attempt <= max_chi_try; attempt++) {
       F2Echelon E;
@@ -582,29 +622,31 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd,
       }
     }
   };
-  [[maybe_unused]] size_t n_elt = 0;
+#ifdef DEBUG_QUADRATIC_GENERA
+  size_t n_elt = 0;
+#endif
   auto process = [&](MyVector<Tint> const &y) -> void {
+#ifdef DEBUG_QUADRATIC_GENERA
     n_elt++;
+#endif
     F2Vector x = QuadGeneraImage(gd, y);
-    Tint N = T_abs(DeterminantMat(ord.mult_matrix(y)));
-    if (N > 1) {
-      for (auto const &[ell, mult] : FactorsIntMap(N)) {
-        if (ell > limit) {
-          return;
+    MyVector<T> y_T = UniversalVectorConversion<T, Tint>(y);
+    for (Tint const &ell : QuadGeneraNormPrimes(ord, y)) {
+      if (ell > limit) {
+        return;
+      }
+      std::vector<PrimeIdeal<Tint>> const &l_prime = gd.above(ell);
+      for (size_t k = 0; k < l_prime.size(); k++) {
+        if (gd.in_S(ell, k)) {
+          continue;
         }
-        std::vector<PrimeIdeal<Tint>> const &l_prime = gd.above(ell);
-        for (size_t k = 0; k < l_prime.size(); k++) {
-          if (gd.in_S(ell, k)) {
-            continue;
+        int v = PrimeIdealVal(ord, l_prime[k], y_T);
+        if (v % 2 != 0) {
+          auto iter = col_of.find({ell, k});
+          if (iter == col_of.end()) {
+            iter = col_of.emplace(std::make_pair(ell, k), col_of.size()).first;
           }
-          int v = PrimeIdealVal(ord, l_prime[k], UniversalVectorConversion<T, Tint>(y));
-          if (v % 2 != 0) {
-            auto iter = col_of.find({ell, k});
-            if (iter == col_of.end()) {
-              iter = col_of.emplace(std::make_pair(ell, k), col_of.size()).first;
-            }
-            x.flip(gd.dim_V + iter->second);
-          }
+          x.flip(gd.dim_V + iter->second);
         }
       }
     }
@@ -658,7 +700,7 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd,
     bound *= 2;
     n_round++;
 #ifdef SANITY_CHECK_QUADRATIC_GENERA
-    if (n_round > 40) {
+    if (n_round > QUAD_GENERA_MAX_SEARCH_ROUNDS) {
       std::cerr << "QGEN: W and the kernel not found after " << n_round
                 << " rounds of the search\n";
       throw TerminalException{1};
@@ -705,11 +747,20 @@ void QuadGeneraTestPrimes(QuadGeneraGlobalData<T, Tint> &gd) {
   std::pair<Tint, size_t> Q{Tint(0), 0};
   while (gd.test_primes.size() < r) {
     Q = QuadGeneraNextPrime(gd, Q.first, Q.second);
+    // the characters at Q of the y_i met in the kernel elements, each
+    // computed once
+    std::vector<std::optional<bool>> chi_y(gd.l_y.size());
     F2Vector v;
     for (size_t j = 0; j < r; j++) {
       bool chi = false;
       for (size_t i = 0; i < gd.l_y.size(); i++) {
-        if (gd.ker[j].get(i) && QuadGeneraChi(gd, Q.first, Q.second, gd.l_y[i])) {
+        if (!gd.ker[j].get(i)) {
+          continue;
+        }
+        if (!chi_y[i]) {
+          chi_y[i] = QuadGeneraChi(gd, Q.first, Q.second, gd.l_y[i]);
+        }
+        if (*chi_y[i]) {
           chi = !chi;
         }
       }
@@ -741,11 +792,7 @@ QuadGeneraSetup(NumberFieldOrder<T, Tint> const &ord,
   }
 #endif
   // the lattice O_K, h = 1, for the local data at the dyadic primes
-  int d = ord.deg;
-  std::vector<MyMatrix<T>> h(d, ZeroMatrix<T>(1, 1));
-  h[0](0, 0) = T(1);
-  RealifiedRing<T, Tint> ring = NumberFieldOrderRealifiedRing<T, Tint>(ord, 1, h);
-  OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, IdentityMat<T>(d));
+  OrderLattice<T, Tint> L = OrderLatticeOfUnitForm(ord);
   {
     std::vector<PrimeIdeal<Tint>> const &l2 = gd.above(Tint(2));
     std::vector<HermK0Prime<Tint>> l_k0 = HermK0PrimesAbove(ord, l2);
@@ -765,11 +812,10 @@ QuadGeneraSetup(NumberFieldOrder<T, Tint> const &ord,
       continue;
     }
     std::vector<PrimeIdeal<Tint>> const &l_prime = gd.above(ell);
-    uint64_t q = l_prime[k].q();
     std::string pname = HermK0PrimesAbove(ord, l_prime)[k].name;
-    QuadGeneraPlace<T, Tint> pl{ell, k, pname, dv, gd.dim_V, 2, {}, q % 4 == 3};
+    gd.places.push_back(QuadGeneraOddPlace<T, Tint>(ell, k, pname, dv, gd.dim_V,
+                                                    l_prime[k].f));
     gd.dim_V += 2;
-    gd.places.push_back(std::move(pl));
   }
   gd.real_offset = gd.dim_V;
   gd.dim_V += gd.signs.n_real();
@@ -852,6 +898,11 @@ QuadraticGenera(QuadGeneraGlobalData<T, Tint> &gd, int m,
   }
   // the characters at the test primes of the y_i
   size_t r = gd.ker.size();
+  if (r >= 64) {
+    std::cerr << "QGEN: a kernel of dimension " << r
+              << " (2^r genera per choice of local genera) is not done\n";
+    throw TerminalException{1};
+  }
   std::vector<F2Vector> chi_test(gd.l_y.size());
   for (size_t i = 0; i < gd.l_y.size(); i++) {
     for (size_t j = 0; j < r; j++) {
@@ -885,11 +936,7 @@ QuadraticGenera(QuadGeneraGlobalData<T, Tint> &gd, int m,
     for (size_t i = 0; i < gd.places.size(); i++) {
       QuadGeneraLocalClass const &c = l_class[i][idx[i]];
       hasse *= c.hasse;
-      for (size_t b = 0; b < gd.places[i].dim; b++) {
-        if ((c.det >> b) & 1) {
-          t.flip(gd.places[i].offset + b);
-        }
-      }
+      t.add_bits(gd.places[i].offset, c.det, gd.places[i].dim);
     }
     F2Vector d0;
     if (hasse == 1) {
@@ -903,12 +950,7 @@ QuadraticGenera(QuadGeneraGlobalData<T, Tint> &gd, int m,
             dc.add(gd.ker[j]);
           }
         }
-        F2Vector chi;
-        for (size_t i = 0; i < gd.l_y.size(); i++) {
-          if (dc.get(i)) {
-            chi.add(chi_test[i]);
-          }
-        }
+        F2Vector chi = F2CombinationSum(dc, chi_test);
         std::map<QuadGeneraEntryKey<Tint>, GenusSymbolEntry<Tint>> entries;
         for (size_t i = 0; i < gd.places.size(); i++) {
           QuadGeneraPlace<T, Tint> const &pl = gd.places[i];
@@ -951,8 +993,10 @@ QuadraticGenera(QuadGeneraGlobalData<T, Tint> &gd, int m,
   The genus symbol of a quadratic lattice L over K in the form of the
   genera above: its local symbols at the primes over 2 and at those of its
   determinant, and at the test primes of K and that S (which gd_cache
-  keeps, by S). Over Z too the dyadic symbol is that of the general code
-  (not the Conway-Sloane one), the kernel being zero.
+  keeps, by S: only the test primes of a cached entry are read, its
+  valuations of the determinant being those of the first lattice with that
+  S). Over Z too the dyadic symbol is that of the general code (not the
+  Conway-Sloane one), the kernel being zero.
  */
 template <typename T, typename Tint>
 OrderGenusSymbol<Tint> QuadGenusSymbolOfOrderLattice(
@@ -968,13 +1012,17 @@ OrderGenusSymbol<Tint> QuadGenusSymbolOfOrderLattice(
     std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, e.ell);
     std::vector<HermK0Prime<Tint>> l_k0 = HermK0PrimesAbove(ord, l_prime);
     size_t k = 0;
-    while (l_k0[k].name != e.name) {
+    while (k < l_k0.size() && l_k0[k].name != e.name) {
       k++;
     }
-    int dv = 0;
-    for (auto const &b : e.sym.blocks) {
-      dv += b.scale * b.rank;
+#ifdef SANITY_CHECK_QUADRATIC_GENERA
+    if (k == l_k0.size()) {
+      std::cerr << "QGEN: the prime " << e.name << " of the symbol is not "
+                << "found above " << e.ell << "\n";
+      throw TerminalException{1};
     }
+#endif
+    int dv = e.sym.det_valuation();
     if (e.ell == 2 || dv > 0) {
       entries.emplace(QuadGeneraEntryKey<Tint>{e.ell, k}, e);
       dv_of[{e.ell, k}] = dv;

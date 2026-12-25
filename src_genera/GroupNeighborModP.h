@@ -62,6 +62,45 @@
     (1957), 241-250. (the neighbours)
  */
 
+// The entries of X reduced modulo mod.
+inline ModMatrix ReduceModMatrix(ModMatrix X, T_residue mod) {
+  for (int i = 0; i < X.rows(); i++) {
+    for (int j = 0; j < X.cols(); j++) {
+      X(i, j) %= mod;
+    }
+  }
+  return X;
+}
+
+/*
+  The average (1 / |G|) sum_g g^{-1} X g modulo mod of the n x n matrix X,
+  over the elements ListElt of G with their inverses ListEltInv modulo
+  mod, |G| prime to mod.
+ */
+inline ModMatrix GroupAverageConjugate(ModMatrix const &X,
+                                       std::vector<ModMatrix> const &ListElt,
+                                       std::vector<ModMatrix> const &ListEltInv,
+                                       T_residue mod) {
+  int n = X.rows();
+  ModMatrix E = ZeroMatrix<T_residue>(n, n);
+  for (size_t ig = 0; ig < ListElt.size(); ig++) {
+    ModMatrix Y = ModMatrixProduct(ModMatrixProduct(ListEltInv[ig], X, mod),
+                                   ListElt[ig], mod);
+    for (int i = 0; i < n; i++) {
+      for (int j = 0; j < n; j++) {
+        E(i, j) = ResAdd(E(i, j), Y(i, j), mod);
+      }
+    }
+  }
+  T_residue inv = ResInv(ListElt.size() % mod, mod);
+  for (int i = 0; i < n; i++) {
+    for (int j = 0; j < n; j++) {
+      E(i, j) = ResMul(E(i, j), inv, mod);
+    }
+  }
+  return E;
+}
+
 /*
   A G-submodule given by an echelon basis, with the matrices of the
   generators of G in that basis (rows: s_i g = sum_j act[g](i, j) s_j).
@@ -212,12 +251,26 @@ struct IrreducibleType {
   bool isotypic_isotropic;
 };
 
+#ifdef SANITY_CHECK_GROUP_NEIGHBOR_MOD_P
+// The bound on the iterations of IrreducibleSubmodule, a safety net far
+// beyond what a correct run needs.
+size_t const GROUP_NEIGHBOR_MAX_SPLIT_ITERATIONS = 10000;
+#endif
+
 /*
   An irreducible submodule of the G-submodule W (echelon basis), with the
   certificate of irreducibility: an element theta of End_G(S) whose
   minimal polynomial is irreducible of degree dim End_G(S).
  */
-inline std::pair<GroupSubmodule, std::pair<ModMatrix, PolyQ>>
+struct CertifiedIrreducibleSubmodule {
+  GroupSubmodule S;
+  // theta in End_G(S) and its minimal polynomial mu, irreducible of degree
+  // dim End_G(S)
+  ModMatrix theta;
+  PolyQ mu;
+};
+
+inline CertifiedIrreducibleSubmodule
 IrreducibleSubmodule(RowSpaceModP const &W, std::vector<ModMatrix> const &gens,
                      T_small_prime p, std::mt19937_64 &rng) {
   int n = W.basis.cols();
@@ -235,13 +288,24 @@ IrreducibleSubmodule(RowSpaceModP const &W, std::vector<ModMatrix> const &gens,
     }
   } while (IsZeroMatrix(v));
   RowSpaceModP S = SpinModule(v, gens, p);
-  for (int iter = 0; iter < 10000; iter++) {
+  PolyQ xpol = PolyQ::X(p);
+#ifdef SANITY_CHECK_GROUP_NEIGHBOR_MOD_P
+  size_t iter = 0;
+#endif
+  while (true) {
+#ifdef SANITY_CHECK_GROUP_NEIGHBOR_MOD_P
+    // a safety net: every iteration splits S or draws another element
+    if (iter++ == GROUP_NEIGHBOR_MAX_SPLIT_ITERATIONS) {
+      std::cerr << "GROUP_NEIGHBOR: no irreducible submodule found\n";
+      throw TerminalException{1};
+    }
+#endif
     GroupSubmodule sm = MakeGroupSubmodule(S, gens, p);
     std::vector<ModMatrix> End = HomGroupModules(sm, sm, p);
     size_t d = End.size();
     int k = S.basis.rows();
     if (d == 1) {
-      return {sm, {ModMatrixIdentity(k), PolyQ(p, {p - 1, 1})}};
+      return {sm, ModMatrixIdentity(k), PolyQ(p, {p - 1, 1})};
     }
     // a random element of End_G(S)
     ModMatrix x = ZeroMatrix<T_residue>(k, k);
@@ -257,21 +321,25 @@ IrreducibleSubmodule(RowSpaceModP const &W, std::vector<ModMatrix> const &gens,
     PolyQ mu = ModMinimalPolynomial(x, p);
     bool irr = IsIrreducibleModP(mu);
     if (irr && mu.size() - 1 == d) {
-      return {sm, {x, mu}};
+      return {sm, x, mu};
     }
     if (irr) {
       // irreducible but of smaller degree: try another element
       continue;
     }
-    // a proper factor h of mu: ker h(x) is a proper G-submodule
-    PolyQ xpol = PolyQ::X(p);
-    PolyQ h(p);
-    for (size_t e = 1; e <= mu.size() - 1; e++) {
+    // a proper factor h of mu: ker h(x) is a proper G-submodule.
+    // gcd(x^{p^e} - x, mu) is the product of the irreducible factors of mu
+    // of degree dividing e.
+    auto frobenius_gcd = [&](size_t e) -> PolyQ {
       PolyQ y = xpol;
       for (size_t i = 0; i < e; i++) {
         y = PolyPowModQ(y, p, mu);
       }
-      PolyQ g = PolyGcdQ(y - xpol, mu);
+      return PolyGcdQ(y - xpol, mu);
+    };
+    PolyQ h(p);
+    for (size_t e = 1; e <= mu.size() - 1; e++) {
+      PolyQ g = frobenius_gcd(e);
       if (g.size() > 1 && g.size() < mu.size()) {
         h = PolyMonicQ(g);
         break;
@@ -281,11 +349,7 @@ IrreducibleSubmodule(RowSpaceModP const &W, std::vector<ModMatrix> const &gens,
       // mu squarefree with all its factors of one degree e, or mu = g^e:
       // the equal degree splitting of gcd(x^{p^e} - x, mu)
       for (size_t e = 1; e < mu.size() && h.is_zero(); e++) {
-        PolyQ y = xpol;
-        for (size_t i = 0; i < e; i++) {
-          y = PolyPowModQ(y, p, mu);
-        }
-        PolyQ g = PolyGcdQ(y - xpol, mu);
+        PolyQ g = frobenius_gcd(e);
         if (g.size() > 1) {
           std::vector<PolyQ> fac =
               EqualDegreeFactorization(PolyMonicQ(g), static_cast<int>(e));
@@ -304,11 +368,6 @@ IrreducibleSubmodule(RowSpaceModP const &W, std::vector<ModMatrix> const &gens,
     // back to the ambient coordinates
     S = ComputeRowSpaceModP(ModMatrixProduct(ker, S.basis, p), p);
   }
-#ifdef SANITY_CHECK_GROUP_NEIGHBOR_MOD_P
-  std::cerr << "GROUP_NEIGHBOR: no irreducible submodule found\n";
-  throw TerminalException{1};
-#endif
-  __builtin_unreachable();
 }
 
 /*
@@ -325,23 +384,7 @@ inline ModMatrix EquivariantProjector(RowSpaceModP const &U,
   for (size_t i = 0; i < U.pivots.size(); i++) {
     E0.row(static_cast<int>(U.pivots[i])) = U.basis.row(static_cast<int>(i));
   }
-  ModMatrix E = ZeroMatrix<T_residue>(n, n);
-  for (size_t ig = 0; ig < ListElt.size(); ig++) {
-    ModMatrix X = ModMatrixProduct(ModMatrixProduct(ListEltInv[ig], E0, p),
-                                   ListElt[ig], p);
-    for (int i = 0; i < n; i++) {
-      for (int j = 0; j < n; j++) {
-        E(i, j) = ResAdd(E(i, j), X(i, j), p);
-      }
-    }
-  }
-  T_residue inv = ResInv(ListElt.size() % p, p);
-  for (int i = 0; i < n; i++) {
-    for (int j = 0; j < n; j++) {
-      E(i, j) = ResMul(E(i, j), inv, p);
-    }
-  }
-  return E;
+  return GroupAverageConjugate(E0, ListElt, ListEltInv, p);
 }
 
 // The row space of I - E.
@@ -355,6 +398,17 @@ inline RowSpaceModP ComplementOfProjector(ModMatrix const &E,
     }
   }
   return ComputeRowSpaceModP(C, p);
+}
+
+// The powers 1, theta, ..., theta^{f-1}, an F_p-basis of F_q = F_p[theta].
+inline std::vector<ModMatrix> ThetaPowers(IrreducibleType const &tp,
+                                          T_small_prime p) {
+  int k = tp.S0.space.basis.rows();
+  std::vector<ModMatrix> res{ModMatrixIdentity(k)};
+  for (int a = 1; a < tp.f; a++) {
+    res.push_back(ModMatrixProduct(res.back(), tp.theta, p));
+  }
+  return res;
 }
 
 /*
@@ -373,22 +427,19 @@ IrreducibleTypes(int n, std::vector<ModMatrix> const &gens,
   ModMatrix found(0, n);
   RowSpaceModP Rest = Full;
   while (Rest.basis.rows() > 0) {
-    std::pair<GroupSubmodule, std::pair<ModMatrix, PolyQ>> irr =
+    CertifiedIrreducibleSubmodule irr =
         IrreducibleSubmodule(Rest, gens, p, rng);
     IrreducibleType tp;
-    tp.S0 = irr.first;
-    tp.theta = irr.second.first;
-    tp.mu = irr.second.second;
+    tp.S0 = std::move(irr.S);
+    tp.theta = std::move(irr.theta);
+    tp.mu = std::move(irr.mu);
     tp.f = static_cast<int>(tp.mu.size()) - 1;
     int k = tp.S0.space.basis.rows();
     // the k x n matrices of the maps (the full module has the standard
     // basis)
     std::vector<ModMatrix> HomMat = HomGroupModules(tp.S0, FullMod, p);
     // an F_q-basis
-    std::vector<ModMatrix> theta_pow{ModMatrixIdentity(k)};
-    for (int a = 1; a < tp.f; a++) {
-      theta_pow.push_back(ModMatrixProduct(theta_pow.back(), tp.theta, p));
-    }
+    std::vector<ModMatrix> theta_pow = ThetaPowers(tp, p);
     ModMatrix span(0, k * n);
     for (auto const &X : HomMat) {
       ModMatrix test = span;
@@ -440,16 +491,6 @@ IrreducibleTypes(int n, std::vector<ModMatrix> const &gens,
   return res;
 }
 
-
-inline std::vector<ModMatrix> ThetaPowers(IrreducibleType const &tp,
-                                          T_small_prime p) {
-  int k = tp.S0.space.basis.rows();
-  std::vector<ModMatrix> res{ModMatrixIdentity(k)};
-  for (int a = 1; a < tp.f; a++) {
-    res.push_back(ModMatrixProduct(res.back(), tp.theta, p));
-  }
-  return res;
-}
 
 // sum_i alpha_i(theta) Phi_i, a k x n matrix whose rows span the submodule.
 inline ModMatrix HomOfPoint(IrreducibleType const &tp,
@@ -557,38 +598,15 @@ LiftIsotropicSubmodule(ModMatrix const &S_rows, ModMatrix const &A,
   T_residue p2 = ResiduePrimePower(p, 2);
   int n = A.rows();
   int k = S_rows.rows();
-  auto reduce = [&](ModMatrix X, T_residue mod) -> ModMatrix {
-    for (int i = 0; i < X.rows(); i++) {
-      for (int j = 0; j < X.cols(); j++) {
-        X(i, j) %= mod;
-      }
-    }
-    return X;
-  };
   std::vector<ModMatrix> ListElt, ListEltInv;
   for (size_t i = 0; i < ListElt2.size(); i++) {
-    ListElt.push_back(reduce(ListElt2[i], p));
-    ListEltInv.push_back(reduce(ListEltInv2[i], p));
+    ListElt.push_back(ReduceModMatrix(ListElt2[i], p));
+    ListEltInv.push_back(ReduceModMatrix(ListEltInv2[i], p));
   }
   RowSpaceModP S = ComputeRowSpaceModP(S_rows, p);
   ModMatrix ES = EquivariantProjector(S, ListElt, ListEltInv, p);
   // the average modulo p^2 of the integer lift, then made idempotent
-  ModMatrix E1 = ZeroMatrix<T_residue>(n, n);
-  for (size_t ig = 0; ig < ListElt2.size(); ig++) {
-    ModMatrix X = ModMatrixProduct(ModMatrixProduct(ListEltInv2[ig], ES, p2),
-                                   ListElt2[ig], p2);
-    for (int i = 0; i < n; i++) {
-      for (int j = 0; j < n; j++) {
-        E1(i, j) = ResAdd(E1(i, j), X(i, j), p2);
-      }
-    }
-  }
-  T_residue inv = ResInv(ListElt2.size() % p2, p2);
-  for (int i = 0; i < n; i++) {
-    for (int j = 0; j < n; j++) {
-      E1(i, j) = ResMul(E1(i, j), inv, p2);
-    }
-  }
+  ModMatrix E1 = GroupAverageConjugate(ES, ListElt2, ListEltInv2, p2);
   ModMatrix E1sq = ModMatrixProduct(E1, E1, p2);
   ModMatrix E1cu = ModMatrixProduct(E1sq, E1, p2);
   ModMatrix E2(n, n);
@@ -649,7 +667,8 @@ LiftIsotropicSubmodule(ModMatrix const &S_rows, ModMatrix const &A,
     }
   }
   // T: a G-stable complement of S^perp, paired perfectly with S
-  ModMatrix AS = ModMatrixProduct(reduce(A, p), ModMatrix(S.basis.transpose()), p);
+  ModMatrix AS = ModMatrixProduct(ReduceModMatrix(A, p),
+                                  ModMatrix(S.basis.transpose()), p);
   RowSpaceModP Sperp = ComputeRowSpaceModP(LeftNullspaceModP(AS, p), p);
   ModMatrix Eperp = EquivariantProjector(Sperp, ListElt, ListEltInv, p);
   RowSpaceModP T = ComplementOfProjector(Eperp, p);
@@ -757,8 +776,8 @@ LiftIsotropicSubmodule(ModMatrix const &S_rows, ModMatrix const &A,
   // G-stable modulo p^2: every s~ g is in the span of the s~ modulo p^2,
   // tested on the reduction of the coordinates
   for (auto const &g : ListElt2) {
-    ModMatrix img = reduce(ModMatrixProduct(St, g, p2), p);
-    RowSpaceModP rs = ComputeRowSpaceModP(reduce(St, p), p);
+    ModMatrix img = ReduceModMatrix(ModMatrixProduct(St, g, p2), p);
+    RowSpaceModP rs = ComputeRowSpaceModP(ReduceModMatrix(St, p), p);
     for (int r = 0; r < img.rows(); r++) {
       ModMatrix X = rs.basis;
       AppendModRow(X, FlattenModMatrix(img.row(r)));
@@ -781,17 +800,8 @@ inline ModMatrix GroupNeighborGenerators(ModMatrix const &St,
                                          ModMatrix const &A, T_small_prime p) {
   int n = A.rows();
   int k = St.rows();
-  ModMatrix A_p(n, n), St_p(k, n);
-  for (int a = 0; a < n; a++) {
-    for (int b = 0; b < n; b++) {
-      A_p(a, b) = A(a, b) % p;
-    }
-  }
-  for (int j = 0; j < k; j++) {
-    for (int b = 0; b < n; b++) {
-      St_p(j, b) = St(j, b) % p;
-    }
-  }
+  ModMatrix A_p = ReduceModMatrix(A, p);
+  ModMatrix St_p = ReduceModMatrix(St, p);
   ModMatrix ker =
       LeftNullspaceModP(ModMatrixProduct(A_p, ModMatrix(St_p.transpose()), p), p);
   ModMatrix gens = ZeroMatrix<T_residue>(n + ker.rows() + k, n);

@@ -8,6 +8,7 @@
 #include "Permutation.h"
 #include "LatticeInvariantFamily.h"
 #include "Arithmetic_dispatch_types.h"
+#include "parsing.h"
 #include <chrono>
 // clang-format on
 
@@ -78,9 +79,14 @@ int main(int argc, char *argv[]) {
   }
   std::string arith = argv[1];
   FileListMatrix = argv[2];
-  stride = std::stoul(argv[3]);
-  max_count = std::stoul(argv[4]);
   try {
+    stride = ParseCheckedScalar<size_t>(argv[3], "Bench_InvariantCost: stride");
+    max_count =
+        ParseCheckedScalar<size_t>(argv[4], "Bench_InvariantCost: max_count");
+    if (stride == 0) {
+      std::cerr << "Bench_InvariantCost: the stride must be at least 1\n";
+      return -1;
+    }
     dispatch.run(arith);
     return 0;
   } catch (TerminalException const &e) {

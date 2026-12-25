@@ -12,10 +12,6 @@
 #include <vector>
 // clang-format on
 
-#ifdef TOO_LONG
-# define TOO_LONG_GENUS_ENUMERATION_ODD
-#endif
-
 #ifdef DEBUG
 # define DEBUG_GENUS_ENUMERATION_ODD
 #endif
@@ -66,6 +62,26 @@ MyMatrix<T> EvenSublatticeGram(MyMatrix<T> const &GramMat) {
   return B * GramMat * B.transpose();
 }
 
+// The genus of the even sublattices of the odd seeds ListSeed, which is
+// enumerated in place of theirs: its seeds and its mass, computed in
+// mpq_class, the type of the masses (GenusEnumerationInput.h).
+template <typename T, typename Tmass> struct GenusEvenSublatticeData {
+  std::vector<MyMatrix<T>> ListSeed;
+  Tmass TotalMass;
+};
+
+template <typename T, typename Tint, typename Tmass>
+GenusEvenSublatticeData<T, Tmass>
+GenusEvenSublatticeSeeds(std::vector<MyMatrix<T>> const &ListSeed) {
+  GenusEvenSublatticeData<T, Tmass> res;
+  for (auto &eSeed : ListSeed) {
+    res.ListSeed.push_back(EvenSublatticeGram<T, Tint>(eSeed));
+  }
+  res.TotalMass = GenusMass<mpq_class, mpz_class>(
+      UniversalMatrixConversion<mpq_class, T>(res.ListSeed[0]));
+  return res;
+}
+
 // The 2-adic symbol of a lattice of the genus G of an odd lattice, taken on
 // the even lattice with twice its form, so that the even code applies.
 template <typename T, typename Tint>
@@ -91,20 +107,15 @@ void GenusOddOverlattices(MyMatrix<T> const &GramM,
   using Tmass = typename GenusEnumerationResult<T, Tint, Tgroup>::Tmass;
   int n = GramM.rows();
   if (n > 64) {
-    std::cerr << "GENUS_ODD: rank " << n << " above 64\n";
+    // the vectors mod 2 are masks of 64 bits
+    std::cerr << "GENUS_ODD: rank " << n << " above 64, not done\n";
     throw TerminalException{1};
   }
   MyMatrix<Tint> G = UniversalMatrixConversion<Tint, T>(GramM);
-  // The rows of G mod 2 as masks, and a basis of the radical of G mod 2
-  // (the x with x G = 0 mod 2) by elimination over F_2.
-  std::vector<uint64_t> col(n, 0);
-  for (int i = 0; i < n; i++) {
-    for (int j = 0; j < n; j++) {
-      if (ResModOf(G(i, j), static_cast<T_residue>(2)) != 0) {
-        col[j] |= uint64_t(1) << i;
-      }
-    }
-  }
+  // The columns of G mod 2 as masks (its rows, G being symmetric), and a
+  // basis of the radical of G mod 2 (the x with x G = 0 mod 2) by
+  // elimination over F_2.
+  std::vector<uint64_t> col = RowMasksModTwo<uint64_t>(G);
   // Solve the system col[j] . x = 0 for all j: row reduce the n equations.
   std::vector<uint64_t> eqs = col;
   std::vector<int> pivot_of_row;
@@ -150,13 +161,6 @@ void GenusOddOverlattices(MyMatrix<T> const &GramM,
               << ", not done\n";
     throw TerminalException{1};
   }
-#ifdef TOO_LONG_GENUS_ENUMERATION_ODD
-  // 2^24 elements of the radical at most: the classes above M are left
-  // out, and the enumeration does not reach the mass (complete = false)
-  if (r > 24) {
-    return;
-  }
-#endif
   // The candidates: the nonzero x of the radical with x G x^T = 4 mod 8.
   auto norm_mod8 = [&](uint64_t x) -> int64_t {
     int64_t s = 0;
@@ -199,25 +203,8 @@ void GenusOddOverlattices(MyMatrix<T> const &GramM,
   // rows of g over the bits of x.
   std::vector<std::vector<uint64_t>> ListRows;
   for (auto &g : ListGen) {
-    std::vector<uint64_t> rows(n, 0);
-    for (int i = 0; i < n; i++) {
-      for (int j = 0; j < n; j++) {
-        if (ResModOf(g(i, j), static_cast<T_residue>(2)) != 0) {
-          rows[i] |= uint64_t(1) << j;
-        }
-      }
-    }
-    ListRows.push_back(std::move(rows));
+    ListRows.push_back(RowMasksModTwo<uint64_t>(g));
   }
-  auto image = [&](uint64_t x, std::vector<uint64_t> const &rows) -> uint64_t {
-    uint64_t w = 0;
-    for (int i = 0; i < n; i++) {
-      if ((x >> i) & 1) {
-        w ^= rows[i];
-      }
-    }
-    return w;
-  };
   std::vector<bool> seen(cand.size(), false);
   for (size_t i0 = 0; i0 < cand.size(); i0++) {
     if (seen[i0]) {
@@ -231,7 +218,7 @@ void GenusOddOverlattices(MyMatrix<T> const &GramM,
       active.pop_back();
       orbit_size++;
       for (auto &rows : ListRows) {
-        uint64_t y = image(cand[i], rows);
+        uint64_t y = RowMaskImage(cand[i], rows);
         auto iter = index_of.find(y);
 #ifdef SANITY_CHECK_GENUS_ENUMERATION_ODD
         if (iter == index_of.end()) {
@@ -258,8 +245,7 @@ void GenusOddOverlattices(MyMatrix<T> const &GramM,
     if (OddTwoAdicKey<T, Tint>(GramN) != key_odd) {
       continue;
     }
-    TintGroup orbit_size_grp =
-        UniversalScalarConversion<TintGroup, uint64_t>(static_cast<uint64_t>(orbit_size));
+    TintGroup orbit_size_grp = GenusCountAs<TintGroup>(orbit_size);
     TintGroup order_n = aut_order / orbit_size_grp;
 #ifdef SANITY_CHECK_GENUS_ENUMERATION_ODD
     if (order_n * orbit_size_grp != aut_order) {
@@ -336,18 +322,14 @@ GenusEnumerationResult<T, Tint, Tgroup> GenusEnumerationOdd(
     GenusOrderOptions const &order, GenusStopOptions<Tint> const &stop,
     int max_runtime_second, std::ostream &os) {
   using Tmass = typename GenusEnumerationResult<T, Tint, Tgroup>::Tmass;
-  std::vector<MyMatrix<T>> ListSeedEven;
-  for (auto &eSeed : ListSeed) {
-    ListSeedEven.push_back(EvenSublatticeGram<T, Tint>(eSeed));
-  }
-  Tmass TotalMassEven = GenusMass<mpq_class, mpz_class>(
-      UniversalMatrixConversion<mpq_class, T>(ListSeedEven[0]));
+  GenusEvenSublatticeData<T, Tmass> even =
+      GenusEvenSublatticeSeeds<T, Tint, Tmass>(ListSeed);
 #ifdef DEBUG_GENUS_ENUMERATION_ODD
-  os << "GENUS_ODD: the even sublattice genus has the mass " << TotalMassEven
+  os << "GENUS_ODD: the even sublattice genus has the mass " << even.TotalMass
      << "\n";
 #endif
   GenusEnumerationResult<T, Tint, Tgroup> resEven = GenusEnumeration<T, Tint, Tgroup>(
-      ListSeedEven, TotalMassEven, prime, methods, strategy, rw, hecke, order,
+      even.ListSeed, even.TotalMass, prime, methods, strategy, rw, hecke, order,
       stop, max_runtime_second, os);
   return GenusOddClassesOfEven<T, Tint, Tgroup>(ListSeed[0], TotalMassOdd,
                                                 resEven, methods, os);

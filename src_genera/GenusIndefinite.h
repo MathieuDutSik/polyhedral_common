@@ -8,10 +8,11 @@
 #include "FiniteFieldProjective.h"
 #include "Indefinite_LLL.h"
 #include "SignatureSymmetric.h"
+#include <algorithm>
+#include <limits>
 #include <map>
 #include <optional>
 #include <random>
-#include <utility>
 #include <vector>
 // clang-format on
 
@@ -54,14 +55,28 @@
     forms, Math. Comp. 74 (2005), 1531-1543. (indefinite LLL)
  */
 
-template <typename T> std::pair<int, int> GenusIndefiniteSignature(MyMatrix<T> const &G) {
+// The signature (n_plus, n_minus) of a real symmetric form.
+struct GenusSignature {
+  int n_plus;
+  int n_minus;
+};
+
+template <typename T> GenusSignature GenusIndefiniteSignature(MyMatrix<T> const &G) {
   DiagSymMat<T> diag = DiagonalizeSymmetricMatrix(G, std::cerr);
   return {diag.nbPlus, diag.nbMinus};
 }
 
+/*
+  The number of lines of P^{n-1}(F_l) tried for an l-neighbor, in order then
+  at random (GenusIndefiniteNeighbor). The isotropic lines are a fraction
+  about 1 / l of all of them, so a failure is not expected for the primes l
+  met in practice.
+ */
+inline constexpr size_t GENUS_INDEFINITE_MAX_LINES = 1000000;
+
 template <typename T, typename Tint> struct GenusIndefiniteResult {
   // the number of classes, |A / K|
-  int n_class;
+  size_t n_class;
   // the Gram matrices of the representatives, the given lattice first
   std::vector<MyMatrix<Tint>> l_gram;
   // the primes l used
@@ -129,8 +144,12 @@ std::optional<MyMatrix<T>> GenusIndefiniteNeighbor(MyMatrix<Tint> const &G,
   return {};
 }
 
+/*
+  The representatives, or nothing when for some prime l no l-neighbor was
+  found among the GENUS_INDEFINITE_MAX_LINES lines tried.
+ */
 template <typename T, typename Tint>
-GenusIndefiniteResult<T, Tint>
+std::optional<GenusIndefiniteResult<T, Tint>>
 GenusIndefiniteRepresentatives(MyMatrix<Tint> const &G, std::ostream &os) {
   MyMatrix<T> G_T = UniversalMatrixConversion<T, Tint>(G);
   GenusSymbol<Tint> s = GenusSymbolOfGram<T, Tint>(G_T);
@@ -152,8 +171,7 @@ GenusIndefiniteRepresentatives(MyMatrix<Tint> const &G, std::ostream &os) {
     ResultReduction<T, Tint> red = IndefiniteReduction<T, Tint>(M, os);
     return UniversalMatrixConversion<Tint, T>(red.Mred);
   };
-  for (Tint l(3); res.l_gram.size() < static_cast<size_t>(res.n_class);
-       l = NextPrime(l)) {
+  for (Tint l(3); res.l_gram.size() < res.n_class; l = NextPrime(l)) {
     if (ResInt(det, l) == 0) {
       continue;
     }
@@ -170,13 +188,15 @@ GenusIndefiniteRepresentatives(MyMatrix<Tint> const &G, std::ostream &os) {
         continue;
       }
       MyMatrix<Tint> Ge = scale * res.l_gram[i];
-      std::optional<MyMatrix<T>> opt =
-          GenusIndefiniteNeighbor<T, Tint>(Ge, l, 1000000, os);
+      std::optional<MyMatrix<T>> opt = GenusIndefiniteNeighbor<T, Tint>(
+          Ge, l, GENUS_INDEFINITE_MAX_LINES, os);
       if (!opt) {
         // there are isotropic lines modulo l, as l does not divide 2 det and
         // the rank is >= 3, but none was met
-        std::cerr << "GINDEF: no " << l << "-neighbor found\n";
-        throw TerminalException{1};
+#ifdef DEBUG_GENUS_INDEFINITE
+        os << "GINDEF: no " << l << "-neighbor found\n";
+#endif
+        return {};
       }
       MyMatrix<T> M = *opt / UniversalScalarConversion<T, Tint>(scale);
       MyMatrix<Tint> M_red = reduce(M);

@@ -79,6 +79,24 @@ using ModuleElt = std::vector<int64_t>;
 // an automorphism, as the images of the generators
 using ModuleAut = std::vector<ModuleElt>;
 
+// The identity of a module of rank r.
+inline ModuleAut ModuleIdentity(size_t r) {
+  ModuleAut id(r, ModuleElt(r, 0));
+  for (size_t i = 0; i < r; i++) {
+    id[i][i] = 1;
+  }
+  return id;
+}
+
+// c with q^c = N, the exponent of the module.
+inline int ModuleExponentValuation(PrimaryQuadModule const &M) {
+  int c = 0;
+  for (int64_t x = M.N; x > 1; x /= M.q) {
+    c++;
+  }
+  return c;
+}
+
 inline int64_t ModuleB(PrimaryQuadModule const &M, ModuleElt const &x,
                        ModuleElt const &y) {
   int64_t val = 0;
@@ -144,34 +162,40 @@ ModuleElt ModuleCoordinates(PrimaryQuadModule const &M,
       throw TerminalException{1};
     }
 #endif
-    int64_t r = ResModOfI64(GetNumerator_z(val), M.ord[i]);
+    int64_t r = order_residue(GetNumerator_z(val), M.ord[i]);
     a[i] = ResMulI64(r, M.tinv[i], M.ord[i]);
   }
   return a;
 }
 
-template <typename T>
+/*
+  The q-primary module of the component, q a prime given as a Tint: it is
+  converted, checked, to the machine integer of the residue arithmetic of
+  the module here.
+ */
+template <typename T, typename Tint>
 PrimaryQuadModule BuildPrimaryQuadModule(IsometryComponent<T> const &comp,
-                                         int64_t q) {
-  using Tint = typename underlying_z_ring<T>::ring_type;
+                                         Tint const &q) {
+  using Tring = typename underlying_z_ring<T>::ring_type;
+  T_small_prime q_s = UniversalScalarConversion<T_small_prime, Tint>(q);
   PrimaryQuadModule M;
-  M.q = q;
+  M.q = ResToSigned(q_s);
   M.d = comp.d;
   std::vector<MyVector<T>> gens;
   int k = comp.gram.rows();
-  Tint q_T = UniversalScalarConversion<Tint, int64_t>(q);
+  Tring q_T = UniversalScalarConversion<Tring, Tint>(q);
   for (size_t i = 0; i < comp.elem.size(); i++) {
     // s = q^v t, t prime to q
-    Tint t = comp.elem[i];
+    Tring t = comp.elem[i];
     int v = 0;
-    while (ResInt(t, q_T) == Tint(0)) {
+    while (ResInt(t, q_T) == Tring(0)) {
       t = QuoInt(t, q_T);
       v++;
     }
     if (v == 0) {
       continue;
     }
-    int64_t qe = ResToSigned(ResiduePrimePower(q, v));
+    int64_t qe = ResToSigned(ResiduePrimePower(q_s, v));
     // the quadratic form is read modulo 2 N, a signed machine integer
     if (qe > std::numeric_limits<int64_t>::max() / 2) {
       std::cerr << "GLUE: the modulus 2 * " << qe << " exceeds 2^63\n";
@@ -179,11 +203,12 @@ PrimaryQuadModule BuildPrimaryQuadModule(IsometryComponent<T> const &comp,
     }
     M.index.push_back(static_cast<int>(i));
     M.ord.push_back(qe);
-    M.tinv.push_back(ResInvI64(ResModOfI64(t, qe), qe));
+    M.tinv.push_back(ResInvI64(order_residue(t, qe), qe));
     M.N = std::max(M.N, qe);
+    T qe_T = UniversalScalarConversion<T, int64_t>(qe);
     MyVector<T> g(k);
     for (int j = 0; j < k; j++) {
-      g(j) = comp.row(i, j) / UniversalScalarConversion<T, int64_t>(qe);
+      g(j) = comp.row(i, j) / qe_T;
     }
     gens.push_back(g);
   }
@@ -238,9 +263,10 @@ std::vector<MyVector<T>> PrimaryModuleGenerators(IsometryComponent<T> const &com
   int k = comp.gram.rows();
   for (size_t s = 0; s < M.rank(); s++) {
     int i = M.index[s];
+    T ord_T = UniversalScalarConversion<T, int64_t>(M.ord[s]);
     MyVector<T> g(k);
     for (int j = 0; j < k; j++) {
-      g(j) = comp.row(i, j) / UniversalScalarConversion<T, int64_t>(M.ord[s]);
+      g(j) = comp.row(i, j) / ord_T;
     }
     gens.push_back(g);
   }
@@ -265,15 +291,7 @@ ModuleAut ModuleActionOfIsometry(IsometryComponent<T> const &comp,
   return phi;
 }
 
-/*
-  All the isometries of the module commuting with sigma, as the images of
-  the generators, by backtracking: the image of g_i has an order dividing
-  ord_i, the same q value, and the same b with the images already chosen.
-  Such a map is a homomorphism preserving the nondegenerate form, hence an
-  automorphism. Nothing is returned when the module or the group exceeds
-  the bounds.
- */
-
+// The elements of the module, in the order of the mixed radix ord.
 inline std::vector<ModuleElt> ListModuleElements(PrimaryQuadModule const &M) {
   std::vector<ModuleElt> res;
   ModuleElt x(M.rank(), 0);
@@ -299,6 +317,20 @@ inline ModuleElt ApplyModuleAut(PrimaryQuadModule const &M, ModuleAut const &phi
                                 ModuleElt const &x) {
   return ModuleCombination(M, x, phi);
 }
+
+/*
+  All the isometries of the module commuting with sigma, as the images of
+  the generators, by backtracking: the image of g_i has an order dividing
+  ord_i, the same q value, and the same b with the images already chosen.
+  Such a map is a homomorphism preserving the nondegenerate form, hence an
+  automorphism. Nothing is returned when the module or the group exceeds
+  the bounds, or the search exceeds EQUIVARIANT_ISOMETRIES_MAX_NODES
+  nodes.
+ */
+// the nodes of the backtracking, whose equivariance is only checked on
+// the complete maps: a bound on the time, beyond which the image of the
+// local centralizer comes from its generators (LocalImageOnModule)
+inline constexpr size_t EQUIVARIANT_ISOMETRIES_MAX_NODES = 500000;
 
 inline std::optional<std::vector<ModuleAut>>
 EquivariantModuleIsometries(PrimaryQuadModule const &M, size_t max_module,
@@ -331,16 +363,12 @@ EquivariantModuleIsometries(PrimaryQuadModule const &M, size_t max_module,
   std::vector<ModuleAut> res;
   ModuleAut phi(r);
   bool overflow = false;
-  // the equivariance is only checked on the complete maps: a budget of
-  // nodes, beyond which nothing is returned (the image of the local
-  // centralizer then comes from its generators, LocalImageOnModule)
   size_t n_node = 0;
-  size_t const max_node = 500000;
   std::function<void(size_t)> rec = [&](size_t i) -> void {
     if (overflow) {
       return;
     }
-    if (++n_node > max_node) {
+    if (++n_node > EQUIVARIANT_ISOMETRIES_MAX_NODES) {
       overflow = true;
       return;
     }
@@ -401,12 +429,7 @@ GeneratingSubset(PrimaryQuadModule const &M, std::vector<ModuleAut> const &grp) 
     return c;
   };
   std::vector<ModuleAut> gens;
-  std::set<ModuleAut> closure;
-  ModuleAut id(M.rank(), ModuleElt(M.rank(), 0));
-  for (size_t i = 0; i < M.rank(); i++) {
-    id[i][i] = 1;
-  }
-  closure.insert(id);
+  std::set<ModuleAut> closure{ModuleIdentity(M.rank())};
   for (auto const &g : grp) {
     if (closure.count(g) > 0) {
       continue;
@@ -437,7 +460,7 @@ GeneratingSubset(PrimaryQuadModule const &M, std::vector<ModuleAut> const &grp) 
   codes of their elements (mixed radix over all the coordinates).
  */
 template <typename Tint> struct GlueOrbitResult {
-  int64_t q;
+  Tint q;
   // the number of elements of the glue, which are listed
   size_t glue_order;
   std::vector<int> list_d;
@@ -503,7 +526,7 @@ GlueElements(std::vector<PrimaryQuadModule> const &mods,
  */
 template <typename Tint>
 inline std::optional<GlueOrbitResult<Tint>>
-GlueOrbitGraph(int64_t q, std::vector<PrimaryQuadModule> const &mods,
+GlueOrbitGraph(Tint const &q, std::vector<PrimaryQuadModule> const &mods,
                std::vector<std::vector<ModuleElt>> const &glue_gens,
                size_t max_vertices, std::ostream &os) {
   using Tgr = GraphListAdj;
@@ -570,8 +593,7 @@ GlueOrbitGraph(int64_t q, std::vector<PrimaryQuadModule> const &mods,
   for (size_t s = 1; s < t; s++) {
     offset[s] = offset[s - 1] + mods[s - 1].rank();
   }
-  auto weight = [&](size_t i, size_t j, bool with_glue) -> int64_t {
-    (void)with_glue;
+  auto weight = [&](size_t i, size_t j) -> int64_t {
     bool gi = i >= n_mod, gj = j >= n_mod;
     if (!gi && !gj) {
       int s = vert[i].first, s2 = vert[j].first;
@@ -622,7 +644,7 @@ GlueOrbitGraph(int64_t q, std::vector<PrimaryQuadModule> const &mods,
   for (size_t s = 0; s < t; s++) {
     size_t ns = elts[s].size();
     auto f = [&](size_t i, size_t j) -> int64_t {
-      return weight(base + i, base + j, false);
+      return weight(base + i, base + j);
     };
     Tint o = group_order(ns, f);
     res.list_d.push_back(mods[s].d);
@@ -631,8 +653,7 @@ GlueOrbitGraph(int64_t q, std::vector<PrimaryQuadModule> const &mods,
     order_G *= o;
     base += ns;
   }
-  auto f_all = [&](size_t i, size_t j) -> int64_t { return weight(i, j, true); };
-  Tint order_stab = group_order(n_vert, f_all);
+  Tint order_stab = group_order(n_vert, weight);
 #ifdef SANITY_CHECK_ISOMETRY_MASS
   if (ResInt(order_G, order_stab) != 0) {
     std::cerr << "ISOM_MASS: the stabilizer of the glue does not divide the "
@@ -646,7 +667,7 @@ GlueOrbitGraph(int64_t q, std::vector<PrimaryQuadModule> const &mods,
 
 template <typename Tint>
 inline std::optional<GlueOrbitResult<Tint>>
-GlueOrbitListing(int64_t q, std::vector<PrimaryQuadModule> const &mods,
+GlueOrbitListing(Tint const &q, std::vector<PrimaryQuadModule> const &mods,
                  std::vector<std::vector<ModuleElt>> const &glue_gens,
                  std::vector<std::optional<std::vector<ModuleAut>>> const
                      &image_groups,
@@ -665,13 +686,13 @@ GlueOrbitListing(int64_t q, std::vector<PrimaryQuadModule> const &mods,
   }
   size_t R = radix.size();
   {
-    // the codes must fit in int64
-    long double tot = 1;
+    // the codes, below the product of the radices, must fit in int64
+    int64_t tot = 1;
     for (int64_t o : radix) {
-      tot *= static_cast<long double>(o);
-    }
-    if (tot > 4.0e18L) {
-      return {};
+      if (tot > std::numeric_limits<int64_t>::max() / o) {
+        return {};
+      }
+      tot *= o;
     }
   }
   auto encode = [&](ModuleElt const &x) -> int64_t {
@@ -681,29 +702,8 @@ GlueOrbitListing(int64_t q, std::vector<PrimaryQuadModule> const &mods,
     }
     return c;
   };
-  // the elements of the glue
-  std::set<ModuleElt> H;
-  H.insert(ModuleElt(R, 0));
-  {
-    std::vector<ModuleElt> work{ModuleElt(R, 0)};
-    while (!work.empty()) {
-      ModuleElt x = work.back();
-      work.pop_back();
-      for (auto const &g : glue_gens) {
-        ModuleElt y(R);
-        for (size_t s = 0; s < t; s++) {
-          for (size_t i = 0; i < mods[s].rank(); i++) {
-            size_t pos = offset[s] + i;
-            y[pos] = ResAddI64(x[pos], g[s][i], radix[pos]);
-          }
-        }
-        if (H.insert(y).second) {
-          work.push_back(y);
-        }
-      }
-    }
-  }
-  res.glue_order = H.size();
+  std::vector<ModuleElt> Hlist = GlueElements(mods, glue_gens);
+  res.glue_order = Hlist.size();
   std::vector<std::vector<ModuleAut>> gens(t);
   for (size_t s = 0; s < t; s++) {
     // the image of the local group when it was computed, otherwise all
@@ -718,10 +718,9 @@ GlueOrbitListing(int64_t q, std::vector<PrimaryQuadModule> const &mods,
     res.list_d.push_back(mods[s].d);
     res.list_module_order.push_back(mods[s].template order<Tint>());
     res.list_group_order.push_back(
-        UniversalScalarConversion<Tint, int64_t>(static_cast<int64_t>(opt->size())));
+        UniversalScalarConversion<Tint, size_t>(opt->size()));
     gens[s] = GeneratingSubset(mods[s], *opt);
   }
-  std::vector<ModuleElt> Hlist(H.begin(), H.end());
   auto key_of = [&](std::vector<ModuleElt> const &l) -> std::vector<int64_t> {
     std::vector<int64_t> k;
     for (auto const &x : l) {
@@ -758,8 +757,7 @@ GlueOrbitListing(int64_t q, std::vector<PrimaryQuadModule> const &mods,
       }
     }
   }
-  res.orbit_size =
-      UniversalScalarConversion<Tint, int64_t>(static_cast<int64_t>(orbit.size()));
+  res.orbit_size = UniversalScalarConversion<Tint, size_t>(orbit.size());
   return res;
 }
 
@@ -769,7 +767,7 @@ GlueOrbitListing(int64_t q, std::vector<PrimaryQuadModule> const &mods,
  */
 template <typename Tint>
 inline std::optional<GlueOrbitResult<Tint>>
-GlueOrbit(int64_t q, std::vector<PrimaryQuadModule> const &mods,
+GlueOrbit(Tint const &q, std::vector<PrimaryQuadModule> const &mods,
           std::vector<std::vector<ModuleElt>> const &glue_gens,
           std::vector<std::optional<std::vector<ModuleAut>>> const
               &image_groups,
@@ -814,10 +812,11 @@ std::vector<MyMatrix<Tint>> IntegralCommutant(IsometryComponent<T> const &comp) 
   commuting with the group, with denominators prime to q. Returned as
   integer matrices congruent to g modulo q^c, which is all the action on
   D(L)_q sees. count random Y with small coefficients, from a fixed seed.
+  The prime q and q^c are in Tint.
  */
 template <typename T, typename Tint>
 std::vector<MyMatrix<Tint>> CayleyLocalElements(IsometryComponent<T> const &comp,
-                                                int64_t q, int c, size_t count) {
+                                                Tint const &q, int c, size_t count) {
   int k = comp.gram.rows();
   std::vector<MyMatrix<Tint>> ListComm = IntegralCommutant<T, Tint>(comp);
   size_t dim = ListComm.size();
@@ -850,9 +849,13 @@ std::vector<MyMatrix<Tint>> CayleyLocalElements(IsometryComponent<T> const &comp
   if (ListSkew.empty()) {
     return res;
   }
-  Tint q_T = UniversalScalarConversion<Tint, int64_t>(q);
-  Tint qc = MyPow<Tint>(q_T, c);
-  std::mt19937_64 rng(static_cast<uint64_t>(q) * 2654435761ULL + k);
+  Tint qc = MyPow<Tint>(q, c);
+  // the inverse of the determinant is taken in the residues modulo q^c
+  int64_t qc64 = ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(qc));
+  // a seed fixed by q and k
+  std::mt19937_64 rng(UniversalScalarConversion<T_small_prime, Tint>(q) *
+                          2654435761ULL +
+                      static_cast<uint64_t>(k));
   MyMatrix<Tint> Id = IdentityMat<Tint>(k);
   for (size_t iter = 0; iter < 20 * count && res.size() < count; iter++) {
     MyMatrix<Tint> Y = ZeroMatrix<Tint>(k, k);
@@ -865,30 +868,67 @@ std::vector<MyMatrix<Tint>> CayleyLocalElements(IsometryComponent<T> const &comp
     }
     MyMatrix<Tint> Ip = Id + Y;
     Tint det = DeterminantMat(Ip);
-    Tint r = ((det % q_T) + q_T) % q_T;
-    if (r == 0) {
+    if (ResInt(det, q) == 0) {
       continue;
     }
     // (I - Y) adj(I + Y) det^{-1} modulo q^c
     MyMatrix<T> IpInv = Inverse(UniversalMatrixConversion<T, Tint>(Ip));
     MyMatrix<Tint> adj = UniversalMatrixConversion<Tint, T>(
         MyMatrix<T>(IpInv * UniversalScalarConversion<T, Tint>(det)));
-    Tint dm = ((det % qc) + qc) % qc;
-    int64_t qc64 = UniversalScalarConversion<T_small_prime, Tint>(qc);
-    int64_t dinv = ResInvI64(ResModOfI64(dm, qc64), qc64);
+    int64_t dinv = ResInvI64(order_residue(det, qc64), qc64);
     MyMatrix<Tint> ImY = Id - Y;
     MyMatrix<Tint> g = ImY * adj;
     Tint dinv_T = UniversalScalarConversion<Tint, int64_t>(dinv);
     for (int u = 0; u < k; u++) {
       for (int v = 0; v < k; v++) {
-        Tint x = g(u, v) * dinv_T;
-        g(u, v) = ((x % qc) + qc) % qc;
+        g(u, v) = ResInt(Tint(g(u, v) * dinv_T), qc);
       }
     }
     res.push_back(g);
   }
   return res;
 }
+
+// The group generated by the automorphisms gens of M, by closure, nothing
+// beyond max_size elements.
+inline std::optional<std::set<ModuleAut>>
+ModuleGroupClosure(PrimaryQuadModule const &M,
+                   std::vector<ModuleAut> const &gens, size_t max_size) {
+  ModuleAut id = ModuleIdentity(M.rank());
+  std::set<ModuleAut> seen{id};
+  std::vector<ModuleAut> queue{id};
+  while (!queue.empty()) {
+    ModuleAut x = queue.back();
+    queue.pop_back();
+    for (auto const &g : gens) {
+      // x then g: the images of the generators by x, moved by g
+      ModuleAut y;
+      for (auto const &xi : x) {
+        y.push_back(ApplyModuleAut(M, g, xi));
+      }
+      if (seen.insert(y).second) {
+        if (seen.size() > max_size) {
+          return {};
+        }
+        queue.push_back(y);
+      }
+    }
+  }
+  return seen;
+}
+
+// The order of the group generated by gens, max_size + 1 beyond max_size.
+inline size_t ModuleGroupClosureSize(PrimaryQuadModule const &M,
+                                     std::vector<ModuleAut> const &gens,
+                                     size_t max_size) {
+  std::optional<std::set<ModuleAut>> opt = ModuleGroupClosure(M, gens, max_size);
+  return opt ? opt->size() : max_size + 1;
+}
+
+// The bound on the image of the local centralizer on a module generated
+// by its certified generators (LocalImageOnModule), beyond which it is
+// listed instead: a bound on the memory of the closure.
+inline constexpr size_t LOCAL_IMAGE_MAX_CLOSURE = 1000000;
 
 /*
   The image in the automorphisms of the q-primary module M of D(L_d) of
@@ -903,24 +943,14 @@ std::optional<std::vector<ModuleAut>>
 LocalImageOnModule(IsometryComponent<T> const &comp, PrimaryQuadModule const &M,
                    [[maybe_unused]] std::ostream &os) {
   int k = comp.gram.rows();
-  int kk = k * k;
   std::vector<MyMatrix<Tint>> ListComm = IntegralCommutant<T, Tint>(comp);
-  MyMatrix<Tint> ker(static_cast<int>(ListComm.size()), kk);
-  for (size_t r = 0; r < ListComm.size(); r++) {
-    for (int u = 0; u < k; u++) {
-      for (int v = 0; v < k; v++) {
-        ker(static_cast<int>(r), u * k + v) = ListComm[r](u, v);
-      }
-    }
-  }
-  int64_t q = M.q;
-  int c = 0;
-  for (int64_t x = M.N; x > 1; x /= q) {
-    c++;
-  }
+  // the prime of the module, a Tint for the searches (MassLocalImage.h),
+  // which convert it to their residues
+  Tint q = UniversalScalarConversion<Tint, int64_t>(M.q);
+  int c = ModuleExponentValuation(M);
+  MyMatrix<T> Ainv = Inverse(comp.gram);
   int e = 0;
   {
-    MyMatrix<T> Ainv = Inverse(comp.gram);
     for (int i = 0; i < k; i++) {
       for (int j = 0; j < k; j++) {
         if (Ainv(i, j) != T(0)) {
@@ -947,20 +977,15 @@ LocalImageOnModule(IsometryComponent<T> const &comp, PrimaryQuadModule const &M,
     return R;
   };
   // the residues modulo q^W, for the certified generators
-  int Wq = MultiplicityNewtonPrecision(M.q);
-  Tint qW = MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(M.q), Wq);
+  int Wq = MultiplicityNewtonPrecision(q);
+  Tint qW = MyPow<Tint>(q, Wq);
   T_residue qW_r = UniversalScalarConversion<T_small_prime, Tint>(qW);
   auto residues = [&](MyMatrix<Tint> const &X) -> ModRowsI64 {
     return ResidueMatrices<Tint>({X}, qW_r)[0];
   };
+  // the basis of Lambda, for the listing
   std::vector<ModRowsI64> basis;
-  for (int r = 0; r < ker.rows(); r++) {
-    MyMatrix<Tint> Y(k, k);
-    for (int u = 0; u < k; u++) {
-      for (int v = 0; v < k; v++) {
-        Y(u, v) = ker(r, u * k + v);
-      }
-    }
+  for (auto const &Y : ListComm) {
     basis.push_back(exact(Y));
   }
   ModRowsI64 A_mod = exact(UniversalMatrixConversion<Tint, T>(comp.gram));
@@ -973,12 +998,9 @@ LocalImageOnModule(IsometryComponent<T> const &comp, PrimaryQuadModule const &M,
     (LocalStabilizerImage) when they are beyond the bounds.
    */
   {
-    int Wn = MultiplicityNewtonPrecision(q);
-    Tint pW = MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(q), Wn);
-    MyMatrix<T> Binv = Inverse(comp.gram);
-    T pe = MyPow<T>(UniversalScalarConversion<T, int64_t>(q), e);
-    ModRowsI64 Be = ResidueRowsOfRational<T, Tint>(
-        MyMatrix<T>(Binv * pe), UniversalScalarConversion<T_small_prime, Tint>(pW), false);
+    T pe = MyPow<T>(UniversalScalarConversion<T, Tint>(q), e);
+    ModRowsI64 Be =
+        ResidueRowsOfRational<T, Tint>(MyMatrix<T>(Ainv * pe), qW_r, false);
     // the group on the columns: the transposes when the matrices act on
     // the rows (sigma A sigma^T = A)
     std::vector<MyMatrix<T>> ListX{comp.sigma};
@@ -1022,32 +1044,10 @@ LocalImageOnModule(IsometryComponent<T> const &comp, PrimaryQuadModule const &M,
         }
         gimg.push_back(ModuleActionOfIsometry(comp, M, mgens, h));
       }
-      size_t r = M.rank();
-      ModuleAut id(r, ModuleElt(r, 0));
-      for (size_t i = 0; i < r; i++) {
-        id[i][i] = 1;
-      }
-      std::set<ModuleAut> seen{id};
-      std::vector<ModuleAut> queue{id};
-      bool too_big = false;
-      while (!queue.empty() && !too_big) {
-        ModuleAut x = queue.back();
-        queue.pop_back();
-        for (auto const &gg : gimg) {
-          ModuleAut y;
-          for (auto const &xi : x) {
-            y.push_back(ApplyModuleAut(M, gg, xi));
-          }
-          if (seen.insert(y).second) {
-            queue.push_back(y);
-            if (seen.size() > 1000000) {
-              too_big = true;
-              break;
-            }
-          }
-        }
-      }
-      if (!too_big) {
+      std::optional<std::set<ModuleAut>> closure =
+          ModuleGroupClosure(M, gimg, LOCAL_IMAGE_MAX_CLOSURE);
+      if (closure) {
+        std::set<ModuleAut> const &seen = *closure;
 #ifdef DEBUG_ISOMETRY_MASS
         os << "ISOM_MASS: q=" << q << " d=" << comp.d << " image on D="
            << seen.size() << " from " << ggens->size() << " generators\n";
@@ -1101,54 +1101,22 @@ LocalImageOnModule(IsometryComponent<T> const &comp, PrimaryQuadModule const &M,
   return std::vector<ModuleAut>(images.begin(), images.end());
 }
 
-// The order of the group generated by the automorphisms gens of M, by
-// closure, stopping beyond max_size.
-inline size_t ModuleGroupClosureSize(PrimaryQuadModule const &M,
-                                     std::vector<ModuleAut> const &gens,
-                                     size_t max_size) {
-  size_t r = M.rank();
-  ModuleAut id(r, ModuleElt(r, 0));
-  for (size_t i = 0; i < r; i++) {
-    id[i][i] = 1;
-  }
-  std::set<ModuleAut> seen{id};
-  std::vector<ModuleAut> queue{id};
-  while (!queue.empty()) {
-    ModuleAut x = queue.back();
-    queue.pop_back();
-    for (auto const &g : gens) {
-      // x then g: the images of the generators by x, moved by g
-      ModuleAut y;
-      for (auto const &xi : x) {
-        y.push_back(ApplyModuleAut(M, g, xi));
-      }
-      if (seen.insert(y).second) {
-        if (seen.size() > max_size) {
-          return seen.size();
-        }
-        queue.push_back(y);
-      }
-    }
-  }
-  return seen.size();
-}
-
 /*
   Reflections of X_p, X with Gram matrix A: for v in X with 2 (x, v) /
   (v, v) p-integral for all x in X, s_v : x -> x - 2 (x, v) / (v, v) v is
   in O(X_p); it supplies the elements of determinant -1 that the Cayley
   transforms miss. The v are taken with coordinates in {-1, 0, 1}, up to
-  count of them; returned modulo p^c, rows convention.
+  count of them; returned modulo p^c, rows convention. The prime p and
+  p^c are in Tint.
  */
 template <typename T, typename Tint>
-std::vector<MyMatrix<Tint>> LocalReflections(MyMatrix<T> const &A, int64_t p,
+std::vector<MyMatrix<Tint>> LocalReflections(MyMatrix<T> const &A, Tint const &p,
                                              int c, size_t count) {
   int m = A.rows();
-  T p_T = UniversalScalarConversion<T, int64_t>(p);
-  Tint pc = MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(p), c);
+  Tint pc = MyPow<Tint>(p, c);
   auto p_integral = [&](T const &x) -> bool {
     Tint den = GetDenominator_z(x);
-    return ResInt(den, UniversalScalarConversion<Tint, int64_t>(p)) != 0;
+    return ResInt(den, p) != 0;
   };
   auto reduce = [&](T const &x) -> Tint {
     Tint nm = ResInt(GetNumerator_z(x), pc);
@@ -1156,7 +1124,6 @@ std::vector<MyMatrix<Tint>> LocalReflections(MyMatrix<T> const &A, int64_t p,
     Tint prod = nm * mod_inv(dn, pc);
     return ResInt(prod, pc);
   };
-  (void)p_T;
   std::vector<MyMatrix<Tint>> res;
   size_t n_cand = CheckedPow<size_t>(3, m);
   for (size_t u = 1; u < n_cand && res.size() < count; u++) {
@@ -1191,13 +1158,6 @@ std::vector<MyMatrix<Tint>> LocalReflections(MyMatrix<T> const &A, int64_t p,
   return res;
 }
 
-#ifdef DEBUG_MULTIPLICITY_LOCAL_FACTOR
-# define MULT_FACTOR_FAIL(tag) \
-  std::cerr << "MULT_FACTOR: gives up at check " << (tag) << "\n"
-#else
-# define MULT_FACTOR_FAIL(tag)
-#endif
-
 // The size of the orbit of the subgroup spanned by gens under the
 // automorphisms group_gens of M; nothing beyond max_size subgroups.
 inline std::optional<size_t>
@@ -1206,6 +1166,13 @@ ModuleSubgroupOrbitSize(PrimaryQuadModule const &M,
                         std::vector<ModuleAut> const &group_gens,
                         size_t max_size) {
   size_t r = M.rank();
+#ifdef SANITY_CHECK_ISOMETRY_MASS
+  // the elements are coded by their index in the mixed radix
+  if (M.size() == std::numeric_limits<size_t>::max()) {
+    std::cerr << "ISOM_MASS: the module is too large to code its elements\n";
+    throw TerminalException{1};
+  }
+#endif
   auto encode = [&](ModuleElt const &x) -> size_t {
     size_t idx = 0;
     for (size_t i = r; i-- > 0;) {
@@ -1216,7 +1183,6 @@ ModuleSubgroupOrbitSize(PrimaryQuadModule const &M,
   auto span = [&](std::vector<ModuleElt> const &g) -> std::vector<size_t> {
     std::set<size_t> seen{0};
     std::vector<ModuleElt> queue{ModuleElt(r, 0)};
-    std::vector<ModuleElt> elts;
     while (!queue.empty()) {
       ModuleElt x = queue.back();
       queue.pop_back();

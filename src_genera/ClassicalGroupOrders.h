@@ -29,35 +29,21 @@ template <typename T>
 inline T HeckeGroupOrderSp(int m, T const &q) {
   T res(1);
   for (int j = 2; j <= m; j += 2) {
-    T pw(1);
-    for (int i = 0; i < j; i++) {
-      pw /= q;
-    }
-    res *= (1 - pw);
+    res *= (1 - MyPowSigned<T>(q, -j));
   }
   return res;
 }
 
 template <typename T>
 inline T HeckeGroupOrderO(int m, int eps, T const &q) {
-  auto qinv_pow = [&](int j) -> T {
-    T pw(1);
-    for (int i = 0; i < j; i++) {
-      pw /= q;
-    }
-    return pw;
-  };
   T res(2);
+  int j_max = m;
   if (m % 2 == 0) {
-    int k = m / 2;
-    res *= (1 - T(eps) * qinv_pow(k));
-    for (int j = 2; j <= m - 2; j += 2) {
-      res *= (1 - qinv_pow(j));
-    }
-  } else {
-    for (int j = 2; j <= m; j += 2) {
-      res *= (1 - qinv_pow(j));
-    }
+    res *= (1 - T(eps) * MyPowSigned<T>(q, -m / 2));
+    j_max = m - 2;
+  }
+  for (int j = 2; j <= j_max; j += 2) {
+    res *= (1 - MyPowSigned<T>(q, -j));
   }
   return res;
 }
@@ -71,10 +57,8 @@ inline T HermitianGroupOrderNormalized(PrimeIdealType type, int m,
   if (type != PrimeIdealType::Split) {
     base = -base;
   }
-  T pw(1);
   for (int j = 1; j <= m; j++) {
-    pw /= base;
-    res *= (1 - pw);
+    res *= (1 - MyPowSigned<T>(base, -j));
   }
   return res;
 }

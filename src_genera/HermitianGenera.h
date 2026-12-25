@@ -71,6 +71,22 @@ struct HermGeneraBounds {
 };
 
 /*
+  The next index of a cartesian product, idx[i] < sizes[i] (the first
+  coordinate the fastest): false after the last one.
+ */
+inline bool HermNextProductIndex(std::vector<size_t> &idx,
+                                 std::vector<size_t> const &sizes) {
+  for (size_t pos = 0; pos < idx.size(); pos++) {
+    idx[pos]++;
+    if (idx[pos] < sizes[pos]) {
+      return true;
+    }
+    idx[pos] = 0;
+  }
+  return false;
+}
+
+/*
   The rank sequences: (s, r) blocks, scales in [smin, smax], total rank m,
   sum s r = dv.
  */
@@ -220,7 +236,11 @@ HermLocalGenera(NumberFieldOrder<T, Tint> const &ord,
     }
     // the cartesian product of the choices
     std::vector<size_t> idx(g.size(), 0);
-    while (true) {
+    std::vector<size_t> sizes;
+    for (auto const &ch : l_choice) {
+      sizes.push_back(ch.size());
+    }
+    do {
       LocalSymbol sym;
       for (size_t i = 0; i < g.size(); i++) {
         auto const &c = l_choice[i][idx[i]];
@@ -230,19 +250,7 @@ HermLocalGenera(NumberFieldOrder<T, Tint> const &ord,
         }
       }
       add_unique(sym);
-      size_t pos = 0;
-      while (pos < g.size()) {
-        idx[pos]++;
-        if (idx[pos] < l_choice[pos].size()) {
-          break;
-        }
-        idx[pos] = 0;
-        pos++;
-      }
-      if (pos == g.size()) {
-        break;
-      }
-    }
+    } while (HermNextProductIndex(idx, sizes));
   }
   return res;
 }
@@ -305,7 +313,11 @@ HermitianGenera(NumberFieldOrder<T, Tint> const &ord, int m,
   unimod.blocks.push_back({0, m, 1});
   std::vector<std::string> res;
   std::vector<size_t> idx(l_p.size(), 0);
-  while (true) {
+  std::vector<size_t> sizes;
+  for (auto const &gp : l_p) {
+    sizes.push_back(gp.l_local.size());
+  }
+  do {
     int n_non_norm = n_odd_signature;
     for (size_t i = 0; i < l_p.size(); i++) {
       LocalSymbol const &sym = l_p[i].l_local[idx[i]];
@@ -324,19 +336,7 @@ HermitianGenera(NumberFieldOrder<T, Tint> const &ord, int m,
       }
       res.push_back(OrderGenusSymbolString(G));
     }
-    size_t pos = 0;
-    while (pos < l_p.size()) {
-      idx[pos]++;
-      if (idx[pos] < l_p[pos].l_local.size()) {
-        break;
-      }
-      idx[pos] = 0;
-      pos++;
-    }
-    if (pos == l_p.size()) {
-      break;
-    }
-  }
+  } while (HermNextProductIndex(idx, sizes));
   return res;
 }
 
@@ -367,6 +367,7 @@ HermGenusLocalMap(HermPrimeCache<T, Tint> &cache, std::string const &str,
     res[HermResolvePrime(cache, input.l_ell[i], input.l_elt[i])] =
         input.l_sym[i];
   }
+  HermCheckDyadicNorms(cache, res, str);
   return res;
 }
 

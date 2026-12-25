@@ -12,6 +12,7 @@
 #include "Arithmetic_dispatch_types.h"
 #include "ScalarNumberField_parsing.h"
 #include <boost/mpi.hpp>
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -47,6 +48,10 @@ using TintGroup = mpz_class;
 using Tgroup = permutalib::Group<Telt, TintGroup>;
 // the Tmass of AmfResult, which depends only on TintGroup
 using Tmass = typename overlying_field<TintGroup>::field_type;
+// The bound on the vectors (up to sign) enumerated for the theta counts of
+// the decision tree of the classes, on every class: that of
+// GENUS_Enumerate (bv_max_vectors), the default of get_invariant_family.
+constexpr size_t AMF_INVARIANT_MAX_VECTORS = 20000;
 
 // The classes of a genus as written by GENUS_HermitianEnumerate (CPP).
 template <typename T> struct HermClasses {
@@ -202,8 +207,11 @@ void AmfAssembleAndWrite(boost::mpi::communicator &comm,
             << " states\n";
   if (local_merges) {
     AmfStateBlocks(res, *local_merges, orbit_isotropic);
-    std::cerr << "GENUS_MPI_AlgebraicModularForms: "
-              << (res.ListBlock.empty() ? 0 : *std::max_element(res.ListBlock.begin(), res.ListBlock.end()) + 1)
+    size_t n_block =
+        res.ListBlock.empty()
+            ? 0
+            : *std::max_element(res.ListBlock.begin(), res.ListBlock.end()) + 1;
+    std::cerr << "GENUS_MPI_AlgebraicModularForms: " << n_block
               << " blocks\n";
   }
   auto f = [&](std::ostream &os_out) -> void {
@@ -366,15 +374,26 @@ void RunAmfZ(boost::mpi::communicator &comm, FullNamelist const &eFull,
   }
   MyMatrix<T> G0_T = UniversalMatrixConversion<T, Tint>(ListGram[0]);
   Tint det = UniversalScalarConversion<Tint, T>(DeterminantMat(G0_T));
-  if (level != 1 && (!IsSmallPrime(level) || ResInt(det, level) == 0)) {
+  if (level != 1 && (!IsPrime(level) || ResInt(det, level) == 0)) {
     std::cerr << "AMFZ: the level must be 1 or a prime not dividing the "
                  "determinant " << det << "\n";
     throw TerminalException{1};
   }
   for (Tint const &p : ListPrime) {
-    if (!IsSmallPrime(p) || ResInt(det, p) == 0 || p == level) {
+    if (!IsPrime(p) || ResInt(det, p) == 0 || p == level) {
       std::cerr << "AMFZ: the Hecke prime " << p << " must be a prime not "
                 << "dividing the level and the determinant " << det << "\n";
+      throw TerminalException{1};
+    }
+  }
+  // the table of the level orbits has one entry per line modulo the level
+  if (level != 1) {
+    size_t n_line = NumberProjectiveLines(
+        n, UniversalScalarConversion<T_small_prime, Tint>(level));
+    if (n_line > max_level_lines) {
+      std::cerr << "AMFZ: " << n_line << " lines modulo the level " << level
+                << " in rank " << n << ", above max_level_lines="
+                << max_level_lines << "\n";
       throw TerminalException{1};
     }
   }
@@ -391,12 +410,13 @@ void RunAmfZ(boost::mpi::communicator &comm, FullNamelist const &eFull,
     MyMatrix<T> G_T = UniversalMatrixConversion<T, Tint>(ListGram[i]);
     LatticeAutInfo<T, Tint, Tgroup> info =
         GetLatticeAutInfo<T, Tint, Tgroup>(G_T, methods, os);
-    AmfLevelData lv = AmfZLevelOrbits<Tint>(ListGram[i], info.ListGenMat,
-                                            level, max_level_lines);
+    AmfLevelData lv =
+        AmfZLevelOrbits<Tint>(ListGram[i], info.ListGenMat, level);
     return {info.order, std::move(info.ListGenMat), std::move(lv)};
   };
   InvariantFamily<Tint> family =
-      get_invariant_family<Tint, Tgroup>(ListGram, os);
+      get_invariant_family<Tint, Tgroup>(ListGram, os,
+                                         AMF_INVARIANT_MAX_VECTORS);
   auto f_row = [&](size_t i, size_t ip, std::vector<MyMatrix<Tint>> const &gens,
                    std::vector<AmfLevelData> const &ListLevel) -> AmfRow<Tint> {
     return AmfZComputeRow<T, Tint, Tgroup>(i, ListPrime[ip], family, gens,
@@ -454,10 +474,16 @@ void RunAmfOrder(boost::mpi::communicator &comm, FullNamelist const &eFull,
     std::cerr << "AMFH: a level of a quadratic lattice over K is not done\n";
     throw TerminalException{1};
   }
+  std::optional<std::string> form_error =
+      NumberFieldOrderRealifiedRingError(ord, cls.m, cls.h);
+  if (form_error) {
+    std::cerr << "AMFH: " << ClassesFile << ": " << *form_error << "\n";
+    throw TerminalException{1};
+  }
   RealifiedRing<T, Tint> ring = NumberFieldOrderRealifiedRing<T, Tint>(ord, cls.m, cls.h);
   OrderLattice<T, Tint> L0 = OrderLatticeOfBasis(ord, ring, cls.l_basis[0]);
   auto check_prime = [&](Tint const &p, std::string const &what) -> void {
-    if (!IsSmallPrime(p) || !OrderLatticeIsUnimodularAt(L0, p)) {
+    if (!IsPrime(p) || !OrderLatticeIsUnimodularAt(L0, p)) {
       std::cerr << "AMFH: the " << what << " " << p << " must be a prime "
                 << "where the genus is unimodular\n";
       throw TerminalException{1};
@@ -517,6 +543,12 @@ void RunAmfOrder(boost::mpi::communicator &comm, FullNamelist const &eFull,
     // every class of the genus
     N_trace = HermGetLevel<T, Tint>(ord, l_fact, l_exp);
     N = HermLevelOfLattice(L0, *N_trace);
+    // the cases of LevelBlocks, local invariants of the genus
+    std::string blocks_error;
+    if (level_blocks && !HermLevelBlocksDone(L0, *N, blocks_error)) {
+      std::cerr << "AMFH: " << blocks_error << "\n";
+      throw TerminalException{1};
+    }
   }
   // The Hecke operators: every prime of E above the primes of ListPrime.
   std::vector<NeighborPrime<T, Tint>> l_np;
@@ -570,7 +602,7 @@ void RunAmfOrder(boost::mpi::communicator &comm, FullNamelist const &eFull,
     }
   }
   // The mass of the genus (MassOrderLattice.h).
-  OrderLatticeMass<T> om = MassOfOrderLattice<T, Tint, Tgroup>(
+  OrderLatticeMass<T> om = MassOfOrderLattice<T, Tint>(
       L0, std::nullopt, QuadLValueMethod::Mpfr, os);
   if (!om.mass) {
     std::cerr << "AMFH: the mass of the genus is not computed\n";
@@ -600,7 +632,8 @@ void RunAmfOrder(boost::mpi::communicator &comm, FullNamelist const &eFull,
     ListSecond.push_back(GS.second);
   }
   InvariantFamily<Tint> family =
-      get_invariant_family<Tint, Tgroup>(ListGram, os, 20000, ListSecond);
+      get_invariant_family<Tint, Tgroup>(ListGram, os,
+                                         AMF_INVARIANT_MAX_VECTORS, ListSecond);
   auto f_row = [&](size_t i, size_t ip, std::vector<MyMatrix<Tint>> const &gens,
                    std::vector<AmfLevelData> const &ListLevel) -> AmfRow<Tint> {
     return OrderLatticeAmfComputeRow<T, Tint, Tgroup>(
@@ -618,10 +651,19 @@ void RunAmfOrder(boost::mpi::communicator &comm, FullNamelist const &eFull,
     }
     local_merges = std::vector<std::array<size_t, 3>>{};
     for (size_t j = 0; j < h; j++) {
-      HermLevelLocalMerges(l_lat[j], j, level_ls[j], *N, ListLevel[j],
-                           max_level_lines, *local_merges);
-      orbit_isotropic.push_back(HermLevelOrbitIsotropic(
-          l_lat[j], level_ls[j], *N, ListLevel[j], max_level_lines));
+      std::optional<std::vector<uint8_t>> opt_isotropic;
+      if (HermLevelLocalMerges(l_lat[j], j, level_ls[j], *N, ListLevel[j],
+                               max_level_lines, *local_merges)) {
+        opt_isotropic = HermLevelOrbitIsotropic(l_lat[j], level_ls[j], *N,
+                                          ListLevel[j], max_level_lines);
+      }
+      if (!opt_isotropic) {
+        std::cerr << "AMFH: LevelBlocks, a transversal of the class " << j
+                  << " modulo a power of a level prime has more than "
+                     "max_level_lines vectors\n";
+        throw TerminalException{1};
+      }
+      orbit_isotropic.push_back(std::move(*opt_isotropic));
     }
   };
   AmfResult<Tint, TintGroup> res;
@@ -663,6 +705,17 @@ int main(int argc, char *argv[]) {
     if (Ring != "Z" && Ring != "Hermitian" && Ring != "Quadratic") {
       std::cerr << "GENUS_MPI_AlgebraicModularForms: Ring is Z, Hermitian "
                    "or Quadratic, not " << Ring << "\n";
+      throw TerminalException{1};
+    }
+    std::string OutFormat = eFull.get_block("SYSTEM").get_string("OutFormat");
+    if (OutFormat != "GAP") {
+      std::cerr << "GENUS_MPI_AlgebraicModularForms: OutFormat is GAP, not "
+                << OutFormat << "\n";
+      throw TerminalException{1};
+    }
+    if (eFull.get_block("DATA").get_int("max_level_lines") < 1) {
+      std::cerr << "GENUS_MPI_AlgebraicModularForms: max_level_lines must be "
+                   "positive\n";
       throw TerminalException{1};
     }
     std::string arith = GetNamelistStringEntry(eFull, "DATA", "arithmetic");

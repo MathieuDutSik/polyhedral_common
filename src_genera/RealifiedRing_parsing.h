@@ -72,20 +72,21 @@ RealifiedRing<T, Tint> read_realified_ring(DescriptionTokenReader<Tint> &tr) {
 /*
   Elements of R named in a comma separated list: an integer N or, over
   O_K, a + b omega written "a+bw", "a-bw", "bw" (w = omega). Used for the
-  levels (a generator of the ideal) and the primes.
+  levels (a generator of the ideal) and the primes; a and b in Tint.
  */
-struct RingElementName {
+template <typename Tint> struct RingElementName {
   std::string name;
-  int64_t a;
-  int64_t b;
+  Tint a;
+  Tint b;
 };
 
-inline std::vector<RingElementName> parse_ring_elements(std::string const &str) {
-  std::vector<RingElementName> l;
+template <typename Tint>
+std::vector<RingElementName<Tint>> parse_ring_elements(std::string const &str) {
+  std::vector<RingElementName<Tint>> l;
   for (auto &s : STRING_Split(str, ",")) {
     size_t pos_w = s.find('w');
     if (pos_w == std::string::npos) {
-      l.push_back({s, ParseScalar<int64_t>(s), 0});
+      l.push_back({s, ParseScalar<Tint>(s), Tint(0)});
       continue;
     }
     // The position of the sign separating a and b (not the leading one).
@@ -95,22 +96,22 @@ inline std::vector<RingElementName> parse_ring_elements(std::string const &str) 
         pos_sign = i;
       }
     }
-    int64_t a = 0;
+    Tint a(0);
     std::string str_b;
     if (pos_sign == std::string::npos) {
       str_b = s.substr(0, pos_w);
     } else {
-      a = ParseScalar<int64_t>(s.substr(0, pos_sign));
+      a = ParseScalar<Tint>(s.substr(0, pos_sign));
       str_b = s.substr(pos_sign, pos_w - pos_sign);
       if (str_b[0] == '+') {
         str_b = str_b.substr(1);
       }
     }
-    int64_t b = 1;
+    Tint b(1);
     if (str_b == "-") {
-      b = -1;
+      b = Tint(-1);
     } else if (!str_b.empty()) {
-      b = ParseScalar<int64_t>(str_b);
+      b = ParseScalar<Tint>(str_b);
     }
     l.push_back({s, a, b});
   }

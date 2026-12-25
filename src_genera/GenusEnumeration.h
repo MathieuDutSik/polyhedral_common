@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "FiniteFieldProjective.h"
+#include "ValuationOfZero.h"
 #include "OrderLatticeNeighbor.h"
 #include "ArithmeticFunctions.h"
 #include "PrimeSets.h"
@@ -23,13 +24,11 @@
 #include "Namelist.h"
 #include "Arithmetic_dispatch_types.h"
 #include "Basic_random.h"
-#include "ResidueArithmetic.h"
-#include <limits>
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <functional>
 #include <cmath>
-#include <limits>
 #include <map>
 #include <optional>
 #include <random>
@@ -282,6 +281,13 @@ struct GenusEnumerationResult {
   bool stopped_by_runtime = false;
 };
 
+// A count of objects in RAM (points, orbit sizes) as a mass or a group
+// order. Through uint64_t, which every arithmetic converts from, size_t
+// being a distinct type on some platforms.
+template <typename Tout> Tout GenusCountAs(size_t n) {
+  return UniversalScalarConversion<Tout, uint64_t>(static_cast<uint64_t>(n));
+}
+
 /*
   The p-neighbor of the lattice with Gram matrix G attached to an isotropic
   point v of P^{n-1}(F_p):
@@ -351,12 +357,32 @@ GenusNeighborLineData(MyMatrix<Tint> const &G, ModVector const &v_line,
   Tint nrm = v.dot(w);
   // an isotropic v (nrm = 0, which only an indefinite form has) is of
   // infinite valuation: v / p is then in the neighbor as it is
-  int val = (nrm == 0) ? std::numeric_limits<int>::max()
-                       : IntegerValuation(nrm, p);
+  int val = (nrm == 0) ? VALUATION_OF_ZERO : IntegerValuation(nrm, p);
   if (val <= e) {
     return {};
   }
   return GenusNeighborLine<Tint>{v, w, jpiv, nrm, val};
+}
+
+/*
+  The correction of a vector v of norm q = (v, v) of valuation e + 1,
+  e = v_p(2), into v - a p u, u a vector with b = (v, u) a p-adic unit
+  (u = e_jpiv in GenusNeighborKernel, an eigenvector modulo p^2 in
+  GenusEnumerationGroup.h):
+      (v - a p u, v - a p u) = q - 2 a p b + a^2 p^2 (u, u) ,
+  whose first two terms cancel modulo p^{e+2} for
+      a = (q / p^{e+1}) / (2 b / p^e) mod p ,
+  and the last one has valuation >= e + 2 as (u, u) is even. Both q and
+  2 p b have valuation e + 1, so the ratio is a p-adic unit.
+ */
+template <typename Tint>
+T_residue GenusIsotropyCorrection(Tint const &q, Tint const &b,
+                                  T_small_prime p) {
+  int e = (p == 2) ? 1 : 0;
+  Tint p_T = UniversalScalarConversion<Tint, T_small_prime>(p);
+  Tint q_red = q / MyPow<Tint>(p_T, e + 1);
+  Tint twob_red = (Tint(2) * b) / MyPow<Tint>(p_T, e);
+  return ResMul(ResModOf(q_red, p), ResInv(ResModOf(twob_red, p), p), p);
 }
 
 template <typename T, typename Tint>
@@ -377,17 +403,10 @@ GenusNeighborKernel(MyMatrix<Tint> const &G, ModVector const &v_line,
   int val = opt_line->val;
   int e = (p == 2) ? 1 : 0;
   if (val == e + 1) {
-    // correct v so that the valuation rises to at least e + 2. With
-    // a = nrm / (2 p (v, e_jpiv)) taken mod p, the two leading terms of
-    // (v - a p e_jpiv, v - a p e_jpiv) = nrm - 2 a p (v, e_jpiv) + a^2 p^2 (..)
-    // cancel. Both nrm and 2 p (v,e_jpiv) have valuation e + 1, so the ratio
-    // is a p-adic unit and a is well defined.
-    Tint den = Tint(2) * p_T * w(jpiv);
-    Tint p_e1 = MyPow(p_T, e + 1);
-    Tint num_red = nrm / p_e1;
-    Tint den_red = den / p_e1;
-    T_residue a = ResMul(ResModOf(num_red, p),
-                         ResInv(ResModOf(den_red, p), p), p);
+    // correct v so that the valuation rises to at least e + 2, by
+    // v - a p e_jpiv with (v, e_jpiv) = w(jpiv) a unit, see
+    // GenusIsotropyCorrection
+    T_residue a = GenusIsotropyCorrection(nrm, Tint(w(jpiv)), p);
     v(jpiv) -= UniversalScalarConversion<Tint, T_residue>(a) * p_T;
     w = G * v;
     nrm = v.dot(w);
@@ -438,7 +457,6 @@ GenusNeighborKernel(MyMatrix<Tint> const &G, ModVector const &v_line,
   // Gram of the neighbor: (Bp/p) G (Bp/p)^T = Bp G Bp^T / p^2
   MyMatrix<Tint> Prod = Bp * G * Bp.transpose();
   Tint p2 = p_T * p_T;
-  MyMatrix<T> GramN(n, n);
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < n; j++) {
 #ifdef SANITY_CHECK_GENUS_ENUMERATION
@@ -448,12 +466,13 @@ GenusNeighborKernel(MyMatrix<Tint> const &G, ModVector const &v_line,
         throw TerminalException{1};
       }
 #endif
-      GramN(i, j) = UniversalScalarConversion<T, Tint>(Prod(i, j) / p2);
+      Prod(i, j) /= p2;
     }
   }
+  MyMatrix<T> GramN = UniversalMatrixConversion<T, Tint>(Prod);
 #ifdef SANITY_CHECK_GENUS_ENUMERATION
+  T two(2);
   for (int i = 0; i < n; i++) {
-    T two(2);
     if (ResInt(GramN(i, i), two) != T(0)) {
       std::cerr << "GENUS: the neighbor lattice is not even at " << i << "\n";
       throw TerminalException{1};
@@ -503,7 +522,7 @@ GenusNeighborKernel(MyMatrix<Tint> const &G, ModVector const &v_line,
 template <typename T, typename Tint>
 std::optional<MyMatrix<T>>
 GenusNeighbor(MyMatrix<Tint> const &G, ModVector const &v_line,
-              T_small_prime p, [[maybe_unused]] std::ostream &os) {
+              T_small_prime p, std::ostream &os) {
   std::optional<GenusNeighborBasis<T, Tint>> opt =
       GenusNeighborKernel<T, Tint>(G, v_line, p, os);
   if (!opt) {
@@ -720,6 +739,13 @@ template <typename T, typename Tint> struct GenusOrderData {
         schedule(_ord, OrderLatticeOfBasis(_ord, _ring, A_seed), max_prime) {}
 };
 
+// The outcome of the insertion of a lattice into the classes found: its
+// index, and whether its class was new (added by this insertion).
+struct GenusInsertion {
+  bool is_new;
+  size_t index;
+};
+
 /*
   The state of an enumeration, shared by the two neighbor schedules: the
   classes found so far with their automorphism data, the structure that
@@ -744,10 +770,10 @@ struct GenusEnumerationState {
   // one is a dictionary lookup rather than a comparison against every class
   // found so far. That is the whole point of canonicalizing: the pairwise
   // scheme is quadratic in the class number.
-  // CanonicalForm strategy: classes held by canonical Gram, so a known one
-  // is a dictionary lookup. Isomorphism strategy: classes bucketed by the
-  // cheap invariant, a bucket holding the indices of the classes with that
-  // invariant.
+  // Canonical recognition: classes held by canonical Gram, so a known one
+  // is a dictionary lookup. Isomorphism recognition: classes bucketed by
+  // the cheap invariant, a bucket holding the indices of the classes with
+  // that invariant.
   std::map<MyMatrix<T>, size_t> MapCanonic;
   std::map<std::map<T, int>, std::vector<size_t>> MapInvariant;
   // the buckets by the BV invariant (Isomorphism with bucket_bv), and the
@@ -804,7 +830,6 @@ struct GenusEnumerationState {
   std::vector<std::map<size_t, std::map<size_t, size_t>>> hecke_row;
 #endif
 
-  // The deficit order needs the bookkeeping, so it switches it on.
   // The time limit: 0 for none. When it is reached the enumeration stops as
   // if it were over, and the classes found so far are the result, with
   // complete false.
@@ -816,6 +841,8 @@ struct GenusEnumerationState {
                         Tmass const &_TotalMass,
                         bool _hecke, GenusOrderOptions const &_order,
                         std::ostream &_os)
+      // the deficit and mixed orders need the bookkeeping, so they switch
+      // it on
       : n(_n), methods(_methods), TotalMass(_TotalMass), os(_os),
         hecke(_hecke || _order.order == GenusExpansionOrder::Deficit ||
               _order.order == GenusExpansionOrder::Mixed),
@@ -863,7 +890,7 @@ struct GenusEnumerationState {
   // the local mass.
   bool distributed = false;
   bool stop_requested = false;
-  std::function<std::optional<std::pair<bool, size_t>>(
+  std::function<std::optional<GenusInsertion>(
       MyMatrix<T> const &, size_t, size_t, size_t)>
       f_route;
 
@@ -913,15 +940,12 @@ struct GenusEnumerationState {
   // Inserts the lattice if its class is not known yet; returns whether it
   // was new.
   bool insert(MyMatrix<T> const &GramMat) {
-    return insert_index(GramMat).first;
+    return insert_index(GramMat).is_new;
   }
 
-  // The same, with the index of the class of the lattice, new or known. The
-  // lattice need not be reduced: the methods of LatticeMethods.h reduce their
-  // input.
   // The class of a canonical Gram matrix (recognition Canonical), known
   // or added.
-  std::pair<bool, size_t> insert_canonical(MyMatrix<T> const &GramCan) {
+  GenusInsertion insert_canonical(MyMatrix<T> const &GramCan) {
     // One search of the map: the entry is created here and its index
     // filled in once the class is added.
     auto [iter, is_new] = MapCanonic.try_emplace(GramCan, 0);
@@ -936,8 +960,8 @@ struct GenusEnumerationState {
 
   // The class of a lattice of BV invariant bv (recognition Invariant), known
   // or added, see GenusMethods.
-  std::pair<bool, size_t> insert_with_bv(MyMatrix<T> const &GramMat,
-                                         LatticeBVInvariant<T> const &bv) {
+  GenusInsertion insert_with_bv(MyMatrix<T> const &GramMat,
+                                LatticeBVInvariant<T> const &bv) {
     auto [iter, is_new] = MapBV.try_emplace(bv, 0);
     if (!is_new) {
       return {false, iter->second};
@@ -948,7 +972,10 @@ struct GenusEnumerationState {
     return {true, iter->second};
   }
 
-  std::pair<bool, size_t> insert_index(MyMatrix<T> const &GramMat) {
+  // The class of a lattice, new or known, by the recognition of methods:
+  // whether it is new and its index. The lattice need not be reduced: the
+  // methods of LatticeMethods.h reduce their input.
+  GenusInsertion insert_index(MyMatrix<T> const &GramMat) {
     if (methods.recognition == GenusRecognition::Canonical) {
       return insert_canonical(
           GenusCanonicalGram<T, Tint, Tgroup>(GramMat, methods.canonical, os));
@@ -967,12 +994,12 @@ struct GenusEnumerationState {
     for (size_t idx : bucket) {
       std::vector<MyMatrix<T>> LM1{GramMat};
       std::vector<MyMatrix<T>> LM2{result.ListGram[idx]};
-      bool isamorphic = LatticeIsometry<T, Tint, Tgroup>(
+      bool is_isometric = LatticeIsometry<T, Tint, Tgroup>(
                             LM1, LM2, ListAutInfo[idx].ListGenMat,
                             methods.isomorphism, os)
                             .has_value();
       n_iso_test++;
-      if (isamorphic) {
+      if (is_isometric) {
         n_iso_positive++;
 #ifdef DEBUG_GENUS_ISO_STATS
         if (n_iso_positive % 100 == 0) {
@@ -993,7 +1020,7 @@ struct GenusEnumerationState {
 
   // The class of the lattice of basis A_in over an order (see
   // GenusOrderData), known or added.
-  std::pair<bool, size_t> insert_basis(MyMatrix<T> const &A_in) {
+  GenusInsertion insert_basis(MyMatrix<T> const &A_in) {
     GenusOrderData<T, Tint> const &od = *order_data;
     LLLreduction<T, Tint> rec = LLLreducedBasis<T, Tint>(
         MyMatrix<T>(A_in * od.B_T * A_in.transpose()), os);
@@ -1050,15 +1077,15 @@ struct GenusEnumerationState {
   // line at the first neighbor prime: the insertions of its neighbors, none
   // when the line has none.
   template <typename Tengine>
-  std::vector<std::pair<bool, size_t>> random_order_neighbors(size_t pos,
-                                                              Tengine &engine) {
+  std::vector<GenusInsertion> random_order_neighbors(size_t pos,
+                                                     Tengine &engine) {
     GenusOrderData<T, Tint> const &od = *order_data;
     ExpansionSite site;
     site.A = ListBasisWork[pos];
     site.L = OrderLatticeOfBasis(*od.ord, *od.ring, site.A);
     site.ls = OrderLineSpaceOf(*site.L, od.schedule.l_np[0].C);
     size_t idx = random_index(engine, site.ls->n_line());
-    std::vector<std::pair<bool, size_t>> l_ins;
+    std::vector<GenusInsertion> l_ins;
     for (auto const &A_n : site_neighbors(site, 0, idx)) {
       l_ins.push_back(insert_basis(A_n));
       if (is_finished()) {
@@ -1172,8 +1199,7 @@ struct GenusEnumerationState {
     }
     Tmass order_mass =
         UniversalScalarConversion<Tmass, TintGroup>(result.ListAutOrder[pos]);
-    return UniversalScalarConversion<Tmass, uint64_t>(static_cast<uint64_t>(n_point)) -
-           in * order_mass;
+    return GenusCountAs<Tmass>(n_point) - in * order_mass;
   }
 
   // The class to expand next among the unexpanded ones at the i-th prime p,
@@ -1268,7 +1294,7 @@ struct GenusEnumerationState {
       }
 #endif
       Tmass accounted = hecke_in[i_prime][pos] * order_mass;
-      Tmass n_point_mass = UniversalScalarConversion<Tmass, uint64_t>(static_cast<uint64_t>(n_point));
+      Tmass n_point_mass = GenusCountAs<Tmass>(n_point);
 #ifdef SANITY_CHECK_GENUS_ENUMERATION
       if (accounted > n_point_mass) {
         std::cerr << "GENUS: the expanded classes account for " << accounted
@@ -1296,14 +1322,13 @@ struct GenusEnumerationState {
     std::map<size_t, size_t> row;
     // the representatives are indices; the line vectors are instantiated
     // one at a time, so nothing of the size of the projective space exists
-    auto record = [&](std::pair<bool, size_t> const &pair,
-                      size_t i_orbit) -> void {
+    auto record = [&](GenusInsertion const &ins, size_t i_orbit) -> void {
       if (hecke_p) {
-        row[pair.second] += ListRepr.orbit_size(i_orbit);
+        row[ins.index] += ListRepr.orbit_size(i_orbit);
       }
-      if (pair.first) {
+      if (ins.is_new) {
         result.ListNewClassPerPrime[i_prime]++;
-        f_new(pair.second);
+        f_new(ins.index);
       }
     };
     for (size_t i_orbit = 0; i_orbit < ListRepr.size(); i_orbit++) {
@@ -1344,11 +1369,11 @@ struct GenusEnumerationState {
         // In the distributed enumeration a neighbor owned by another node
         // is sent to it, with its Hecke contribution, and gives no result
         // here.
-        std::optional<std::pair<bool, size_t>> opt_pair =
+        std::optional<GenusInsertion> opt_ins =
             f_route ? f_route(*opt, pos, i_prime, ListRepr.orbit_size(i_orbit))
-                    : std::optional<std::pair<bool, size_t>>(insert_index(*opt));
-        if (opt_pair) {
-          record(*opt_pair, i_orbit);
+                    : std::optional<GenusInsertion>(insert_index(*opt));
+        if (opt_ins) {
+          record(*opt_ins, i_orbit);
         }
         if (is_finished()) {
           return;
@@ -1360,7 +1385,7 @@ struct GenusEnumerationState {
       vin.resize(ListGramWork.size(), Tmass(0));
       for (auto &kv : row) {
         if (kv.first != pos) {
-          vin[kv.first] += Tmass(kv.second) / order_mass;
+          vin[kv.first] += GenusCountAs<Tmass>(kv.second) / order_mass;
         }
       }
 #ifdef SANITY_CHECK_GENUS_ENUMERATION_EXTENSIVE
@@ -1379,8 +1404,8 @@ struct GenusEnumerationState {
         size_t other = kv.first;
         Tmass order_other = UniversalScalarConversion<Tmass, TintGroup>(
             result.ListAutOrder[other]);
-        Tmass lhs = Tmass(get(row, other)) / order_mass;
-        Tmass rhs = Tmass(get(kv.second, pos)) / order_other;
+        Tmass lhs = GenusCountAs<Tmass>(get(row, other)) / order_mass;
+        Tmass rhs = GenusCountAs<Tmass>(get(kv.second, pos)) / order_other;
         if (lhs != rhs) {
           std::cerr << "GENUS: Hecke identity fails between lattices "
                     << (pos + 1) << " and " << (other + 1) << " at p=" << p
@@ -1408,6 +1433,33 @@ struct GenusEnumerationState {
     n_class_expanded[p]++;
   }
 };
+
+/*
+  The schedules with several primes work at the first prime in play that
+  has an unexpanded class: is_expanded[i][pos] tells whether the class pos
+  has been expanded at the i-th prime in play, the n_class classes known
+  (those found since the last call are marked unexpanded). Returns the
+  index of that prime, with its unexpanded classes in unexpanded, in
+  increasing order, or is_expanded.size() when every class has been
+  expanded at every prime in play.
+ */
+inline size_t
+GenusFirstUnexpandedPrime(std::vector<std::vector<bool>> &is_expanded,
+                          size_t n_class, std::vector<size_t> &unexpanded) {
+  unexpanded.clear();
+  for (size_t i = 0; i < is_expanded.size(); i++) {
+    is_expanded[i].resize(n_class, false);
+    for (size_t pos = 0; pos < n_class; pos++) {
+      if (!is_expanded[i][pos]) {
+        unexpanded.push_back(pos);
+      }
+    }
+    if (!unexpanded.empty()) {
+      return i;
+    }
+  }
+  return is_expanded.size();
+}
 
 /*
   The out_prime schedule: see NeighborStrategy. Every known class, in
@@ -1461,20 +1513,8 @@ void GenusEnumerationIterate(GenusEnumerationState<T, Tint, Tgroup> &state) {
       break;
     }
     size_t n_class = state.ListGramWork.size();
-    size_t i_work = ListPrimeUsed.size();
     std::vector<size_t> unexpanded;
-    for (size_t i = 0; i < ListPrimeUsed.size(); i++) {
-      is_expanded[i].resize(n_class, false);
-      for (size_t pos = 0; pos < n_class; pos++) {
-        if (!is_expanded[i][pos]) {
-          unexpanded.push_back(pos);
-        }
-      }
-      if (!unexpanded.empty()) {
-        i_work = i;
-        break;
-      }
-    }
+    size_t i_work = GenusFirstUnexpandedPrime(is_expanded, n_class, unexpanded);
     if (i_work == ListPrimeUsed.size()) {
       std::optional<Tint> opt_p = state.next_prime();
       if (!opt_p) {
@@ -1522,7 +1562,10 @@ std::optional<ModVector> GenusRandomNeighborLine(MyMatrix<Tint> const &G_int,
   }
   ModVector G_mod = FlattenModMatrix(ModMatrixOfMatrix(G_int, p));
   ModVector v(n);
-  for (T_small_prime i_try = 0; i_try < 64 * p; i_try++) {
+  // about one draw in p is isotropic when the form has isotropic points,
+  // so that 64 p draws all miss them with a probability about e^{-64}
+  T_small_prime const max_try = 64 * p;
+  for (T_small_prime i_try = 0; i_try < max_try; i_try++) {
     bool is_zero = true;
     for (int i = 0; i < n; i++) {
       v[i] = random_index(engine, p);
@@ -1563,6 +1606,26 @@ size_t GenusRandomWalkLogOrder(TintGroup const &order) {
 }
 
 /*
+  The primes of the random walk with walk_prime_max > 2, for a genus of
+  determinant det: those of [walk_prime_min, walk_prime_max] not dividing
+  2 det. Empty when there is none, which ReadGenusEnumerationInput rejects.
+ */
+template <typename T, typename Tint>
+std::vector<Tint> GenusWalkPrimes(T const &det,
+                                  GenusRandomWalkOptions<Tint> const &rw) {
+  std::vector<Tint> res;
+  Tint p_before = (rw.walk_prime_min > Tint(3))
+                      ? Tint(rw.walk_prime_min - Tint(1))
+                      : Tint(2);
+  for (Tint p = NextPrime(p_before); p <= rw.walk_prime_max; p = NextPrime(p)) {
+    if (ResInt(det, UniversalScalarConversion<T, Tint>(p)) != T(0)) {
+      res.push_back(p);
+    }
+  }
+  return res;
+}
+
+/*
   The random_walk schedule: see NeighborStrategy. The classes waiting for
   their random walk are in pending, the full expansion is scheduled as in
   GenusEnumerationIterate except that, at a given prime, the unexpanded class
@@ -1587,23 +1650,20 @@ void GenusEnumerationRandomWalk(GenusEnumerationState<T, Tint, Tgroup> &state,
   } else if (rw.walk_prime_max <= Tint(2)) {
     walk_primes.push_back(2);
   } else {
-    T det = DeterminantMat(state.ListGramWork[0]);
-    Tint p_before = (rw.walk_prime_min > Tint(3))
-                        ? Tint(rw.walk_prime_min - Tint(1))
-                        : Tint(2);
-    for (Tint p = NextPrime(p_before); p <= rw.walk_prime_max;
-         p = NextPrime(p)) {
-      if (ResInt(det, UniversalScalarConversion<T, Tint>(p)) != T(0)) {
-        walk_primes.push_back(UniversalScalarConversion<T_small_prime, Tint>(p));
-      }
+    // the residue arithmetic of the draws starts here
+    for (Tint const &p :
+         GenusWalkPrimes<T, Tint>(DeterminantMat(state.ListGramWork[0]), rw)) {
+      walk_primes.push_back(UniversalScalarConversion<T_small_prime, Tint>(p));
     }
   }
+#ifdef SANITY_CHECK_GENUS_ENUMERATION
   if (walk_primes.empty() && !state.order_data) {
     std::cerr << "GENUS: no prime of [" << rw.walk_prime_min << ", "
               << rw.walk_prime_max << "] for the random walk does not divide "
-              << "2 det\n";
+              << "2 det, which ReadGenusEnumerationInput checks\n";
     throw TerminalException{1};
   }
+#endif
   auto draw_line = [&](MyMatrix<Tint> const &G_int,
                        T_small_prime p) -> std::optional<ModVector> {
     return GenusRandomNeighborLine(G_int, p, engine);
@@ -1635,17 +1695,17 @@ void GenusEnumerationRandomWalk(GenusEnumerationState<T, Tint, Tgroup> &state,
     size_t n_failed = 0;
     while (n_hit < bound && n_failed < max_failed) {
       if (state.order_data) {
-        std::vector<std::pair<bool, size_t>> l_ins =
+        std::vector<GenusInsertion> l_ins =
             state.random_order_neighbors(pos, engine);
         if (l_ins.empty()) {
           n_failed++;
           continue;
         }
-        for (auto const &pair : l_ins) {
+        for (auto const &ins : l_ins) {
           result.n_neighbor_random++;
-          if (pair.first) {
+          if (ins.is_new) {
             result.n_new_random++;
-            pending.push_back(pair.second);
+            pending.push_back(ins.index);
           } else {
             n_hit++;
           }
@@ -1718,20 +1778,8 @@ void GenusEnumerationRandomWalk(GenusEnumerationState<T, Tint, Tgroup> &state,
       break;
     }
     size_t n_class = state.ListGramWork.size();
-    size_t i_work = ListPrimeUsed.size();
     std::vector<size_t> unexpanded;
-    for (size_t i = 0; i < ListPrimeUsed.size(); i++) {
-      is_expanded[i].resize(n_class, false);
-      for (size_t pos = 0; pos < n_class; pos++) {
-        if (!is_expanded[i][pos]) {
-          unexpanded.push_back(pos);
-        }
-      }
-      if (!unexpanded.empty()) {
-        i_work = i;
-        break;
-      }
-    }
+    size_t i_work = GenusFirstUnexpandedPrime(is_expanded, n_class, unexpanded);
     if (i_work == ListPrimeUsed.size()) {
       std::optional<Tint> opt_p = state.next_prime();
       if (!opt_p) {
@@ -1845,20 +1893,8 @@ void GenusEnumerationTwoPlusJumps(
       break;
     }
     size_t n_class = state.ListGramWork.size();
-    size_t i_work = ListPrimeUsed.size();
     std::vector<size_t> unexpanded;
-    for (size_t i = 0; i < ListPrimeUsed.size(); i++) {
-      is_expanded[i].resize(n_class, false);
-      for (size_t pos = 0; pos < n_class; pos++) {
-        if (!is_expanded[i][pos]) {
-          unexpanded.push_back(pos);
-        }
-      }
-      if (!unexpanded.empty()) {
-        i_work = i;
-        break;
-      }
-    }
+    size_t i_work = GenusFirstUnexpandedPrime(is_expanded, n_class, unexpanded);
     if (i_work == ListPrimeUsed.size()) {
       // every class expanded at every prime in play
       if (jump_due) {
@@ -1941,7 +1977,7 @@ GenusEnumeration(std::vector<MyMatrix<T>> const &ListSeed,
 
 // The method of an enumeration, read from the namelist. `prime` is the prime
 // of the out_prime strategy; 0 means "choose the smallest prime not dividing
-// det". With the Iterate and RandomWalk strategies the prime is ignored.
+// det". The other strategies ignore it.
 template <typename Tint> struct GenusSpec {
   Tint prime;
   NeighborStrategy strategy;
@@ -1996,7 +2032,7 @@ random_walk: every new class is first treated by random neighbors (the\n\
   RANDOM_WALK block), then the expansion of iterate";
     ListIntValues_doc["prime"] = "Default: 0\n\
 The prime of out_prime, 0 for the smallest prime not dividing det. Ignored\n\
-by iterate and random_walk";
+by the other strategies";
     ListIntValues_doc["jump_draws"] = "Default: 100\n\
 With two_plus_jumps, the number of random neighbors of a round of jumps\n\
 before the next jump prime comes in for full expansions";
@@ -2196,9 +2232,12 @@ void WriteGenusEnumerationResult(
        << (result.closed_in_random_walk ? "true" : "false") << ");\n";
     return;
   }
+#ifdef SANITY_CHECK_GENUS_ENUMERATION
   std::cerr << "GENUS: failed to find a matching entry for OutFormat="
-            << OutFormat << "\n";
+            << OutFormat << ", which ReadGenusEnumerationInput checks\n";
   throw TerminalException{1};
+#endif
+  __builtin_unreachable();
 }
 
 #endif  //  SRC_GENERA_GENUSENUMERATION_H_

@@ -5,7 +5,6 @@
 // clang-format off
 #include "SiegelSpecialValues.h"
 #include "MAT_MatrixInt.h"
-#include <cstdint>
 #include <set>
 #include <vector>
 // clang-format on
@@ -70,37 +69,27 @@ template <typename Tint>
 std::vector<EulerTerm<Tint>> GoodPrimeEulerTerms(int n, int m, Tint const &detS,
                                                  Tint const &detT) {
   std::vector<EulerTerm<Tint>> terms;
+  // the terms zeta(2 i) of |O(V_T)| run up to i_max, and for an even n the
+  // character of the discriminant of T comes first
+  int i_max;
   if (n % 2 == 0) {
     int r = n / 2;
     terms.push_back({r, FundamentalDiscriminant(SignedPower(r, detT)), 1});
-    if (m % 2 == 0) {
-      int rp = (n - m) / 2;
-      Tint DW =
-          FundamentalDiscriminant(SignedPower(rp, Tint(detS * detT)));
-      for (int i = rp; i < r; i++) {
-        terms.push_back({2 * i, Tint(1), 1});
-      }
-      terms.push_back({rp, DW, -1});
-    } else {
-      int rp = (n - m - 1) / 2;
-      for (int i = rp + 1; i < r; i++) {
-        terms.push_back({2 * i, Tint(1), 1});
-      }
-    }
-    return terms;
+    i_max = r - 1;
+  } else {
+    i_max = (n - 1) / 2;
   }
-  int r = (n - 1) / 2;
-  if (m % 2 == 1) {
+  if ((n - m) % 2 == 0) {
+    // W of even rank 2 rp, with the character of its discriminant
     int rp = (n - m) / 2;
-    Tint DW =
-        FundamentalDiscriminant(SignedPower(rp, Tint(detS * detT)));
-    for (int i = rp; i <= r; i++) {
+    Tint DW = FundamentalDiscriminant(SignedPower(rp, Tint(detS * detT)));
+    for (int i = rp; i <= i_max; i++) {
       terms.push_back({2 * i, Tint(1), 1});
     }
     terms.push_back({rp, DW, -1});
   } else {
     int rp = (n - m - 1) / 2;
-    for (int i = rp + 1; i <= r; i++) {
+    for (int i = rp + 1; i <= i_max; i++) {
       terms.push_back({2 * i, Tint(1), 1});
     }
   }
@@ -116,13 +105,7 @@ T EulerValueAtPrime(std::vector<EulerTerm<Tint>> const &terms, Tint const &p) {
     int chi = QuadraticCharacter(term.D, p);
     T ps = MyPow<T>(p_T, term.s);
     T factor = T(1) - T(chi) / ps;
-    if (term.e >= 0) {
-      val *= MyPow<T>(factor, term.e);
-    } else {
-      for (int i = 0; i < -term.e; i++) {
-        val /= factor;
-      }
-    }
+    val *= MyPowSigned<T>(factor, term.e);
   }
   return val;
 }
@@ -171,11 +154,13 @@ PiRadical<T> ArchimedeanFactor(int n, int m, Tint const &detS,
  */
 template <typename T, typename Tint>
 T GenericDensityPart(int n, int m, Tint const &detS, Tint const &detT) {
+#ifdef SANITY_CHECK_LOCAL_DENSITY
   if (n - m < 1) {
     std::cerr << "LDEN: GenericDensityPart needs n - m >= 1, got n=" << n
               << " m=" << m << "\n";
     throw TerminalException{1};
   }
+#endif
   std::vector<EulerTerm<Tint>> terms = GoodPrimeEulerTerms(n, m, detS, detT);
   PiRadical<T> val = ArchimedeanFactor<T, Tint>(n, m, detS, detT);
   for (auto const &term : terms) {

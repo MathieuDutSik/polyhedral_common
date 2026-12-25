@@ -49,7 +49,7 @@
  */
 
 //
-// Integers: Kronecker symbol, square-free parts, fundamental discriminants
+// The quadratic characters
 //
 
 // chi_D(a) for a fundamental discriminant D (D = 1: the trivial character),
@@ -63,8 +63,17 @@ int QuadraticCharacter(Tint const &D, Tint const &a) {
 }
 
 //
-// Bernoulli numbers
+// Factorials and Bernoulli numbers
 //
+
+// k! for k >= 0.
+template <typename T> T Factorial(int k) {
+  T fact(1);
+  for (int i = 2; i <= k; i++) {
+    fact *= T(i);
+  }
+  return fact;
+}
 
 // B_0, ..., B_kmax with B_1 = -1/2, from sum_{j=0}^{m} C(m+1, j) B_j = 0.
 template <typename T> std::vector<T> BernoulliNumbers(int kmax) {
@@ -213,11 +222,8 @@ template <typename T> PiRadical<T> GammaHalfInteger(int j) {
   }
 #endif
   if (j % 2 == 0) {
-    T fact(1);
-    for (int i = 2; i < j / 2; i++) {
-      fact *= T(i);
-    }
-    return PiRadicalRational<T>(fact);
+    // Gamma(j/2) = (j/2 - 1)!
+    return PiRadicalRational<T>(Factorial<T>(j / 2 - 1));
   }
   // Gamma(j/2) = (j-2)!! / 2^{(j-1)/2} * sqrt(pi)
   T dfact(1);
@@ -240,11 +246,7 @@ template <typename T> PiRadical<T> ZetaEvenValue(int k) {
   std::vector<T> B = BernoulliNumbers<T>(k);
   T q = B[k];
   q *= MyPow<T>(T(2), k);
-  T fact(1);
-  for (int i = 2; i <= k; i++) {
-    fact *= T(i);
-  }
-  q /= T(2) * fact;
+  q /= T(2) * Factorial<T>(k);
   if ((k / 2 + 1) % 2 == 1) {
     q = -q;
   }
@@ -274,15 +276,8 @@ PiRadical<T> LQuadraticValue(int k, Tint const &D) {
 #endif
   T f_T = UniversalScalarConversion<T, Tint>(T_abs(D));
   T q = GeneralizedBernoulli<T, Tint>(k, D) / T(2);
-  T fact(1);
-  for (int i = 2; i <= k; i++) {
-    fact *= T(i);
-  }
-  q /= fact;
-  for (int i = 0; i < k; i++) {
-    q *= T(2);
-    q /= f_T;
-  }
+  q /= Factorial<T>(k);
+  q *= MyPow<T>(T(2) / f_T, k);
   if ((1 + (k - delta) / 2) % 2 == 1) {
     q = -q;
   }

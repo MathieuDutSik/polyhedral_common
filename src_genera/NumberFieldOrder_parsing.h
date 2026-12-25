@@ -63,6 +63,12 @@ read_number_field_realified_ring(DescriptionTokenReader<Tint> &tr, std::ostream 
     throw TerminalException{1};
   }
   NumberFieldOrder<T, Tint> ord = *opt_ord;
+  std::optional<std::string> form_error =
+      NumberFieldOrderRealifiedRingError(ord, m, h);
+  if (form_error) {
+    std::cerr << "the ring NumberField: " << *form_error << "\n";
+    throw TerminalException{1};
+  }
   return {NumberFieldOrderRealifiedRing<T, Tint>(ord, m, h), ord};
 }
 

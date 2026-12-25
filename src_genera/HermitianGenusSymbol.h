@@ -100,7 +100,8 @@ MyVector<Tint> HermK0ElementIn(NumberFieldOrder<T, Tint> const &ord,
     return true;
   };
   std::optional<MyVector<Tint>> opt =
-      FirstSmallRowCombination(PrimeIdealFixedPart(ord, P), outside, 1000);
+      FirstSmallRowCombination(PrimeIdealFixedPart(ord, P), outside,
+                               PRIME_IDEAL_MAX_COMBINATION_SUM);
 #ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
   if (!opt) {
     std::cerr << "HERMSYM: no element of O_K0 separating the primes\n";
@@ -359,10 +360,8 @@ int HermLocalNormClass(NumberFieldOrder<T, Tint> const &ord,
 template <typename T, typename Tint>
 std::vector<MyVector<Tint>> HermLocalBasis(OrderLattice<T, Tint> const &L,
                                            Tint const &ell) {
-  std::vector<MyMatrix<T>> ListA;
-  for (auto const &Om : L.Omega) {
-    ListA.push_back(UniversalMatrixConversion<T, Tint>(Om));
-  }
+  std::vector<MyMatrix<T>> ListA =
+      UniversalStdVectorMatrixConversion<T, Tint>(L.Omega);
   int m = L.n() / L.ord->deg;
   std::vector<MyVector<Tint>> l_v;
   for (auto const &v : LocalModuleBasis(ListA, m, UniversalScalarConversion<T_small_prime, Tint>(ell))) {
@@ -385,34 +384,19 @@ ElemE<T> OrderLatticeDiscriminant(OrderLattice<T, Tint> const &L,
   NumberField<T> const &K = ord.field;
   std::vector<MyVector<Tint>> l_v = HermLocalBasis(L, ell);
   int m = static_cast<int>(l_v.size());
-  SmallGram<T> G(m, std::vector<ElemE<T>>(m));
+  FieldGram<T> G(m, K);
   for (int i = 0; i < m; i++) {
     for (int j = 0; j < m; j++) {
-      G[i][j] = ord.to_theta(L.form(l_v[i], l_v[j]));
+      G(i, j) = ord.to_theta(L.form(l_v[i], l_v[j]));
     }
   }
-  ElemE<T> det = EOne(K);
-  for (int c = 0; c < m; c++) {
-    int piv = -1;
-    for (int r = c; r < m; r++) {
-      if (!G[r][c].is_zero()) {
-        piv = r;
-        break;
-      }
-    }
-    if (piv != c) {
-      std::swap(G[piv], G[c]);
-      det = -det;
-    }
-    det = EMul(det, G[c][c], K);
-    ElemE<T> inv = EInv(G[c][c], K);
-    for (int r = c + 1; r < m; r++) {
-      ElemE<T> f = EMul(G[r][c], inv, K);
-      for (int k = c; k < m; k++) {
-        G[r][k] = G[r][k] - EMul(f, G[c][k], K);
-      }
-    }
+  ElemE<T> det = G.determinant(K);
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
+  if (det.is_zero()) {
+    std::cerr << "HERMSYM: the form is degenerate on the local basis\n";
+    throw TerminalException{1};
   }
+#endif
   if ((m * (m - 1) / 2) % 2 == 1) {
     det = -det;
   }
@@ -434,7 +418,7 @@ ElemE<T> OrderLatticeDiscriminant(OrderLattice<T, Tint> const &L,
   of an element of K on the basis e (a row vector) to them.
  */
 template <typename T> struct QuadDyadicLocalData {
-  KMat<T> H;
+  FieldGram<T> H;
   PrimeIdealLocal<T> P;
   DyadicSquareClasses<T> C;
   MyMatrix<T> e_to_local;
@@ -473,8 +457,8 @@ QuadDyadicPrimeDataOf(NumberFieldOrder<T, Tint> const &ord,
     MyVector<Tint> y = ZeroVector<Tint>(ord.deg);
     for (int k = g.degree(); k >= 0; k--) {
       y = ord.product(y, theta);
-      y(0) += UniversalScalarConversion<Tint, int64_t>(
-          static_cast<int64_t>(g.coeff(k)));
+      // a residue modulo 2
+      y(0) += Tint(static_cast<int>(g.coeff(k)));
     }
     if (PrimeIdealVal(ord, Pq, UniversalVectorConversion<T, Tint>(y)) == 0) {
       continue;
@@ -489,16 +473,15 @@ QuadDyadicPrimeDataOf(NumberFieldOrder<T, Tint> const &ord,
 #endif
     DyadicSquareClasses<T> C = MakeDyadicSquareClasses(P);
     // the rows theta^k on the basis e
-    MyMatrix<T> Pw(ord.deg, ord.deg);
+    MyMatrix<Tint> Pw(ord.deg, ord.deg);
     MyVector<Tint> pw = ZeroVector<Tint>(ord.deg);
     pw(0) = 1;
     for (int k = 0; k < ord.deg; k++) {
-      for (int a = 0; a < ord.deg; a++) {
-        Pw(k, a) = UniversalScalarConversion<T, Tint>(pw(a));
-      }
+      AssignMatrixRow(Pw, k, pw);
       pw = ord.product(pw, theta);
     }
-    return {lg.c, lg.f, lg.conj, std::move(P), std::move(C), Inverse(Pw)};
+    MyMatrix<T> e_to_local = Inverse(UniversalMatrixConversion<T, Tint>(Pw));
+    return {lg.c, lg.f, lg.conj, std::move(P), std::move(C), e_to_local};
   }
 #ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
   std::cerr << "HERMSYM: no factor modulo 2 of the local generator is in "
@@ -514,10 +497,8 @@ QuadDyadicLocalData<T> QuadDyadicLocalDataOfOrderLattice(
     std::vector<PrimeIdeal<Tint>> const &l_prime, size_t i_P) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
   MyMatrix<T> B = UniversalMatrixConversion<T, Tint>(L.G);
-  std::vector<MyMatrix<T>> Omega;
-  for (auto const &O : L.Omega) {
-    Omega.push_back(UniversalMatrixConversion<T, Tint>(O));
-  }
+  std::vector<MyMatrix<T>> Omega =
+      UniversalStdVectorMatrixConversion<T, Tint>(L.Omega);
   Tint two(2);
   PrimeIdeal<Tint> const &Pq = l_prime[i_P];
   QuadDyadicPrimeData<T> const *pd =
@@ -542,7 +523,7 @@ QuadDyadicLocalData<T> QuadDyadicLocalDataOfOrderLattice(
     }
   }
   LocalGenerator<T> lg{S, pd->f, pd->conj, pd->c};
-  KMat<T> H = LocalOKGram(B, lg, two);
+  FieldGram<T> H = LocalOKGram(B, lg, two);
   return {std::move(H), pd->P, pd->C, pd->e_to_local};
 }
 
@@ -573,14 +554,14 @@ LocalSymbol LocalSymbolOfOrderLattice(
   }
   std::vector<MyVector<Tint>> l_v = HermLocalBasis(L, P.ell);
   int m = static_cast<int>(l_v.size());
-  SmallGram<T> H(m, std::vector<ElemE<T>>(m));
+  FieldGram<T> H(m, K);
   for (int i = 0; i < m; i++) {
     for (int j = 0; j < m; j++) {
-      H[i][j] = ord.to_theta(L.form(l_v[i], l_v[j]));
+      H(i, j) = ord.to_theta(L.form(l_v[i], l_v[j]));
     }
   }
   auto val = [&](ElemE<T> const &x) -> int {
-    return x.is_zero() ? (1 << 28) : PrimeIdealVal(ord, P, ord.to_e(x));
+    return x.is_zero() ? VALUATION_OF_ZERO : PrimeIdealVal(ord, P, ord.to_e(x));
   };
   if (P.type == PrimeIdealType::Split) {
     /*
@@ -591,14 +572,15 @@ LocalSymbol LocalSymbolOfOrderLattice(
       of O_E at P, a discrete valuation ring: a Smith elimination with
       independent row and column operations, the pivot of least v_P.
      */
-    SmallGram<T> M = H;
+    FieldGram<T> M = H;
     std::map<int, int> count;
-    int sz = m;
-    while (sz > 0) {
-      int bi = 0, bj = 0, bv = 1 << 28;
-      for (int i = 0; i < sz; i++) {
-        for (int j = 0; j < sz; j++) {
-          int v = val(M[i][j]);
+    while (M.n > 0) {
+      size_t sz = M.n;
+      size_t bi = 0, bj = 0;
+      int bv = VALUATION_OF_ZERO;
+      for (size_t i = 0; i < sz; i++) {
+        for (size_t j = 0; j < sz; j++) {
+          int v = val(M(i, j));
           if (v < bv) {
             bv = v;
             bi = i;
@@ -606,37 +588,22 @@ LocalSymbol LocalSymbolOfOrderLattice(
           }
         }
       }
-      if (bv == (1 << 28)) {
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
+      if (bv == VALUATION_OF_ZERO) {
         std::cerr << "HERMSYM: the form is degenerate at a split prime\n";
         throw TerminalException{1};
       }
+#endif
       count[bv]++;
-      ElemE<T> inv = EInv(M[bi][bj], K);
+      ElemE<T> inv = EInv(M(bi, bj), K);
       // clear the column bj and the row bi, then remove them
-      for (int i = 0; i < sz; i++) {
-        if (i == bi || M[i][bj].is_zero()) {
+      for (size_t i = 0; i < sz; i++) {
+        if (i == bi || M(i, bj).is_zero()) {
           continue;
         }
-        ElemE<T> c = EMul(M[i][bj], inv, K);
-        for (int j = 0; j < sz; j++) {
-          M[i][j] = M[i][j] - EMul(c, M[bi][j], K);
-        }
+        M.subtract_row_multiple(i, bi, EMul(M(i, bj), inv, K), K, 0);
       }
-      SmallGram<T> M2;
-      for (int i = 0; i < sz; i++) {
-        if (i == bi) {
-          continue;
-        }
-        std::vector<ElemE<T>> row;
-        for (int j = 0; j < sz; j++) {
-          if (j != bj) {
-            row.push_back(M[i][j]);
-          }
-        }
-        M2.push_back(row);
-      }
-      M = M2;
-      sz--;
+      M = M.without_row_column(bi, bj);
     }
     LocalSymbol sym;
     for (auto const &[sv, r] : count) {
@@ -647,12 +614,23 @@ LocalSymbol LocalSymbolOfOrderLattice(
   std::vector<LocalJordanComponent<T>> comps = LocalJordanSplitVal<T>(
       H, K, val, P.ell == 2,
       trivial ? JordanForm::Quadratic : JordanForm::Hermitian, nullptr);
+  // the conjugation, on the coordinates on e
+  MyMatrix<T> Cj = UniversalMatrixConversion<T, Tint>(ord.conj).transpose();
+  // at a dyadic ramified prime, x -> e_a x on the coordinates on e
+  std::vector<MyMatrix<T>> l_mult_e;
+  if (dyadic_ram) {
+    for (int a = 0; a < K.deg; a++) {
+      MyVector<Tint> ea = ZeroVector<Tint>(K.deg);
+      ea(a) = 1;
+      l_mult_e.push_back(
+          UniversalMatrixConversion<T, Tint>(ord.mult_matrix(ea)).transpose());
+    }
+  }
   LocalSymbol sym;
   for (auto const &C : comps) {
     MyVector<T> det_e = ord.to_e(LocalComponentDet(C, K));
 #ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
-    if (UniversalMatrixConversion<T, Tint>(ord.conj).transpose() * det_e !=
-        det_e) {
+    if (Cj * det_e != det_e) {
       std::cerr << "HERMSYM: the determinant of a block is not in K_0\n";
       throw TerminalException{1};
     }
@@ -662,28 +640,25 @@ LocalSymbol LocalSymbolOfOrderLattice(
     if (dyadic_ram) {
       // the norm: the diagonal entries and the traces Tr_{E/K_0}(x O_E) of
       // the others (_get_normsuation_from_gram_matrix of Hecke.jl)
-      int nv = 1 << 28;
-      MyMatrix<T> Cj = UniversalMatrixConversion<T, Tint>(ord.conj).transpose();
+      int nv = VALUATION_OF_ZERO;
       for (auto const &G : C.pieces) {
-        int sz = static_cast<int>(G.size());
-        for (int i = 0; i < sz; i++) {
-          nv = std::min(nv, PrimeIdealVal(ord, P, ord.to_e(G[i][i])));
-          for (int j = i + 1; j < sz; j++) {
-            MyVector<T> x = ord.to_e(G[i][j]);
-            for (int a = 0; a < K.deg; a++) {
-              MyVector<Tint> ea = ZeroVector<Tint>(K.deg);
-              ea(a) = 1;
-              MyVector<T> xe = UniversalMatrixConversion<T, Tint>(
-                                   ord.mult_matrix(ea)).transpose() * x;
+        for (size_t i = 0; i < G.n; i++) {
+          nv = std::min(nv, PrimeIdealVal(ord, P, ord.to_e(G(i, i))));
+          for (size_t j = i + 1; j < G.n; j++) {
+            MyVector<T> x = ord.to_e(G(i, j));
+            for (auto const &Ma : l_mult_e) {
+              MyVector<T> xe = Ma * x;
               nv = std::min(nv, PrimeIdealVal(ord, P, MyVector<T>(xe + Cj * xe)));
             }
           }
         }
       }
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
       if (nv % 2 != 0) {
         std::cerr << "HERMSYM: the norm valuation is odd at a ramified prime\n";
         throw TerminalException{1};
       }
+#endif
       sym.norms.push_back(nv / 2);
     }
   }

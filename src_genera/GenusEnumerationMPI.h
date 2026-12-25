@@ -144,13 +144,25 @@ template <typename T> size_t GenusMPIHashMatrix(MyMatrix<T> const &M) {
   return std::hash<std::string>{}(str.str());
 }
 
+// Whether the distributed enumeration supports the method of spec, see the
+// top of the file.
+template <typename Tint>
+bool GenusMPISupportsSpec(GenusSpec<Tint> const &spec) {
+  GenusRecognition rec = spec.methods.recognition;
+  return (rec == GenusRecognition::Canonical ||
+          rec == GenusRecognition::Invariant) &&
+         (spec.strategy == NeighborStrategy::OutPrime ||
+          spec.strategy == NeighborStrategy::Iterate);
+}
+
 /*
   The distributed enumeration of the even genus of the seeds ListSeed, of
   mass TotalMass, from the classes of which the result keeps those owned by
-  this node; complete tells whether the mass closed, on every node.
+  this node; its field complete tells whether the mass closed, on every
+  node. The method of spec is one that GenusMPISupportsSpec accepts.
  */
 template <typename T, typename Tint, typename Tgroup>
-std::pair<GenusEnumerationResult<T, Tint, Tgroup>, bool>
+GenusEnumerationResult<T, Tint, Tgroup>
 GenusEnumerationMPI(boost::mpi::communicator &comm,
                     std::vector<MyMatrix<T>> const &ListSeed,
                     typename GenusEnumerationResult<T, Tint, Tgroup>::Tmass const
@@ -172,15 +184,13 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
   const int tag_final = 207;
   GenusMethods const &methods = spec.methods;
   bool by_canonical = methods.recognition == GenusRecognition::Canonical;
-  if (!by_canonical && methods.recognition != GenusRecognition::Invariant) {
-    std::cerr << "GENUS_MPI: the recognition must be canonical or invariant\n";
+#ifdef SANITY_CHECK_GENUS_ENUMERATION_MPI
+  if (!GenusMPISupportsSpec(spec)) {
+    std::cerr << "GENUS_MPI: the recognition must be canonical or invariant "
+                 "and the strategy out_prime or iterate\n";
     throw TerminalException{1};
   }
-  if (spec.strategy != NeighborStrategy::OutPrime &&
-      spec.strategy != NeighborStrategy::Iterate) {
-    std::cerr << "GENUS_MPI: the strategy must be out_prime or iterate\n";
-    throw TerminalException{1};
-  }
+#endif
   int n = ListSeed[0].rows();
   GenusEnumerationState<T, Tint, Tgroup> state(n, methods, TotalMass,
                                                spec.hecke, spec.order, os);
@@ -234,8 +244,8 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
   // remote expansion is added to the class (the local expansions add theirs
   // themselves, in expand_at).
   auto insert_entry = [&](Tentry const &e,
-                          bool add_contrib) -> std::pair<bool, size_t> {
-    std::pair<bool, size_t> pair =
+                          bool add_contrib) -> GenusInsertion {
+    GenusInsertion ins =
         by_canonical
             ? state.insert_canonical(e.Gram)
             : state.insert_with_bv(
@@ -248,10 +258,10 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
         state.hecke_in.resize(i + 1);
       }
       state.hecke_in[i].resize(state.ListGramWork.size(), Tmass(0));
-      state.hecke_in[i][pair.second] += e.contrib;
+      state.hecke_in[i][ins.index] += e.contrib;
     }
     // the new classes of the local expansions are counted by expand_at
-    if (add_contrib && pair.first && e.i_prime >= 0) {
+    if (add_contrib && ins.is_new && e.i_prime >= 0) {
       size_t i = static_cast<size_t>(e.i_prime);
       // the messages of different nodes are not ordered: an entry at a new
       // prime may come before the prime itself
@@ -260,7 +270,7 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
       }
       result.ListNewClassPerPrime[i]++;
     }
-    return pair;
+    return ins;
   };
   //
   // The coordinator (rank 0)
@@ -399,12 +409,11 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
   // The neighbors of the expansions: inserted here or sent to their owner.
   state.f_route = [&](MyMatrix<T> const &G, size_t pos, size_t i_prime,
                       size_t orbit_size)
-      -> std::optional<std::pair<bool, size_t>> {
+      -> std::optional<GenusInsertion> {
     Tmass order_mass =
         UniversalScalarConversion<Tmass, TintGroup>(result.ListAutOrder[pos]);
     Tentry e = make_entry(G, static_cast<int>(i_prime),
-                          UniversalScalarConversion<Tmass, uint64_t>(static_cast<uint64_t>(orbit_size)) /
-                              order_mass);
+                          GenusCountAs<Tmass>(orbit_size) / order_mass);
     int dest = owner(e);
     if (dest == i_rank) {
       return insert_entry(e, false);
@@ -490,24 +499,12 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
     }
     if (!state.stop_requested) {
       // the first prime in play with an unexpanded class of this node
-      size_t n_class = state.ListGramWork.size();
-      std::optional<std::pair<size_t, std::vector<size_t>>> work;
-      for (size_t i = 0; i < ListPrimeUsed.size() && !work; i++) {
-        is_expanded[i].resize(n_class, false);
-        std::vector<size_t> unexpanded;
-        for (size_t pos = 0; pos < n_class; pos++) {
-          if (!is_expanded[i][pos]) {
-            unexpanded.push_back(pos);
-          }
-        }
-        if (!unexpanded.empty()) {
-          work = std::make_pair(i, unexpanded);
-        }
-      }
-      if (work) {
-        size_t i = work->first;
+      std::vector<size_t> unexpanded;
+      size_t i = GenusFirstUnexpandedPrime(
+          is_expanded, state.ListGramWork.size(), unexpanded);
+      if (i < is_expanded.size()) {
         Tint p = ListPrimeUsed[i];
-        size_t pos = state.pick(work->second, p, i);
+        size_t pos = state.pick(unexpanded, p, i);
         is_expanded[i][pos] = true;
         state.expand_at(pos, p, i);
         continue;
@@ -528,7 +525,7 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
   bool complete = coord_complete;
   boost::mpi::broadcast(comm, complete, 0);
   result.complete = complete;
-  return {std::move(result), complete};
+  return std::move(result);
 }
 
 /*

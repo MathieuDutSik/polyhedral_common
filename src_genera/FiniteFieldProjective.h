@@ -10,6 +10,7 @@
 #include "MAT_MatrixModPrime.h"
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <vector>
 // clang-format on
 
@@ -147,6 +148,7 @@ inline size_t IndexOfProjectiveLine(ModVector const &v, T_small_prime p) {
   return index;
 }
 
+#ifdef SANITY_CHECK_GENUS_ENUMERATION
 // Kept only for the sanity check of the indexing, as an INDEPENDENT
 // enumeration of the same order (small cases only); the enumeration itself
 // never materializes the projective space.
@@ -169,13 +171,17 @@ inline std::vector<ModVector> EnumerateProjectiveLines(int n, T_small_prime p) {
   return ListLines;
 }
 
-#ifdef SANITY_CHECK_GENUS_ENUMERATION
+// The number of lines up to which CheckProjectiveLineIndexing compares with
+// the whole enumeration (a few megabytes of vectors); beyond it, roundtrips
+// on a sample of the indices.
+constexpr size_t PROJECTIVE_LINE_CHECK_EXHAUSTIVE_MAX = 100000;
+
 // The indexing against the independent enumeration: exhaustive when the
 // space is small, and for a large space the roundtrip index -> line ->
 // index on the block boundaries and on a stride through the range.
 inline void CheckProjectiveLineIndexing(int n, T_small_prime p) {
   size_t n_line = NumberProjectiveLines(n, p);
-  if (n_line <= 100000) {
+  if (n_line <= PROJECTIVE_LINE_CHECK_EXHAUSTIVE_MAX) {
     std::vector<ModVector> ListLines = EnumerateProjectiveLines(n, p);
     if (ListLines.size() != n_line) {
       std::cerr << "GENUS: NumberProjectiveLines disagrees with the "
@@ -390,27 +396,18 @@ struct ProjectiveLineCoder {
   points each) and the remaining coordinates in base q.
  */
 inline size_t NumberProjectivePointsFq(int m, uint64_t q) {
-  // the points are indexed by size_t: a count beyond it is refused, as in
-  // NumberProjectiveLines, rather than wrapped around
-  size_t const max_val = std::numeric_limits<size_t>::max();
-  size_t qs = static_cast<size_t>(q);
-  size_t tot = 0, pw = 1;
-  for (int i = 0; i < m; i++) {
-    if (tot > max_val - pw) {
-      std::cerr << "GENUS: |P^" << (m - 1) << "(F_" << q
-                << ")| overflows size_t\n";
-      throw TerminalException{1};
-    }
-    tot += pw;
-    if (i + 1 < m) {
-      if (pw > max_val / qs) {
-        std::cerr << "GENUS: " << q << "^" << (i + 1) << " overflows size_t\n";
-        throw TerminalException{1};
-      }
-      pw *= qs;
-    }
+  return NumberProjectiveLines(m, q);
+}
+
+// The index of the first point of the block of lead coordinate lead:
+// sum_{lead < i < m} q^{m-1-i}.
+inline size_t ProjectivePointBlockOffset(size_t q, int m, int lead) {
+  size_t offset = 0, pw = 1;
+  for (int i = m - 1; i > lead; i--) {
+    offset += pw;
+    pw *= q;
   }
-  return tot;
+  return offset;
 }
 
 inline std::vector<FqElt>
@@ -451,11 +448,7 @@ inline size_t IndexOfProjectivePointFq(FiniteField const &F, int m,
   for (int j = lead; j < m; j++) {
     x[j] = FqMul(F, x[j], inv);
   }
-  size_t offset = 0, pw = 1;
-  for (int i = m - 1; i > lead; i--) {
-    offset += pw;
-    pw *= q;
-  }
+  size_t offset = ProjectivePointBlockOffset(q, m, lead);
   size_t idx = 0;
   for (int j = lead + 1; j < m; j++) {
     idx = idx * q + static_cast<size_t>(FqEncode(F, x[j]));
@@ -507,11 +500,7 @@ inline size_t IndexOfProjectivePointCodes(FqTables const &tb, int m,
   for (int j = lead; j < m; j++) {
     x[j] = tb.mul[x[j] * tb.q + inv];
   }
-  size_t offset = 0, pw = 1;
-  for (int i = m - 1; i > lead; i--) {
-    offset += pw;
-    pw *= q;
-  }
+  size_t offset = ProjectivePointBlockOffset(q, m, lead);
   size_t idx = 0;
   for (int j = lead + 1; j < m; j++) {
     idx = idx * q + static_cast<size_t>(x[j]);

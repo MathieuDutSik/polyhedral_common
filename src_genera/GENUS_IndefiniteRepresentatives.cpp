@@ -3,6 +3,7 @@
 #include "NumberTheory.h"
 #include "GenusIndefinite.h"
 #include "Arithmetic_dispatch_types.h"
+#include <optional>
 #include <string>
 #include <vector>
 // clang-format on
@@ -32,8 +33,8 @@ void process(std::string const &GramFile, std::string const &OutFormat,
     std::cerr << "GENUS_IndefiniteRepresentatives: the form is degenerate\n";
     throw TerminalException{1};
   }
-  std::pair<int, int> sig = GenusIndefiniteSignature(G_T);
-  if (sig.first == 0 || sig.second == 0) {
+  GenusSignature sig = GenusIndefiniteSignature(G_T);
+  if (sig.n_plus == 0 || sig.n_minus == 0) {
     std::cerr << "GENUS_IndefiniteRepresentatives: the form is definite "
                  "(GENUS_Enumerate enumerates the definite genera)\n";
     throw TerminalException{1};
@@ -44,10 +45,17 @@ void process(std::string const &GramFile, std::string const &OutFormat,
     throw TerminalException{1};
   }
   MyMatrix<Tint> G = UniversalMatrixConversion<Tint, T>(G_T);
-  GenusIndefiniteResult<T, Tint> res =
+  std::optional<GenusIndefiniteResult<T, Tint>> opt =
       GenusIndefiniteRepresentatives<T, Tint>(G, std::cerr);
-  std::cerr << "GENUS_IndefiniteRepresentatives: signature (" << sig.first
-            << "," << sig.second << "), " << res.n_class << " classes\n";
+  if (!opt) {
+    std::cerr << "GENUS_IndefiniteRepresentatives: for some prime l, no "
+                 "l-neighbor was found among the "
+              << GENUS_INDEFINITE_MAX_LINES << " lines tried\n";
+    throw TerminalException{1};
+  }
+  GenusIndefiniteResult<T, Tint> const &res = *opt;
+  std::cerr << "GENUS_IndefiniteRepresentatives: signature (" << sig.n_plus
+            << "," << sig.n_minus << "), " << res.n_class << " classes\n";
   auto f = [&](std::ostream &os) -> void {
     if (OutFormat == "CPP") {
       os << res.l_gram.size() << "\n";
@@ -57,7 +65,7 @@ void process(std::string const &GramFile, std::string const &OutFormat,
       return;
     }
     os << "return rec(n_class:=" << res.n_class << ", signature:=["
-       << sig.first << "," << sig.second << "],\nListGram:=[";
+       << sig.n_plus << "," << sig.n_minus << "],\nListGram:=[";
     for (size_t i = 0; i < res.l_gram.size(); i++) {
       os << (i > 0 ? ",\n" : "");
       WriteMatrixGAP(os, res.l_gram[i]);

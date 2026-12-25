@@ -10,6 +10,7 @@
 #include "MassOrderLattice.h"
 #include "Arithmetic_dispatch_types.h"
 #include "Namelist.h"
+#include "parsing.h"
 #include <string>
 #include <vector>
 // clang-format on
@@ -19,10 +20,12 @@
   Hermitian lattices over a CM field, from its genus symbol
   (HermitianGenusSymbol.h), by HermitianEnumeration.h (the engine of the
   Z-lattices, GenusEnumeration.h, with the methods of the METHOD block).
-  The field is given
-  by the minimal polynomial of theta and the conjugate of theta; the mass
-  of the genus is given, and the enumeration is complete when the classes
-  found reach it.
+  The field is given by AbelianConductor and AbelianGenerators, or by the
+  minimal polynomial of theta and the conjugate of theta. The mass of the
+  genus is computed (MassOfOrderLattice of MassOrderLattice.h, checked
+  against TotalMass when that is given) or taken from TotalMass over a
+  field not given as abelian, and the enumeration is complete when the
+  classes found reach it.
  */
 
 namespace {
@@ -133,10 +136,15 @@ void process(FullNamelist const &eFull) {
   NumberField<T> K = opt_field->K;
   std::optional<AbelianField> opt_F = opt_field->opt_F;
   std::string symbol = BlockDATA.get_string("GenusSymbol");
+  if (symbol == "unset") {
+    std::cerr << "GENUS_HermitianEnumerate: GenusSymbol is required\n";
+    throw TerminalException{1};
+  }
   std::string str_mass = BlockDATA.get_string("TotalMass");
   std::optional<T> mass_input;
   if (str_mass != "unset") {
-    mass_input = ParseScalar<T>(str_mass);
+    mass_input = ParseCheckedScalar<T>(
+        str_mass, "GENUS_HermitianEnumerate: TotalMass");
   }
   std::optional<OrderEnumOptions<Tint>> opt_method =
       ReadOrderEnumOptions<Tint>(BlockMETHOD, error);
@@ -165,7 +173,7 @@ void process(FullNamelist const &eFull) {
   std::optional<T> mass = mass_input;
   if (opt_F || !mass_input) {
     OrderLattice<T, Tint> L0 = OrderLatticeOfBasis(ord, seed.ring, seed.basis);
-    OrderLatticeMass<T> om = MassOfOrderLattice<T, Tint, Tgroup>(
+    OrderLatticeMass<T> om = MassOfOrderLattice<T, Tint>(
         L0, opt_F, QuadLValueMethod::Mpfr, std::cerr);
     std::cerr << "GENUS_HermitianEnumerate: mass " << *om.mass << " ("
               << om.origin << ")\n";

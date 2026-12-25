@@ -6,6 +6,7 @@
 #include "HermitianLattice.h"
 #include "HermitianGenera.h"
 #include "Arithmetic_dispatch_types.h"
+#include "parsing.h"
 #include <fstream>
 #include <map>
 #include <set>
@@ -153,7 +154,9 @@ template <typename T, typename Tint> void PrintGeneraFile(std::string const &fil
     if (line.empty() || line[0] == '#' || !(ls >> d >> b >> N_s)) {
       continue;
     }
-    PrintGenera<T, Tint>(data, d, b, ParseScalar<Tint>(N_s));
+    PrintGenera<T, Tint>(
+        data, d, b,
+        ParseCheckedScalar<Tint>(N_s, "GENUS_HermitianPieces: N of " + file));
   }
 }
 
@@ -217,22 +220,26 @@ void PrintUsage() {
 template <typename T, typename Tint> int process(int argc, char *argv[]) {
   std::string mode = (argc > 1) ? argv[1] : "";
   if (mode == "compare" && argc == 6) {
-    ComparePieces<T, Tint>(argv[2], std::stoll(argv[3]), std::stoi(argv[4]),
-                           ParseScalar<Tint>(argv[5]));
+    ComparePieces<T, Tint>(argv[2], ParseCheckedScalar<int64_t>(argv[3], "d"),
+                           ParseCheckedScalar<int>(argv[4], "b"),
+                           ParseCheckedScalar<Tint>(argv[5], "N"));
     return 0;
   }
   if (mode == "invariants" && argc == 4) {
-    PrintInvariants<T, Tint>(argv[2], std::stoll(argv[3]));
+    PrintInvariants<T, Tint>(argv[2],
+                             ParseCheckedScalar<int64_t>(argv[3], "d"));
     return 0;
   }
   if (mode == "primes" && argc == 4) {
-    PrintPrimes<Tint>(std::stoll(argv[2]), ParseScalar<Tint>(argv[3]));
+    PrintPrimes<Tint>(ParseCheckedScalar<int64_t>(argv[2], "dmax"),
+                      ParseCheckedScalar<Tint>(argv[3], "lmax"));
     return 0;
   }
   if (mode == "genera" && argc == 5) {
     std::map<int64_t, CyclotomicGeneraData<T, Tint>> data;
-    PrintGenera<T, Tint>(data, std::stoll(argv[2]), std::stoi(argv[3]),
-                         ParseScalar<Tint>(argv[4]));
+    PrintGenera<T, Tint>(data, ParseCheckedScalar<int64_t>(argv[2], "d"),
+                         ParseCheckedScalar<int>(argv[3], "b"),
+                         ParseCheckedScalar<Tint>(argv[4], "N"));
     return 0;
   }
   if (mode == "genera" && argc == 3) {
@@ -241,6 +248,10 @@ template <typename T, typename Tint> int process(int argc, char *argv[]) {
   }
   if (argc == 3 && mode == "--jobs") {
     std::ifstream is(argv[2]);
+    if (!is) {
+      std::cerr << "GENUS_HermitianPieces: cannot open " << argv[2] << "\n";
+      throw TerminalException{1};
+    }
     std::string line;
     while (std::getline(is, line)) {
       std::istringstream ls(line);
@@ -251,13 +262,18 @@ template <typename T, typename Tint> int process(int argc, char *argv[]) {
           !(ls >> d >> b >> N_s >> E_s >> out)) {
         continue;
       }
-      WritePieces<T, Tint>(d, b, ParseScalar<Tint>(N_s), out);
+      WritePieces<T, Tint>(
+          d, b,
+          ParseCheckedScalar<Tint>(N_s, "GENUS_HermitianPieces: N of " +
+                                            std::string(argv[2])),
+          out);
     }
     return 1;
   }
   if (argc == 5) {
-    WritePieces<T, Tint>(std::stoll(argv[1]), std::stoi(argv[2]),
-                         ParseScalar<Tint>(argv[3]), argv[4]);
+    WritePieces<T, Tint>(ParseCheckedScalar<int64_t>(argv[1], "d"),
+                         ParseCheckedScalar<int>(argv[2], "b"),
+                         ParseCheckedScalar<Tint>(argv[3], "N"), argv[4]);
     return 1;
   }
   return -1;

@@ -24,6 +24,16 @@ inline AdeType ParseAdeType(std::string const &name) {
       next = name.size();
     }
     std::string comp = name.substr(pos, next - pos);
+    // a letter, then the rank in decimal digits (at most 4)
+    bool digits = comp.size() >= 2 && comp.size() <= 5;
+    for (size_t i = 1; digits && i < comp.size(); i++) {
+      digits = comp[i] >= '0' && comp[i] <= '9';
+    }
+    if (!digits) {
+      std::cerr << "ROOT: invalid ADE component " << comp << " in " << name
+                << "\n";
+      throw TerminalException{1};
+    }
     char letter = comp[0];
     int r = std::stoi(comp.substr(1));
     bool valid = (letter == 'A' && r >= 1) || (letter == 'D' && r >= 4) ||

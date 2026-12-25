@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "LocalJordanBlock.h"
+#include "ValuationOfZero.h"
 #include "ExceptionsFunc.h"
 #include <bit>
 #include <compare>
@@ -19,8 +20,6 @@
 # define SANITY_CHECK_LOCAL_SYMBOL
 #endif
 
-// The order of the quadratic defect of a square (and an infinite valuation).
-constexpr int QD_INF = 1 << 28;
 
 /*
   The square classes of K_P^* at a dyadic prime P (see the head of the
@@ -56,7 +55,7 @@ inline int DyadicHilbert(DyadicSquareClassData const &D, uint64_t x,
 /*
   The order of the quadratic defect of a unit class x (bit 0 not set):
   the least odd level with a bit, else 2 e for the bit of 1 + 4 delta, else
-  QD_INF (a square).
+  VALUATION_OF_ZERO (a square).
  */
 inline int DyadicUnitDefect(DyadicSquareClassData const &D, uint64_t x) {
 #ifdef SANITY_CHECK_LOCAL_SYMBOL
@@ -75,7 +74,7 @@ inline int DyadicUnitDefect(DyadicSquareClassData const &D, uint64_t x) {
   if ((x >> DyadicTraceBit(D.e, D.f)) & 1) {
     return 2 * D.e;
   }
-  return QD_INF;
+  return VALUATION_OF_ZERO;
 }
 
 /*
@@ -149,6 +148,14 @@ struct LocalSymbol {
     return res;
   }
   int rank() const { return TotalRank(blocks); }
+  // the valuation of the determinant, sum of scale * rank over the blocks
+  int det_valuation() const {
+    int res = 0;
+    for (auto const &b : blocks) {
+      res += b.scale * b.rank;
+    }
+    return res;
+  }
   auto operator<=>(LocalSymbol const &) const = default;
 };
 

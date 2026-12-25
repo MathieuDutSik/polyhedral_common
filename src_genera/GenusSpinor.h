@@ -5,7 +5,10 @@
 // clang-format off
 #include "Basic_random.h"
 #include "GenusSymbol.h"
+#include <algorithm>
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <optional>
 #include <random>
 #include <type_traits>
@@ -59,6 +62,16 @@
     https://www.sagemath.org. (automorphous_numbers of genus.py)
  */
 
+// x = p^v u with u prime to p, x != 0: returns v and puts u in x.
+template <typename Tint> int RemovePrimePower(Tint &x, Tint const &p) {
+  int v = 0;
+  while (ResInt(x, p) == 0) {
+    x = QuoInt(x, p);
+    v++;
+  }
+  return v;
+}
+
 // The vector space A: its coordinate primes, 2 first.
 template <typename Tint> struct SpinorSpace {
   std::vector<Tint> primes;
@@ -94,15 +107,8 @@ uint64_t SpinorSquareClassBits(SpinorSpace<Tint> const &A, Tint const &x,
 // at the other places.
 template <typename Tint>
 uint64_t SpinorDeltaAt(SpinorSpace<Tint> const &A, Tint r, Tint const &p) {
-  int v = 0;
-  while (ResInt(r, p) == 0) {
-    r /= p;
-    v++;
-  }
-  Tint pv(1);
-  for (int i = 0; i < v; i++) {
-    pv *= p;
-  }
+  int v = RemovePrimePower(r, p);
+  Tint pv = MyPow<Tint>(p, v);
   uint64_t bits = SpinorSquareClassBits(A, r, p);
   for (Tint const &q : A.primes) {
     if (q != p) {
@@ -195,11 +201,7 @@ std::vector<Tint> SpinorAutomorphousNumbers(GenusSymbol<Tint> const &s,
     // the square classes u p^v
     std::vector<Tint> res;
     for (auto x : automorphs) {
-      int v = 0;
-      while (ResInt(x, p) == 0) {
-        x /= p;
-        v++;
-      }
+      int v = RemovePrimePower(x, p);
       Tint sq = (jacobi_symbol(x, p) == -1) ? up : Tint(1);
       if (v % 2 == 1) {
         sq *= p;
@@ -217,7 +219,7 @@ std::vector<Tint> SpinorAutomorphousNumbers(GenusSymbol<Tint> const &s,
   while (i < n) {
     if (i + 1 < n && G(i, i + 1) != 0) {
       Tint q = UniversalScalarConversion<Tint, T>(G(i, i + 1));
-      for (long c : {1, 3, 5, 7}) {
+      for (int c : {1, 3, 5, 7}) {
         II.push_back(Tint(2 * c) * q);
       }
       i += 2;
@@ -250,12 +252,12 @@ std::vector<Tint> SpinorAutomorphousNumbers(GenusSymbol<Tint> const &s,
   for (auto const &c0 : s.sym2) {
     int dim = 0;
     for (auto const &c1 : s.sym2) {
-      if (c1[0] >= c0[0] && c1[0] - c0[0] < 4) {
-        dim += c1[1];
+      if (c1.scale >= c0.scale && c1.scale - c0.scale < 4) {
+        dim += c1.rank;
       }
     }
     if (dim >= 3) {
-      for (long c : {1, 3, 5, 7}) {
+      for (int c : {1, 3, 5, 7}) {
         automorphs.push_back(Tint(c));
       }
       break;
@@ -263,28 +265,16 @@ std::vector<Tint> SpinorAutomorphousNumbers(GenusSymbol<Tint> const &s,
   }
   // supplement (ii): the ratios of the diagonal entries, by valuation
   std::vector<Tint> Isorted = I;
-  auto val2 = [](Tint x) -> int {
-    int v = 0;
-    while (ResInt(x, Tint(2)) == 0) {
-      x /= Tint(2);
-      v++;
-    }
-    return v;
-  };
+  Tint two(2);
+  auto val2 = [&](Tint x) -> int { return RemovePrimePower(x, two); };
   std::stable_sort(Isorted.begin(), Isorted.end(),
                    [&](Tint const &a, Tint const &b) -> bool {
                      return val2(a) < val2(b);
                    });
   for (size_t a = 0; a < Isorted.size(); a++) {
     for (size_t b = 0; b < a; b++) {
-      int v = val2(Isorted[a]) - val2(Isorted[b]);
       Tint ua = Isorted[a], ub = Isorted[b];
-      while (ResInt(ua, Tint(2)) == 0) {
-        ua /= Tint(2);
-      }
-      while (ResInt(ub, Tint(2)) == 0) {
-        ub /= Tint(2);
-      }
+      int v = RemovePrimePower(ua, two) - RemovePrimePower(ub, two);
       // u = ua / ub mod 8
       // (ub is its own inverse modulo 8)
       Tint u = ResInt(Tint(ua * ub), Tint(8));
@@ -308,10 +298,7 @@ std::vector<Tint> SpinorAutomorphousNumbers(GenusSymbol<Tint> const &s,
   // the square classes u 2^v, u mod 8
   std::vector<Tint> res;
   for (auto x : automorphs) {
-    int v = val2(x);
-    for (int k = 0; k < v; k++) {
-      x /= Tint(2);
-    }
+    int v = RemovePrimePower(x, two);
     Tint sq = ResInt(x, Tint(8));
     if (v % 2 == 1) {
       sq *= Tint(2);
@@ -328,23 +315,28 @@ template <typename Tint> struct SpinorGenusData {
   SpinorSubspace kernel_proper;
   // with a representative: the improper kernel
   std::optional<SpinorSubspace> kernel_improper;
-  int n_proper() const { return 1 << (A.dim() - kernel_proper.rank()); }
-  std::optional<int> n_improper() const {
+  // |A / K| = 2^{dim A - rank K}, dim A <= 63 (GenusSpinorData)
+  size_t n_proper() const {
+    return size_t(1) << (A.dim() - kernel_proper.rank());
+  }
+  std::optional<size_t> n_improper() const {
     if (!kernel_improper) {
       return {};
     }
-    return 1 << (A.dim() - kernel_improper->rank());
+    return size_t(1) << (A.dim() - kernel_improper->rank());
   }
   // the kernel to use for the isometry classes: the improper one if known
   SpinorSubspace const &kernel() const {
     return kernel_improper ? *kernel_improper : kernel_proper;
   }
-  int n_spinor_genera() const { return 1 << (A.dim() - kernel().rank()); }
+  size_t n_spinor_genera() const {
+    return size_t(1) << (A.dim() - kernel().rank());
+  }
   // The number of connected components of the l-neighbour graph, l odd and
   // prime to d: |Q| / |<Delta(l)>|.
-  int neighbor_components(Tint const &l) const {
+  size_t neighbor_components(Tint const &l) const {
     uint64_t delta = SpinorDelta(A, l);
-    int n = n_spinor_genera();
+    size_t n = n_spinor_genera();
     return kernel().contains(delta) ? n : n / 2;
   }
 };
@@ -370,7 +362,8 @@ SpinorGenusData<Tint> GenusSpinorData(GenusSymbol<Tint> const &s,
     data.A.primes.push_back(kv.first);
   }
   if (data.A.dim() > 63) {
-    std::cerr << "GSPIN: too many primes in the determinant\n";
+    std::cerr << "GSPIN: more than 62 odd primes in the determinant, the "
+                 "spinor space does not fit in 64 bits: not done\n";
     throw TerminalException{1};
   }
   for (Tint const &p : data.A.primes) {
@@ -391,7 +384,7 @@ SpinorGenusData<Tint> GenusSpinorData(GenusSymbol<Tint> const &s,
   std::vector<int> norm_val;
   for (Tint const &p : data.A.primes) {
     if (p == 2) {
-      norm_val.push_back(s.sym2[0][0] + 1 - s.sym2[0][3]);
+      norm_val.push_back(s.sym2[0].scale + 1 - s.sym2[0].type);
     } else {
       norm_val.push_back(s.sym_odd.at(p)[0].scale);
     }
@@ -399,9 +392,15 @@ SpinorGenusData<Tint> GenusSpinorData(GenusSymbol<Tint> const &s,
   int n = G->rows();
   // Random vectors of the LLL-reduced G, with coordinates in [-B, B], B
   // growing with the number of draws: in small rank the vectors of small
-  // coordinates may all miss one of the valuations.
+  // coordinates may all miss one of the valuations. Such vectors exist, so
+  // the search ends; the bound on the draws is a safety net.
   std::mt19937_64 gen(1);
-  for (int iter = 0; iter < 1000000; iter++) {
+  for (int iter = 0;; iter++) {
+#ifdef SANITY_CHECK_GENUS_SPINOR
+    if (iter >= 1000000) {
+      break;
+    }
+#endif
     int B = 2 + iter / 1000;
     MyVector<T> x(n);
     for (int i = 0; i < n; i++) {
@@ -414,14 +413,8 @@ SpinorGenusData<Tint> GenusSpinorData(GenusSymbol<Tint> const &s,
     Tint q = UniversalScalarConversion<Tint, T>(qT);
     bool ok = true;
     for (size_t k = 0; k < data.A.primes.size(); k++) {
-      Tint const &p_T = data.A.primes[k];
       Tint y = q;
-      int v = 0;
-      while (ResInt(y, p_T) == 0) {
-        y /= p_T;
-        v++;
-      }
-      if (v != norm_val[k]) {
+      if (RemovePrimePower(y, data.A.primes[k]) != norm_val[k]) {
         ok = false;
         break;
       }

@@ -3,6 +3,7 @@
 #define SRC_GENERA_GROUPLATTICE_H_
 
 // clang-format off
+#include "ArithmeticFunctions.h"
 #include "CheckedArithmetic.h"
 #include "MatrixUtilities.h"
 #include "GenusEnumerationGroup.h"
@@ -63,14 +64,8 @@ std::vector<Tint> GroupLatticePrimes(GroupLattice<T> const &M) {
   for (auto const &g : M.gens) {
     ListP.push_back(g.transpose());
   }
-  size_t order = GroupElementsAndInverses(ListP).first.size();
-  std::vector<Tint> res;
-  if (order > 1) {
-    for (auto const &[q, e] : FactorsIntMap(Tint(static_cast<long>(order)))) {
-      res.push_back(q);
-    }
-  }
-  return res;
+  size_t order = GroupElementsAndInverses(ListP).elements.size();
+  return PrimeDivisors(UniversalScalarConversion<Tint, size_t>(order));
 }
 
 /*
@@ -165,17 +160,10 @@ std::vector<GroupLattice<T>> FlipNeighbors(GroupLattice<T> const &L,
   for (auto const &S : list_S) {
     ModMatrix U = LeftNullspaceModP(MyMatrix<T_residue>(S.basis.transpose()),
                                     p);
+    // the lifts of U and p L
     MyMatrix<T> Gen(U.rows() + n, n);
-    for (int i = 0; i < U.rows(); i++) {
-      for (int j = 0; j < n; j++) {
-        Gen(i, j) = UniversalScalarConversion<T, T_residue>(U(i, j));
-      }
-    }
-    for (int i = 0; i < n; i++) {
-      for (int j = 0; j < n; j++) {
-        Gen(U.rows() + i, j) = (i == j) ? p_T : T(0);
-      }
-    }
+    Gen.topRows(U.rows()) = UniversalMatrixConversion<T, T_residue>(U);
+    Gen.bottomRows(n) = p_T * IdentityMat<T>(n);
     res.push_back(GroupLatticeOfRows(L, Gen));
   }
   n_down = res.size();
@@ -187,18 +175,11 @@ std::vector<GroupLattice<T>> FlipNeighbors(GroupLattice<T> const &L,
   if (K.rows() > 0) {
     RowSpaceModP Kr = ComputeRowSpaceModP(K, p);
     for (auto const &W : IrreducibleSubmodulesOf(Kr, gens_row, p)) {
-      MyMatrix<T> Gen(W.basis.rows() + n, n);
-      for (int i = 0; i < W.basis.rows(); i++) {
-        for (int j = 0; j < n; j++) {
-          Gen(i, j) = UniversalScalarConversion<T, T_residue>(W.basis(i, j)) /
-                      p_T;
-        }
-      }
-      for (int i = 0; i < n; i++) {
-        for (int j = 0; j < n; j++) {
-          Gen(W.basis.rows() + i, j) = (i == j) ? T(1) : T(0);
-        }
-      }
+      // the lifts of W divided by p, and L
+      int w = W.basis.rows();
+      MyMatrix<T> Gen(w + n, n);
+      Gen.topRows(w) = UniversalMatrixConversion<T, T_residue>(W.basis) / p_T;
+      Gen.bottomRows(n) = IdentityMat<T>(n);
       GroupLattice<T> N = GroupLatticeOfRows(L, Gen);
       if (IsIntegralMatrix(N.gram)) {
         res.push_back(N);
@@ -220,6 +201,7 @@ GroupLattice<T> TensorWithLattice(GroupLattice<T> const &M,
   return res;
 }
 
+// The orthogonal sum of the G-lattices X and Y (the same generators of G).
 template <typename T>
 GroupLattice<T> DirectSumGroupLattice(GroupLattice<T> const &X,
                                       GroupLattice<T> const &Y) {

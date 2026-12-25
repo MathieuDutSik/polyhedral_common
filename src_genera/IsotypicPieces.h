@@ -4,14 +4,19 @@
 
 // clang-format off
 #include "MaximalLattices.h"
+#include "ValuationOfZero.h"
 #include "GenusSymbol.h"
-#include <limits>
+#include "MatrixUtilities.h"
 #include <map>
 #include <optional>
 #include <set>
 #include <utility>
 #include <vector>
 // clang-format on
+
+#ifdef DEBUG
+# define DEBUG_ISOTYPIC_PIECES
+#endif
 
 /*
   The isotypic pieces of a finite group G, abelian or not: the even
@@ -62,14 +67,20 @@ std::vector<Tint> StartKey(GenusSymbol<Tint> const &gs, Tint const &d,
     if (gp.count(p) == 0) {
       key.push_back(p);
       for (auto const &cc : comps) {
-        key.insert(key.end(), {Tint(cc.scale), Tint(cc.rank), Tint(cc.det)});
+        key.push_back(Tint(cc.scale));
+        key.push_back(Tint(cc.rank));
+        key.push_back(Tint(cc.det));
       }
     }
   }
   key.push_back(Tint(-1));
   if (gp.count(Tint(2)) == 0) {
     for (auto const &cc : gs.sym2) {
-      key.insert(key.end(), cc.begin(), cc.end());
+      key.push_back(Tint(cc.scale));
+      key.push_back(Tint(cc.rank));
+      key.push_back(Tint(cc.sign));
+      key.push_back(Tint(cc.type));
+      key.push_back(Tint(cc.oddity));
     }
   }
   key.push_back(Tint(-1));
@@ -78,10 +89,11 @@ std::vector<Tint> StartKey(GenusSymbol<Tint> const &gs, Tint const &d,
   for (Tint const &p : gp) {
     PadicClass<Tint> c =
         PadicFromRational<T, Tint>(UniversalScalarConversion<T, Tint>(d), p);
+    // the Legendre symbol of the unit part at an odd p
+    Tint unit_cls = (p == 2) ? c.unit : Tint(jacobi_symbol(c.unit, p));
     key.push_back(p);
     key.push_back(Tint(c.val % 2));
-    // the Legendre symbol of the unit part at an odd p
-    key.push_back((p == 2) ? c.unit : Tint(jacobi_symbol(c.unit, p)));
+    key.push_back(unit_cls);
     key.push_back(Tint(HasseInvariantDiagonal<T, Tint>(diag, p)));
   }
   return key;
@@ -120,32 +132,158 @@ std::optional<int> ConductorExponent(GroupLattice<T> const &M, Tint const &p) {
     ListP.push_back(g.transpose());
   }
   std::vector<MyMatrix<T>> elts =
-      GroupElementsAndInverses(ListP).first;
-  MyMatrix<T> Span(static_cast<int>(elts.size()), n * n);
-  for (size_t k = 0; k < elts.size(); k++) {
-    for (int i = 0; i < n; i++) {
-      for (int j = 0; j < n; j++) {
-        Span(static_cast<int>(k), i * n + j) = elts[k](i, j);
-      }
-    }
-  }
-  MyMatrix<T> B = GetZbasis(Span);
+      GroupElementsAndInverses(ListP).elements;
+  MyMatrix<T> B = GetZbasis(FlattenMatrices(elts));
   if (B.rows() != n * n) {
     return {};
   }
-  MyMatrix<T> Binv = Inverse(B);
-  Tint e(1);
-  for (int i = 0; i < n * n; i++) {
-    for (int j = 0; j < n * n; j++) {
-      e = LCMpair(e, UniversalScalarConversion<Tint, T>(GetDenominator(Binv(i, j))));
-    }
-  }
+  Tint e = UniversalScalarConversion<Tint, T>(MatrixDenominator(Inverse(B)));
   int a = 0;
   while (ResInt(e, p) == 0) {
     e /= p;
     a++;
   }
   return a;
+}
+
+// The largest valuation at p of the determinants of dets.
+template <typename T, typename Tint>
+int MaxValuationOfDets(std::vector<Tint> const &dets, Tint const &p) {
+  int h = 0;
+  for (auto const &D : dets) {
+    h = std::max(h, RationalValuation<T, Tint>(UniversalScalarConversion<T, Tint>(D), p));
+  }
+  return h;
+}
+
+/*
+  The determinants of X, outside the primes of G, of the pieces M (x) X of
+  c copies of determinant in dets: det(M (x) X) = det(M)^c det(X)^n with n
+  the rank of M, so the part of D prime to G divided by that of det(M)^c,
+  when it is an n-th power, gives its n-th root.
+ */
+template <typename T, typename Tint>
+std::set<Tint> PieceDetsOutside(GroupLattice<T> const &M, int c,
+                                std::vector<Tint> const &dets,
+                                std::vector<Tint> const &group_primes) {
+  int n = M.gram.rows();
+  auto out_part = [&](Tint x) -> Tint {
+    for (auto const &p : group_primes) {
+      while (ResInt(x, p) == 0) {
+        x /= p;
+      }
+    }
+    return x;
+  };
+  // M is integral: its determinant is an integer
+  Tint det_M_out =
+      out_part(UniversalScalarConversion<Tint, T>(DeterminantMat(M.gram)));
+  Tint M_part = MyPow<Tint>(det_M_out, c);
+  std::set<Tint> res;
+  for (auto const &D : dets) {
+    Tint D_out = out_part(D);
+    if (ResInt(D_out, M_part) != 0) {
+      continue;
+    }
+    Tint rest = D_out / M_part;
+    Tint root(1);
+    bool ok = true;
+    if (rest > 1) {
+      for (auto const &[q, e] : FactorsIntMap(rest)) {
+        if (static_cast<int>(e) % n != 0) {
+          ok = false;
+          break;
+        }
+        root *= MyPow<Tint>(q, static_cast<int>(e) / n);
+      }
+    }
+    if (ok) {
+      res.insert(root);
+    }
+  }
+  return res;
+}
+
+/*
+  The canonical form of a G-lattice L (its form scaled to be integral, as
+  the lattices of the searches have rational forms): the key, the Gram
+  matrix then the generators in the canonical basis, and L in that basis.
+ */
+template <typename T, typename Tint, typename Tgroup>
+std::pair<std::vector<MyMatrix<T>>, GroupLattice<T>>
+PieceCanonicalKey(GroupLattice<T> const &L, std::ostream &os) {
+  std::vector<MyMatrix<T>> ListP;
+  for (auto const &g : L.gens) {
+    ListP.push_back(g.transpose());
+  }
+  MyMatrix<T> A = MatrixDenominator(L.gram) * L.gram;
+  MyMatrix<Tint> B = PairCanonicalBasis<T, Tint, Tgroup>(
+      A, ListP, DefaultPairMethods().canonical, os);
+  GroupLattice<T> Lc =
+      GroupLatticeInBasis(L, UniversalMatrixConversion<T, Tint>(B));
+  std::vector<MyMatrix<T>> key{Lc.gram};
+  key.insert(key.end(), Lc.gens.begin(), Lc.gens.end());
+  return {std::move(key), std::move(Lc)};
+}
+
+/*
+  The steps down from the starts with the determinant cut (valuations at
+  the primes of G at most hi), one pair per class by the canonical form of
+  the form scaled to be integral; the even lattices of determinant in dets.
+ */
+template <typename T, typename Tint, typename Tgroup>
+std::vector<GroupLattice<T>>
+StepsDownWithCut(std::vector<GroupLattice<T>> const &starts,
+                 std::vector<Tint> const &dets,
+                 std::vector<Tint> const &group_primes,
+                 std::vector<int> const &hi, std::ostream &os) {
+  std::set<std::vector<MyMatrix<T>>> known;
+  std::vector<GroupLattice<T>> queue, res;
+  auto insert = [&](GroupLattice<T> const &L) -> void {
+    T det = DeterminantMat(L.gram);
+    for (size_t ip = 0; ip < group_primes.size(); ip++) {
+      if (RationalValuation<T, Tint>(det, group_primes[ip]) > hi[ip]) {
+        return;
+      }
+    }
+    auto [key, Lc] = PieceCanonicalKey<T, Tint, Tgroup>(L, os);
+    if (known.insert(key).second) {
+      queue.push_back(Lc);
+    }
+  };
+  for (auto const &N : starts) {
+    insert(N);
+  }
+#ifdef DEBUG_ISOTYPIC_PIECES
+  size_t n_start = queue.size();
+#endif
+  for (size_t pos = 0; pos < queue.size(); pos++) {
+    GroupLattice<T> L = queue[pos];
+    for (auto const &p : group_primes) {
+      T_small_prime p_s = UniversalScalarConversion<T_small_prime, Tint>(p);
+      size_t n_down = 0;
+      std::vector<GroupLattice<T>> neigh = FlipNeighbors(L, p_s, n_down, true, false);
+      for (size_t i = 0; i < n_down; i++) {
+        insert(neigh[i]);
+      }
+    }
+  }
+  for (auto const &L : queue) {
+    // the lattices of the steps have rational forms; an even integral one
+    // has an integer determinant
+    if (!IsEvenIntegralGram(L.gram)) {
+      continue;
+    }
+    Tint det_L = UniversalScalarConversion<Tint, T>(DeterminantMat(L.gram));
+    if (std::binary_search(dets.begin(), dets.end(), det_L)) {
+      res.push_back(L);
+    }
+  }
+#ifdef DEBUG_ISOTYPIC_PIECES
+  os << "ISOM_PIECES: " << n_start << " starts, " << queue.size()
+     << " lattices, " << res.size() << " pieces of admissible determinant\n";
+#endif
+  return res;
 }
 
 template <typename T, typename Tint, typename Tgroup>
@@ -164,7 +302,7 @@ IsotypicPiecesCertified(GroupLattice<T> const &M, int c,
       return {};
     }
     a.push_back(*opt);
-    int vc = std::numeric_limits<int>::max();
+    int vc = VALUATION_OF_ZERO;
     for (int i = 0; i < n; i++) {
       for (int j = 0; j < n; j++) {
         if (M.gram(i, j) != 0) {
@@ -174,83 +312,14 @@ IsotypicPiecesCertified(GroupLattice<T> const &M, int c,
     }
     v_cont.push_back(vc);
     v_detM.push_back(RationalValuation<T, Tint>(DeterminantMat(M.gram), p));
-    int h = 0, l = std::numeric_limits<int>::max();
+    int l = VALUATION_OF_ZERO;
     for (auto const &D : dets) {
-      int vD = RationalValuation<T, Tint>(UniversalScalarConversion<T, Tint>(D), p);
-      h = std::max(h, vD);
-      l = std::min(l, vD);
+      l = std::min(l, RationalValuation<T, Tint>(UniversalScalarConversion<T, Tint>(D), p));
     }
-    hi.push_back(h);
+    hi.push_back(MaxValuationOfDets<T, Tint>(dets, p));
     lo.push_back(l - 2 * a.back() * rank);
   }
-  // the determinants of X outside the primes of G
-  // M is integral: its determinant is an integer
-  Tint det_M = UniversalScalarConversion<Tint, T>(DeterminantMat(M.gram));
-  auto out_part = [&](Tint x) -> Tint {
-    for (auto const &p : group_primes) {
-      while (ResInt(x, p) == 0) {
-        x /= p;
-      }
-    }
-    return x;
-  };
-  Tint det_M_out = out_part(det_M);
-  std::set<Tint> dets_X_out;
-  for (auto const &D : dets) {
-    Tint D_out = out_part(D);
-    Tint M_part = MyPow<Tint>(det_M_out, c);
-    if (ResInt(D_out, M_part) != 0) {
-      continue;
-    }
-    Tint rest = D_out / M_part;
-    Tint root(1);
-    bool ok = true;
-    if (rest > 1) {
-      for (auto const &[q, e] : FactorsIntMap(rest)) {
-        if (static_cast<int>(e) % n != 0) {
-          ok = false;
-          break;
-        }
-        root *= MyPow<Tint>(q, static_cast<int>(e) / n);
-      }
-    }
-    if (ok) {
-      dets_X_out.insert(root);
-    }
-  }
-  LatticeMethodChoice choice = DefaultPairMethods().canonical;
-  std::set<std::vector<MyMatrix<T>>> known;
-  std::vector<GroupLattice<T>> queue, res;
-  auto insert = [&](GroupLattice<T> const &L) -> void {
-    T det = DeterminantMat(L.gram);
-    for (size_t ip = 0; ip < group_primes.size(); ip++) {
-      if (RationalValuation<T, Tint>(det, group_primes[ip]) > hi[ip]) {
-        return;
-      }
-    }
-    // the canonical form of the form scaled to be integral
-    T den(1);
-    for (int i = 0; i < L.gram.rows(); i++) {
-      for (int j = 0; j < L.gram.cols(); j++) {
-        den = LCMpair(den, GetDenominator(L.gram(i, j)));
-      }
-    }
-    std::vector<MyMatrix<T>> ListP;
-    for (auto const &g : L.gens) {
-      ListP.push_back(g.transpose());
-    }
-    MyMatrix<T> A = den * L.gram;
-    MyMatrix<Tint> B = PairCanonicalBasis<T, Tint, Tgroup>(A, ListP, choice, os);
-    GroupLattice<T> Lc =
-        GroupLatticeInBasis(L, UniversalMatrixConversion<T, Tint>(B));
-    std::vector<MyMatrix<T>> key{Lc.gram};
-    for (auto const &g : Lc.gens) {
-      key.push_back(g);
-    }
-    if (known.insert(key).second) {
-      queue.push_back(Lc);
-    }
-  };
+  std::set<Tint> dets_X_out = PieceDetsOutside<T, Tint>(M, c, dets, group_primes);
   // the starts: per prime of G, the scaling e and the valuation of det X
   std::vector<std::pair<Tint, Tint>> choices{{Tint(1), Tint(1)}};
   for (size_t ip = 0; ip < group_primes.size(); ip++) {
@@ -258,8 +327,12 @@ IsotypicPiecesCertified(GroupLattice<T> const &M, int c,
     std::vector<std::pair<Tint, Tint>> next;
     for (int e = 0; e <= 2 * a[ip] + v_cont[ip]; e++) {
       // v(det N) = c v(det M) + n v(det X) - rank e in [lo, hi]
-      for (int vx = 0; c * v_detM[ip] + n * vx - rank * e <= hi[ip]; vx++) {
-        if (c * v_detM[ip] + n * vx - rank * e < lo[ip]) {
+      for (int vx = 0;; vx++) {
+        int v_det_N = c * v_detM[ip] + n * vx - rank * e;
+        if (v_det_N > hi[ip]) {
+          break;
+        }
+        if (v_det_N < lo[ip]) {
           continue;
         }
         for (auto const &[sc, dx] : choices) {
@@ -269,7 +342,7 @@ IsotypicPiecesCertified(GroupLattice<T> const &M, int c,
     }
     choices = next;
   }
-  size_t n_X = 0;
+  std::vector<GroupLattice<T>> starts;
   for (auto const &d_out : dets_X_out) {
     for (auto const &[sc, dx] : choices) {
       for (bool even : {true, false}) {
@@ -277,37 +350,15 @@ IsotypicPiecesCertified(GroupLattice<T> const &M, int c,
           MyMatrix<T> X = GenusSymbolRepresentative<T, Tint>(gs, os);
           GroupLattice<T> N = TensorWithLattice(M, X);
           N.gram /= UniversalScalarConversion<T, Tint>(sc);
-          insert(N);
-          n_X++;
+          starts.push_back(N);
         }
       }
     }
   }
-  size_t n_start = queue.size();
-  for (size_t pos = 0; pos < queue.size(); pos++) {
-    GroupLattice<T> L = queue[pos];
-    for (auto const &p : group_primes) {
-      T_small_prime p_s = UniversalScalarConversion<T_small_prime, Tint>(p);
-      size_t n_down = 0;
-      std::vector<GroupLattice<T>> neigh = FlipNeighbors(L, p_s, n_down, true, false);
-      for (size_t i = 0; i < n_down; i++) {
-        insert(neigh[i]);
-      }
-    }
-  }
-  for (auto const &L : queue) {
-    if (!IsEvenIntegralGram(L.gram)) {
-      continue;
-    }
-    Tint det_L = UniversalScalarConversion<Tint, T>(DeterminantMat(L.gram));
-    if (std::binary_search(dets.begin(), dets.end(), det_L)) {
-      res.push_back(L);
-    }
-  }
-  os << "ISOM_PIECES: certified, " << n_X << " X, " << n_start << " starts, "
-     << queue.size() << " lattices, " << res.size()
-     << " pieces of admissible determinant\n";
-  return res;
+#ifdef DEBUG_ISOTYPIC_PIECES
+  os << "ISOM_PIECES: certified, " << starts.size() << " X\n";
+#endif
+  return StepsDownWithCut<T, Tint, Tgroup>(starts, dets, group_primes, hi, os);
 }
 
 /*
@@ -337,78 +388,6 @@ IsotypicPiecesCertified(GroupLattice<T> const &M, int c,
  */
 
 /*
-  The steps down from the starts with the determinant cut (valuations at
-  the primes of G at most hi), one pair per class by the canonical form of
-  the form scaled to be integral; the even lattices of determinant in dets.
- */
-template <typename T, typename Tint, typename Tgroup>
-std::vector<GroupLattice<T>>
-StepsDownWithCut(std::vector<GroupLattice<T>> const &starts,
-                 std::vector<Tint> const &dets,
-                 std::vector<Tint> const &group_primes,
-                 std::vector<int> const &hi, std::ostream &os) {
-  LatticeMethodChoice choice = DefaultPairMethods().canonical;
-  std::set<std::vector<MyMatrix<T>>> known;
-  std::vector<GroupLattice<T>> queue, res;
-  auto insert = [&](GroupLattice<T> const &L) -> void {
-    T det = DeterminantMat(L.gram);
-    for (size_t ip = 0; ip < group_primes.size(); ip++) {
-      if (RationalValuation<T, Tint>(det, group_primes[ip]) > hi[ip]) {
-        return;
-      }
-    }
-    T den(1);
-    for (int i = 0; i < L.gram.rows(); i++) {
-      for (int j = 0; j < L.gram.cols(); j++) {
-        den = LCMpair(den, GetDenominator(L.gram(i, j)));
-      }
-    }
-    std::vector<MyMatrix<T>> ListP;
-    for (auto const &g : L.gens) {
-      ListP.push_back(g.transpose());
-    }
-    MyMatrix<T> A = den * L.gram;
-    MyMatrix<Tint> B = PairCanonicalBasis<T, Tint, Tgroup>(A, ListP, choice, os);
-    GroupLattice<T> Lc =
-        GroupLatticeInBasis(L, UniversalMatrixConversion<T, Tint>(B));
-    std::vector<MyMatrix<T>> key{Lc.gram};
-    for (auto const &g : Lc.gens) {
-      key.push_back(g);
-    }
-    if (known.insert(key).second) {
-      queue.push_back(Lc);
-    }
-  };
-  for (auto const &N : starts) {
-    insert(N);
-  }
-  size_t n_start = queue.size();
-  for (size_t pos = 0; pos < queue.size(); pos++) {
-    GroupLattice<T> L = queue[pos];
-    for (auto const &p : group_primes) {
-      T_small_prime p_s = UniversalScalarConversion<T_small_prime, Tint>(p);
-      size_t n_down = 0;
-      std::vector<GroupLattice<T>> neigh = FlipNeighbors(L, p_s, n_down, true, false);
-      for (size_t i = 0; i < n_down; i++) {
-        insert(neigh[i]);
-      }
-    }
-  }
-  for (auto const &L : queue) {
-    if (!IsEvenIntegralGram(L.gram)) {
-      continue;
-    }
-    Tint det_L = UniversalScalarConversion<Tint, T>(DeterminantMat(L.gram));
-    if (std::binary_search(dets.begin(), dets.end(), det_L)) {
-      res.push_back(L);
-    }
-  }
-  os << "ISOM_PIECES: " << n_start << " starts, " << queue.size()
-     << " lattices, " << res.size() << " pieces of admissible determinant\n";
-  return res;
-}
-
-/*
   The twists of M: for a in the self-adjoint part S of End_G(M) (K when
   End_G(rho) = K is a totally real field, K^+ for a CM field, Q for a
   quaternion algebra with its canonical involution), M(a) is M with the
@@ -421,66 +400,6 @@ StepsDownWithCut(std::vector<GroupLattice<T>> const &starts,
   room for the norms asked for (up to the unit squares, a reduced a has a
   trace of the order of n N(a)^{1/n}).
  */
-// The totally positive a in the integral self-adjoint commutant with
-// Tr(a^2) <= bound2, as the twisted Gram matrices a^T A (one per form).
-template <typename T, typename Tint>
-std::vector<MyMatrix<T>> TwistedGrams(GroupLattice<T> const &M,
-                                      std::vector<MyMatrix<T>> const &S,
-                                      T const &bound2) {
-  int k = S.size();
-  MyMatrix<T> Q(k, k);
-  for (int i = 0; i < k; i++) {
-    for (int j = 0; j < k; j++) {
-      MyMatrix<T> P = S[i] * S[j];
-      T tr(0);
-      for (int u = 0; u < P.rows(); u++) {
-        tr += P(u, u);
-      }
-      Q(i, j) = tr;
-    }
-  }
-  MyMatrix<T> Qinv = Inverse(Q);
-  std::vector<int64_t> box(k);
-  for (int i = 0; i < k; i++) {
-    T r2 = bound2 * Qinv(i, i);
-    int64_t r = 0;
-    while (UniversalScalarConversion<T, int64_t>((r + 1) * (r + 1)) <= r2) {
-      r++;
-    }
-    box[i] = r;
-  }
-  std::set<MyMatrix<T>> seen;
-  std::vector<MyMatrix<T>> res;
-  std::vector<int64_t> v(k);
-  std::function<void(int)> rec = [&](int i) -> void {
-    if (i == k) {
-      MyMatrix<T> X = ZeroMatrix<T>(M.gram.rows(), M.gram.rows());
-      for (int u = 0; u < k; u++) {
-        X += UniversalScalarConversion<T, int64_t>(v[u]) * S[u];
-      }
-      T q(0);
-      MyMatrix<T> X2 = X * X;
-      for (int u = 0; u < X2.rows(); u++) {
-        q += X2(u, u);
-      }
-      if (q == 0 || q > bound2) {
-        return;
-      }
-      MyMatrix<T> Aa = X.transpose() * M.gram;
-      if (IsPositiveDefinite(Aa, std::cerr) && seen.insert(Aa).second) {
-        res.push_back(Aa);
-      }
-      return;
-    }
-    for (int64_t x = -box[i]; x <= box[i]; x++) {
-      v[i] = x;
-      rec(i + 1);
-    }
-  };
-  rec(0);
-  return res;
-}
-
 /*
   The pieces by the maximal orders (any Schur index, see the comment
   above): nullopt when a maximal order is beyond the bounds.
@@ -492,76 +411,60 @@ IsotypicPiecesMaximalOrder(GroupLattice<T> const &M, int c,
                            std::vector<Tint> const &group_primes,
                            std::ostream &os) {
   int n = M.gram.rows();
+  // when S is larger than Q (and the commutant not a field, else the
+  // twists are used), the M (x) X do not reach every rational class: no
+  // complete search
+  if (SelfAdjointCommutantBasis<T, Tint>(M).size() > 1) {
+    return {};
+  }
   std::vector<MaximalOrderData<T, Tint>> orders;
   std::vector<int> hi;
   for (auto const &p : group_primes) {
     // the maximal lattices are unique at p (MaximalLattices.h), or this
     // search is no proof
     if (!MaximalLatticesUniqueAt<T, Tint>(M, p)) {
+#ifdef DEBUG_ISOTYPIC_PIECES
       os << "ISOM_PIECES: maximal orders, the maximal lattices are not "
             "unique at p="
          << p << "\n";
+#endif
       return {};
     }
     std::optional<MaximalOrderData<T, Tint>> opt =
-        MaximalOrderAt<T, Tint>(M, p, 1000000);
+        MaximalOrderAt<T, Tint>(M, p, MAXIMAL_ORDER_MAX_COSETS);
     if (!opt) {
       return {};
     }
-    orders.push_back(*opt);
-    int h = 0;
-    for (auto const &D : dets) {
-      h = std::max(h, RationalValuation<T, Tint>(
-                          UniversalScalarConversion<T, Tint>(D), p));
-    }
-    hi.push_back(h);
+#ifdef DEBUG_ISOTYPIC_PIECES
     os << "ISOM_PIECES: maximal order at p=" << p << ", a=" << opt->a
        << ", dim " << opt->basis.size() << "\n";
+#endif
+    orders.push_back(*opt);
+    hi.push_back(MaxValuationOfDets<T, Tint>(dets, p));
   }
-  // the determinants of X outside the primes of G
-  auto out_part = [&](Tint x) -> Tint {
-    for (auto const &p : group_primes) {
-      while (ResInt(x, p) == 0) {
-        x /= p;
-      }
-    }
-    return x;
-  };
-  Tint det_M_out =
-      out_part(UniversalScalarConversion<Tint, T>(DeterminantMat(M.gram)));
-  std::set<Tint> dets_X_out;
-  for (auto const &D : dets) {
-    Tint D_out = out_part(D);
-    Tint M_part = MyPow<Tint>(det_M_out, c);
-    if (ResInt(D_out, M_part) != 0) {
-      continue;
-    }
-    Tint rest = D_out / M_part;
-    Tint root(1);
-    bool ok = true;
-    if (rest > 1) {
-      for (auto const &[q, e] : FactorsIntMap(rest)) {
-        if (static_cast<int>(e) % n != 0) {
-          ok = false;
-          break;
-        }
-        root *= MyPow<Tint>(q, static_cast<int>(e) / n);
-      }
-    }
-    if (ok) {
-      dets_X_out.insert(root);
-    }
-  }
-  // one X per local symbol outside the primes of G and rational class at
-  // them
+  std::set<Tint> dets_X_out = PieceDetsOutside<T, Tint>(M, c, dets, group_primes);
+  /*
+    One X per local symbol outside the primes of G and rational class at
+    them, with v_p(det X) = e_p <= max_e at each prime p of G. Every rational
+    class at p contains an integral lattice with v_p(det) <= 2: a maximal
+    integral Z_p-lattice has a Jordan decomposition with the scales 1 and p
+    only (x in a component of scale p^k, k >= 2, gives the integral
+    overlattice L + Z_p x / p), and its p-modular part p M has no x with
+    b_M(x, x) in p Z_p, x primitive (else again L + Z_p x / p is
+    integral): M is of rank at most 2 at an odd p (a form of rank 3 over
+    F_p is isotropic), at most 1 at p = 2 (a unimodular Z_2-lattice of
+    rank 2 has a primitive vector of even norm). Changing X at p only (a
+    lattice is given by its completions) keeps its symbols at the other
+    primes, and the start is moved up to the maximal lattices at p anyway.
+    So max_e = 2 would do; 3 is one more.
+   */
+  int const max_e = 3;
   std::vector<Tint> extra{Tint(1)};
   for (auto const &p : group_primes) {
     std::vector<Tint> next;
     for (auto const &x : extra) {
-      Tint pe(1);
-      for (int e = 0; e <= 3; e++) {
-        next.push_back(x * pe);
-        pe *= p;
+      for (int e = 0; e <= max_e; e++) {
+        next.push_back(x * MyPow<Tint>(p, e));
       }
     }
     extra = next;
@@ -569,45 +472,34 @@ IsotypicPiecesMaximalOrder(GroupLattice<T> const &M, int c,
   std::map<std::vector<Tint>, std::pair<Tint, GenusSymbol<Tint>>> starts_X;
   for (auto const &d_out : dets_X_out) {
     for (auto const &e : extra) {
+      Tint d_X = d_out * e;
       for (bool even : {true, false}) {
-        for (auto const &gs : EnumerateGenusSymbols<Tint>(c, d_out * e, even)) {
+        for (auto const &gs : EnumerateGenusSymbols<Tint>(c, d_X, even)) {
           // the local symbols outside the primes of G and the rational
-          // class at them (several when End_G(rho) is a field K != Q: a
-          // hermitian form <a> over K / K^+ depends on a modulo the local
-          // norms)
-          std::vector<Tint> key = StartKey<T, Tint>(gs, d_out * e,
-                                                       group_primes, os);
+          // class at them
+          std::vector<Tint> key = StartKey<T, Tint>(gs, d_X, group_primes, os);
           auto iter = starts_X.find(key);
-          if (iter == starts_X.end() || d_out * e < iter->second.first) {
-            starts_X[key] = {d_out * e, gs};
+          if (iter == starts_X.end() || d_X < iter->second.first) {
+            starts_X[key] = {d_X, gs};
           }
         }
       }
     }
   }
-  // the starts before the steps at the primes of G, with their layout: M
-  // (x) X (coordinates i c + k) or a direct sum of twists (u n + i)
-  std::vector<std::pair<GroupLattice<T>, bool>> before;
+  // the starts M (x) X (coordinates i c + k), moved up to the maximal
+  // lattices at the primes of G (UpToMaximalLattice)
+  std::vector<GroupLattice<T>> starts;
   for (auto const &[key, val] : starts_X) {
     MyMatrix<T> X = GenusSymbolRepresentative<T, Tint>(val.second, os);
-    before.push_back({TensorWithLattice(M, X), true});
-  }
-  // when S is larger than Q (and the commutant not a field, else the
-  // twists are used), the M (x) X do not reach every rational class: no
-  // complete search
-  if (SelfAdjointCommutantBasis<T, Tint>(M).size() > 1) {
-    return {};
-  }
-  std::vector<GroupLattice<T>> starts;
-  for (auto [L, tensor_layout] : before) {
-    // L is M (x) Z^c up to the form (UpToMaximalLattice)
+    GroupLattice<T> L = TensorWithLattice(M, X);
     for (size_t ip = 0; ip < group_primes.size(); ip++) {
-      L = UpToMaximalLattice<T, Tint>(L, orders[ip], group_primes[ip], n,
-                                      tensor_layout);
+      L = UpToMaximalLattice<T, Tint>(L, orders[ip], group_primes[ip], n, true);
     }
     starts.push_back(L);
   }
+#ifdef DEBUG_ISOTYPIC_PIECES
   os << "ISOM_PIECES: maximal orders, " << starts_X.size() << " X\n";
+#endif
   return StepsDownWithCut<T, Tint, Tgroup>(starts, dets, group_primes, hi, os);
 }
 
@@ -641,13 +533,38 @@ IsotypicPiecesMaximalOrder(GroupLattice<T> const &M, int c,
  */
 
 // gamma_R^R, the Hermite constants known exactly for R <= 8, and
-// Hermite's bound (4/3)^{R (R - 1) / 2} beyond.
-inline double HermiteConstantPower(int R) {
-  static const double known[9] = {1, 1, 4.0 / 3.0, 2, 4, 8, 64.0 / 3.0, 64, 256};
+// Hermite's bound (4/3)^{R (R - 1) / 2} beyond, as exact rationals.
+template <typename T> T HermiteConstantPower(int R) {
   if (R <= 8) {
-    return known[R];
+    static const int num[9] = {1, 1, 4, 2, 4, 8, 64, 64, 256};
+    static const int den[9] = {1, 1, 3, 1, 1, 1, 3, 1, 1};
+    return T(num[R]) / T(den[R]);
   }
-  return std::pow(4.0 / 3.0, R * (R - 1) / 2.0);
+  T four_thirds = T(4) / T(3);
+  return MyPow<T>(four_thirds, R * (R - 1) / 2);
+}
+
+// The least integer r >= 0 with r^k >= y, for a rational y >= 0 and k >= 1:
+// an upper bound of y^{1/k}, exact.
+template <typename T, typename Tint> Tint IntegerRootCeil(T const &y, int k) {
+  Tint yc = UniversalCeilScalarInteger<Tint, T>(y);
+  Tint lo(0), hi(1);
+  while (MyPow<Tint>(hi, k) < yc) {
+    hi *= 2;
+  }
+  // lo^k < yc <= hi^k, or yc <= 0
+  if (yc <= 0) {
+    return Tint(0);
+  }
+  while (hi - lo > 1) {
+    Tint mid = (lo + hi) / 2;
+    if (MyPow<Tint>(mid, k) >= yc) {
+      hi = mid;
+    } else {
+      lo = mid;
+    }
+  }
+  return hi;
 }
 
 template <typename T, typename Tint, typename Tgroup>
@@ -668,7 +585,9 @@ IsotypicPiecesTwisted(GroupLattice<T> const &M_in, int c,
     }
   }
   int d = static_cast<int>(C.size());
-  T nd = UniversalScalarConversion<T, int>(n / d);
+  // M is a K-vector space of dimension n / d
+  int n_over_d = n / d;
+  T nd(n_over_d);
   auto trace_form = [&](std::vector<MyMatrix<T>> const &B) -> MyMatrix<T> {
     return TraceGramMatrix(B, nd);
   };
@@ -683,69 +602,63 @@ IsotypicPiecesTwisted(GroupLattice<T> const &M_in, int c,
     return GroupLatticeOfRows(L, Gen);
   };
   // O_K (Round 2), then M' = O_K M
-  std::vector<MyMatrix<T>> OK = CommutativeMaximalOrder<T, Tint>(C, n);
+  std::vector<MyMatrix<T>> OK = CommutativeMaximalOrder<T, Tint>(C);
   GroupLattice<T> M = saturate(M_in, OK);
   // then M'' = Lambda'_p M' at the primes of G, with the a_p
   std::vector<Tint> gp = GroupLatticePrimes<T, Tint>(M_in);
   T s0(1);
-  std::vector<int> a_p, hi;
+  std::vector<int> hi;
+  // the maximal orders Lambda'_p, on M''
+  std::vector<MaximalOrderData<T, Tint>> orders;
   for (auto const &p : gp) {
     std::optional<MaximalOrderData<T, Tint>> opt =
-        MaximalOrderAt<T, Tint>(M, p, 100000000);
+        MaximalOrderAt<T, Tint>(M, p, MAXIMAL_ORDER_MAX_COSETS);
     if (!opt) {
       return {};
     }
     M = saturate(M, opt->basis);
-    a_p.push_back(opt->a);
-    T p_T = UniversalScalarConversion<T, Tint>(p);
-    for (int e = 0; e < 2 * opt->a; e++) {
-      s0 *= p_T;
-    }
-    int h = 0;
-    for (auto const &D : dets) {
-      h = std::max(h, RationalValuation<T, Tint>(
-                          UniversalScalarConversion<T, Tint>(D), p));
-    }
-    hi.push_back(h);
+    orders.push_back(*opt);
+    s0 *= MyPow<T>(UniversalScalarConversion<T, Tint>(p), 2 * opt->a);
+    hi.push_back(MaxValuationOfDets<T, Tint>(dets, p));
   }
   std::vector<MyMatrix<T>> S = SelfAdjointCommutantBasis<T, Tint>(M);
   MyMatrix<T> const &A = M.gram;
   MyMatrix<T> Ainv = Inverse(A);
-  double dK = UniversalScalarConversion<double, T>(
-      T_abs(DeterminantMat(trace_form(IntegralCommutantBasis<T, Tint>(M)))));
-  double log_detM =
-      std::log(UniversalScalarConversion<double, T>(DeterminantMat(A)));
-  double log_s0 = std::log(UniversalScalarConversion<double, T>(s0));
-  // the bounds along the induction, in logarithms: det(N) <= D, N =
-  // Lambda' P, then det of the complement <= det(N) det(x M'') s0^{2n}
-  double logD = 0;
+  T dK =
+      T_abs(DeterminantMat(trace_form(IntegralCommutantBasis<T, Tint>(M))));
+  T detM = DeterminantMat(A);
+  // the bounds along the induction, exact upper bounds (the roots rounded
+  // up): det(N) <= D, N = Lambda' P, then det of the complement <= det(N)
+  // det(x M'') s0^{2n}
+  T D_cur(0);
   for (auto const &dd : dets) {
-    logD =
-        std::max(logD, std::log(UniversalScalarConversion<double, Tint>(dd)));
+    D_cur = std::max(D_cur, UniversalScalarConversion<T, Tint>(dd));
   }
-  double bound_tr = 0;
-  double bound_det = 0;
+  T bound_tr(0), bound_det(0);
   for (int i = 0; i < c; i++) {
     int ci = c - i;
     int R = ci * d;
-    double log_detQX = (static_cast<double>(d) / n) *
-                       (logD + (static_cast<double>(ci) * n / d) * std::log(dK) -
-                        ci * log_detM);
-    double minQ =
-        std::exp((std::log(HermiteConstantPower(R)) + log_detQX) / R);
-    double tr = (static_cast<double>(n) / d) * minQ;
+    // det_Q(X) <= (D |d_K|^{ci n/d} / det(M'')^ci)^{d/n}
+    T base = D_cur * MyPow<T>(dK, ci * n_over_d) / MyPow<T>(detM, ci);
+    T detQX = UniversalScalarConversion<T, Tint>(
+        IntegerRootCeil<T, Tint>(MyPow<T>(base, d), n));
+    // min Q <= (gamma_R^R det_Q(X))^{1/R}, Tr(phi) = (n / d) Q(x)
+    T minQ = UniversalScalarConversion<T, Tint>(
+        IntegerRootCeil<T, Tint>(HermiteConstantPower<T>(R) * detQX, R));
+    T tr = nd * minQ;
     bound_tr = std::max(bound_tr, tr);
-    double log_det_x = log_detM + n * std::log(tr / n);
-    bound_det = std::max(bound_det, std::exp(log_det_x));
-    logD += log_det_x + 2 * n * log_s0;
+    T det_x = detM * MyPow<T>(tr / T(n), n);
+    bound_det = std::max(bound_det, det_x);
+    D_cur *= det_x * MyPow<T>(s0, 2 * n);
   }
+#ifdef DEBUG_ISOTYPIC_PIECES
   os << "ISOM_PIECES: twists, [K:Q] = " << d << ", |d_K| = " << dK
      << ", trace bound " << bound_tr << "\n";
-  T Btr = UniversalScalarConversion<T, int64_t>(
-      static_cast<int64_t>(std::ceil(bound_tr * (1 + 1e-9))) + 1);
+#endif
+  T Btr = UniversalScalarConversion<T, Tint>(
+      UniversalCeilScalarInteger<Tint, T>(bound_tr));
   T bound2 = Btr * Btr;
-  T det_max = UniversalScalarConversion<T, int64_t>(
-      static_cast<int64_t>(std::min(bound_det * (1 + 1e-9) + 1, 9e18)));
+  T const &det_max = bound_det;
   // the Gram matrices A phi, phi in S, of x(M'') in N: in (1/s0) Z
   std::vector<MyMatrix<T>> gramsS;
   for (auto const &Si : S) {
@@ -760,100 +673,62 @@ IsotypicPiecesTwisted(GroupLattice<T> const &M_in, int c,
   MyMatrix<T> Q(k, k);
   for (int a = 0; a < k; a++) {
     for (int b = 0; b < k; b++) {
-      MyMatrix<T> P = Ainv * GB[a] * Ainv * GB[b];
-      T tr(0);
-      for (int u = 0; u < n; u++) {
-        tr += P(u, u);
-      }
-      Q(a, b) = tr;
+      Q(a, b) = TraceOfProduct(MyMatrix<T>(Ainv * GB[a]),
+                               MyMatrix<T>(Ainv * GB[b]));
     }
   }
   MyMatrix<T> Qinv = Inverse(Q);
-  std::vector<int64_t> box(k);
+  // the box of the coordinates: |v_a| <= sqrt(bound2 Qinv(a, a))
+  std::vector<Tint> box(k);
   for (int a = 0; a < k; a++) {
-    T r2 = bound2 * Qinv(a, a);
-    int64_t r = 0;
-    while (UniversalScalarConversion<T, int64_t>((r + 1) * (r + 1)) <= r2) {
-      r++;
-    }
-    box[a] = r;
+    box[a] = IntegerSquareRoot(
+        UniversalFloorScalarInteger<Tint, T>(bound2 * Qinv(a, a)));
   }
-  LatticeMethodChoice choice = DefaultPairMethods().canonical;
-  // the canonical form of the form scaled to be integral
-  auto key_of = [&](GroupLattice<T> const &L)
-      -> std::pair<std::vector<MyMatrix<T>>, GroupLattice<T>> {
-    T den(1);
-    for (int i = 0; i < L.gram.rows(); i++) {
-      for (int j = 0; j < L.gram.cols(); j++) {
-        den = LCMpair(den, GetDenominator(L.gram(i, j)));
-      }
-    }
-    std::vector<MyMatrix<T>> LP;
-    for (auto const &g : L.gens) {
-      LP.push_back(g.transpose());
-    }
-    MyMatrix<T> As = den * L.gram;
-    MyMatrix<Tint> B = PairCanonicalBasis<T, Tint, Tgroup>(As, LP, choice, os);
-    GroupLattice<T> Lc =
-        GroupLatticeInBasis(L, UniversalMatrixConversion<T, Tint>(B));
-    std::vector<MyMatrix<T>> key{Lc.gram};
-    for (auto const &g : Lc.gens) {
-      key.push_back(g);
-    }
-    return {std::move(key), std::move(Lc)};
-  };
   std::set<std::vector<MyMatrix<T>>> seen_tw;
   std::vector<GroupLattice<T>> twists;
-  std::vector<int64_t> v(k);
+  std::vector<Tint> v(k);
   std::function<void(int)> rec = [&](int i) -> void {
     if (i == k) {
       MyMatrix<T> G = ZeroMatrix<T>(n, n);
       for (int u = 0; u < k; u++) {
-        G += UniversalScalarConversion<T, int64_t>(v[u]) * GB[u];
+        G += UniversalScalarConversion<T, Tint>(v[u]) * GB[u];
       }
       MyMatrix<T> phi = Ainv * G;
-      MyMatrix<T> phi2 = phi * phi;
-      T tr(0), tr2(0);
-      for (int u = 0; u < n; u++) {
-        tr += phi(u, u);
-        tr2 += phi2(u, u);
-      }
+      T tr = phi.trace();
+      T tr2 = TraceOfProduct(phi, phi);
       if (tr <= 0 || tr > Btr || tr2 > bound2) {
         return;
       }
       T detG = DeterminantMat(G);
-      if (detG <= 0 || detG > det_max || !IsPositiveDefinite(G, std::cerr)) {
+      if (detG <= 0 || detG > det_max || !IsPositiveDefinite(G, os)) {
         return;
       }
-      auto [key, Lc] = key_of(GroupLattice<T>{G, M.gens});
+      auto [key, Lc] = PieceCanonicalKey<T, Tint, Tgroup>(GroupLattice<T>{G, M.gens}, os);
       if (seen_tw.insert(key).second) {
         twists.push_back(Lc);
       }
       return;
     }
-    for (int64_t x = -box[i]; x <= box[i]; x++) {
+    for (Tint x = -box[i]; x <= box[i]; x++) {
       v[i] = x;
       rec(i + 1);
     }
   };
   rec(0);
+#ifdef DEBUG_ISOTYPIC_PIECES
   os << "ISOM_PIECES: twists, trace bound " << Btr << ", " << twists.size()
      << " twists\n";
+#endif
   // the starts: the sums of c twists; at each prime of G up to a maximal
   // p^{-2a}-integral Lambda'_p-lattice
   std::set<std::vector<MyMatrix<T>>> known;
   std::vector<GroupLattice<T>> queue;
   auto insert = [&](GroupLattice<T> const &L) -> void {
-    auto [key, Lc] = key_of(L);
+    auto [key, Lc] = PieceCanonicalKey<T, Tint, Tgroup>(L, os);
     if (known.insert(key).second) {
       queue.push_back(Lc);
     }
   };
-  // the maximal orders Lambda'_p, on M''
-  std::vector<MaximalOrderData<T, Tint>> orders;
-  for (auto const &p : gp) {
-    orders.push_back(*MaximalOrderAt<T, Tint>(M, p, 100000000));
-  }
   // up to the maximal lattices at the primes of G where they are unique;
   // at the others (bad primes, MaximalLattices.h) the pieces are reached
   // by all the steps up from the sums of twists, as at the primes outside
@@ -861,10 +736,12 @@ IsotypicPiecesTwisted(GroupLattice<T> const &M_in, int c,
   std::vector<bool> unique_at;
   for (auto const &p : gp) {
     unique_at.push_back(MaximalLatticesUniqueAt<T, Tint>(M, p));
+#ifdef DEBUG_ISOTYPIC_PIECES
     if (!unique_at.back()) {
       os << "ISOM_PIECES: twists, the maximal lattices are not unique at p="
          << p << ", all the steps up there\n";
     }
+#endif
   }
   auto up_to_maximal = [&](GroupLattice<T> L) -> GroupLattice<T> {
     for (size_t ip = 0; ip < gp.size(); ip++) {
@@ -892,7 +769,9 @@ IsotypicPiecesTwisted(GroupLattice<T> const &M_in, int c,
   if (!twists.empty()) {
     rec2(0, 0);
   }
+#ifdef DEBUG_ISOTYPIC_PIECES
   size_t n_start = queue.size();
+#endif
   // the integral overlattices at the primes outside G and at the primes of
   // G where the maximal lattices are not unique
   std::set<Tint> gp_set;
@@ -908,12 +787,7 @@ IsotypicPiecesTwisted(GroupLattice<T> const &M_in, int c,
     if (num <= 1) {
       continue;
     }
-    T den(1);
-    for (int i = 0; i < L.gram.rows(); i++) {
-      for (int j = 0; j < L.gram.cols(); j++) {
-        den = LCMpair(den, GetDenominator(L.gram(i, j)));
-      }
-    }
+    T den = MatrixDenominator(L.gram);
     for (auto const &[q, e] : FactorsIntMap(num)) {
       if (e < 2 || gp_set.count(q) > 0) {
         continue;
@@ -928,8 +802,10 @@ IsotypicPiecesTwisted(GroupLattice<T> const &M_in, int c,
       }
     }
   }
+#ifdef DEBUG_ISOTYPIC_PIECES
   os << "ISOM_PIECES: twists, " << n_start << " starts, " << queue.size()
      << " lattices before the steps down\n";
+#endif
   return StepsDownWithCut<T, Tint, Tgroup>(queue, dets, gp, hi, os);
 }
 

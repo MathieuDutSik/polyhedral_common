@@ -66,7 +66,7 @@ std::optional<T> UnitaryInnerFormMass(MyMatrix<T> const &B,
   AbelianField FKp = MakeAbelianRealField(FK.n, FK.H);
   int c = static_cast<int>(AbelianFieldDegree(FKp));
   int dim_u = n * n * c;
-  std::vector<MyMatrix<T>> O0 = QuatIntegralPoints<T, Tint>(gens, k);
+  std::vector<MyMatrix<T>> O0 = MatrixSpanIntegralPoints(gens, k);
   std::vector<MyMatrix<T>> u = IntegralCommutant<T, Tint>(O0, B.rows(), B);
 #ifdef SANITY_CHECK_UNITARY_INNER_FORM_MASS
   if (static_cast<int>(u.size()) != dim_u) {
@@ -77,25 +77,10 @@ std::optional<T> UnitaryInnerFormMass(MyMatrix<T> const &B,
 #endif
   T disc_u = TraceGramDeterminant(u);
   std::vector<MyMatrix<T>> Lam = IntegralCommutant<T, Tint>(O0, B.rows());
-  std::vector<MyMatrix<T>> Forms;
-  {
-    std::vector<MyMatrix<T>> L;
-    for (auto const &w : O0) {
-      L.push_back(MyMatrix<T>(w.transpose() * B));
-    }
-    Forms = QuatIntegralPoints<T, Tint>(L, k);
-  }
-  // the discriminants of K and K^+, products of the conductors
-  auto disc_of = [&](AbelianField const &F) -> T {
-    DirichletGroup Gd = ComputeDirichletGroup(F.n);
-    T d(1);
-    for (auto const &t : FieldCharacters(Gd, F.H, false)) {
-      d *= UniversalScalarConversion<T, int64_t>(PrimitiveCharacter(Gd, t).first);
-    }
-    return d;
-  };
-  T dK = disc_of(FK);
-  T dKp = disc_of(FKp);
+  std::vector<MyMatrix<T>> Forms = QuatIntegralForms(B, O0);
+  // the discriminants of K and K^+
+  T dK = AbelianFieldDiscriminant<T>(FK);
+  T dKp = AbelianFieldDiscriminant<T>(FKp);
   // the bad primes
   std::set<Tint> primes{Tint(2)};
   for (T const &x : {DeterminantMat(B), disc_u, dK}) {
@@ -111,14 +96,16 @@ std::optional<T> UnitaryInnerFormMass(MyMatrix<T> const &B,
   }
   // the generic volume prod_{v | p} prod_i (1 - chi(v)^i q_v^{-i})
   auto g_factor = [&](Tint const &p) -> T {
-    auto [eK, fK, gK] = AbelianPrimeDecomposition(FK.n, FK.H, p);
-    auto [ep, fp, gp] = AbelianPrimeDecomposition(FKp.n, FKp.H, p);
+    PrimeDecompositionData dK_p = AbelianFieldPrimeDecomposition(FK, p);
+    PrimeDecompositionData dKp_p = AbelianFieldPrimeDecomposition(FKp, p);
+    int fp = dKp_p.f;
+    int gp = dKp_p.g;
     int chi = 0;
-    if (gK == 2 * gp) {
+    if (dK_p.g == 2 * gp) {
       chi = 1;
-    } else if (fK == 2 * fp) {
+    } else if (dK_p.f == 2 * fp) {
       chi = -1;
-    } else if (eK == 2 * ep) {
+    } else if (dK_p.e == 2 * dKp_p.e) {
       chi = 0;
     }
 #ifdef SANITY_CHECK_UNITARY_INNER_FORM_MASS
@@ -136,7 +123,7 @@ std::optional<T> UnitaryInnerFormMass(MyMatrix<T> const &B,
       for (int i = 1; i <= n; i++) {
         qi *= q;
         int ci = (i % 2 == 0) ? 1 : chi;
-        res *= T(1) - UniversalScalarConversion<T, int64_t>(ci) / qi;
+        res *= T(1) - T(ci) / qi;
       }
     }
     return res;
@@ -144,7 +131,7 @@ std::optional<T> UnitaryInnerFormMass(MyMatrix<T> const &B,
   std::vector<TamagawaLocalData<T, Tint>> loc;
   for (Tint const &p : primes) {
     int cc = (p == 2) ? 2 : 1;
-    std::optional<std::pair<Tint, Tint>> o = QuatLocalImageOrders<T, Tint>(
+    std::optional<QuatImageOrders<Tint>> o = QuatLocalImageOrders<T, Tint>(
         B, O0, Lam, Forms, p, cc, bounds.image, os);
     if (!o) {
       return {};
@@ -152,11 +139,11 @@ std::optional<T> UnitaryInnerFormMass(MyMatrix<T> const &B,
     TamagawaLocalData<T, Tint> ld;
     ld.p = p;
     ld.c = cc;
-    ld.n_over_idx = UniversalScalarConversion<T, Tint>(o->first);
+    ld.n_over_idx = UniversalScalarConversion<T, Tint>(o->mod_pc);
     ld.v_disc_u = rational_prime_valuation(disc_u, p);
     ld.g_p = g_factor(p);
 #ifdef DEBUG_UNITARY_INNER_FORM_MASS
-    os << "UNIT_MASS: n=" << n << " p=" << p << " |U(X_p) mod p^c|=" << o->first
+    os << "UNIT_MASS: n=" << n << " p=" << p << " |U(X_p) mod p^c|=" << o->mod_pc
        << " v(disc u)=" << ld.v_disc_u << " g_p=" << ld.g_p << "\n";
 #endif
     loc.push_back(ld);
@@ -164,36 +151,21 @@ std::optional<T> UnitaryInnerFormMass(MyMatrix<T> const &B,
   // the L-values over pi^.., squared: L(1, chi)^2 / pi^{2c} =
   // L(0, chi)^2 d_{K^+} / d_K, zeta_{K^+}(2)^2 / pi^{4c} = 4^c zeta(-1)^2 /
   // d_{K^+}^3
-  T L0 = StandardHermitianMassAbelian<T>(FK, 1);
-  for (int i = 0; i < c - 1; i++) {
-    L0 *= T(2);
-  }
+  T L0 = StandardHermitianMassAbelian<T>(FK, 1) * MyPow<T>(T(2), c - 1);
   T Lsq = L0 * L0 * dKp / dK;
   if (n >= 2) {
     T z = T_abs(DedekindZetaAbelian<T>(FKp, 2));
-    T z2 = z * z / (dKp * dKp * dKp);
-    for (int i = 0; i < c; i++) {
-      z2 *= T(4);
-    }
+    T z2 = z * z / (dKp * dKp * dKp) * MyPow<T>(T(4), c);
     Lsq *= z2;
   }
   // vol(U(n))^2 / pi^.. at each real place: s^{n^2} (2^{n(n+1)/2} / prod
   // k!)^2, s = 2 mu, mu = k / (2 n c)
-  T s = UniversalScalarConversion<T, int64_t>(k) / UniversalScalarConversion<T, int64_t>(n * c);
-  T V2(1);
-  for (int pl = 0; pl < c; pl++) {
-    for (int i = 0; i < n * n; i++) {
-      V2 *= s;
-    }
-    T r(1);
-    for (int i = 0; i < n * (n + 1) / 2; i++) {
-      r *= T(2);
-    }
-    for (int i = 1; i < n; i++) {
-      r /= UniversalScalarConversion<T, int64_t>(i);
-    }
-    V2 *= r * r;
+  T s = T(k) / T(n * c);
+  T r = MyPow<T>(T(2), n * (n + 1) / 2);
+  for (int i = 1; i < n; i++) {
+    r /= T(i);
   }
+  T V2 = MyPow<T>(T(MyPow<T>(s, n * n) * r * r), c);
   // TamagawaMassSquared squares tau * Lprod / Vinf: pass 1 and multiply
   T m2 = TamagawaMassSquared<T, Tint>(T(2), T(1), T(1), dim_u, loc) * Lsq / V2;
   std::optional<T> mass = RationalSquareRoot<T, Tint>(m2);

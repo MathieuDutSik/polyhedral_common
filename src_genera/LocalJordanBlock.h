@@ -34,6 +34,31 @@ struct LocalJordanBlock {
 };
 
 /*
+  One component of the 2-adic symbol of a lattice over Z (Conway-Sloane,
+  Sphere Packings, Lattices and Groups, ch. 15, Sec. 7.3):
+  - scale: the exponent k of its scale 2^k;
+  - rank: its rank;
+  - sign: the class of its determinant, +1 or -1 (1 when det = +-1 mod 8)
+    in a canonical or parsed symbol; in a raw symbol read from a Jordan
+    splitting (TwoAdicSymbolFromSplitting) the determinant itself mod 8,
+    1, 3, 5 or 7, which CanonicalTwoAdicReduction reduces to +-1;
+  - type: 1 for an odd (type I) component, 0 for an even (type II) one;
+  - oddity: its oddity mod 8, 0 for an even component. In a canonical
+    symbol the oddity of a compartment is carried by its first component
+    and the others have 0.
+  The components are listed in increasing scales; the ordering is the
+  lexicographic one on (scale, rank, sign, type, oddity).
+ */
+struct TwoAdicComponent {
+  int scale;
+  int rank;
+  int sign;
+  int type;
+  int oddity;
+  auto operator<=>(TwoAdicComponent const &) const = default;
+};
+
+/*
   The class of the determinant of a Hermitian block at a prime unramified
   over K_0, where it is forced: 1 at a split prime, (-1)^{s m} at an inert
   one, every unit being a norm and pi = p of norm p^2.

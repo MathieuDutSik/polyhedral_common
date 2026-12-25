@@ -54,7 +54,7 @@
   on the normalized form of the class it is pi^w for the least odd level w
   with a nonzero bit (the residue of (u - 1) / pi^w is then not 0, and a
   unit 1 + b pi^w with an odd w < 2 e and b a unit has defect pi^w), 4 when
-  only the bit of 1 + 4 delta is set, and 0 (QD_INF) for the squares. The
+  only the bit of 1 + 4 delta is set, and 0 (VALUATION_OF_ZERO) for the squares. The
   Hilbert symbol is bilinear and is kept as the pairing of the basis.
 
   References:
@@ -70,8 +70,6 @@
     ISSAC 2017, 157-164. (QuadForm/Quad/Genus.jl: _genus_symbol, ==)
  */
 
-template <typename T> using KMat = std::vector<std::vector<ElemE<T>>>;
-
 template <typename T>
 inline ElemE<T> LiftResidue(FqElt const &r, NumberField<T> const &K) {
   ElemE<T> x(K.deg, T(0));
@@ -81,46 +79,55 @@ inline ElemE<T> LiftResidue(FqElt const &r, NumberField<T> const &K) {
   return x;
 }
 
+// pi^k, pi the uniformizer of P.
+template <typename T>
+inline ElemE<T> PiPower(int k, PrimeIdealLocal<T> const &P) {
+  return LocalShift(EOne(P.K), -k, P);
+}
+
+/*
+  A lift of the square root of the residue of x in the residue field F of
+  characteristic 2 (the Frobenius x -> x^2 is a bijection, its inverse
+  x^{2^{f-1}}).
+ */
+template <typename T>
+inline ElemE<T> ResidueSqrtLift(ElemE<T> const &x, PrimeIdealLocal<T> &P,
+                                FiniteField const &F) {
+  return LiftResidue(FqFrobenius(F, LocalResidue(x, P), F.f - 1), P.K);
+}
+
 // (the defect of the unit a, a in the same square class with a - 1 of that
 // valuation), at a dyadic prime
 template <typename T>
 inline std::pair<int, ElemE<T>> QuadDefectUnit(ElemE<T> a, PrimeIdealLocal<T> &P,
                                             FiniteField const &F) {
   NumberField<T> const &K = P.K;
-  auto sqrt_res = [&](ElemE<T> const &x) -> ElemE<T> {
-    return LiftResidue(FqFrobenius(F, LocalResidue(x, P), F.f - 1), K);
-  };
-  ElemE<T> s = sqrt_res(a);
+  ElemE<T> s = ResidueSqrtLift(a, P, F);
   a = EMul(a, EInv(EMul(s, s, K), K), K);
   auto val1 = [&](ElemE<T> const &x) -> int {
     ElemE<T> y = x;
     y[0] -= 1;
-    return y.is_zero() ? QD_INF : LocalVal(y, P);
+    return y.is_zero() ? VALUATION_OF_ZERO : LocalVal(y, P);
   };
   int w = val1(a);
   int ee = 2 * P.e;
   while (w < ee && w % 2 == 0) {
     ElemE<T> am1 = a;
     am1[0] -= 1;
-    ElemE<T> t = sqrt_res(LocalShift(am1, w, P));
-    ElemE<T> c = EOne(K);
-    ElemE<T> pw = EOne(K);
-    for (int i = 0; i < w / 2; i++) {
-      pw = EMul(pw, P.pi, K);
-    }
-    c += EMul(t, pw, K);
+    ElemE<T> t = ResidueSqrtLift(LocalShift(am1, w, P), P, F);
+    ElemE<T> c = EOne(K) + EMul(t, PiPower(w / 2, P), K);
     a = EMul(a, EInv(EMul(c, c, K), K), K);
     w = val1(a);
   }
   if (w > ee) {
-    return {QD_INF, EOne(K)};
+    return {VALUATION_OF_ZERO, EOne(K)};
   }
   if (w == ee) {
     ElemE<T> am1 = a;
     am1[0] -= 1;
     FqElt c = LocalResidue(am1 * (T(1) / T(4)), P);
     if (FqTrace(F, c) == 0) {
-      return {QD_INF, EOne(K)};
+      return {VALUATION_OF_ZERO, EOne(K)};
     }
   }
   return {w, a};
@@ -129,14 +136,14 @@ inline std::pair<int, ElemE<T>> QuadDefectUnit(ElemE<T> a, PrimeIdealLocal<T> &P
 template <typename T>
 inline int QuadDefect(ElemE<T> const &a, PrimeIdealLocal<T> &P, FiniteField const &F) {
   if (a.is_zero()) {
-    return QD_INF;
+    return VALUATION_OF_ZERO;
   }
   int v = LocalVal(a, P);
   if (v % 2 != 0) {
     return v;
   }
   int w = QuadDefectUnit(LocalShift(a, v, P), P, F).first;
-  return (w == QD_INF) ? QD_INF : w + v;
+  return (w == VALUATION_OF_ZERO) ? VALUATION_OF_ZERO : w + v;
 }
 
 // The Hilbert symbol (a, b)_p at the dyadic prime p (Kirschmer).
@@ -161,21 +168,18 @@ inline int HilbertSymbolDyadic(ElemE<T> a, ElemE<T> b, PrimeIdealLocal<T> &P,
   int wf = (w >= 0) ? w / 2 : -((-w + 1) / 2);
   b = LocalShift(b, 2 * wf, P);
   w -= 2 * wf;
-  if (vd != QD_INF && vd % 2 != 0 && w == 0) {
+  if (vd != VALUATION_OF_ZERO && vd % 2 != 0 && w == 0) {
     ElemE<T> oma = -a;
     oma[0] += 1;
     b = LocalShift(EMul(oma, b, K), vd - 1, P);
     w = 1;
   }
-  while (vd != QD_INF && vd % 2 != 0) {
-    ElemE<T> t = b;
-    for (int i = 0; i < vd - 1; i++) {
-      t = EMul(t, P.pi, K);
-    }
+  while (vd != VALUATION_OF_ZERO && vd % 2 != 0) {
+    // t = b pi^{vd - 1}
+    ElemE<T> t = LocalShift(b, 1 - vd, P);
     ElemE<T> am1 = a;
     am1[0] -= 1;
-    ElemE<T> sq = LiftResidue(
-        FqFrobenius(F, LocalResidue(EMul(am1, EInv(t, K), K), P), F.f - 1), K);
+    ElemE<T> sq = ResidueSqrtLift(EMul(am1, EInv(t, K), K), P, F);
     ElemE<T> fac = -EMul(EMul(sq, sq, K), t, K);
     fac[0] += 1;
     a = EMul(a, fac, K);
@@ -183,62 +187,42 @@ inline int HilbertSymbolDyadic(ElemE<T> a, ElemE<T> b, PrimeIdealLocal<T> &P,
     vd = pr.first;
     a = pr.second;
   }
-  return (vd != QD_INF && w % 2 != 0) ? -1 : 1;
+  return (vd != VALUATION_OF_ZERO && w % 2 != 0) ? -1 : 1;
 }
 
 // A diagonal form isometric to the nondegenerate G.
 template <typename T>
-inline std::vector<ElemE<T>> DiagonalizeK(KMat<T> F, NumberField<T> const &K) {
-  int n = static_cast<int>(F.size());
+inline std::vector<ElemE<T>> DiagonalizeK(FieldGram<T> F, NumberField<T> const &K) {
+  size_t n = F.n;
   std::vector<ElemE<T>> res;
-  for (int i = 0; i < n; i++) {
-    if (F[i][i].is_zero()) {
-      int j = -1;
-      for (int t = i + 1; t < n; t++) {
-        if (!F[t][t].is_zero()) {
-          j = t;
-          break;
-        }
+  for (size_t i = 0; i < n; i++) {
+    if (F(i, i).is_zero()) {
+      size_t j = i + 1;
+      while (j < n && F(j, j).is_zero()) {
+        j++;
       }
-      if (j >= 0) {
-        std::swap(F[i], F[j]);
-        for (auto &row : F) {
-          std::swap(row[i], row[j]);
-        }
+      if (j < n) {
+        F.swap(i, j);
       } else {
-        for (int t = i + 1; t < n; t++) {
-          if (!F[i][t].is_zero()) {
-            j = t;
-            break;
-          }
+        j = i + 1;
+        while (j < n && F(i, j).is_zero()) {
+          j++;
         }
-#ifdef SANITY_CHECK_ABELIAN_QUADRATIC_MASS
-        if (j < 0) {
-          std::cerr << "ABQUAD: a degenerate form\n";
+#ifdef SANITY_CHECK_QUADRATIC_DYADIC_SYMBOL
+        if (j == n) {
+          std::cerr << "QDYADIC: a degenerate form\n";
           throw TerminalException{1};
         }
 #endif
         // x_i <- x_i + c x_j, c = 1 / (2 F_ij)
-        ElemE<T> c = EInv(F[i][j] * T(2), K);
-        for (int u = 0; u < n; u++) {
-          F[i][u] += EMul(c, F[j][u], K);
-        }
-        for (int u = 0; u < n; u++) {
-          F[u][i] += EMul(F[u][j], c, K);
-        }
+        F.add_multiple(i, j, EInv(F(i, j) * T(2), K), K, false);
       }
     }
-    ElemE<T> dinv = EInv(F[i][i], K);
-    for (int t = i + 1; t < n; t++) {
-      ElemE<T> c = -EMul(F[t][i], dinv, K);
-      for (int u = 0; u < n; u++) {
-        F[t][u] += EMul(c, F[i][u], K);
-      }
-      for (int u = 0; u < n; u++) {
-        F[u][t] += EMul(F[u][i], c, K);
-      }
+    ElemE<T> dinv = EInv(F(i, i), K);
+    for (size_t t = i + 1; t < n; t++) {
+      F.add_multiple(t, i, -EMul(F(t, i), dinv, K), K, false);
     }
-    res.push_back(F[i][i]);
+    res.push_back(F(i, i));
   }
   return res;
 }
@@ -255,18 +239,9 @@ inline int HasseInvariantDyadic(std::vector<ElemE<T>> const &D, PrimeIdealLocal<
   return h;
 }
 
-template <typename T>
-inline ElemE<T> DetK(KMat<T> const &G, NumberField<T> const &K) {
-  ElemE<T> d = EOne(K);
-  for (auto const &x : DiagonalizeK(G, K)) {
-    d = EMul(d, x, K);
-  }
-  return d;
-}
-
 // The Witt invariant of the space of G (Hecke: _hasse_witt).
 template <typename T>
-inline int WittInvariantDyadic(KMat<T> const &G, PrimeIdealLocal<T> &P,
+inline int WittInvariantDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
                                FiniteField const &F) {
   NumberField<T> const &K = P.K;
   std::vector<ElemE<T>> D = DiagonalizeK(G, K);
@@ -287,11 +262,6 @@ inline int WittInvariantDyadic(KMat<T> const &G, PrimeIdealLocal<T> &P,
   return h * HilbertSymbolDyadic(-EOne(K), c, P, F);
 }
 
-template <typename T>
-inline ElemE<T> PiPower(int k, PrimeIdealLocal<T> const &P) {
-  return LocalShift(EOne(P.K), -k, P);
-}
-
 /*
   The genus symbol of Kirschmer at a dyadic prime: for the Jordan
   components G_i of scales s_i, the norm generators a_i, u_i = v(a_i), the
@@ -305,8 +275,9 @@ template <typename T> struct QuadKirschmerSymbol {
 };
 
 template <typename T>
-inline QuadKirschmerSymbol<T> KirschmerSymbolDyadic(KMat<T> const &G, PrimeIdealLocal<T> &P,
-                                             FiniteField const &F) {
+inline QuadKirschmerSymbol<T> KirschmerSymbolDyadic(FieldGram<T> const &G,
+                                                    PrimeIdealLocal<T> &P,
+                                                    FiniteField const &F) {
   NumberField<T> const &K = P.K;
   std::vector<LocalJordanComponent<T>> comps = LocalJordanSplit(G, P, JordanForm::Quadratic);
   QuadKirschmerSymbol<T> S;
@@ -318,8 +289,8 @@ inline QuadKirschmerSymbol<T> KirschmerSymbolDyadic(KMat<T> const &G, PrimeIdeal
     S.dims.push_back(comps[i].rank());
     S.sL.push_back(comps[i].s);
     for (auto const &Gp : comps[i].pieces) {
-      for (size_t a = 0; a < Gp.size(); a++) {
-        Dc[i].push_back(Gp[a][a]);
+      for (size_t a = 0; a < Gp.n; a++) {
+        Dc[i].push_back(Gp(a, a));
       }
     }
     // a diagonalization of each piece, for the Hasse invariants
@@ -340,9 +311,9 @@ inline QuadKirschmerSymbol<T> KirschmerSymbolDyadic(KMat<T> const &G, PrimeIdeal
                           : x);
       }
     }
-    int mv = QD_INF, pos = -1;
+    int mv = VALUATION_OF_ZERO, pos = -1;
     for (size_t k = 0; k < D.size(); k++) {
-      int v = D[k].is_zero() ? QD_INF : LocalVal(D[k], P);
+      int v = D[k].is_zero() ? VALUATION_OF_ZERO : LocalVal(D[k], P);
       if (v < mv) {
         mv = v;
         pos = static_cast<int>(k);
@@ -356,7 +327,7 @@ inline QuadKirschmerSymbol<T> KirschmerSymbolDyadic(KMat<T> const &G, PrimeIdeal
     ElemE<T> ainv = EInv(a, K);
     for (auto const &x : D) {
       int qd = QuadDefect(EMul(x, ainv, K), P, F);
-      if (qd != QD_INF) {
+      if (qd != VALUATION_OF_ZERO) {
         w = std::min(w, u + qd);
       }
     }
@@ -466,20 +437,17 @@ uint64_t DyadicSquareClassOf(ElemE<T> const &x,
   int v = LocalVal(x, P);
   uint64_t cls = (v % 2 != 0) ? uint64_t(1) : uint64_t(0);
   ElemE<T> a = LocalShift(x, v, P);
-  auto sqrt_res = [&](ElemE<T> const &y) -> ElemE<T> {
-    return LiftResidue(FqFrobenius(F, LocalResidue(y, P), F.f - 1), K);
-  };
   auto am1_of = [&](ElemE<T> const &y) -> ElemE<T> {
     ElemE<T> z = y;
     z[0] -= 1;
     return z;
   };
   // a = 1 modulo P
-  ElemE<T> s = sqrt_res(a);
+  ElemE<T> s = ResidueSqrtLift(a, P, F);
   a = EMul(a, EInv(EMul(s, s, K), K), K);
   while (true) {
     ElemE<T> am1 = am1_of(a);
-    int w = am1.is_zero() ? QD_INF : LocalVal(am1, P);
+    int w = am1.is_zero() ? VALUATION_OF_ZERO : LocalVal(am1, P);
     if (w > 2 * e) {
       return cls;
     }
@@ -493,7 +461,7 @@ uint64_t DyadicSquareClassOf(ElemE<T> const &x,
       return cls;
     }
     if (w % 2 == 0) {
-      ElemE<T> t = sqrt_res(LocalShift(am1, w, P));
+      ElemE<T> t = ResidueSqrtLift(LocalShift(am1, w, P), P, F);
       ElemE<T> c = EOne(K) + EMul(t, PiPower(w / 2, P), K);
       a = EMul(a, EInv(EMul(c, c, K), K), K);
       continue;
@@ -575,7 +543,7 @@ DyadicSquareClasses<T> MakeDyadicSquareClasses(PrimeIdealLocal<T> &P) {
   matrix H over K at the dyadic prime P, with the square classes C of P.
  */
 template <typename T>
-LocalSymbol QuadDyadicLocalSymbol(KMat<T> const &H, PrimeIdealLocal<T> &P,
+LocalSymbol QuadDyadicLocalSymbol(FieldGram<T> const &H, PrimeIdealLocal<T> &P,
                                   DyadicSquareClasses<T> const &C) {
   NumberField<T> const &K = P.K;
   QuadKirschmerSymbol<T> S = KirschmerSymbolDyadic(H, P, P.F);

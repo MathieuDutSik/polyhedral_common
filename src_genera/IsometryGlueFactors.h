@@ -22,8 +22,8 @@
 #include <vector>
 // clang-format on
 
-#ifdef TOO_LONG
-# define TOO_LONG_ISOMETRY_GLUE_FACTORS
+#ifdef DEBUG
+# define DEBUG_ISOMETRY_GLUE_FACTORS
 #endif
 
 #ifdef SANITY_CHECK
@@ -59,7 +59,7 @@
 
   Polynomials are the vectors of their coefficients, of increasing degree
   (PolyProductCoeffs, MinimalPolynomialCoeffs and PolyResultant are in
-  IsometryGlue.h).
+  MAT_MatrixPolynomial.h).
 
   References:
   - V. V. Nikulin, Integral symmetric bilinear forms and some of their
@@ -80,12 +80,10 @@ template <typename T> std::vector<T> CyclotomicPolynomialCoeffs(int d) {
     throw TerminalException{1};
   }
   std::vector<T> prod{T(1)};
-  for (int e = 1; e <= d; e++) {
-    if (d % e == 0) {
-      std::vector<T> phi_e = UniversalStdVectorScalarConversion<T, Tint>(
-          CyclotomicPolynomial<Tint>(e));
-      prod = PolyProductCoeffs(prod, phi_e);
-    }
+  for (size_t e : DivisorsOf(static_cast<size_t>(d))) {
+    std::vector<T> phi_e = UniversalStdVectorScalarConversion<T, Tint>(
+        CyclotomicPolynomial<Tint>(static_cast<int>(e)));
+    prod = PolyProductCoeffs(prod, phi_e);
   }
   std::vector<T> target(d + 1, T(0));
   target[0] = -1;
@@ -179,131 +177,60 @@ template <typename T> struct IsometryFactor {
 };
 
 // The factor "orth s_1 ... s_k r": g_j = s_j Id on the even genera of rank r.
+// The signs are 1 or -1 and the rank positive (checked by the parsing).
 template <typename T>
 IsometryFactor<T> MakeOrthFactor(std::vector<int> const &signs, int rank) {
   IsometryFactor<T> f;
   f.desc = "orth";
   f.orth = true;
   for (int s : signs) {
+#ifdef SANITY_CHECK_ISOMETRY_GLUE_FACTORS
     if (s != 1 && s != -1) {
       std::cerr << "ISOM_FACTORS: a sign must be 1 or -1\n";
       throw TerminalException{1};
     }
+#endif
     f.signs.push_back(s);
     f.mus.push_back({T(-s), T(1)});
     f.desc += " " + std::to_string(s);
   }
+#ifdef SANITY_CHECK_ISOMETRY_GLUE_FACTORS
   if (rank <= 0) {
     std::cerr << "ISOM_FACTORS: the rank of an orth factor must be positive\n";
     throw TerminalException{1};
   }
+#endif
   f.rank = rank;
   f.desc += " " + std::to_string(rank);
-  return f;
-}
-
-// The factor "file path e_1 ... e_k": g_j = g^e_j on the pieces of the file.
-template <typename T>
-IsometryFactor<T> MakeFileFactor(std::string const &path,
-                                 std::vector<int64_t> const &powers) {
-  IsometryFactor<T> f;
-  f.desc = "file " + path;
-  f.orth = false;
-  for (int64_t e : powers) {
-    if (e < 0) {
-      std::cerr << "ISOM_FACTORS: the powers must be non negative\n";
-      throw TerminalException{1};
-    }
-    f.powers.push_back(e);
-  }
-  std::vector<MyMatrix<T>> lst = ReadListMatrixFile<T>(path);
-  if (lst.size() % 2 != 0) {
-    std::cerr << "ISOM_FACTORS: " << path
-              << " has an odd number of matrices\n";
-    throw TerminalException{1};
-  }
-  for (size_t i = 0; i + 1 < lst.size(); i += 2) {
-    CheckIsometryInput(lst[i], lst[i + 1]);
-    std::vector<MyMatrix<T>> gens;
-    for (int64_t e : f.powers) {
-      gens.push_back(MatrixPower(lst[i + 1], e));
-    }
-    f.pieces.push_back({lst[i], gens});
-  }
-  if (f.pieces.empty()) {
-    // no piece of that kind: no pair at all
-    f.rank = -1;
-    return f;
-  }
-  f.rank = f.pieces[0].first.rows();
-  for (auto const &g : f.pieces[0].second) {
-    f.mus.push_back(MinimalPolynomialCoeffs(g));
-  }
-  for (auto const &[A, gens] : f.pieces) {
-    bool same = A.rows() == f.rank;
-    for (size_t j = 0; same && j < gens.size(); j++) {
-      same = MinimalPolynomialCoeffs(gens[j]) == f.mus[j];
-    }
-    if (!same) {
-      std::cerr << "ISOM_FACTORS: the pieces of " << path
-                << " differ in rank or minimal polynomial\n";
-      throw TerminalException{1};
-    }
-  }
-  return f;
-}
-
-/*
-  The factor "irrep path c": the file holds the Gram matrix of a G-lattice
-  M in rho, then the actions of the n_gen generators on it (on the
-  columns); the pieces are made in FactorSeeds.
- */
-template <typename T>
-IsometryFactor<T> MakeIrrepFactor(std::string const &path, int c, int n_gen) {
-  std::vector<MyMatrix<T>> lst = ReadListMatrixFile<T>(path);
-  if (static_cast<int>(lst.size()) != n_gen + 1 || c <= 0) {
-    std::cerr << "ISOM_FACTORS: " << path << " must hold a Gram matrix and "
-              << n_gen << " generators, and c must be positive\n";
-    throw TerminalException{1};
-  }
-  IsometryFactor<T> f;
-  f.desc = "irrep " + path + " " + std::to_string(c);
-  f.orth = false;
-  f.character = false;
-  f.multiplicity = c;
-  GroupLattice<T> M{lst[0], {}};
-  for (int j = 0; j < n_gen; j++) {
-    CheckIsometryInput(lst[0], lst[j + 1]);
-    M.gens.push_back(lst[j + 1]);
-    f.mus.push_back(MinimalPolynomialCoeffs(lst[j + 1]));
-  }
-  f.irrep = M;
-  f.rank = M.gram.rows() * c;
   return f;
 }
 
 /*
   The factor "herm d b e_1 ... e_k": the hermitian genera of rank b over
   Z[zeta_d], g_j = zeta_d^e_j, made in FactorSeeds; mu_j = Phi_{d / gcd(d,
-  e_j)}.
+  e_j)}. d >= 3, b > 0 and the e_j >= 0 (checked by the parsing).
  */
 template <typename T>
 IsometryFactor<T> MakeHermFactor(int64_t d, int b,
                                  std::vector<int64_t> const &powers) {
+#ifdef SANITY_CHECK_ISOMETRY_GLUE_FACTORS
   if (d < 3 || b <= 0) {
     std::cerr << "ISOM_FACTORS: herm needs d >= 3 and b > 0\n";
     throw TerminalException{1};
   }
+#endif
   IsometryFactor<T> f;
   f.desc = "herm " + std::to_string(d) + " " + std::to_string(b);
   f.orth = false;
   f.herm_d = d;
   f.multiplicity = b;
   for (int64_t e : powers) {
+#ifdef SANITY_CHECK_ISOMETRY_GLUE_FACTORS
     if (e < 0) {
       std::cerr << "ISOM_FACTORS: the powers must be non negative\n";
       throw TerminalException{1};
     }
+#endif
     f.powers.push_back(e);
     f.mus.push_back(CyclotomicPolynomialCoeffs<T>(
         static_cast<int>(d / std::gcd(d, e))));
@@ -314,6 +241,12 @@ IsometryFactor<T> MakeHermFactor(int64_t d, int b,
 }
 
 /*
+  A bound on the n with phi(n) <= deg: phi(n) >= sqrt(n / 2), so n <= 2
+  deg^2; the bound is taken with a margin.
+ */
+inline int CyclotomicIndexBound(int deg) { return 4 * deg * deg + 6; }
+
+/*
   The cyclotomic factors of the minimal polynomial mu of an element of
   finite order (a product of distinct cyclotomic polynomials): the n with
   Phi_n | mu, by trial division.
@@ -321,7 +254,8 @@ IsometryFactor<T> MakeHermFactor(int64_t d, int b,
 template <typename T> std::set<int> CyclotomicFactorsOf(std::vector<T> mu) {
   std::set<int> res;
   int deg = static_cast<int>(mu.size()) - 1;
-  for (int n = 1; deg > 0 && n <= 4 * deg * deg + 6; n++) {
+  int n_max = CyclotomicIndexBound(deg);
+  for (int n = 1; deg > 0 && n <= n_max; n++) {
     std::vector<T> phi = CyclotomicPolynomialCoeffs<T>(n);
     int dphi = static_cast<int>(phi.size()) - 1;
     if (dphi > deg) {
@@ -378,6 +312,29 @@ std::vector<T> FactorsProduct(std::vector<IsometryFactor<T>> const &factors,
   return p;
 }
 
+// The rank of the sum of the factors in idx.
+template <typename T>
+int FactorsRank(std::vector<IsometryFactor<T>> const &factors,
+                std::vector<size_t> const &idx) {
+  int rank = 0;
+  for (size_t i : idx) {
+    rank += factors[i].rank;
+  }
+  return rank;
+}
+
+// The indices in [0, n_factor) that are not in idx.
+inline std::vector<size_t> FactorsComplement(size_t n_factor,
+                                             std::vector<size_t> const &idx) {
+  std::vector<size_t> rest;
+  for (size_t i = 0; i < n_factor; i++) {
+    if (std::find(idx.begin(), idx.end(), i) == idx.end()) {
+      rest.push_back(i);
+    }
+  }
+  return rest;
+}
+
 /*
   The bound on the number of generators of the glue for g_j, over Z[x] /
   mu_j for a single factor (rank / deg mu_j), the rank otherwise.
@@ -389,18 +346,14 @@ int GlueGenerators(std::vector<IsometryFactor<T>> const &factors,
     IsometryFactor<T> const &f = factors[idx[0]];
     return f.rank / (static_cast<int>(f.mus[j].size()) - 1);
   }
-  int rank = 0;
-  for (size_t i : idx) {
-    rank += factors[i].rank;
-  }
-  return rank;
+  return FactorsRank(factors, idx);
 }
 
 // n with Phi_n = mu (mu cyclotomic), by trying the n up to a bound.
 template <typename T> int64_t CyclotomicIndexOf(std::vector<T> const &mu) {
-  int64_t deg = static_cast<int64_t>(mu.size()) - 1;
-  for (int64_t n = 1; n <= 4 * deg * deg + 6; n++) {
-    if (CyclotomicPolynomialCoeffs<T>(static_cast<int>(n)) == mu) {
+  int n_max = CyclotomicIndexBound(static_cast<int>(mu.size()) - 1);
+  for (int n = 1; n <= n_max; n++) {
+    if (CyclotomicPolynomialCoeffs<T>(n) == mu) {
       return n;
     }
   }
@@ -453,6 +406,21 @@ int64_t CharacterFieldDegree(IsometryFactor<T> const &f) {
   return EulerPhi(ord);
 }
 
+// zeta_d acting on Z[zeta_d] (basis 1, zeta, ..., zeta^{phi(d) - 1}, on
+// the columns): the companion matrix of Phi_d.
+template <typename T> MyMatrix<T> CyclotomicCompanionMatrix(int d) {
+  std::vector<T> phi = CyclotomicPolynomialCoeffs<T>(d);
+  int k = static_cast<int>(phi.size()) - 1;
+  MyMatrix<T> C = ZeroMatrix<T>(k, k);
+  for (int i = 0; i + 1 < k; i++) {
+    C(i + 1, i) = T(1);
+  }
+  for (int i = 0; i < k; i++) {
+    C(i, k - 1) = -phi[i];
+  }
+  return C;
+}
+
 /*
   The order of the image of G acting on the sum of the factors, from a
   G-lattice of each (the signs of an orth factor, M for an irrep factor,
@@ -470,18 +438,9 @@ Tint FactorsGroupOrder(std::vector<IsometryFactor<T>> const &factors) {
       } else if (f.irrep) {
         blocks[j].push_back(f.irrep->gens[j]);
       } else if (f.herm_d != 0) {
-        // zeta_d acting on Z[zeta_d] by the companion matrix of Phi_d
-        std::vector<T> phi = CyclotomicPolynomialCoeffs<T>(
-            static_cast<int>(f.herm_d));
-        int k = static_cast<int>(phi.size()) - 1;
-        MyMatrix<T> C = ZeroMatrix<T>(k, k);
-        for (int i = 0; i + 1 < k; i++) {
-          C(i + 1, i) = T(1);
-        }
-        for (int i = 0; i < k; i++) {
-          C(i, k - 1) = -phi[i];
-        }
-        blocks[j].push_back(MatrixPower(C, f.powers[j]));
+        blocks[j].push_back(MatrixPower(
+            CyclotomicCompanionMatrix<T>(static_cast<int>(f.herm_d)),
+            f.powers[j]));
       } else {
         blocks[j].push_back(f.pieces[0].second[j]);
       }
@@ -495,8 +454,9 @@ Tint FactorsGroupOrder(std::vector<IsometryFactor<T>> const &factors) {
     }
     ListP.push_back(P);
   }
-  size_t order = GroupElementsAndInverses(ListP).first.size();
-  return Tint(static_cast<long>(order));
+  // the elements are listed
+  return UniversalScalarConversion<Tint, size_t>(
+      GroupElementsAndInverses(ListP).elements.size());
 }
 
 /*
@@ -519,17 +479,10 @@ FactorsModelRepresentation(std::vector<IsometryFactor<T>> const &factors) {
       } else if (f.irrep) {
         blocks.push_back(KroneckerWithIdentity(f.irrep->gens[j], f.multiplicity));
       } else if (f.herm_d != 0) {
-        std::vector<T> phi =
-            CyclotomicPolynomialCoeffs<T>(static_cast<int>(f.herm_d));
-        int k = static_cast<int>(phi.size()) - 1;
-        MyMatrix<T> Cm = ZeroMatrix<T>(k, k);
-        for (int i = 0; i + 1 < k; i++) {
-          Cm(i + 1, i) = T(1);
-        }
-        for (int i = 0; i < k; i++) {
-          Cm(i, k - 1) = -phi[i];
-        }
-        blocks.push_back(KroneckerWithIdentity(MatrixPower(Cm, f.powers[j]), f.multiplicity));
+        MyMatrix<T> C =
+            CyclotomicCompanionMatrix<T>(static_cast<int>(f.herm_d));
+        blocks.push_back(
+            KroneckerWithIdentity(MatrixPower(C, f.powers[j]), f.multiplicity));
       } else {
         blocks.push_back(f.pieces[0].second[j]);
       }
@@ -552,26 +505,26 @@ GlueBound<Tint> GlueBounds(std::vector<IsometryFactor<T>> const &factors,
   if (idx_in.empty() || idx_out.empty()) {
     return {Tint(1), Tint(1)};
   }
+  // |Res(mu_in, mu_out)| for g_j, 0 when g_j does not separate the sides
+  auto resultant = [&](size_t j) -> Tint {
+    return UniversalScalarConversion<Tint, T>(
+        T_abs(PolyResultant(FactorsProduct(factors, idx_in, j),
+                            FactorsProduct(factors, idx_out, j))));
+  };
   if (n_gen == 1) {
-    T res = T_abs(PolyResultant(FactorsProduct(factors, idx_in, 0),
-                                FactorsProduct(factors, idx_out, 0)));
+    Tint res_i = resultant(0);
 #ifdef SANITY_CHECK_ISOMETRY_GLUE_FACTORS
-    if (res == 0) {
+    if (res_i == 0) {
       std::cerr << "ISOM_FACTORS: the minimal polynomials are not coprime\n";
       throw TerminalException{1};
     }
 #endif
-    Tint res_i = UniversalScalarConversion<Tint, T>(res);
-    return {res_i, MyPow<Tint>(res_i, std::min(GlueGenerators(factors, idx_in, 0),
-                                               GlueGenerators(factors, idx_out, 0)))};
+    Tint order = MyPow<Tint>(res_i, std::min(GlueGenerators(factors, idx_in, 0),
+                                             GlueGenerators(factors, idx_out, 0)));
+    return {std::move(res_i), std::move(order)};
   }
-  int rank_in = 0, rank_out = 0;
-  for (size_t i : idx_in) {
-    rank_in += factors[i].rank;
-  }
-  for (size_t i : idx_out) {
-    rank_out += factors[i].rank;
-  }
+  int rank_in = FactorsRank(factors, idx_in);
+  int rank_out = FactorsRank(factors, idx_out);
   bool all_character = true;
   for (auto const *idx : {&idx_in, &idx_out}) {
     for (size_t i : *idx) {
@@ -583,10 +536,8 @@ GlueBound<Tint> GlueBounds(std::vector<IsometryFactor<T>> const &factors,
     // two sides, and is generated by min(rank X, rank Y) elements
     Tint expo(0), order(0);
     for (size_t j = 0; j < n_gen; j++) {
-      T res = T_abs(PolyResultant(FactorsProduct(factors, idx_in, j),
-                                  FactorsProduct(factors, idx_out, j)));
-      if (res != 0) {
-        Tint res_i = UniversalScalarConversion<Tint, T>(res);
+      Tint res_i = resultant(j);
+      if (res_i != 0) {
         Tint ord_j = MyPow<Tint>(res_i, std::min(rank_in, rank_out));
         expo = (expo == 0) ? res_i : GcdPair(expo, res_i);
         order = (order == 0) ? ord_j : GcdPair(order, ord_j);
@@ -605,20 +556,14 @@ GlueBound<Tint> GlueBounds(std::vector<IsometryFactor<T>> const &factors,
   if (idx_in.size() != 1 && idx_out.size() != 1) {
     Tint prod(1);
     for (size_t i = 0; i < factors.size(); i++) {
-      std::vector<size_t> rest;
-      for (size_t k = 0; k < factors.size(); k++) {
-        if (k != i) {
-          rest.push_back(k);
-        }
-      }
-      prod *= GlueBounds<T, Tint>(factors, {i}, rest).order;
+      prod *= GlueBounds<T, Tint>(factors, {i},
+                                  FactorsComplement(factors.size(), {i}))
+                  .order;
     }
     Tint expo(0);
     for (size_t j = 0; j < n_gen; j++) {
-      T res = T_abs(PolyResultant(FactorsProduct(factors, idx_in, j),
-                                  FactorsProduct(factors, idx_out, j)));
-      if (res != 0) {
-        Tint res_i = UniversalScalarConversion<Tint, T>(res);
+      Tint res_i = resultant(j);
+      if (res_i != 0) {
         expo = (expo == 0) ? res_i : GcdPair(expo, res_i);
         prod = GcdPair(prod, MyPow<Tint>(res_i, std::min(rank_in, rank_out)));
       }
@@ -665,17 +610,6 @@ GlueBound<Tint> GlueBounds(std::vector<IsometryFactor<T>> const &factors,
   }
   std::optional<Tint> best;
   size_t n_cands = cands.size();
-#ifdef TOO_LONG_ISOMETRY_GLUE_FACTORS
-  // too many subsets to try: the cover by all the candidates, a weaker bound
-  if (n_cands > 20) {
-    Tint cost(1);
-    for (auto const &c : cands) {
-      cost *= c.cost;
-    }
-    best = cost;
-    n_cands = 0;
-  }
-#endif
   for (size_t mask = 1; mask < (size_t(1) << n_cands); mask++) {
     std::vector<uint8_t> covered(iY.size(), 0);
     Tint cost(1);
@@ -720,14 +654,10 @@ template <typename T, typename Tint>
 std::optional<std::vector<Tint>>
 FactorDeterminants(std::vector<IsometryFactor<T>> const &factors,
                    std::vector<size_t> const &idx, Tint const &d) {
-  std::vector<size_t> rest;
-  for (size_t i = 0; i < factors.size(); i++) {
-    if (std::find(idx.begin(), idx.end(), i) == idx.end()) {
-      rest.push_back(i);
-    }
-  }
   return SublatticeDeterminants(
-      d, GlueBounds<T, Tint>(factors, idx, rest).order);
+      d, GlueBounds<T, Tint>(factors, idx,
+                             FactorsComplement(factors.size(), idx))
+             .order);
 }
 
 /*
@@ -738,15 +668,11 @@ FactorDeterminants(std::vector<IsometryFactor<T>> const &factors,
 template <typename T, typename Tint>
 bool IsAdmissibleGlue(T const &det1, T const &det2, T const &det,
                       Tint const &S) {
-  T sq = det1 * det2 / det;
-  if (!IsInteger(sq)) {
+  std::optional<Tint> opt = GlueOrderOfDeterminants<T, Tint>(det1, det2, det);
+  if (!opt) {
     return false;
   }
-  Tint sq_i = UniversalScalarConversion<Tint, T>(sq);
-  Tint s = IntegerSquareRoot(sq_i);
-  if (s * s != sq_i) {
-    return false;
-  }
+  Tint const &s = *opt;
   Tint d1 = UniversalScalarConversion<Tint, T>(det1);
   Tint d2 = UniversalScalarConversion<Tint, T>(det2);
   return ResInt(S, s) == 0 && ResInt(d1, s) == 0 && ResInt(d2, s) == 0;
@@ -775,22 +701,25 @@ template <typename T, typename Tint, typename Tgroup>
 std::vector<GluedPair<T>>
 FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
             std::ostream &os) {
-  [[maybe_unused]] int n = A.rows();
   T det = DeterminantMat(A);
   Tint d = UniversalScalarConversion<Tint, T>(det);
   GenusSymbol<Tint> S = GenusSymbolOfGram<T, Tint>(A);
-  int sum_rank = 0;
   for (auto const &f : factors) {
     if (f.rank < 0) {
-      std::cerr << "ISOM_FACTORS: " << f.desc << ": no piece\n";
+#ifdef DEBUG_ISOMETRY_GLUE_FACTORS
+      os << "ISOM_FACTORS: " << f.desc << ": no piece\n";
+#endif
       return {};
     }
-    sum_rank += f.rank;
+  }
+  std::vector<size_t> all(factors.size());
+  for (size_t i = 0; i < factors.size(); i++) {
+    all[i] = i;
   }
 #ifdef SANITY_CHECK_ISOMETRY_GLUE_FACTORS
-  if (factors.empty() || sum_rank != n) {
+  if (factors.empty() || FactorsRank(factors, all) != A.rows()) {
     std::cerr << "ISOM_FACTORS: the ranks of the factors add up to "
-              << sum_rank << ", not " << n << "\n";
+              << FactorsRank(factors, all) << ", not " << A.rows() << "\n";
     throw TerminalException{1};
   }
 #endif
@@ -804,26 +733,21 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
     }
   }
 #endif
+  auto primes_of = [](Tint const &x) -> std::set<Tint> {
+    std::vector<Tint> v = PrimeDivisors(x);
+    return std::set<Tint>(v.begin(), v.end());
+  };
   // the pieces of each factor, of an admissible determinant
   for (size_t i = 0; i < factors.size(); i++) {
     IsometryFactor<T> &f = factors[i];
     // a single factor against the rest: always a bound
-    std::vector<size_t> rest;
-    for (size_t k = 0; k < factors.size(); k++) {
-      if (k != i) {
-        rest.push_back(k);
-      }
-    }
-    Tint S_i = GlueBounds<T, Tint>(factors, {i}, rest).order;
+    Tint S_i = GlueBounds<T, Tint>(factors, {i},
+                                   FactorsComplement(factors.size(), {i}))
+                   .order;
     std::vector<Tint> dets = SublatticeDeterminants(d, S_i);
     // at an odd prime outside the glue the piece is an orthogonal summand
     // of L locally: its odd symbol fits in that of L
-    std::set<Tint> glue_primes;
-    if (S_i > 1) {
-      for (auto const &[q, mult] : FactorsIntMap(S_i)) {
-        glue_primes.insert(q);
-      }
-    }
+    std::set<Tint> glue_primes = primes_of(S_i);
     if (f.orth) {
       std::vector<MyMatrix<T>> gens;
       for (int s : f.signs) {
@@ -898,8 +822,10 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
       }
       f.pieces = kept;
     }
-    std::cerr << "ISOM_FACTORS: " << f.desc << ": " << f.pieces.size()
-              << " pieces of admissible determinant\n";
+#ifdef DEBUG_ISOMETRY_GLUE_FACTORS
+    os << "ISOM_FACTORS: " << f.desc << ": " << f.pieces.size()
+       << " pieces of admissible determinant\n";
+#endif
     if (f.pieces.empty()) {
       return {};
     }
@@ -926,26 +852,9 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
       -> std::vector<MyMatrix<T>> {
     return std::vector<MyMatrix<T>>(gens.begin() + 1, gens.end());
   };
-  auto primes_of = [](Tint const &x) -> std::set<Tint> {
-    std::set<Tint> res;
-    if (x > 1) {
-      for (auto const &[q, mult] : FactorsIntMap(x)) {
-        res.insert(q);
-      }
-    }
-    return res;
-  };
   auto rank_of = [&](std::vector<size_t> const &idx) -> int {
-    int r = 0;
-    for (size_t i : idx) {
-      r += factors[i].rank;
-    }
-    return r;
+    return FactorsRank(factors, idx);
   };
-  std::vector<size_t> all(factors.size());
-  for (size_t i = 0; i < factors.size(); i++) {
-    all[i] = i;
-  }
   // the split of idx into two parts
   auto split = [&](std::vector<size_t> const &idx, bool top)
       -> std::pair<std::vector<size_t>, std::vector<size_t>> {
@@ -1012,16 +921,17 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
     std::set<Tint> glue_primes = primes_of(gb.order);
     // the conditions on the sum of idx, primitive in L
     std::optional<std::vector<Tint>> dets;
+    std::vector<T> dets_T;
     std::set<Tint> sum_primes;
     if (!top) {
       dets = FactorDeterminants(factors, idx, d);
-      std::vector<size_t> rest;
-      for (size_t i : all) {
-        if (std::find(idx.begin(), idx.end(), i) == idx.end()) {
-          rest.push_back(i);
-        }
+      for (auto const &D : *dets) {
+        dets_T.push_back(UniversalScalarConversion<T, Tint>(D));
       }
-      sum_primes = primes_of(GlueBounds<T, Tint>(factors, idx, rest).order);
+      sum_primes = primes_of(
+          GlueBounds<T, Tint>(factors, idx,
+                              FactorsComplement(factors.size(), idx))
+              .order);
     }
     std::optional<T> target;
     if (top) {
@@ -1050,10 +960,8 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
         } else if (dets) {
           // some admissible determinant of the sum must be reachable
           bool reachable = false;
-          for (auto const &D : *dets) {
-            if (IsAdmissibleGlue(a.det, b.det,
-                                 UniversalScalarConversion<T, Tint>(D),
-                                 gb.order)) {
+          for (auto const &D : dets_T) {
+            if (IsAdmissibleGlue(a.det, b.det, D, gb.order)) {
               reachable = true;
               break;
             }
@@ -1090,8 +998,10 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
         }
       }
     }
-    std::cerr << "ISOM_FACTORS: " << idx.size() << " factors (rank "
-              << rank_of(idx) << "), " << res.size() << " glued pairs\n";
+#ifdef DEBUG_ISOMETRY_GLUE_FACTORS
+    os << "ISOM_FACTORS: " << idx.size() << " factors (rank " << rank_of(idx)
+       << "), " << res.size() << " glued pairs\n";
+#endif
     return res;
   };
   std::vector<GluedPair<T>> res;
@@ -1102,8 +1012,9 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
     }
     res.push_back(gp);
   }
-  std::cerr << "ISOM_FACTORS: " << res.size()
-            << " glued pairs in the genus of L\n";
+#ifdef DEBUG_ISOMETRY_GLUE_FACTORS
+  os << "ISOM_FACTORS: " << res.size() << " glued pairs in the genus of L\n";
+#endif
   return res;
 }
 
@@ -1135,7 +1046,7 @@ template <typename T> struct OddOverlattice {
   overlattice A0 + w per orbit with the orbit size.
  */
 template <typename T, typename Tint>
-std::optional<std::vector<OddOverlattice<T>>>
+std::vector<OddOverlattice<T>>
 OddOverlatticeOrbits(MyMatrix<T> const &A0, std::vector<MyMatrix<T>> const &ListP,
                      std::vector<MyMatrix<Tint>> const &ListGen) {
   int n = A0.rows();
@@ -1154,12 +1065,12 @@ OddOverlatticeOrbits(MyMatrix<T> const &A0, std::vector<MyMatrix<T>> const &List
     std::cerr << "ISOM_FACTORS: the odd overlattices are for rank <= 64\n";
     throw TerminalException{1};
   }
-#ifdef TOO_LONG_ISOMETRY_GLUE_FACTORS
-  // 2^24 vectors of D(L_0)[2] at most
-  if (kernel.size() > 24) {
-    return {};
+  // the elements of the kernel are listed by the masks of size_t
+  if (kernel.size() > 63) {
+    std::cerr << "ISOM_FACTORS: a kernel of A0 mod 2 of dimension "
+              << kernel.size() << ", not done\n";
+    throw TerminalException{1};
   }
-#endif
   auto key = [](std::vector<int> const &v) -> uint64_t {
     uint64_t k = 0;
     for (size_t i = 0; i < v.size(); i++) {

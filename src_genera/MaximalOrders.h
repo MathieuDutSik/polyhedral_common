@@ -5,7 +5,7 @@
 // clang-format off
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
-#include "ResidueArithmeticLegacy.h"
+#include "MatrixCommutant.h"
 #include "MAT_Matrix.h"
 #include "MAT_MatrixInt.h"
 #include "MAT_MatrixModPrime.h"
@@ -58,17 +58,37 @@
     p-maximality; Theorem 6.1.3 (Pohst-Zassenhaus); Algorithm 6.1.8, Round 2)
  */
 
-/*
-  A maximal order Lambda'_p of B_p containing Lambda = Z rho(G) (rho on M,
-  matrices acting on the columns), as a Z-basis of Lambda + (p-power
-  denominators), with a, p^a Lambda' in Lambda; nullopt when p^dim B is
-  beyond max_elt.
- */
+// A maximal order Lambda'_p at p of an algebra B containing the order
+// Lambda: a Z-basis, and the least a with p^a Lambda' in Lambda.
 template <typename T, typename Tint> struct MaximalOrderData {
   std::vector<MyMatrix<T>> basis;
   int a;
 };
 
+/*
+  The default bound on the p^dim cosets of p^{-1} Lambda / Lambda that
+  MaximalOrderOfSpanAt visits, one test of O(dim^3) products modulo p each:
+  a bound on the time, not on the correctness. Beyond it the search gives
+  nullopt, and its callers report that no complete search applies instead
+  of returning a result that could miss something. At p = 2 it allows an
+  order of dimension up to 26.
+ */
+constexpr size_t MAXIMAL_ORDER_MAX_COSETS = 100000000;
+
+/*
+  The bound of the comparison of Round 2 with MaximalOrderOfSpanAt under
+  SANITY_CHECK_MAXIMAL_ORDERS_EXTENSIVE: a check only, smaller than the
+  bound of the computations so that it stays short; the primes beyond it
+  are not compared.
+ */
+constexpr size_t MAXIMAL_ORDER_CHECK_MAX_COSETS = 1000000;
+
+/*
+  A maximal order Lambda'_p of B_p containing Lambda, the order spanned by
+  mats (k x k matrices, e.g. the elements of G for Z rho(G)), as a Z-basis
+  of Lambda + (p-power denominators), with a, p^a Lambda' in Lambda;
+  nullopt when p^dim B is beyond max_elt.
+ */
 template <typename T, typename Tint>
 std::optional<MaximalOrderData<T, Tint>>
 MaximalOrderOfSpanAt(std::vector<MyMatrix<T>> const &mats, Tint const &p,
@@ -78,19 +98,18 @@ MaximalOrderOfSpanAt(std::vector<MyMatrix<T>> const &mats, Tint const &p,
   int dim = Lam0.rows();
   T p_T = UniversalScalarConversion<T, Tint>(p);
   // p^dim against max_elt in Tint, so that a large p gives nullopt
-  if (dim > 0 &&
-      p > UniversalScalarConversion<Tint, int64_t>(static_cast<int64_t>(max_elt))) {
+  if (dim > 0 && p > UniversalScalarConversion<Tint, size_t>(max_elt)) {
     return {};
   }
-  size_t p_s = UniversalScalarConversion<size_t, Tint>(p);
+  // p <= max_elt: the residue arithmetic starts here
+  T_small_prime p_u = UniversalScalarConversion<T_small_prime, Tint>(p);
   size_t n_elt = 1;
   for (int i = 0; i < dim; i++) {
-    if (n_elt > max_elt / p_s) {
+    if (n_elt > max_elt / p_u) {
       return {};
     }
-    n_elt *= p_s;
+    n_elt *= p_u;
   }
-  int p_i = UniversalScalarConversion<int, Tint>(p);
   // the coordinates of rows of B (rational span of Lam0) in the basis Lam0,
   // and the volume of a lattice of B relative to Lam0
   MyMatrix<T> Lam0T = Lam0.transpose();
@@ -133,7 +152,7 @@ MaximalOrderOfSpanAt(std::vector<MyMatrix<T>> const &mats, Tint const &p,
     std::vector<MyMatrix<T>> bas = UnflattenMatrices(Lam, n);
     MyMatrix<T> LamCoordInv = Inverse(coords(Lam));
     // tri[(j * dim + i) * dim + k] = coordinates of b_j b_i b_k mod p
-    std::vector<std::vector<int64_t>> tri(dim * dim * dim);
+    std::vector<ModVector> tri(dim * dim * dim);
     for (int j = 0; j < dim; j++) {
       for (int i = 0; i < dim; i++) {
         MyMatrix<T> ji = bas[j] * bas[i];
@@ -141,18 +160,17 @@ MaximalOrderOfSpanAt(std::vector<MyMatrix<T>> const &mats, Tint const &p,
           MyMatrix<T> prod = ji * bas[k];
           MyMatrix<T> fl = FlattenMatrices(std::vector<MyMatrix<T>>{prod});
           MyMatrix<T> co = coords(fl) * LamCoordInv;
-          std::vector<int64_t> v(dim);
+          ModVector v(dim);
           for (int u = 0; u < dim; u++) {
-            Tint cu = UniversalScalarConversion<Tint, T>(co(0, u));
-            v[u] = ResToSigned(ResModOf(cu, static_cast<T_residue>(p_s)));
+            v[u] = ResModOf(UniversalScalarConversion<Tint, T>(co(0, u)), p_u);
           }
           tri[(j * dim + i) * dim + k] = v;
         }
       }
     }
-    auto passes = [&](std::vector<int> const &c) -> bool {
+    auto passes = [&](ModVector const &c) -> bool {
       for (int i = 0; i < dim; i++) {
-        std::vector<int64_t> acc(dim, 0);
+        ModVector acc(dim, 0);
         for (int j = 0; j < dim; j++) {
           if (c[j] == 0) {
             continue;
@@ -161,10 +179,10 @@ MaximalOrderOfSpanAt(std::vector<MyMatrix<T>> const &mats, Tint const &p,
             if (c[k] == 0) {
               continue;
             }
-            int64_t f = ResMulI64(c[j], c[k], p_i);
-            std::vector<int64_t> const &t = tri[(j * dim + i) * dim + k];
+            T_residue f = ResMul(c[j], c[k], p_u);
+            ModVector const &t = tri[(j * dim + i) * dim + k];
             for (int u = 0; u < dim; u++) {
-              acc[u] = ResAddI64(acc[u], ResMulI64(f, t[u], p_i), p_i);
+              acc[u] = ResAdd(acc[u], ResMul(f, t[u], p_u), p_u);
             }
           }
         }
@@ -176,13 +194,13 @@ MaximalOrderOfSpanAt(std::vector<MyMatrix<T>> const &mats, Tint const &p,
       }
       return true;
     };
-    std::vector<int> c(dim, 0);
+    ModVector c(dim, 0);
     for (size_t idx = 1; idx < n_elt && !changed; idx++) {
       size_t x = idx;
       int lead = -1;
       for (int i = 0; i < dim; i++) {
-        c[i] = static_cast<int>(x % p_i);
-        x /= p_i;
+        c[i] = x % p_u;
+        x /= p_u;
         if (c[i] != 0 && lead < 0) {
           lead = i;
         }
@@ -198,7 +216,7 @@ MaximalOrderOfSpanAt(std::vector<MyMatrix<T>> const &mats, Tint const &p,
       for (int j = 0; j < n * n; j++) {
         T v(0);
         for (int i = 0; i < dim; i++) {
-          v += T(c[i]) * Lam(i, j);
+          v += UniversalScalarConversion<T, T_residue>(c[i]) * Lam(i, j);
         }
         S(dim, j) = v / p_T;
       }
@@ -229,25 +247,12 @@ MaximalOrderOfSpanAt(std::vector<MyMatrix<T>> const &mats, Tint const &p,
   its integral structure constants.
  */
 template <typename T, typename Tint>
-std::vector<MyMatrix<T>> CommutativeMaximalOrder(std::vector<MyMatrix<T>> const &O0,
-                                                 int k) {
+std::vector<MyMatrix<T>>
+CommutativeMaximalOrder(std::vector<MyMatrix<T>> const &O0) {
   int n = static_cast<int>(O0.size());
-  MyMatrix<T> F(n, k * k);
-  for (int i = 0; i < n; i++) {
-    for (int u = 0; u < k; u++) {
-      for (int v = 0; v < k; v++) {
-        F(i, u * k + v) = O0[i](u, v);
-      }
-    }
-  }
+  MyMatrix<T> F = FlattenMatrices(O0);
   auto coords0 = [&](MyMatrix<T> const &Y) -> MyVector<T> {
-    MyVector<T> y(k * k);
-    for (int u = 0; u < k; u++) {
-      for (int v = 0; v < k; v++) {
-        y(u * k + v) = Y(u, v);
-      }
-    }
-    std::optional<MyVector<T>> s = SolutionMat(F, y);
+    std::optional<MyVector<T>> s = MatrixCoordinates(F, Y);
 #ifdef SANITY_CHECK_MAXIMAL_ORDERS
     if (!s) {
       std::cerr << "MAX_ORDER: a product is not in the algebra\n";
@@ -278,29 +283,8 @@ std::vector<MyMatrix<T>> CommutativeMaximalOrder(std::vector<MyMatrix<T>> const 
   };
   // the current order: rows of Bo, coordinates on O0
   MyMatrix<T> Bo = IdentityMat<T>(n);
-  auto disc = [&]() -> T {
-    MyMatrix<T> G(n, n);
-    std::vector<MyMatrix<T>> mats;
-    for (int i = 0; i < n; i++) {
-      MyMatrix<T> Y = ZeroMatrix<T>(k, k);
-      for (int l = 0; l < n; l++) {
-        Y += Bo(i, l) * O0[l];
-      }
-      mats.push_back(Y);
-    }
-    for (int i = 0; i < n; i++) {
-      for (int j = 0; j < n; j++) {
-        MyMatrix<T> P = mats[i] * mats[j];
-        T tr(0);
-        for (int u = 0; u < k; u++) {
-          tr += P(u, u);
-        }
-        G(i, j) = tr;
-      }
-    }
-    return T_abs(DeterminantMat(G));
-  };
-  T D = disc();
+  // the discriminant of the trace form of O0
+  T D = T_abs(TraceGramDeterminant(O0));
 #ifdef SANITY_CHECK_MAXIMAL_ORDERS
   if (D == 0) {
     std::cerr << "MAX_ORDER: the discriminant is zero, the algebra is not "
@@ -325,13 +309,7 @@ std::vector<MyMatrix<T>> CommutativeMaximalOrder(std::vector<MyMatrix<T>> const 
     T pT = UniversalScalarConversion<T, Tint>(p);
     while (true) {
       MyMatrix<T> Boinv = Inverse(Bo);
-      auto row = [&](int i) -> MyVector<T> {
-        MyVector<T> v(n);
-        for (int l = 0; l < n; l++) {
-          v(l) = Bo(i, l);
-        }
-        return v;
-      };
+      auto row = [&](int i) -> MyVector<T> { return GetMatrixRow(Bo, i); };
       auto in_basis = [&](MyVector<T> const &a, MyMatrix<T> const &Binv) -> MyVector<T> {
         return Binv.transpose() * a;
       };
@@ -392,23 +370,13 @@ std::vector<MyMatrix<T>> CommutativeMaximalOrder(std::vector<MyMatrix<T>> const 
       for (int i = 0; i < n; i++) {
         gensI.push_back(MyVector<T>(pT * row(i)));
       }
-      MyMatrix<T> Gi(static_cast<int>(gensI.size()), n);
-      for (size_t t = 0; t < gensI.size(); t++) {
-        for (int l = 0; l < n; l++) {
-          Gi(static_cast<int>(t), l) = gensI[t](l);
-        }
-      }
-      MyMatrix<T> BI = GetZbasis(Gi);
+      MyMatrix<T> BI = GetZbasis(MatrixFromVectorFamily(gensI));
       MyMatrix<T> BIinv = Inverse(BI);
       // the a modulo p with (sum a_i x_i) y in p I for the basis y of I
       ModMatrix Cond(n, n * n);
       for (int i = 0; i < n; i++) {
         for (int t = 0; t < n; t++) {
-          MyVector<T> yt(n);
-          for (int l = 0; l < n; l++) {
-            yt(l) = BI(t, l);
-          }
-          MyVector<T> c = in_basis(mult(row(i), yt), BIinv);
+          MyVector<T> c = in_basis(mult(row(i), GetMatrixRow(BI, t)), BIinv);
           for (int l = 0; l < n; l++) {
 #ifdef SANITY_CHECK_MAXIMAL_ORDERS
             if (!IsInteger(c(l))) {
@@ -446,14 +414,7 @@ std::vector<MyMatrix<T>> CommutativeMaximalOrder(std::vector<MyMatrix<T>> const 
       Bo = Bnew;
     }
   }
-  std::vector<MyMatrix<T>> res;
-  for (int i = 0; i < n; i++) {
-    MyMatrix<T> Y = ZeroMatrix<T>(k, k);
-    for (int l = 0; l < n; l++) {
-      Y += Bo(i, l) * O0[l];
-    }
-    res.push_back(Y);
-  }
+  std::vector<MyMatrix<T>> res = CombinationsOfBasis(Bo, O0);
 #ifdef SANITY_CHECK_MAXIMAL_ORDERS_EXTENSIVE
   // the discriminant against the search of MaximalOrderOfSpanAt, prime by
   // prime from O0, when p^n is small enough to search
@@ -461,26 +422,13 @@ std::vector<MyMatrix<T>> CommutativeMaximalOrder(std::vector<MyMatrix<T>> const 
     std::cerr << "MAX_ORDER: SANITY_CHECK_MAXIMAL_ORDERS_EXTENSIVE, "
                  "Round 2 against the search\n";
     auto disc_of = [&](std::vector<MyMatrix<T>> const &O) -> T {
-      int d = static_cast<int>(O.size());
-      MyMatrix<T> G(d, d);
-      for (int i = 0; i < d; i++) {
-        for (int j = 0; j < d; j++) {
-          MyMatrix<T> P = O[i] * O[j];
-          T tr(0);
-          for (int u = 0; u < k; u++) {
-            tr += P(u, u);
-          }
-          G(i, j) = tr;
-        }
-      }
-      return T_abs(DeterminantMat(G));
+      return T_abs(TraceGramDeterminant(O));
     };
     std::vector<MyMatrix<T>> Os = O0;
     bool searched = true;
     for (Tint const &p : primes) {
       std::optional<MaximalOrderData<T, Tint>> opt =
-          MaximalOrderOfSpanAt<T, Tint>(Os, p,
-                                        1000000);
+          MaximalOrderOfSpanAt<T, Tint>(Os, p, MAXIMAL_ORDER_CHECK_MAX_COSETS);
       if (!opt) {
         searched = false;
         break;

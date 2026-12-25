@@ -65,7 +65,7 @@ template <typename Tint> Tint HermK0Norm(PrimeIdeal<Tint> const &P) {
   return MyPow<Tint>(P.ell, f);
 }
 
-template <typename T, typename Tint, typename Tgroup>
+template <typename T, typename Tint>
 T HermLocalFactor(OrderLattice<T, Tint> const &L,
                   std::vector<PrimeIdeal<Tint>> const &l_prime, size_t i_P) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
@@ -85,11 +85,7 @@ T HermLocalFactor(OrderLattice<T, Tint> const &L,
         return T(1) / T(2);
       }
       if (disc_norm_class() == -1) {
-        T qm(1);
-        for (int i = 0; i < m; i++) {
-          qm *= q;
-        }
-        return (qm - 1) / (2 * q + 2);
+        return (MyPow<T>(q, m) - 1) / (2 * q + 2);
       }
       return T(1);
     };
@@ -103,9 +99,9 @@ T HermLocalFactor(OrderLattice<T, Tint> const &L,
       return HermLocalSymbolEquivalent(x, y, true, true, diff_val);
     };
     MyMatrix<T> P_inv = PrimeIdealInverse(ord, P);
+    MyMatrix<T> G_T = UniversalMatrixConversion<T, Tint>(L.G);
     auto admissible = [&](MyMatrix<T> const &B) -> bool {
-      MyMatrix<T> G = B * UniversalMatrixConversion<T, Tint>(L.G) *
-                      B.transpose();
+      MyMatrix<T> G = B * G_T * B.transpose();
       if (!IsIntegralMatrix(G)) {
         return false;
       }
@@ -117,11 +113,7 @@ T HermLocalFactor(OrderLattice<T, Tint> const &L,
       OrderLineSpace ls = OrderLineSpaceOf(LB, P);
       std::vector<MyMatrix<T>> res;
       for (size_t idx = 0; idx < ls.n_line(); idx++) {
-        std::vector<int64_t> z = ls.line_vector(idx);
-        MyVector<Tint> x(LB.n());
-        for (int k = 0; k < LB.n(); k++) {
-          x(k) = UniversalScalarConversion<Tint, int64_t>(z[k]);
-        }
+        MyVector<Tint> x = HermLiftResidues<Tint>(ls.line_vector(idx));
         res.push_back(MyMatrix<T>(HermAddIdealTimes(LB, P_inv, x) * B));
       }
       return res;
@@ -153,7 +145,7 @@ T HermLocalFactor(OrderLattice<T, Tint> const &L,
     T f = f_max();
     for (size_t i = 0; i + 1 < chain.size(); i++) {
       LocalSymbol si = symbol(chain[i]), sn = symbol(chain[i + 1]);
-      int64_t n_sub = 0, n_over = 0;
+      size_t n_sub = 0, n_over = 0;
       for (auto const &B : sublattices(chain[i + 1])) {
         if (same(symbol(B), si)) {
           n_sub++;
@@ -164,8 +156,8 @@ T HermLocalFactor(OrderLattice<T, Tint> const &L,
           n_over++;
         }
       }
-      f *= UniversalScalarConversion<T, int64_t>(n_sub);
-      f /= UniversalScalarConversion<T, int64_t>(n_over);
+      f *= UniversalScalarConversion<T, size_t>(n_sub);
+      f /= UniversalScalarConversion<T, size_t>(n_over);
     }
     return f;
   }
@@ -183,7 +175,7 @@ T HermLocalFactor(OrderLattice<T, Tint> const &L,
   The product of the local factors of L at the primes of its genus symbol
   (the primes of GenusSymbolOfOrderLattice).
  */
-template <typename T, typename Tint, typename Tgroup>
+template <typename T, typename Tint>
 T HermLocalMass(OrderLattice<T, Tint> const &L,
                 [[maybe_unused]] std::ostream &os) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
@@ -199,7 +191,7 @@ T HermLocalMass(OrderLattice<T, Tint> const &L,
       if (HermK0Representative(l_prime, j) != j) {
         continue;
       }
-      T lf = HermLocalFactor<T, Tint, Tgroup>(L, l_prime, j);
+      T lf = HermLocalFactor<T, Tint>(L, l_prime, j);
 #ifdef DEBUG_HERMITIAN_GENUS_MASS
       os << "HERMMASS: local factor " << lf << " at a prime above " << ell
          << "\n";
@@ -207,7 +199,6 @@ T HermLocalMass(OrderLattice<T, Tint> const &L,
       res *= lf;
     }
   }
-  (void)os;
   return res;
 }
 
@@ -273,7 +264,7 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
     }
     return z;
   };
-  auto eis = [&](int64_t c, int e) -> std::vector<Tint> {
+  auto eis = [&](int c, int e) -> std::vector<Tint> {
     // 1 + c sum sigma_e(m) q^m
     std::vector<Tint> z(prec, Tint(0));
     z[0] = 1;
@@ -281,14 +272,10 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
       Tint sg(0);
       for (int dv = 1; dv <= m; dv++) {
         if (m % dv == 0) {
-          Tint p(1);
-          for (int i = 0; i < e; i++) {
-            p *= Tint(dv);
-          }
-          sg += p;
+          sg += MyPow<Tint>(Tint(dv), e);
         }
       }
-      z[m] = UniversalScalarConversion<Tint, int64_t>(c) * sg;
+      z[m] = Tint(c) * sg;
     }
     return z;
   };
@@ -364,6 +351,12 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
     T dK = DeterminantMat(TK);
     int n0 = B0.rows();
     MyMatrix<T> Q_T = UniversalMatrixConversion<T, Tint>(Q);
+    std::vector<MyMatrix<T>> l_mult_T =
+        UniversalStdVectorMatrixConversion<T, Tint>(ord.mult);
+    std::vector<T> trace_T;
+    for (Tint const &x : ord.trace) {
+      trace_T.push_back(UniversalScalarConversion<T, Tint>(x));
+    }
     // nu = sum_r y_r dual_r is linear in y, and so are its trace over K_0
     // and the Gram matrix Tnu = sum_r y_r T_r of Tr_E(nu x conj(z)) on
     // O_{K_0} (nu is totally positive iff Tnu is positive definite). They
@@ -378,27 +371,20 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
       T tr(0);
       for (int a = 0; a < d; a++) {
         if (Dual(r, a) != 0) {
-          Mr += Dual(r, a) * UniversalMatrixConversion<T, Tint>(ord.mult[a]);
-          tr += Dual(r, a) * UniversalScalarConversion<T, Tint>(ord.trace[a]);
+          Mr += Dual(r, a) * l_mult_T[a];
+          tr += Dual(r, a) * trace_T[a];
         }
       }
       l_tr.push_back(tr / T(rel));
       l_T.push_back(B0_T * Mr * Q_T * B0_T.transpose());
       l_M.push_back(std::move(Mr));
     }
-    Tint D(1);
-    auto add_den = [&](T const &x) -> void {
-      D = LCMpair(D, GetDenominator_z(x));
-    };
+    T D_T(1);
     for (int r = 0; r < n0; r++) {
-      add_den(l_tr[r]);
-      for (int i = 0; i < n0; i++) {
-        for (int j = 0; j < n0; j++) {
-          add_den(l_T[r](i, j));
-        }
-      }
+      D_T = LCMpair(D_T, GetDenominator(l_tr[r]));
+      D_T = LCMpair(D_T, MatrixDenominator(l_T[r]));
     }
-    T D_T = UniversalScalarConversion<T, Tint>(D);
+    Tint D = UniversalScalarConversion<Tint, T>(D_T);
     MyVector<Tint> tr_int(n0);
     std::vector<MyMatrix<Tint>> l_T_int;
     for (int r = 0; r < n0; r++) {
@@ -489,7 +475,7 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
           int v_nu = PrimeIdealVal(ord, lp[i], nu) / e_rel;
           auto it = cache_vD.find({ell, i});
           if (it == cache_vD.end()) {
-            int v_D = 1 << 28;
+            int v_D = VALUATION_OF_ZERO;
             for (int r = 0; r < Dual.rows(); r++) {
               v_D = std::min(v_D, PrimeIdealVal(ord, lp[i], MyVector<T>(GetMatrixRow(Dual, r))) / e_rel);
             }
@@ -497,10 +483,8 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
           }
           int v = v_nu - it->second;
           T Np = UniversalScalarConversion<T, Tint>(HermK0Norm(lp[i]));
-          T term(0), pw(1), step(1);
-          for (int t = 0; t < 2 * k - 1; t++) {
-            step *= Np;
-          }
+          T term(0), pw(1);
+          T step = MyPow<T>(Np, 2 * k - 1);
           for (int t = 0; t <= v; t++) {
             term += pw;
             pw *= step;
@@ -536,7 +520,7 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
     for (int r = 0; r < n0; r++) {
       T t(0);
       for (int a = 0; a < d; a++) {
-        t += B0_T(r, a) * UniversalScalarConversion<T, Tint>(ord.trace[a]);
+        t += B0_T(r, a) * trace_T[a];
       }
       tr1(r) = t / T(rel);
     }
@@ -563,11 +547,7 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
     c0 -= UniversalScalarConversion<T, Tint>(G[N - j]) * cj[j];
   }
   c0 /= UniversalScalarConversion<T, Tint>(G[N]);
-  T res = c0;
-  for (int i = 0; i < n; i++) {
-    res *= T(2);
-  }
-  return res;
+  return c0 * MyPow<T>(T(2), n);
 }
 
 // The minimal polynomial (integer, by increasing degree) of the element x
@@ -576,18 +556,13 @@ template <typename T, typename Tint>
 PolyZ<Tint> HermMinimalPolynomial(NumberFieldOrder<T, Tint> const &ord,
                                   MyVector<Tint> const &x) {
   int d = ord.deg;
-  std::vector<MyVector<Tint>> pows;
+  // the rows x^i, i <= k, on the basis e
+  MyMatrix<T> M(d + 1, d);
   MyVector<Tint> pw = ZeroVector<Tint>(d);
   pw(0) = 1;
   for (int k = 0; k <= d; k++) {
-    pows.push_back(pw);
-    MyMatrix<T> M(k + 1, d);
-    for (int i = 0; i <= k; i++) {
-      for (int j = 0; j < d; j++) {
-        M(i, j) = UniversalScalarConversion<T, Tint>(pows[i](j));
-      }
-    }
-    MyMatrix<T> NSP = NullspaceMat(M);
+    M.row(k) = UniversalVectorConversion<T, Tint>(pw).transpose();
+    MyMatrix<T> NSP = NullspaceMat(MyMatrix<T>(M.topRows(k + 1)));
     if (NSP.rows() > 0) {
       PolyZ<Tint> res;
       T lead = NSP(0, k);
@@ -612,41 +587,37 @@ PolyZ<Tint> HermMinimalPolynomial(NumberFieldOrder<T, Tint> const &ord,
   __builtin_unreachable();
 }
 
-// The number of the roots modulo the prime q of the integer polynomial f.
+// The number of the roots modulo the prime q of the integer polynomial f
+// (q a prime of the Dirichlet series, of the residue arithmetic).
 template <typename Tint>
-int HermRootCountModQ(PolyZ<Tint> const &f, int64_t q) {
-  T_small_prime qu = static_cast<T_small_prime>(q);
-  PolyQ fq = PolyReduceSigned(f, qu);
+int HermRootCountModQ(PolyZ<Tint> const &f, T_small_prime q) {
+  PolyQ fq = PolyReduceSigned(f, q);
   if (fq.degree() <= 0) {
     return 0;
   }
-  PolyQ x = PolyQ::X(qu);
-  PolyQ xq = PolyPowModQ(x, static_cast<uint64_t>(q), fq);
+  PolyQ x = PolyQ::X(q);
+  PolyQ xq = PolyPowModQ(x, q, fq);
   PolyQ g = PolyGcdQ(xq - x, fq);
   return std::max(0, g.degree());
 }
 
-// Minkowski's bound M(N): every finite subgroup of GL_N(Z) has an order
-// dividing it.
+/*
+  Minkowski's bound M(N) = prod_p p^{e_p}, e_p = sum_{j >= 0} floor(N /
+  (p^j (p - 1))): every finite subgroup of GL_N(Z) has an order dividing
+  it. Only the primes p <= N + 1 enter, so they and the p^j <= N are
+  bounded by the dimension N.
+ */
 template <typename Tint> Tint MinkowskiBoundGL(int Nmink) {
   Tint M(1);
-  for (int64_t p = 2; p <= Nmink + 1; p++) {
-    bool is_prime = true;
-    for (int64_t q = 2; q * q <= p; q++) {
-      if (p % q == 0) {
-        is_prime = false;
-      }
-    }
-    if (!is_prime) {
+  for (int p = 2; p <= Nmink + 1; p++) {
+    if (!IsPrime(Tint(p))) {
       continue;
     }
-    int64_t e = 0;
-    for (int64_t pj = 1; Nmink / (pj * (p - 1)) > 0; pj *= p) {
+    int e = 0;
+    for (int pj = 1; Nmink / (pj * (p - 1)) > 0; pj *= p) {
       e += Nmink / (pj * (p - 1));
     }
-    for (int64_t i = 0; i < e; i++) {
-      M *= UniversalScalarConversion<Tint, int64_t>(p);
-    }
+    M *= MyPow<Tint>(Tint(p), e);
   }
   return M;
 }
@@ -698,17 +669,16 @@ CMQuadHeckeLData(NumberFieldOrder<T, Tint> const &ord,
   auto disc_of = [](PolyZ<Tint> const &f) -> Tint {
     return DeterminantMat(PowerTraceMatrix(f));
   };
-  std::set<int64_t> bad{2};
+  std::set<Tint> bad{Tint(2)};
   for (Tint D : {disc_of(PhiE), disc_of(*PhiK0)}) {
     for (Tint const &p : PrimeDivisors(D)) {
-      bad.insert(ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(p)));
+      bad.insert(p);
     }
   }
   // kept in the data: the order by its address, not this frame
   NumberFieldOrder<T, Tint> const *ord_ptr = &ord;
-  auto primes_fn = [ord_ptr](int64_t p) -> std::vector<QuadHeckePrime> {
-    std::vector<PrimeIdeal<Tint>> lp = PrimeIdealsAbove(
-        *ord_ptr, UniversalScalarConversion<Tint, int64_t>(p));
+  auto primes_fn = [ord_ptr](Tint const &p) -> std::vector<QuadHeckePrime> {
+    std::vector<PrimeIdeal<Tint>> lp = PrimeIdealsAbove(*ord_ptr, p);
     std::vector<QuadHeckePrime> res;
     for (size_t i = 0; i < lp.size(); i++) {
       if (HermK0Representative(lp, i) != i) {
@@ -725,7 +695,7 @@ CMQuadHeckeLData(NumberFieldOrder<T, Tint> const &ord,
     return res;
   };
   PolyZ<Tint> PhiK0v = *PhiK0;
-  auto c1_fn = [PhiE, PhiK0v](int64_t q) -> int {
+  auto c1_fn = [PhiE, PhiK0v](T_small_prime q) -> int {
     return HermRootCountModQ(PhiE, q) - HermRootCountModQ(PhiK0v, q);
   };
   MyMatrix<Tint> Q = ord.trace_norm_form();
@@ -760,8 +730,9 @@ template <typename T, typename Tint>
 T ExactMassFromLValues(T const &factor, std::vector<QuadHeckeLData<T>> &l_data,
                        Tint const &M, std::ostream &os) {
   using mpfr::mpreal;
+  // the working precision of what follows, restored at the return
+  RealPrecisionGuard<mpreal> prec_guard(256);
   // the size of b
-  mpreal::set_default_prec(256);
   mpreal prod0 = mpreal_from_rational(factor, 256);
   for (auto &Ld : l_data) {
     std::optional<mpreal> L0 = QuadHeckeLNegative<mpreal>(Ld, 24, false);
@@ -843,18 +814,15 @@ T ExactMassFromLValues(T const &factor, std::vector<QuadHeckeLData<T>> &l_data,
   its order divides Minkowski's bound M(d m) and b = M(d m) mass is an
   integer (ExactMassFromLValues).
  */
-template <typename T, typename Tint, typename Tgroup>
+template <typename T, typename Tint>
 T HermMassAnyField(OrderLattice<T, Tint> const &L, std::ostream &os) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
   int d = ord.deg;
   int n = d / 2;
   int m = L.n() / d;
-  T local = HermLocalMass<T, Tint, Tgroup>(L, os);
+  T local = HermLocalMass<T, Tint>(L, os);
   // the exact part
-  T exact(1);
-  for (int i = 0; i < n * m - 1; i++) {
-    exact /= T(2);
-  }
+  T exact = MyPowSigned<T>(T(2), 1 - n * m);
   for (int i = 2; i <= m; i += 2) {
     exact *= DedekindZetaTotallyRealExact<T, Tint>(ord, i / 2, os);
   }

@@ -6,7 +6,6 @@
 #include "MassIsometry.h"
 #include "MassGroupHomCount.h"
 #include "MassRootFree.h"
-#include "MassHermitian.h"
 // clang-format on
 
 /*
@@ -18,8 +17,7 @@
     MassAbelianHermitian (a CM abelian center), MassAbelianQuadraticLocal,
     MassQuadraticHeckeL and MassAbelianQuadratic (a totally real abelian
     center), MassQuaternionic, MassAlbertTypeTwo, MassUnitaryInnerForm;
-    and MassHermitian (Hermitian lattices over an imaginary quadratic
-    field) and MassRootFree (the masses by root system);
+    and MassRootFree (the masses by root system);
   - MassComponents: the decomposition of L under an isometry or an
     abelian group;
   - MassGlue: the discriminant modules of the components and the orbits

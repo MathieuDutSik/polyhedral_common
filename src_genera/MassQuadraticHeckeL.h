@@ -6,14 +6,21 @@
 #include "PolynomialUtilities.h"
 #include "MassAbelianQuadraticLocal.h"
 #include "RealFunctions.h"
+#include "PrimeSets.h"
+#include <algorithm>
 #include <cmath>
 #include <chrono>
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <utility>
 #include <vector>
 // clang-format on
+
+#ifdef DEBUG
+# define DEBUG_QUADRATIC_HECKE_L
+#endif
 
 #ifdef SANITY_CHECK
 # define SANITY_CHECK_QUADRATIC_HECKE_L
@@ -66,18 +73,16 @@ template <typename T> struct QuadHeckeCharacter {
   int delta;
   Tint D_K;
   Tint norm_conductor;
-  // 2 and the primes of disc(f) and of N(d); they go into residue
-  // arithmetic, so they are below 2^63 (ResToSigned)
-  std::set<int64_t> bad;
-  std::map<int64_t, std::vector<QuadHeckePrime>> primes;
+  // 2 and the primes of disc(f) and of N(d)
+  std::set<Tint> bad;
+  std::map<Tint, std::vector<QuadHeckePrime>> primes;
 };
 
 /*
   Arithmetic in F_p[x]/(f) for an odd p < 2^61 and f monic of degree n, on
   fixed arrays, in Montgomery form (x R mod p, R = 2^64): a product is one
   128-bit multiplication and a reduction without division, the sums stay
-  below 2p < 2^62. The inner loop
-  of the characters at the good primes.
+  below 2p < 2^62. The inner loop of the characters at the good primes.
  */
 struct QuadHeckeModRing {
   int n;
@@ -258,11 +263,13 @@ template <typename Tint> struct QuadHeckeGoodPrimes {
   QuadHeckeModRing R;
   std::vector<uint64_t> dq;
   std::vector<uint64_t> tr;
-  int residue_degree(int64_t p) const {
+  // the primes p are those of the residue arithmetic (T_small_prime)
+  int residue_degree(T_small_prime p) const {
     int f_p = 1;
-    int64_t x = p % N;
+    int64_t const p_mod = ResToSigned(p % static_cast<T_small_prime>(N));
+    int64_t x = p_mod;
     while (!inH[x]) {
-      x = static_cast<int64_t>(static_cast<__int128>(x) * (p % N) % N);
+      x = static_cast<int64_t>(static_cast<__int128>(x) * p_mod % N);
       f_p++;
     }
     return f_p;
@@ -288,13 +295,10 @@ template <typename Tint> struct QuadHeckeGoodPrimes {
       }
     }
   }
-  void setup(int64_t p) {
-    R.init(static_cast<uint64_t>(p));
+  void setup(T_small_prime p) {
+    R.init(p);
     if (small) {
-      auto residue = [&](int64_t c) -> uint64_t {
-        int64_t r = c % p;
-        return static_cast<uint64_t>((r < 0) ? r + p : r);
-      };
+      auto residue = [&](int64_t c) -> uint64_t { return ResModSigned(c, p); };
       for (int i = 0; i < n; i++) {
         R.f[i] = R.to_mont(residue(phi_s[i]));
         dq[i] = residue(dint_s[i]);
@@ -302,20 +306,18 @@ template <typename Tint> struct QuadHeckeGoodPrimes {
       }
       return;
     }
-    auto residue = [&](Tint const &c) -> uint64_t {
-      return ResModOf(c, static_cast<T_residue>(p));
-    };
+    auto residue = [&](Tint const &c) -> uint64_t { return ResModOf(c, p); };
     for (int i = 0; i < n; i++) {
       R.f[i] = R.to_mont(residue(phi[i]));
       dq[i] = residue(dint[i]);
       tr[i] = residue(trZ[i]);
     }
   }
-  std::vector<QuadHeckePrime> local(int64_t p) {
+  std::vector<QuadHeckePrime> local(T_small_prime p) {
     setup(p);
     return QuadHeckeGoodPrime(R, dq, tr, residue_degree(p));
   }
-  int c1(int64_t p) {
+  int c1(T_small_prime p) {
     if (residue_degree(p) != 1) {
       return 0;
     }
@@ -365,15 +367,17 @@ MakeQuadHeckeGoodPrimes(AbelianField const &FK,
   the discriminant is recomputed on a local generator at p (the same square
   class). Nothing when a bad prime has no local generator (a common index
   divisor). Each prime is passed to the callback, and stored in the
-  result when store is set.
+  result when store is set. The primes are Tint; those of the sieve (below
+  its size X) and the bad ones are converted to the residues where these
+  start.
  */
 template <typename T>
 std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
     MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega,
     AbelianField const &FK, ElemE<T> const &d_in, NumberField<T> const &K,
     int m, int64_t X, bool store,
-    std::function<void(int64_t, std::vector<QuadHeckePrime> const &)> const
-        &f_prime) {
+    std::function<void(typename underlying_z_ring<T>::ring_type const &,
+                       std::vector<QuadHeckePrime> const &)> const &f_prime) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   QuadHeckeCharacter<T> res;
   int n = K.deg;
@@ -386,7 +390,7 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
     dint[i] = dz[i] * den;
   }
   // the bad primes: 2, those of disc(f) and of N(d)
-  std::set<int64_t> bad{2};
+  std::set<Tint> bad{Tint(2)};
   {
     MyMatrix<T> Tm =
         UniversalMatrixConversion<T, Tint>(PowerTraceMatrix(K.Phi));
@@ -398,7 +402,7 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
       Tint num = T_abs(GetNumerator_z(x));
       if (num > 1) {
         for (Tint const &p : FactorsInt(num)) {
-          bad.insert(ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(p)));
+          bad.insert(p);
         }
       }
     }
@@ -408,7 +412,7 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
   // the residue degree by the classes modulo N (residue_degree) needs p
   // prime to N
   for (Tint const &p : FactorsInt(UniversalScalarConversion<Tint, int64_t>(FK.n))) {
-    bad.insert(ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(p)));
+    bad.insert(p);
   }
   res.bad = bad;
   // D_K from the characters
@@ -423,36 +427,41 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
   // the primes up to X (a bit sieve), then the bad primes beyond X for the
   // conductor
   std::vector<bool> sieve(X + 1, true);
-  std::vector<int64_t> plist_big;
-  for (int64_t p : bad) {
-    if (p > X) {
+  std::vector<Tint> plist_big;
+  Tint X_T = UniversalScalarConversion<Tint, int64_t>(X);
+  for (Tint const &p : bad) {
+    if (p > X_T) {
       plist_big.push_back(p);
     }
   }
   QuadHeckeGoodPrimes<Tint> GP = MakeQuadHeckeGoodPrimes(FK, dint, K);
   size_t i_big = 0;
   int64_t p_next = 2;
-  auto next_prime = [&]() -> int64_t {
+  // the next prime, nothing after the last
+  auto next_prime = [&]() -> std::optional<Tint> {
     while (p_next <= X) {
       int64_t p = p_next++;
       if (sieve[p]) {
         for (int64_t j = p * p; j <= X; j += p) {
           sieve[j] = false;
         }
-        return p;
+        return UniversalScalarConversion<Tint, int64_t>(p);
       }
     }
     if (i_big < plist_big.size()) {
       return plist_big[i_big++];
     }
-    return 0;
+    return {};
   };
-  for (int64_t p = next_prime(); p != 0; p = next_prime()) {
+  for (std::optional<Tint> opt_p = next_prime(); opt_p; opt_p = next_prime()) {
+    Tint const &p_T = *opt_p;
+    // the residue arithmetic starts here
+    T_small_prime const p_u = UniversalScalarConversion<T_small_prime, Tint>(p_T);
+    bool const is_bad = bad.count(p_T) == 1;
     std::vector<QuadHeckePrime> lp;
-    if (bad.count(p) == 0 && p > 2 * n) {
-      lp = GP.local(p);
-    } else if (bad.count(p) == 0) {
-      T_small_prime p_u = static_cast<T_small_prime>(p);
+    if (!is_bad && p_u > static_cast<T_small_prime>(2 * n)) {
+      lp = GP.local(p_u);
+    } else if (!is_bad) {
       PolyQ fq = PolyReduceSigned(K.Phi, p_u);
       PolyQ dq = PolyReduceSigned(dint, p_u);
       for (auto const &[g, e] : FactorModQWithMultiplicity(fq)) {
@@ -472,29 +481,26 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
       };
       std::vector<BadPrime> bps;
       auto disc_of = [&](LocalGenerator<T> const &lg,
-                         std::vector<std::vector<ElemE<T>>> const &H)
-          -> ElemE<T> {
+                         FieldGram<T> const &H) -> ElemE<T> {
         NumberField<T> Kp = NumberFieldOfPolynomial<T>(lg.f, lg.conj);
-        ElemE<T> dp = DetK(H, Kp);
+        ElemE<T> dp = H.determinant(Kp);
         if ((m * (m - 1) / 2) % 2 == 1) {
           dp = -dp;
         }
         return dp;
       };
-      // p a prime of the conductor or of the sieve, in residue arithmetic
-      Tint p_T = UniversalScalarConversion<Tint, int64_t>(p);
       std::optional<LocalGenerator<T>> lg = FindLocalGenerator(B, Omega, p_T);
       if (lg) {
         ElemE<T> dp = disc_of(*lg, LocalOKGram(B, *lg, p_T));
         for (auto const &[g, e] :
-             FactorModQWithMultiplicity(PolyReduceSigned(lg->f, p))) {
+             FactorModQWithMultiplicity(PolyReduceSigned(lg->f, p_u))) {
           bps.push_back({*lg, g, e, dp});
         }
       } else {
         // a common index divisor: a generator for each prime
         std::optional<std::vector<PrimeLocalGenerator<T>>> pgs =
             PrimeLocalGenerators(B, Omega, p_T,
-                                 PrimeDecompositionCharacters(G, XK, p), false);
+                                 PrimeDecompositionCharacters(G, XK, p_T), false);
         if (!pgs) {
           return {};
         }
@@ -514,7 +520,7 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
         // the unit part, when v is even
         ElemE<T> u = (v % 2 == 0) ? LocalShift(dp, v, P) : dp;
         QuadHeckePrime hp{fr, 0, 0};
-        if (p != 2) {
+        if (p_u != 2) {
           if (v % 2 != 0) {
             hp.chi = 0;
             hp.cond_exp = 1;
@@ -528,7 +534,7 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
             hp.cond_exp = 2 * e + 1;
           } else {
             int dl = QuadDefectUnit(u, P, F).first;
-            if (dl == QD_INF) {
+            if (dl == VALUATION_OF_ZERO) {
               hp.chi = 1;
             } else if (dl == 2 * e) {
               hp.chi = -1;
@@ -538,17 +544,50 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
             }
           }
         }
-        res.norm_conductor *= MyPow<Tint>(
-            UniversalScalarConversion<Tint, int64_t>(p), hp.cond_exp * fr);
+        res.norm_conductor *= MyPow<Tint>(p_T, hp.cond_exp * fr);
         lp.push_back(hp);
       }
     }
-    f_prime(p, lp);
+    f_prime(p_T, lp);
     if (store) {
-      res.primes[p] = lp;
+      res.primes[p_T] = lp;
     }
   }
   return res;
+}
+
+// The local series prod_{P | p} 1 / (1 - chi(P) u^{f_P}) up to u^kmax
+inline std::vector<int64_t>
+QuadHeckeLocalSeries(std::vector<QuadHeckePrime> const &lp, int kmax) {
+  std::vector<int64_t> c(kmax + 1, 0);
+  c[0] = 1;
+  for (auto const &P : lp) {
+    std::vector<int64_t> nc(kmax + 1, 0);
+    for (int k = 0; k <= kmax; k++) {
+      int64_t s = 0;
+      int64_t pw = 1;
+      for (int i = 0; i * P.f <= k; i++) {
+        s += pw * c[k - i * P.f];
+        pw *= P.chi;
+        if (pw == 0) {
+          break;
+        }
+      }
+      nc[k] = s;
+    }
+    c = nc;
+  }
+  return c;
+}
+
+// The largest e with p^e <= X, the degree of the local series at p needed
+// for the a_k, k <= X.
+inline int QuadHeckeMaxExponent(int64_t p, int64_t X) {
+  int kmax = 0;
+  for (int64_t x = 1; x <= X / p; x *= p) {
+    kmax++;
+  }
+  return kmax;
 }
 
 /*
@@ -572,13 +611,15 @@ std::vector<int64_t> QuadHeckeCoefficients(QuadHeckeCharacter<T> const &C,
       }
     }
   }
+  // the local series at the primes up to X, below the size of the tables
+  using Tint = typename underlying_z_ring<T>::ring_type;
+  Tint X_T = UniversalScalarConversion<Tint, int64_t>(X);
   std::map<int64_t, std::vector<int64_t>> local;
-  for (auto const &[p, lp] : C.primes) {
-    int kmax = 0;
-    for (int64_t x = 1; x <= X / p; x *= p) {
-      kmax++;
+  for (auto const &[p_T, lp] : C.primes) {
+    if (p_T <= X_T) {
+      int64_t p = UniversalScalarConversion<int64_t, Tint>(p_T);
+      local[p] = QuadHeckeLocalSeries(lp, QuadHeckeMaxExponent(p, X));
     }
-    local[p] = QuadHeckeLocalSeries(lp, kmax);
   }
   for (int64_t k = 2; k <= X; k++) {
     int64_t p = spf[k];
@@ -613,8 +654,8 @@ std::vector<int64_t> QuadHeckeCoefficients(QuadHeckeCharacter<T> const &C,
 
   Moving the line of integration of phi to the left,
 
-      G_s(t) = gamma(s) t^{-s} - sum_{j >= 0} Res_{w = z_j} gamma(w) t^{-w} / (s
-  - w)
+      G_s(t) = gamma(s) t^{-s}
+               - sum_{j >= 0} Res_{w = z_j} gamma(w) t^{-w} / (s - w)
 
   over the poles z_j = -delta - 2j of gamma, of order n. At w = z_j + eps,
   Gamma(-j + u) = ((-1)^j / j!) u^{-1} exp(S_j(u)) with S_j(u) = -gamma_E u
@@ -622,8 +663,7 @@ std::vector<int64_t> QuadHeckeCoefficients(QuadHeckeCharacter<T> const &C,
   H_j^{(k)} = sum_{i <= j} i^{-k}, so that the residue is
 
       t^{delta + 2j} C_j [eps^{n-1}] exp(n S_j(eps / 2) - eps (n/2) log pi)
-                                     exp(-eps log t) sum_k eps^k / (s -
-  z_j)^{k+1}
+          exp(-eps log t) sum_k eps^k / (s - z_j)^{k+1}
 
   with C_j = pi^{nj} 2^n ((-1)^j / j!)^n: a polynomial of degree n - 1 in
   log t. The series converges for every t; its terms reach about
@@ -862,6 +902,11 @@ template <typename Tf> struct QuadHeckeInterp {
   std::vector<double> log2_fmax;
 };
 
+// The number of halvings of a segment of the interpolation (of length at
+// most 1): beyond, a segment shorter than 2^{-40}, the tolerance is out of
+// reach of the working precision and the interpolation is given up.
+constexpr int QUAD_HECKE_INTERP_MAX_DEPTH = 40;
+
 template <typename Tf>
 std::optional<QuadHeckeInterp<Tf>>
 MakeQuadHeckeInterp(QuadHeckeKernel<Tf> const &ker, double u0, double u1,
@@ -884,9 +929,11 @@ MakeQuadHeckeInterp(QuadHeckeKernel<Tf> const &ker, double u0, double u1,
       return;
     }
     auto subdivide = [&]() -> void {
-      if (depth > 40) {
+      if (depth > QUAD_HECKE_INTERP_MAX_DEPTH) {
+#ifdef DEBUG_QUADRATIC_HECKE_L
         std::cerr << "QHECKE: no interpolation on [" << a << ", " << b
                   << "]\n";
+#endif
         ok = false;
         return;
       }
@@ -1009,30 +1056,6 @@ QuadHeckeInterpCoefficients(QuadHeckeInterp<Tf> const &I) {
   return res;
 }
 
-// The local series prod_{P | p} 1 / (1 - chi(P) u^{f_P}) up to u^kmax
-inline std::vector<int64_t>
-QuadHeckeLocalSeries(std::vector<QuadHeckePrime> const &lp, int kmax) {
-  std::vector<int64_t> c(kmax + 1, 0);
-  c[0] = 1;
-  for (auto const &P : lp) {
-    std::vector<int64_t> nc(kmax + 1, 0);
-    for (int k = 0; k <= kmax; k++) {
-      int64_t s = 0;
-      int64_t pw = 1;
-      for (int i = 0; i * P.f <= k; i++) {
-        s += pw * c[k - i * P.f];
-        pw *= P.chi;
-        if (pw == 0) {
-          break;
-        }
-      }
-      nc[k] = s;
-    }
-    c = nc;
-  }
-  return c;
-}
-
 /*
   The data of L(s, chi) for the lattice: the character, and for the
   Dirichlet coefficients a_k, k <= X, the local series at the primes p <= S,
@@ -1052,8 +1075,11 @@ template <typename T> struct QuadHeckeLData {
   int n;
   int delta;
   Tint A2;
-  std::set<int64_t> bad;
+  std::set<Tint> bad;
   QuadHeckeGoodPrimes<Tint> GP;
+  // the sizes of the tables, and the primes below them (the primes p <= S
+  // with their local series, the bad primes q in (S, X] with c_1(q)) as
+  // machine integers
   int64_t X;
   int64_t S;
   std::vector<std::pair<int64_t, std::vector<int64_t>>> small;
@@ -1064,10 +1090,11 @@ template <typename T> struct QuadHeckeLData {
   std::vector<DoubleDouble> log_j;
   // For a character given otherwise than through the abelian field FK
   // (MakeQuadHeckeLDataGeneric): the primes of K over p, and the
-  // coefficient c_1(q) of q^{-s} at a prime q that is not bad. The point
-  // 1 - r of the value, r = m / 2 when 0.
-  std::function<std::vector<QuadHeckePrime>(int64_t)> primes_fn;
-  std::function<int(int64_t)> c1_fn;
+  // coefficient c_1(q) of q^{-s} at a prime q that is not bad, q a prime
+  // of the segmented sieve of QuadHeckeForEachTerm, given to the residue
+  // arithmetic. The point 1 - r of the value, r = m / 2 when 0.
+  std::function<std::vector<QuadHeckePrime>(Tint const &)> primes_fn;
+  std::function<int(T_small_prime)> c1_fn;
   int r;
 };
 
@@ -1077,7 +1104,7 @@ MakeQuadHeckeLData(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega,
                    AbelianField const &FK, ElemE<T> const &d,
                    NumberField<T> const &K, int m) {
   using Tint = typename underlying_z_ring<T>::ring_type;
-  auto f_none = [](int64_t, std::vector<QuadHeckePrime> const &) -> void {};
+  auto f_none = [](Tint const &, std::vector<QuadHeckePrime> const &) -> void {};
   std::optional<QuadHeckeCharacter<T>> C =
       ComputeQuadHeckeCharacter(B, Omega, FK, d, K, m, 2, false, f_none);
   if (!C) {
@@ -1123,9 +1150,10 @@ MakeQuadHeckeLData(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega,
 template <typename T>
 QuadHeckeLData<T> MakeQuadHeckeLDataGeneric(
     int n, int delta, typename underlying_z_ring<T>::ring_type const &A2,
-    std::set<int64_t> const &bad,
-    std::function<std::vector<QuadHeckePrime>(int64_t)> const &primes_fn,
-    std::function<int(int64_t)> const &c1_fn, int r) {
+    std::set<typename underlying_z_ring<T>::ring_type> const &bad,
+    std::function<std::vector<QuadHeckePrime>(
+        typename underlying_z_ring<T>::ring_type const &)> const &primes_fn,
+    std::function<int(T_small_prime)> const &c1_fn, int r) {
   QuadHeckeLData<T> res;
   res.m = 2 * r;
   res.n = n;
@@ -1141,24 +1169,26 @@ QuadHeckeLData<T> MakeQuadHeckeLDataGeneric(
 }
 
 template <typename T> void QuadHeckeLExtend(QuadHeckeLData<T> &Ld, int64_t X) {
+  using Tint = typename underlying_z_ring<T>::ring_type;
   if (X <= Ld.X) {
     return;
   }
-  int64_t S = 1;
-  while ((S + 1) * (S + 1) <= X) {
-    S++;
-  }
-  S = std::max<int64_t>(S, 2 * Ld.n);
+  int64_t S = std::max<int64_t>(IntegerSquareRoot<int64_t>(X), 2 * Ld.n);
+  Tint S_T = UniversalScalarConversion<Tint, int64_t>(S);
+  Tint X_T = UniversalScalarConversion<Tint, int64_t>(X);
   Ld.small.clear();
   Ld.c1_bad.clear();
-  auto f_prime = [&](int64_t p, std::vector<QuadHeckePrime> const &lp) -> void {
+  // the primes below X kept, as machine integers (below the sizes of the
+  // tables)
+  auto f_prime = [&](Tint const &p_T, std::vector<QuadHeckePrime> const &lp) -> void {
+    if (p_T > X_T) {
+      return;
+    }
+    int64_t p = UniversalScalarConversion<int64_t, Tint>(p_T);
     if (p <= S) {
-      int kmax = 0;
-      for (int64_t x = 1; x <= X / p; x *= p) {
-        kmax++;
-      }
-      Ld.small.push_back({p, QuadHeckeLocalSeries(lp, kmax)});
-    } else if (p <= X) {
+      Ld.small.push_back(
+          {p, QuadHeckeLocalSeries(lp, QuadHeckeMaxExponent(p, X))});
+    } else {
       int c = 0;
       for (auto const &P : lp) {
         if (P.f == 1) {
@@ -1171,20 +1201,14 @@ template <typename T> void QuadHeckeLExtend(QuadHeckeLData<T> &Ld, int64_t X) {
   if (Ld.primes_fn) {
     // the primes p <= S, then the bad primes in (S, X]
     for (int64_t p = 2; p <= S; p++) {
-      bool is_prime = true;
-      for (int64_t q = 2; q * q <= p; q++) {
-        if (p % q == 0) {
-          is_prime = false;
-          break;
-        }
-      }
-      if (is_prime) {
-        f_prime(p, Ld.primes_fn(p));
+      if (IsPrime(p)) {
+        Tint p_T = UniversalScalarConversion<Tint, int64_t>(p);
+        f_prime(p_T, Ld.primes_fn(p_T));
       }
     }
-    for (int64_t p : Ld.bad) {
-      if (p > S && p <= X) {
-        f_prime(p, Ld.primes_fn(p));
+    for (Tint const &p_T : Ld.bad) {
+      if (p_T > S_T && p_T <= X_T) {
+        f_prime(p_T, Ld.primes_fn(p_T));
       }
     }
   } else {
@@ -1209,8 +1233,7 @@ template <typename T> void QuadHeckeLExtend(QuadHeckeLData<T> &Ld, int64_t X) {
     }
   }
   {
-    mpfr_prec_t old = mpfr::mpreal::get_default_prec();
-    mpfr::mpreal::set_default_prec(160);
+    RealPrecisionGuard<mpfr::mpreal> prec_guard(160);
     Ld.log_small.clear();
     for (auto const &pc : Ld.small) {
       Ld.log_small.push_back(DoubleDoubleFromMpreal(
@@ -1221,7 +1244,6 @@ template <typename T> void QuadHeckeLExtend(QuadHeckeLData<T> &Ld, int64_t X) {
       Ld.log_j[j] = DoubleDoubleFromMpreal(
           mpfr::log(mpfr::mpreal(static_cast<unsigned long>(j))));
     }
-    mpfr::mpreal::set_default_prec(old);
   }
   Ld.X = X;
   Ld.S = S;
@@ -1280,12 +1302,14 @@ void QuadHeckeForEachTerm(QuadHeckeLData<T> &Ld, int64_t X, F &&f) {
       if (!is_p[q - lo]) {
         continue;
       }
+      // the bad primes in (S, X] are those of c1_bad (QuadHeckeLExtend)
       int c = 0;
-      if (Ld.bad.count(q) == 1) {
-        auto it = Ld.c1_bad.find(q);
-        c = (it == Ld.c1_bad.end()) ? 0 : it->second;
+      auto it = Ld.c1_bad.find(q);
+      if (it != Ld.c1_bad.end()) {
+        c = it->second;
       } else {
-        c = Ld.c1_fn ? Ld.c1_fn(q) : Ld.GP.c1(q);
+        T_small_prime q_u = UniversalScalarConversion<T_small_prime, int64_t>(q);
+        c = Ld.c1_fn ? Ld.c1_fn(q_u) : Ld.GP.c1(q_u);
       }
       if (c == 0) {
         continue;
@@ -1330,6 +1354,12 @@ void QuadHeckeForEachTerm(QuadHeckeLData<T> &Ld, int64_t X, F &&f) {
   For double or DoubleDouble this is only meaningful for the smallest
   conductors.
  */
+// The bounds on the number X of terms of the sum, on the time: every term
+// is evaluated in Tf for a ball type, mostly in double or DoubleDouble
+// otherwise.
+constexpr double QUAD_HECKE_MAX_TERMS_BALL = 4.0e8;
+constexpr double QUAD_HECKE_MAX_TERMS = 1.0e12;
+
 template <typename Tf, typename T>
 std::optional<Tf> QuadHeckeLNegative(QuadHeckeLData<T> &Ld, int prec_bits,
                                      bool all_double) {
@@ -1366,7 +1396,7 @@ std::optional<Tf> QuadHeckeLNegative(QuadHeckeLData<T> &Ld, int prec_bits,
       logX += 0.05;
     }
     X_double = std::ceil(std::exp(logX));
-    X_limit = 4.0e8;
+    X_limit = QUAD_HECKE_MAX_TERMS_BALL;
   } else {
     // the cutoff: n pi t^{2/n} - (r + n) log t > target log 2 + log(A t)
     double t_cut = 1.0;
@@ -1378,7 +1408,7 @@ std::optional<Tf> QuadHeckeLNegative(QuadHeckeLData<T> &Ld, int prec_bits,
       t_cut *= 1.05;
     }
     X_double = std::ceil(t_cut * std::exp(logA)) + 1;
-    X_limit = 1.0e12;
+    X_limit = QUAD_HECKE_MAX_TERMS;
   }
   // each term to 2^{-abs_bits}, the X terms then add up to 2^{-target}
   double abs_bits = target + std::log2(X_double) + (is_ball ? 24 : 6);
@@ -1436,13 +1466,15 @@ std::optional<Tf> QuadHeckeLNegative(QuadHeckeLData<T> &Ld, int prec_bits,
     }
   }
   if (X_double > X_limit) {
+#ifdef DEBUG_QUADRATIC_HECKE_L
     std::cerr << "QHECKE: L(1-r) needs " << X_double
               << " terms (A^2 = " << Ld.A2 << "), beyond the limit " << X_limit
               << "\n";
+#endif
     return {};
   }
   int64_t X = static_cast<int64_t>(X_double);
-#ifdef DEBUG_QHECKE
+#ifdef DEBUG_QUADRATIC_HECKE_L
   std::chrono::steady_clock::time_point tc0 = std::chrono::steady_clock::now();
 #endif
   std::optional<QuadHeckeInterp<Tf>> I =
@@ -1451,7 +1483,7 @@ std::optional<Tf> QuadHeckeLNegative(QuadHeckeLData<T> &Ld, int prec_bits,
     return {};
   }
   QuadHeckeLExtend(Ld, X);
-#ifdef DEBUG_QHECKE
+#ifdef DEBUG_QUADRATIC_HECKE_L
   std::chrono::steady_clock::time_point tc1 = std::chrono::steady_clock::now();
   std::cerr << "QHECKE: data up to " << X << " (S=" << Ld.S << "), "
             << I->lo.size() << " segments, in "
@@ -1481,7 +1513,9 @@ std::optional<Tf> QuadHeckeLNegative(QuadHeckeLData<T> &Ld, int prec_bits,
   DoubleDouble sum_dd(0.0);
   std::vector<int64_t> abs_sum(I->lo.size(), 0);
   bool inside = true;
+#ifdef DEBUG_QUADRATIC_HECKE_L
   int64_t n_tf = 0, n_dd = 0, n_dbl = 0;
+#endif
   QuadHeckeForEachTerm(Ld, X,
                        [&](int64_t k, int64_t ak, DoubleDouble lk) -> void {
     double ud = lk.hi - logA_d;
@@ -1491,13 +1525,17 @@ std::optional<Tf> QuadHeckeLNegative(QuadHeckeLData<T> &Ld, int prec_bits,
                  QuadHeckeChebyshevValue(coef_d[seg], I->mid[seg],
                                          I->half[seg], ud);
       sum_dd += DoubleDouble(v);
+#ifdef DEBUG_QUADRATIC_HECKE_L
       n_dbl++;
+#endif
     } else if (band[seg] == 1) {
       DoubleDouble u = lk - logA_dd;
       sum_dd += DoubleDouble(static_cast<double>(ak)) *
                 QuadHeckeChebyshevValue(coef_dd[seg], I->mid[seg],
                                         I->half[seg], u);
+#ifdef DEBUG_QUADRATIC_HECKE_L
       n_dd++;
+#endif
     } else {
       if constexpr (is_ball) {
         if (ud < I->lo[seg] - 1e-9 || ud > I->hi[seg] + 1e-9) {
@@ -1510,11 +1548,15 @@ std::optional<Tf> QuadHeckeLNegative(QuadHeckeLData<T> &Ld, int prec_bits,
       Lambda += real_from_int<Tf>(ak) *
                 QuadHeckeChebyshevValue(coef_e[seg], I->mid[seg],
                                         I->half[seg], u);
+#ifdef DEBUG_QUADRATIC_HECKE_L
       n_tf++;
+#endif
     }
   });
   if (!inside) {
+#ifdef DEBUG_QUADRATIC_HECKE_L
     std::cerr << "QHECKE: a term outside the segments\n";
+#endif
     return {};
   }
   Lambda += real_convert<Tf>(sum_dd);
@@ -1546,7 +1588,7 @@ std::optional<Tf> QuadHeckeLNegative(QuadHeckeLData<T> &Ld, int prec_bits,
   }
   Tf s1 = real_from_int<Tf>(1 - r);
   Tf res = Lambda / (real_exp(logAe * s1) * QuadHeckeGamma(s1, n, delta));
-#ifdef DEBUG_QHECKE
+#ifdef DEBUG_QUADRATIC_HECKE_L
   std::chrono::steady_clock::time_point tc2 = std::chrono::steady_clock::now();
   std::cerr << "QHECKE: " << n_tf << " terms in Tf, " << n_dd
             << " in DoubleDouble, " << n_dbl << " in double, in "
@@ -1556,9 +1598,6 @@ std::optional<Tf> QuadHeckeLNegative(QuadHeckeLData<T> &Ld, int prec_bits,
             << " wprec=" << wprec << " eprec=" << eprec
             << " L(1-r)=" << real_to_double(res) << "\n";
 #endif
-  (void)n_tf;
-  (void)n_dd;
-  (void)n_dbl;
   return res;
 }
 
@@ -1577,14 +1616,12 @@ template <typename Tint>
 Tint MinkowskiMultiple(AbelianField const &FK, int m) {
   DirichletGroup G = ComputeDirichletGroup(FK.n);
   std::vector<std::vector<int64_t>> XK = FieldCharacters(G, FK.H, true);
-  auto min_f = [&](int64_t p) -> int64_t {
+  auto min_f = [&](Tint const &p) -> int {
     // the residue degree is the same at all the primes over p
     return PrimeDecompositionCharacters(G, XK, p).f;
   };
-  auto glf = [&](int64_t p) -> Tint {
-    Tint q(1);
-    Tint pz = UniversalScalarConversion<Tint, int64_t>(p);
-    q *= MyPow<Tint>(pz, min_f(p));
+  auto glf = [&](Tint const &p) -> Tint {
+    Tint q = MyPow<Tint>(p, min_f(p));
     Tint res(1);
     Tint qi(1);
     for (int i = 1; i <= m; i++) {
@@ -1593,26 +1630,17 @@ Tint MinkowskiMultiple(AbelianField const &FK, int m) {
     }
     return res;
   };
-  auto ppart = [](Tint x, int64_t p) -> Tint {
-    Tint pz = UniversalScalarConversion<Tint, int64_t>(p);
+  auto ppart = [](Tint x, Tint const &p) -> Tint {
     Tint res(1);
-    while (x != 0 && ResInt(x, pz) == 0) {
-      x = QuoInt(x, pz);
-      res *= pz;
+    while (x != 0 && ResInt(x, p) == 0) {
+      x = QuoInt(x, p);
+      res *= p;
     }
     return res;
   };
-  Tint cand = glf(2) * ppart(glf(3), 2);
+  Tint cand = glf(Tint(2)) * ppart(glf(Tint(3)), Tint(2));
   int stab = 0;
-  int64_t p = 3;
-  auto is_prime = [](int64_t x) -> bool {
-    for (int64_t i = 2; i * i <= x; i++) {
-      if (x % i == 0) {
-        return false;
-      }
-    }
-    return x >= 2;
-  };
+  Tint p(3);
   while (stab <= 20) {
     Tint old = cand;
     Tint bound = glf(p) * ppart(cand, p);
@@ -1620,10 +1648,7 @@ Tint MinkowskiMultiple(AbelianField const &FK, int m) {
     if (old == cand) {
       stab++;
     }
-    p++;
-    while (!is_prime(p)) {
-      p++;
-    }
+    p = NextPrime(p);
   }
   return cand;
 }
@@ -1650,11 +1675,9 @@ std::optional<T> QuadraticMassNonAbelianE(
   using Tint = typename underlying_z_ring<T>::ring_type;
   using mpfr::mpreal;
   int r = m / 2;
-  int64_t deg = AbelianFieldDegree(FK);
-  T sm_exact(1);
-  for (int64_t i = 0; i < deg * r; i++) {
-    sm_exact /= 2;
-  }
+  // 2^{-deg r}, deg the degree of K (at most that of Q(zeta_N))
+  int deg = UniversalScalarConversion<int, int64_t>(AbelianFieldDegree(FK));
+  T sm_exact = MyPowSigned<T>(T(2), -deg * r);
   for (int i = 1; i <= m - 3; i += 2) {
     sm_exact *= DedekindZetaAbelian<T>(FK, i + 1);
   }
@@ -1672,15 +1695,18 @@ std::optional<T> QuadraticMassNonAbelianE(
   if (!L0) {
     return {};
   }
-  mpreal::set_default_prec(256);
+  // the working precision of what follows, restored at the return
+  RealPrecisionGuard<mpreal> prec_guard(256);
   double log2_b =
       mpfr::log2(mpfr::abs(mpreal_from_rational(factor, 256) * *L0)).toDouble();
   int bits = std::max(48, static_cast<int>(std::ceil(log2_b)) + 24);
   if (all_double) {
     // about 50 bits in double precision: b of at most about 26 bits
     if (log2_b + 24 > 50) {
+#ifdef DEBUG_QUADRATIC_HECKE_L
       std::cerr << "QHECKE: the integer to round has " << log2_b
                 << " bits, too many for lvalue=double\n";
+#endif
       return {};
     }
     bits = 42;
@@ -1695,7 +1721,7 @@ std::optional<T> QuadraticMassNonAbelianE(
     Tint b = mpreal_nearest_integer<Tint>(bf);
     if (mpfr::abs(bf - mpreal_from_integer(b, wp)) >
         mpfr::pow(mpreal(2, wp), -8)) {
-#ifdef DEBUG_QHECKE
+#ifdef DEBUG_QUADRATIC_HECKE_L
       std::cerr << "QHECKE: b = " << bf.toString(40)
                 << " is not close to an integer\n";
 #endif
@@ -1718,7 +1744,7 @@ std::optional<T> QuadraticMassNonAbelianE(
         ArbPrecisionGuard g(cb + 128);
         ArbReal bb = arb_from_rational(factor) * *La;
         std::optional<Tint> bc = arb_unique_integer<Tint>(bb);
-# ifdef DEBUG_QHECKE
+# ifdef DEBUG_QUADRATIC_HECKE_L
         std::cerr << "QHECKE_ARB: b in " << bb.str(20) << "\n";
 # endif
         if (bc) {
@@ -1734,10 +1760,14 @@ std::optional<T> QuadraticMassNonAbelianE(
         return {};
       }
 #else
+# ifdef SANITY_CHECK_QUADRATIC_HECKE_L
+      // ParseQuadLValueMethod, which reads the method in the programs,
+      // refuses arb in a build without flint
       if (method == QuadLValueMethod::Arb) {
         std::cerr << "QHECKE: the Arb certification needs flint\n";
         throw TerminalException{1};
       }
+# endif
 #endif
       T sm = UniversalScalarConversion<T, Tint>(*b1) / factor * sm_exact;
       // sm = b / (mu num(local)), the sign of the L-value included

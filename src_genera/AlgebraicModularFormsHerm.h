@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "AlgebraicModularFormsZ.h"
+#include "ValuationOfZero.h"
 #include "HermitianEnumeration.h"
 #include "HermitianGenusMass.h"
 #include <cstdint>
@@ -151,7 +152,8 @@ HermLevel<Tint> HermGetLevel(NumberFieldOrder<T, Tint> const &ord,
   // Tr(n) is the Z-span of the traces of a Z-basis (it is an O_{K_0}
   // module), so its valuation is the least one of these traces.
   for (auto const &P : l_prime) {
-    int tau = 1 << 28;
+    // the valuation of 0 counts as infinite
+    int tau = VALUATION_OF_ZERO;
     for (int a = 0; a < lev.ideal.rows(); a++) {
       MyVector<Tint> b = GetMatrixRow(lev.ideal, a);
       MyVector<Tint> tr = b + ord.conjugate(b);
@@ -294,7 +296,8 @@ HermLevelSpace HermGetLevelSpace(OrderLattice<T, Tint> const &L,
   res.general = true;
   // the N(n)^m vectors of L / n L are listed, and the products of two
   // residues modulo N(n) are in int64_t
-  if (lev.norm >= Tint(1L << 31)) {
+  if (lev.norm >=
+      UniversalScalarConversion<Tint, int64_t>(HNF_KEY_MOD_M_MAX_MODULUS)) {
     std::cerr << "AMFH: the norm " << lev.norm
               << " of the level is beyond 2^31\n";
     throw TerminalException{1};
@@ -342,8 +345,7 @@ HermLevelSpace HermGetLevelSpace(OrderLattice<T, Tint> const &L,
       }
       z[i] = 0;
     }
-    std::vector<int64_t> const &zc = z_cur;
-    std::vector<int64_t> key = res.line_key(zc);
+    std::vector<int64_t> key = res.line_key(z_cur);
     Tint index(1);
     for (int i = 0; i < n; i++) {
       index *= UniversalScalarConversion<Tint, int64_t>(key[i * n + i]);
@@ -351,11 +353,11 @@ HermLevelSpace HermGetLevelSpace(OrderLattice<T, Tint> const &L,
     if (index != target || res.map_line.count(key) == 1) {
       continue;
     }
-    if (!HermLevelIsotropic(L, lev, zc)) {
+    if (!HermLevelIsotropic(L, lev, z_cur)) {
       continue;
     }
     res.map_line[key] = res.l_line.size();
-    res.l_line.push_back(zc);
+    res.l_line.push_back(z_cur);
   }
   return res;
 }
@@ -451,38 +453,54 @@ AmfLevelData HermAmfLevelOrbits(OrderLattice<T, Tint> const &L,
   Over an imaginary quadratic field, with L unimodular at the level primes.
   At a split prime P with conj(P) not dividing n, U(L_P) = GL_m(Z_ell) and
   SL_m(Z_ell) = SU(L_P) is transitive on the lines: no symmetry is needed.
-  The other cases are not done. max_vectors bounds the transversal.
+  The other cases are not done (HermLevelBlocksDone, checked by the
+  program). max_vectors bounds the transversal: false when one is larger.
  */
 template <typename T, typename Tint>
-void HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
+bool HermLevelBlocksDone(OrderLattice<T, Tint> const &L,
+                         HermLevel<Tint> const &lev, std::string &error) {
+  int d = L.ord->deg;
+  if (d != 2) {
+    error = "LevelBlocks is done over an imaginary quadratic field only, "
+            "not over a field of degree " + std::to_string(d);
+    return false;
+  }
+  size_t n_prime = lev.l_prime.size();
+  for (size_t i = 0; i < n_prime; i++) {
+    if (!OrderLatticeIsUnimodularAt(L, lev.l_prime[i].ell)) {
+      error = "LevelBlocks needs the lattice unimodular at the level prime " +
+              lev.l_prime[i].name;
+      return false;
+    }
+    if (lev.l_prime[i].type == PrimeIdealType::Split) {
+      for (size_t i2 = 0; i2 < n_prime; i2++) {
+        if (i2 != i && lev.l_prime[i2].ell == lev.l_prime[i].ell) {
+          error = "LevelBlocks is not done when a split prime and its "
+                  "conjugate divide the level";
+          return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+
+template <typename T, typename Tint>
+bool HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
                           HermLevelSpace const &ls, HermLevel<Tint> const &lev,
                           AmfLevelData const &data, size_t max_vectors,
                           std::vector<std::array<size_t, 3>> &merges) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
   int n = L.n();
   int d = ord.deg;
-  if (d != 2) {
-    std::cerr << "AMFH: LevelBlocks is done over an imaginary quadratic "
-                 "field only, not over a field of degree " << d << "\n";
+#ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_HERM
+  std::string error;
+  if (!HermLevelBlocksDone(L, lev, error)) {
+    std::cerr << "AMFH: " << error << "\n";
     throw TerminalException{1};
   }
+#endif
   size_t n_prime = lev.l_prime.size();
-  for (size_t i = 0; i < n_prime; i++) {
-    if (!OrderLatticeIsUnimodularAt(L, lev.l_prime[i].ell)) {
-      std::cerr << "AMFH: LevelBlocks needs the lattice unimodular at the "
-                   "level prime " << lev.l_prime[i].name << "\n";
-      throw TerminalException{1};
-    }
-    if (lev.l_prime[i].type == PrimeIdealType::Split) {
-      for (size_t i2 = 0; i2 < n_prime; i2++) {
-        if (i2 != i && lev.l_prime[i2].ell == lev.l_prime[i].ell) {
-          std::cerr << "AMFH: LevelBlocks is not done when a split prime "
-                       "and its conjugate divide the level\n";
-          throw TerminalException{1};
-        }
-      }
-    }
-  }
   // the element a of E as a map of the realified lattice, x -> a x = x M
   auto mult_T = [&](MyVector<T> const &a) -> MyMatrix<T> {
     MyMatrix<T> M = ZeroMatrix<T>(n, n);
@@ -504,27 +522,12 @@ void HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
   auto ceil_div = [](int a, int b) -> int {
     return (a >= 0) ? (a + b - 1) / b : -((-a) / b);
   };
-  auto pow_T = [](T const &x, int e) -> T {
-    T r(1);
-    for (int k = 0; k < std::abs(e); k++) {
-      r *= x;
-    }
-    return (e >= 0) ? r : T(1) / r;
-  };
   int64_t mod_ls = ls.modulus();
+#ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_HERM
   MyMatrix<T> G_T = UniversalMatrixConversion<T, Tint>(L.G);
+#endif
   // the orbits of the class joined so far
-  std::vector<size_t> parent(data.orbit_size.size());
-  for (size_t o = 0; o < parent.size(); o++) {
-    parent[o] = o;
-  }
-  auto find = [&](size_t o) -> size_t {
-    while (parent[o] != o) {
-      parent[o] = parent[parent[o]];
-      o = parent[o];
-    }
-    return o;
-  };
+  AmfUnionFind uf(data.orbit_size.size());
   MyVector<T> theta0(d);
   {
     MyVector<Tint> e1 = ZeroVector<Tint>(d);
@@ -545,7 +548,8 @@ void HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
     int vtheta = PrimeIdealVal<T, Tint>(ord, P, theta0);
     int M = k + v2;
     HermLevel<Tint> levM = HermGetLevel<T, Tint>(ord, {P}, {M});
-    if (levM.norm >= Tint(1L << 31)) {
+    if (levM.norm >=
+        UniversalScalarConversion<Tint, int64_t>(HNF_KEY_MOD_M_MAX_MODULUS)) {
       std::cerr << "AMFH: LevelBlocks, the norm " << levM.norm << " of P^" << M
                 << " is beyond 2^31\n";
       throw TerminalException{1};
@@ -568,9 +572,7 @@ void HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
       n_vect *= UniversalScalarConversion<Tint, int64_t>(diag[c]);
     }
     if (n_vect > UniversalScalarConversion<Tint, size_t>(max_vectors)) {
-      std::cerr << "AMFH: LevelBlocks, the " << n_vect << " vectors of L / "
-                << P.name << "^" << M << " L are more than max_level_lines\n";
-      throw TerminalException{1};
+      return false;
     }
     // the scaling a of s: 1 modulo ell^(M + 1), 0 modulo ell'^(k' + big) at
     // the other level primes, big covering the valuation of theta_0 there
@@ -608,7 +610,7 @@ void HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
         s0(c) = UniversalScalarConversion<Tint, int64_t>(z_cur[c]);
       }
       // s primitive: h(L, s) = O
-      int ws = 1 << 28;
+      int ws = VALUATION_OF_ZERO;
       for (int b = 0; b < n; b++) {
         MyVector<Tint> eb = ZeroVector<Tint>(n);
         eb(b) = 1;
@@ -627,16 +629,17 @@ void HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
         int j0 = ceil_div(lo - vtheta, P.e);
         int j1 = std::max(j0, ceil_div(prec - vtheta, P.e));
         Tint n_rep = MyPow<Tint>(ell, j1 - j0);
+        T ell_j0 = MyPowSigned<T>(ell_T, j0);
+        // c + ell^j1 z, a unit at the other level primes
+        T step = MyPowSigned<T>(ell_T, j1);
         for (Tint r(0); r < n_rep; r += 1) {
-          T c = pow_T(ell_T, j0) * UniversalScalarConversion<T, Tint>(r);
-          // c + ell^j1 z, a unit at the other level primes
-          T step = pow_T(ell_T, j1);
+          T c = ell_j0 * UniversalScalarConversion<T, Tint>(r);
           bool found = others.empty();
           for (int zz = 0; !found; zz++) {
             T c2 = c + step * T(zz);
+            Tint num = GetNumerator_z(c2);
             bool ok = true;
             for (auto const &[ell2, k2] : others) {
-              Tint num = GetNumerator_z(c2);
               if (num % ell2 == 0) {
                 ok = false;
               }
@@ -673,7 +676,8 @@ void HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
             throw TerminalException{1};
           }
           for (auto const &[ell2, k2] : others) {
-            T ell2_k = pow_T(UniversalScalarConversion<T, Tint>(ell2), k2);
+            T ell2_k =
+                MyPow<T>(UniversalScalarConversion<T, Tint>(ell2), k2);
             MyMatrix<T> D = S - IdentityMat<T>(n);
             for (int b = 0; b < n; b++) {
               for (int c3 = 0; c3 < n; c3++) {
@@ -708,10 +712,10 @@ void HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
               throw TerminalException{1};
             }
 #endif
-            size_t r1 = find(static_cast<size_t>(o1));
-            size_t r2 = find(static_cast<size_t>(data.orbit_of_line[*opt]));
+            size_t r1 = uf.find(static_cast<size_t>(o1));
+            size_t r2 = uf.find(static_cast<size_t>(data.orbit_of_line[*opt]));
             if (r1 != r2) {
-              parent[std::max(r1, r2)] = std::min(r1, r2);
+              uf.unite(r1, r2);
               merges.push_back({j, r1, r2});
             }
           }
@@ -719,6 +723,7 @@ void HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
       }
     }
   }
+  return true;
 }
 
 /*
@@ -783,13 +788,13 @@ bool HermLocalIsotropic(OrderLattice<T, Tint> const &L,
   conj(P) is isotropic and primitive. When E L is anisotropic at a level
   prime (HermLocalIsotropic) no line lifts and the search is skipped; it
   is run under the sanity check, which then requires it to find nothing.
+  max_vectors bounds the transversals: nothing when one is larger.
  */
 template <typename T, typename Tint>
-std::vector<uint8_t> HermLevelOrbitIsotropic(OrderLattice<T, Tint> const &L,
-                                             HermLevelSpace const &ls,
-                                             HermLevel<Tint> const &lev,
-                                             AmfLevelData const &data,
-                                             size_t max_vectors) {
+std::optional<std::vector<uint8_t>>
+HermLevelOrbitIsotropic(OrderLattice<T, Tint> const &L,
+                        HermLevelSpace const &ls, HermLevel<Tint> const &lev,
+                        AmfLevelData const &data, size_t max_vectors) {
   NumberFieldOrder<T, Tint> const &ord = *L.ord;
   int n = L.n();
   int d = ord.deg;
@@ -825,7 +830,8 @@ std::vector<uint8_t> HermLevelOrbitIsotropic(OrderLattice<T, Tint> const &L,
     MyMatrix<Tint> Bk = OrderIdealTimesLattice(L, HermGetLevel<T, Tint>(ord, {P}, {k}).ideal);
     MyMatrix<Tint> BT = OrderIdealTimesLattice(L, HermGetLevel<T, Tint>(ord, {P}, {T_val}).ideal);
     Tint mod_q = HermGetLevel<T, Tint>(ord, {P}, {T_val - k}).norm;
-    if (mod_q >= Tint(1L << 31)) {
+    if (mod_q >=
+        UniversalScalarConversion<Tint, int64_t>(HNF_KEY_MOD_M_MAX_MODULUS)) {
       std::cerr << "AMFH: LevelBlocks, the norm " << mod_q << " of P^"
                 << (T_val - k) << " is beyond 2^31\n";
       throw TerminalException{1};
@@ -849,10 +855,7 @@ std::vector<uint8_t> HermLevelOrbitIsotropic(OrderLattice<T, Tint> const &L,
       n_vect *= UniversalScalarConversion<Tint, int64_t>(diag[c]);
     }
     if (n_vect > UniversalScalarConversion<Tint, size_t>(max_vectors)) {
-      std::cerr << "AMFH: LevelBlocks, the " << n_vect << " vectors of "
-                << P.name << "^" << k << " L / " << P.name << "^" << T_val
-                << " L are more than max_level_lines\n";
-      throw TerminalException{1};
+      return {};
     }
     for (size_t o = 0; o < n_orbit; o++) {
       if (!result[o] || !repr[o]) {
@@ -970,15 +973,15 @@ AmfRow<Tint> OrderLatticeAmfComputeRow(NumberFieldOrder<T, Tint> const &ord,
   // the level lines of L_i in the coordinates of L_j: z -> z R modulo the
   // level, the denominators of R being prime to it
   auto line_map = [&](MyMatrix<T> const &R, size_t j) {
-    int64_t ellN = level_ls[i].modulus();
+    HermLevelSpace const &ls_i = level_ls[i];
+    HermLevelSpace const &ls_j = level_ls[j];
+    int64_t ellN = ls_i.modulus();
     std::vector<int64_t> R_red(n * n);
     for (int a = 0; a < n; a++) {
       for (int b = 0; b < n; b++) {
         R_red[a * n + b] = order_residue_rat(R(a, b), ellN);
       }
     }
-    HermLevelSpace const &ls_i = level_ls[i];
-    HermLevelSpace const &ls_j = level_ls[j];
     return [=, &ls_i, &ls_j](size_t li) -> std::optional<size_t> {
       std::vector<int64_t> w(n);
       ResidueRowTimesMatrix(ls_i.line_vector(li), R_red, n, ellN, w);

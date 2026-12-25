@@ -39,14 +39,37 @@ template <typename T, typename Tint, typename Tgroup>
 struct GenusEnumerationInput {
   using Tmass = typename GenusEnumerationResult<T, Tint, Tgroup>::Tmass;
   GenusSpec<Tint> spec;
+  std::string symbol;
   std::vector<MyMatrix<T>> ListSeed;
   Tmass TotalMass;
   Tint prime;
   bool even;
+  // the number of spinor genera of the enumerated genus, known in rank >= 3
+  std::optional<size_t> n_spinor_genera;
+  // out_prime with prime = 0 and several spinor genera: whether a prime
+  // connecting them was found and taken
+  std::optional<bool> out_prime_connects;
   std::string OutFormat;
   std::string OutFile;
   int max_runtime_second;
 };
+
+/*
+  The bounds of the searches of ReadGenusEnumerationInput among the odd
+  primes. For out_prime, a prime connecting the spinor genera: when none is
+  below the bound, the enumeration with one seed and one prime is reported
+  incomplete. For the jump primes, primes whose classes Delta(l) generate
+  the group of the spinor genera: every class is that of a positive
+  density of primes, so the bound is only a safety net, far beyond the
+  primes at which a genus can be enumerated.
+ */
+int const GENUS_CONNECTING_PRIME_SEARCH_BOUND = 1000;
+int const GENUS_JUMP_PRIME_SEARCH_BOUND = 100000;
+
+// The output formats of WriteGenusEnumerationResult.
+inline bool IsGenusEnumerationOutFormat(std::string const &OutFormat) {
+  return OutFormat == "GAP" || OutFormat == "CPP" || OutFormat == "Summary";
+}
 
 template <typename T, typename Tint, typename Tgroup>
 GenusEnumerationInput<T, Tint, Tgroup>
@@ -57,6 +80,11 @@ ReadGenusEnumerationInput(FullNamelist const &eFull, std::ostream &os) {
   std::string OutFormat = BlockSYSTEM.get_string("OutFormat");
   std::string OutFile = BlockSYSTEM.get_string("OutFile");
   int max_runtime_second = BlockSYSTEM.get_int("max_runtime_second");
+  if (!IsGenusEnumerationOutFormat(OutFormat)) {
+    std::cerr << "GENUS_Enumerate: OutFormat = " << OutFormat
+              << " is not GAP, CPP or Summary\n";
+    throw TerminalException{1};
+  }
   GenusSpec<Tint> spec = ReadGenusSpec<Tint>(eFull);
   // The input is the genus, as a symbol (GenusSymbol.h); a lattice is
   // turned into its symbol by GENUS_GetGenusFromLattice. The seed is built
@@ -69,9 +97,6 @@ ReadGenusEnumerationInput(FullNamelist const &eFull, std::ostream &os) {
   GenusSymbol<mpz_class> symbol = ParseGenusSymbol<mpz_class>(GenusSymbolStr);
   MyMatrix<mpq_class> Seed =
       GenusSymbolRepresentative<mpq_class, mpz_class>(symbol, os);
-  os << "GENUS_Enumerate: the seed built from the genus symbol "
-     << GenusSymbolString(symbol) << " is\n";
-  WriteMatrix(os, Seed);
   std::vector<MyMatrix<T>> ListSeed{UniversalMatrixConversion<T, mpq_class>(Seed)};
   // A sum of 1 / |Aut(L)|, so a fraction over the type the groups count
   // with, which has nothing to do with the type of the Gram matrices.
@@ -81,10 +106,6 @@ ReadGenusEnumerationInput(FullNamelist const &eFull, std::ostream &os) {
   // Even genera are enumerated directly; odd ones through the genus of the
   // even sublattices (GenusEnumerationOdd.h).
   bool even = symbol.even;
-  if (!even) {
-    os << "GENUS_Enumerate: the genus is odd, it is enumerated through the "
-          "genus of the even sublattices\n";
-  }
   // The mass, computed from the first seed by the mass formula of Conway
   // and Sloane (MassGenus.h); the enumeration stops when sum 1/|Aut|
   // reaches it, and that equality certifies completeness. Tmass is
@@ -97,7 +118,6 @@ ReadGenusEnumerationInput(FullNamelist const &eFull, std::ostream &os) {
     GramMass *= mpq_class(2);
   }
   Tmass TotalMass = GenusMass<mpq_class, mpz_class>(GramMass);
-  os << "GENUS_Enumerate: the mass of the genus is " << TotalMass << "\n";
   // The spinor genera of the enumerated genus (GenusSpinor.h). For odd
   // seeds the enumerated genus is that of the even sublattices, of
   // determinant 4 det. The rank must be at least 3 for Kneser's theorem.
@@ -115,10 +135,9 @@ ReadGenusEnumerationInput(FullNamelist const &eFull, std::ostream &os) {
         even ? ListSeed[0] : EvenSublatticeGram<T, Tint>(ListSeed[0]));
     spinor = GenusSpinorData<mpq_class, mpz_class>(
         GenusSymbolOfGram<mpq_class, mpz_class>(G_enum), G_enum);
-    os << "GENUS_Enumerate: " << spinor->n_spinor_genera()
-       << " spinor genera in the enumerated genus\n";
   }
   Tint prime = spec.prime;
+  std::optional<bool> out_prime_connects;
   if (spec.strategy == NeighborStrategy::OutPrime && prime == Tint(0)) {
     prime = ChooseNeighborPrime<T, Tint>(det_enum);
     // When there are several spinor genera, the l-neighbour graph of the
@@ -126,19 +145,16 @@ ReadGenusEnumerationInput(FullNamelist const &eFull, std::ostream &os) {
     // taken, if there is one, so that a single seed suffices.
     if (spinor && spinor->n_spinor_genera() > 1) {
       std::optional<Tint> connected;
-      for (Tint l(3); l < Tint(1000) && !connected; l = NextPrime(l)) {
+      for (Tint l(3); l < Tint(GENUS_CONNECTING_PRIME_SEARCH_BOUND) && !connected;
+           l = NextPrime(l)) {
         if (!divides_det(l) && spinor->neighbor_components(to_mpz(l)) == 1) {
           connected = l;
         }
       }
       if (connected) {
         prime = *connected;
-        os << "GENUS_Enumerate: the prime " << prime
-           << " connects them, it is used\n";
-      } else {
-        os << "GENUS_Enumerate: no single prime connects them, use "
-              "two_plus_jumps, iterate or random_walk\n";
       }
+      out_prime_connects = connected.has_value();
     }
   }
   if (!spec.stop.use_mass && !spinor) {
@@ -168,7 +184,8 @@ ReadGenusEnumerationInput(FullNamelist const &eFull, std::ostream &os) {
     std::vector<Tint> jump_primes;
     if (spinor) {
       SpinorSubspace span = spinor->kernel();
-      for (Tint l(3); span.rank() < spinor->A.dim() && l < Tint(100000);
+      for (Tint l(3); span.rank() < spinor->A.dim() &&
+                      l < Tint(GENUS_JUMP_PRIME_SEARCH_BOUND);
            l = NextPrime(l)) {
         if (!divides_det(l) &&
             span.insert(SpinorDelta(spinor->A, to_mpz(l)))) {
@@ -195,22 +212,66 @@ ReadGenusEnumerationInput(FullNamelist const &eFull, std::ostream &os) {
     } else {
       spec.stop.connecting_primes = jump_primes;
     }
-    os << "GENUS_Enumerate: the jump primes are";
-    for (Tint const &l : jump_primes) {
-      os << " " << l;
-    }
-    os << "\n";
+  }
+  if (spec.strategy == NeighborStrategy::RandomWalk &&
+      spec.rw.walk_prime_max > Tint(2) &&
+      GenusWalkPrimes<T, Tint>(det_enum, spec.rw).empty()) {
+    std::cerr << "GENUS_Enumerate: no prime of [" << spec.rw.walk_prime_min
+              << ", " << spec.rw.walk_prime_max
+              << "] for the random walk does not divide 2 det\n";
+    throw TerminalException{1};
   }
   GenusEnumerationInput<T, Tint, Tgroup> input;
   input.spec = spec;
+  input.symbol = GenusSymbolString(symbol);
   input.ListSeed = ListSeed;
   input.TotalMass = TotalMass;
   input.prime = prime;
   input.even = even;
+  if (spinor) {
+    input.n_spinor_genera = spinor->n_spinor_genera();
+  }
+  input.out_prime_connects = out_prime_connects;
   input.OutFormat = OutFormat;
   input.OutFile = OutFile;
   input.max_runtime_second = max_runtime_second;
   return input;
+}
+
+// What the input gives the enumeration: the seed, the mass, the spinor
+// genera and the primes chosen from them.
+template <typename T, typename Tint, typename Tgroup>
+void WriteGenusEnumerationInput(
+    std::ostream &os, GenusEnumerationInput<T, Tint, Tgroup> const &input) {
+  os << "GENUS_Enumerate: the seed built from the genus symbol "
+     << input.symbol << " is\n";
+  WriteMatrix(os, input.ListSeed[0]);
+  if (!input.even) {
+    os << "GENUS_Enumerate: the genus is odd, it is enumerated through the "
+          "genus of the even sublattices\n";
+  }
+  os << "GENUS_Enumerate: the mass of the genus is " << input.TotalMass
+     << "\n";
+  if (input.n_spinor_genera) {
+    os << "GENUS_Enumerate: " << *input.n_spinor_genera
+       << " spinor genera in the enumerated genus\n";
+  }
+  if (input.out_prime_connects) {
+    if (*input.out_prime_connects) {
+      os << "GENUS_Enumerate: the prime " << input.prime
+         << " connects them, it is used\n";
+    } else {
+      os << "GENUS_Enumerate: no single prime connects them, use "
+            "two_plus_jumps, iterate or random_walk\n";
+    }
+  }
+  if (!input.spec.rw.jump_primes.empty()) {
+    os << "GENUS_Enumerate: the jump primes are";
+    for (Tint const &l : input.spec.rw.jump_primes) {
+      os << " " << l;
+    }
+    os << "\n";
+  }
 }
 
 // clang-format off

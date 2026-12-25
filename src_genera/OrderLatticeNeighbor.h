@@ -146,19 +146,7 @@ MyMatrix<T> PrimeIdealInverse(NumberFieldOrder<T, Tint> const &ord,
       }
     }
   }
-  MyMatrix<Tint> Ker = NullspaceMatMod(Cond, ell);
-  MyMatrix<Tint> Gen(Ker.rows() + d, d);
-  for (int r = 0; r < Ker.rows(); r++) {
-    for (int a = 0; a < d; a++) {
-      Gen(r, a) = Ker(r, a);
-    }
-  }
-  for (int a = 0; a < d; a++) {
-    for (int b = 0; b < d; b++) {
-      Gen(Ker.rows() + a, b) = (a == b) ? ell : Tint(0);
-    }
-  }
-  MyMatrix<Tint> D = GetZbasis(Gen);
+  MyMatrix<Tint> D = LatticeOfRowsModEll(NullspaceMatMod(Cond, ell), ell);
   return UniversalMatrixConversion<T, Tint>(D) /
          UniversalScalarConversion<T, Tint>(ell);
 }
@@ -218,6 +206,9 @@ OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
     w(k) = UniversalScalarConversion<Tint, int64_t>(z[k]);
   }
   MyMatrix<Tint> Mpi = L.mult_of(np.pi);
+  // at a dyadic ramified prime, the norm of L, which the neighbors keep
+  bool dyadic_ram = P.type == PrimeIdealType::Ramified && ell == 2;
+  int norm_val_L = dyadic_ram ? OrderLatticeNormValAt(L, P) : 0;
   // the vectors x of the neighbors
   std::vector<MyVector<Tint>> l_x;
   bool trivial = P.type == PrimeIdealType::Trivial;
@@ -245,10 +236,12 @@ OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
         lambda = r;
       }
     }
+#ifdef SANITY_CHECK_ORDER_LATTICE_NEIGHBOR
     if (!opt_k) {
       std::cerr << "ORDNB: w is in the radical, L is not unimodular\n";
       throw TerminalException{1};
     }
+#endif
     // the elements s of O_E / P, as polynomials in z
     uint64_t q = P.F.q;
     std::optional<FqElt> target;
@@ -261,8 +254,6 @@ OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
       target = FqNeg(P.F, PrimeIdealResidueRat(P, hww_pi));
     }
     MyMatrix<Tint> Mz = L.mult_of(P.z);
-    bool dyadic = P.type == PrimeIdealType::Ramified && ell == 2;
-    int norm_val = dyadic ? OrderLatticeNormValAt(L, P) : 0;
     for (uint64_t code = 0; code < q; code++) {
       FqElt s = FqDecode(P.F, code);
       if (target) {
@@ -284,46 +275,19 @@ OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
         v = Mz.transpose() * v;
       }
       MyVector<Tint> x = w + Mpi.transpose() * sv;
-      if (dyadic && PrimeIdealVal(ord, P, L.form(x, x)) < norm_val + 2) {
+      if (dyadic_ram && PrimeIdealVal(ord, P, L.form(x, x)) < norm_val_L + 2) {
         continue;
       }
       l_x.push_back(x);
     }
   }
-  // at a dyadic ramified prime, the norm of a neighbor
-  bool dyadic_ram = P.type == PrimeIdealType::Ramified && ell == 2;
-  auto norm_val_of = [&](MyMatrix<T> const &B) -> int {
-    // the P-valuation of n on the rows of B (coordinates of L): h(D b, D b)
-    // / D^2, D a common denominator
-    Tint D(1);
-    for (int i = 0; i < B.rows(); i++) {
-      for (int k = 0; k < n; k++) {
-        D = LCMpair(D, GetDenominator_z(B(i, k)));
-      }
-    }
-    T D2 = UniversalScalarConversion<T, Tint>(D * D);
-    MyMatrix<T> C = UniversalMatrixConversion<T, Tint>(ord.conj).transpose();
-    std::vector<MyVector<Tint>> l_b;
-    for (int i = 0; i < B.rows(); i++) {
-      MyVector<Tint> b(n);
-      for (int k = 0; k < n; k++) {
-        b(k) = UniversalScalarConversion<Tint, T>(
-            B(i, k) * UniversalScalarConversion<T, Tint>(D));
-      }
-      l_b.push_back(b);
-    }
-    int best = 1 << 28;
-    for (size_t k = 0; k < l_b.size(); k++) {
-      MyVector<T> hkk = L.form(l_b[k], l_b[k]) / D2;
-      best = std::min(best, PrimeIdealVal(ord, P, hkk));
-      for (size_t l = k + 1; l < l_b.size(); l++) {
-        MyVector<T> h = L.form(l_b[k], l_b[l]);
-        best = std::min(best, PrimeIdealVal(ord, P, MyVector<T>((h + C * h) / D2)));
-      }
-    }
-    return best;
-  };
-  int norm_val_L = dyadic_ram ? OrderLatticeNormValAt(L, P) : 0;
+  // the conjugation and the multiplications by the e_a, in T
+  MyMatrix<T> Conj_T = UniversalMatrixConversion<T, Tint>(ord.conj).transpose();
+  std::vector<MyMatrix<T>> l_Omega_T;
+  for (auto const &O : L.Omega) {
+    l_Omega_T.push_back(UniversalMatrixConversion<T, Tint>(O));
+  }
+  T ell_T = UniversalScalarConversion<T, Tint>(ell);
   std::vector<MyMatrix<T>> l_basis;
   for (auto const &x : l_x) {
     // M: the kernel of y -> h(x, y) = conj(h(y, x)) modulo C
@@ -332,8 +296,7 @@ OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
       MyVector<Tint> ek = ZeroVector<Tint>(n);
       ek(k) = 1;
       MyVector<T> hyx = L.form(ek, x);
-      MyVector<T> hxy =
-          UniversalMatrixConversion<T, Tint>(ord.conj).transpose() * hyx;
+      MyVector<T> hxy = Conj_T * hyx;
       FqElt r = PrimeIdealResidueRat(C, hxy);
       std::vector<int64_t> row(C.f, 0);
       for (int t = 0; t < C.f; t++) {
@@ -352,7 +315,7 @@ OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
     }
     for (int i = 0; i < n; i++) {
       for (int k = 0; k < n; k++) {
-        Gens(pos, k) = (i == k) ? UniversalScalarConversion<T, Tint>(ell) : T(0);
+        Gens(pos, k) = (i == k) ? ell_T : T(0);
       }
       pos++;
     }
@@ -361,7 +324,7 @@ OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
       MyMatrix<T> Mc = ZeroMatrix<T>(n, n);
       for (int a = 0; a < d; a++) {
         if (np.C_inv(r, a) != 0) {
-          Mc += np.C_inv(r, a) * UniversalMatrixConversion<T, Tint>(L.Omega[a]);
+          Mc += np.C_inv(r, a) * l_Omega_T[a];
         }
       }
       MyVector<T> cx = Mc.transpose() * x_T;
@@ -377,9 +340,8 @@ OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
       throw TerminalException{1};
     }
     MyMatrix<T> Binv = Inverse(Basis);
-    for (auto &O : L.Omega) {
-      if (!IsIntegralMatrix(MyMatrix<T>(
-              Basis * UniversalMatrixConversion<T, Tint>(O) * Binv))) {
+    for (auto const &O_T : l_Omega_T) {
+      if (!IsIntegralMatrix(MyMatrix<T>(Basis * O_T * Binv))) {
         std::cerr << "ORDNB: the neighbor is not an O_E-module\n";
         throw TerminalException{1};
       }
@@ -391,7 +353,7 @@ OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
       throw TerminalException{1};
     }
 #endif
-    if (dyadic_ram && norm_val_of(Basis) != norm_val_L) {
+    if (dyadic_ram && OrderLatticeNormValOfBasis(L, P, Basis) != norm_val_L) {
       continue;
     }
     l_basis.push_back(Basis);

@@ -11,7 +11,6 @@
 #include <cstdint>
 #include <functional>
 #include <unordered_map>
-#include <tuple>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -172,7 +171,7 @@ inline SymmetricOrbits BuildSymmetricOrbits(T_small_prime p, int k, int j) {
         }
       }
       int n_present = static_cast<int>(present.size());
-      for (int mask = 0; mask < (1 << n_present); mask++) {
+      for (uint64_t mask = 0; mask < (uint64_t(1) << n_present); mask++) {
         std::vector<T_residue> M(j * j, 0);
         for (int ip = 0; ip < n_present; ip++) {
           int v = present[ip];
@@ -253,7 +252,7 @@ SymmetricOrbitTransitions(SymmetricOrbits &so, int e, T_residue u) {
 // The orbit tables, one per (p, k, j), filled lazily and shared by all the
 // counts of a computation.
 struct SymmetricOrbitsKey {
-  int64_t p;
+  T_small_prime p;
   int k;
   int j;
   bool operator==(SymmetricOrbitsKey const &) const = default;
@@ -261,7 +260,7 @@ struct SymmetricOrbitsKey {
 
 struct SymmetricOrbitsKeyHash {
   size_t operator()(SymmetricOrbitsKey const &key) const {
-    size_t seed = std::hash<int64_t>()(key.p);
+    size_t seed = std::hash<T_small_prime>()(key.p);
     hash_utils::hash_combine(seed, std::hash<int>()(key.k));
     hash_utils::hash_combine(seed, std::hash<int>()(key.j));
     return seed;
@@ -274,7 +273,7 @@ struct SymmetricOrbitsCache {
   std::unordered_map<SymmetricOrbitsKey, SymmetricOrbits,
                      SymmetricOrbitsKeyHash>
       map;
-  SymmetricOrbits &get(int64_t p, int k, int j) {
+  SymmetricOrbits &get(T_small_prime p, int k, int j) {
     SymmetricOrbitsKey key{p, k, j};
     auto iter = map.find(key);
     if (iter != map.end()) {

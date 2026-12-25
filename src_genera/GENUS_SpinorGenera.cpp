@@ -42,11 +42,22 @@ The spinor genera of a genus of positive definite lattices of rank >= 3.
   print_rational_integer_arithmetics_by_library<false>(std::cerr);
 }
 
+// The Gram matrices read must be integral and positive definite.
+template <typename T>
+void CheckGramMatrix(MyMatrix<T> const &G, std::string const &where) {
+  if (!IsSymmetricMatrix(G) || !IsIntegralMatrix(G) ||
+      !IsPositiveDefinite(G, std::cerr)) {
+    std::cerr << "GENUS_SpinorGenera: the Gram matrix of " << where
+              << " must be symmetric, integral and positive definite\n";
+    throw TerminalException{1};
+  }
+}
+
 template <typename T, typename Tint>
 void PrintReport(GenusSymbol<Tint> const &s, MyMatrix<T> const &G) {
+  Tint d = GenusSymbolDeterminant<Tint>(s);
   std::cout << "genus " << GenusSymbolString(s) << "\n";
-  std::cout << "rank " << s.rank << ", determinant "
-            << GenusSymbolDeterminant<Tint>(s) << "\n";
+  std::cout << "rank " << s.rank << ", determinant " << d << "\n";
   if (s.rank < 3) {
     std::cout << "rank below 3: the spinor genera do not control the "
                  "neighbour graphs\n";
@@ -55,7 +66,6 @@ void PrintReport(GenusSymbol<Tint> const &s, MyMatrix<T> const &G) {
   SpinorGenusData<Tint> data = GenusSpinorData<T, Tint>(s, G);
   std::cout << "proper spinor genera " << data.n_proper() << "\n";
   std::cout << "improper spinor genera " << *data.n_improper() << "\n";
-  Tint d = GenusSymbolDeterminant<Tint>(s);
   std::cout << "components of the l-neighbour graph, odd l prime to det:";
   int n_shown = 0;
   for (Tint l(3); n_shown < 12; l = NextPrime(l)) {
@@ -76,14 +86,14 @@ void process(std::string const &mode, std::string const &arg) {
     PrintReport<T, Tint>(s, G);
   } else if (mode == "gram") {
     MyMatrix<T> G = ReadMatrixFile<T>(arg);
-    if (!IsSymmetricMatrix(G) || !IsIntegralMatrix(G)) {
-      std::cerr << "GENUS_SpinorGenera: the Gram matrix must be symmetric "
-                   "and integral\n";
-      throw TerminalException{1};
-    }
+    CheckGramMatrix(G, arg);
     PrintReport<T, Tint>(GenusSymbolOfGram<T, Tint>(G), G);
   } else if (mode == "list") {
     std::ifstream is(arg);
+    if (!is) {
+      std::cerr << "GENUS_SpinorGenera: cannot open " << arg << "\n";
+      throw TerminalException{1};
+    }
     std::string line;
     while (std::getline(is, line)) {
       if (line.empty()) {
@@ -91,8 +101,13 @@ void process(std::string const &mode, std::string const &arg) {
       }
       std::istringstream ls(line);
       std::string label;
-      int n;
+      int n = 0;
       ls >> label >> n;
+      if (!ls || n <= 0) {
+        std::cerr << "GENUS_SpinorGenera: cannot read the label and the rank "
+                     "in the line \"" << line << "\" of " << arg << "\n";
+        throw TerminalException{1};
+      }
       MyMatrix<T> G(n, n);
       for (int i = 0; i < n; i++) {
         for (int j = i; j < n; j++) {
@@ -100,6 +115,12 @@ void process(std::string const &mode, std::string const &arg) {
           G(j, i) = G(i, j);
         }
       }
+      if (!ls) {
+        std::cerr << "GENUS_SpinorGenera: cannot read the Gram matrix of "
+                  << label << " in " << arg << "\n";
+        throw TerminalException{1};
+      }
+      CheckGramMatrix(G, label);
       if (n < 3) {
         std::cout << label << " rank_below_3\n";
         continue;

@@ -134,33 +134,6 @@ struct GlueSubgroup {
   std::vector<ModuleElt> orbit_gens;
 };
 
-/*
-  The sigma-stable isotropic subgroups of M = M1 (+) M2 meeting neither
-  summand, of order dividing q^max_val (max_val < 0: any order), the
-  trivial one included, inside the elements killed by q^exp_val (exp_val <
-  0: no bound; the glue is killed by the resultant of the minimal
-  polynomials of the two sides, see GlueIsometryPairs). The bounds are
-  given by their valuations, the powers themselves being unbounded. That
-  submodule is closed under the sums, sigma and the automorphisms, so it
-  is listed alone: on a generator of order q^k its coordinate is c q^(k -
-  min(k, v)), c taken modulo q^min(k, v), for v = exp_val. They are grown one generator at a time from the candidates,
-  the isotropic elements with both projections nonzero: a subgroup is the
-  span of the sigma-orbits of its generators, and is kept when all its
-  elements are isotropic (then the bilinear form vanishes on it too) and
-  every nonzero element has both projections nonzero. Every admissible
-  subgroup is reached, since its elements are candidates and it is the
-  union of a chain of spans of them. Nothing is returned beyond the bounds.
-
-  With action generators (automorphisms of M commuting with sigma), all
-  the subgroups are returned with the permutations of the list by these
-  generators, for the orbits on several primes at once in
-  GlueIsometryPairs.
-
-  With group generators (automorphisms of M commuting with sigma), one
-  subgroup per orbit is returned: the orbit of each new subgroup is
-  marked as known, and only the representatives are extended, which is
-  enough since phi(span(Gamma, x)) = span(phi(Gamma), phi(x)).
- */
 // q^v, or cap + 1 when it exceeds cap (v >= 0, q >= 2).
 inline size_t QPowerCapped(int64_t q, int v, size_t cap) {
   size_t uq = static_cast<size_t>(q);
@@ -181,6 +154,33 @@ struct GlueSubgroupList {
   std::vector<std::vector<size_t>> perms;
 };
 
+/*
+  The sigma-stable isotropic subgroups of M = M1 (+) M2 meeting neither
+  summand, of order dividing q^max_val (max_val < 0: any order), the
+  trivial one included, inside the elements killed by q^exp_val (exp_val <
+  0: no bound; the glue is killed by the resultant of the minimal
+  polynomials of the two sides, see GlueGroupPairs). The bounds are given
+  by their valuations, the powers themselves being unbounded. That
+  submodule is closed under the sums, sigma and the automorphisms, so it
+  is listed alone: on a generator of order q^k its coordinate is c q^(k -
+  min(k, v)), c taken modulo q^min(k, v), for v = exp_val. They are grown
+  one generator at a time from the candidates, the isotropic elements with
+  both projections nonzero: a subgroup is the span of the sigma-orbits of
+  its generators, and is kept when all its elements are isotropic (then
+  the bilinear form vanishes on it too) and every nonzero element has both
+  projections nonzero. Every admissible subgroup is reached, since its
+  elements are candidates and it is the union of a chain of spans of them.
+  Nothing is returned beyond the bounds.
+
+  With action generators (automorphisms of M commuting with sigma), all
+  the subgroups are returned with the permutations of the list by these
+  generators, for the orbits on several primes at once in GlueGroupPairs.
+
+  With group generators (automorphisms of M commuting with sigma), one
+  subgroup per orbit is returned: the orbit of each new subgroup is
+  marked as known, and only the representatives are extended, which is
+  enough since phi(span(Gamma, x)) = span(phi(Gamma), phi(x)).
+ */
 inline std::optional<GlueSubgroupList>
 GlueSubgroups(PrimaryQuadModule const &M, size_t r1, int max_val,
               int exp_val, std::vector<ModuleAut> const &group_gens,
@@ -257,15 +257,22 @@ GlueSubgroups(PrimaryQuadModule const &M, size_t r1, int max_val,
       -> std::vector<ModuleElt> {
     std::vector<ModuleElt> trans;
     if (M.extra_sigma_img.empty()) {
+      // sigma is an automorphism of the finite module: h comes back to g
       for (auto const &g : gens) {
         ModuleElt h = g;
-        for (int k = 0; k < 100000; k++) {
+#ifdef SANITY_CHECK_ISOMETRY_GLUE
+        size_t len = 0;
+#endif
+        do {
           trans.push_back(h);
           h = apply_sigma(h);
-          if (h == g) {
-            break;
+#ifdef SANITY_CHECK_ISOMETRY_GLUE
+          if (++len > n_elt) {
+            std::cerr << "ISOM_GLUE: an orbit of sigma does not close\n";
+            throw TerminalException{1};
           }
-        }
+#endif
+        } while (h != g);
       }
       return trans;
     }
@@ -354,11 +361,9 @@ GlueSubgroups(PrimaryQuadModule const &M, size_t r1, int max_val,
       }
       std::vector<ModuleElt> gens_new = gens;
       gens_new.push_back(elts[u]);
+      // span checks the admissibility and the order
       std::optional<std::vector<size_t>> opt = span(gens_new);
       if (!opt) {
-        continue;
-      }
-      if (max_order != 0 && opt->size() > max_order) {
         continue;
       }
       if (insert_orbit(*opt)) {
@@ -409,20 +414,35 @@ template <typename T> struct GluedPair {
 // phi on the first summand of M1 (+) M2 (shift 0) or the second.
 inline ModuleAut ExtendModuleAut(ModuleAut const &phi, size_t r1, size_t r2,
                                  bool first) {
-  size_t r = r1 + r2;
-  ModuleAut res(r, ModuleElt(r, 0));
+  ModuleAut res = ModuleIdentity(r1 + r2);
   size_t shift = first ? 0 : r1;
   size_t ri = first ? r1 : r2;
-  for (size_t i = 0; i < r; i++) {
-    if (i >= shift && i < shift + ri) {
-      for (size_t j = 0; j < ri; j++) {
-        res[i][shift + j] = phi[i - shift][j];
-      }
-    } else {
-      res[i][i] = 1;
+  for (size_t i = 0; i < ri; i++) {
+    for (size_t j = 0; j < ri; j++) {
+      res[shift + i][shift + j] = phi[i][j];
     }
   }
   return res;
+}
+
+/*
+  The order s of the glue of a lattice of determinant det glued from two
+  of determinants det1 and det2: s^2 = det1 det2 / det, nothing when that
+  is not the square of an integer.
+ */
+template <typename T, typename Tint>
+std::optional<Tint> GlueOrderOfDeterminants(T const &det1, T const &det2,
+                                            T const &det) {
+  T sq = det1 * det2 / det;
+  if (!IsInteger(sq)) {
+    return {};
+  }
+  Tint sq_i = UniversalScalarConversion<Tint, T>(sq);
+  Tint root = IntegerSquareRoot(sq_i);
+  if (root * root != sq_i) {
+    return {};
+  }
+  return root;
 }
 
 /*
@@ -458,10 +478,20 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
   }
 #endif
   size_t n_gen = gens1.size();
+#ifdef SANITY_CHECK_ISOMETRY_GLUE
+  // the input is checked by the programs (IsometryInputError)
+  for (size_t k = 0; k < n_gen; k++) {
+    for (auto const &err :
+         {IsometryInputError(A1, gens1[k]), IsometryInputError(A2, gens2[k])}) {
+      if (err) {
+        std::cerr << "ISOM_GLUE: " << *err << "\n";
+        throw TerminalException{1};
+      }
+    }
+  }
+#endif
   std::vector<MyMatrix<T>> ListP1, ListP2;
   for (size_t k = 0; k < n_gen; k++) {
-    CheckIsometryInput(A1, gens1[k]);
-    CheckIsometryInput(A2, gens2[k]);
     ListP1.push_back(gens1[k].transpose());
     ListP2.push_back(gens2[k].transpose());
   }
@@ -469,9 +499,11 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
   MyMatrix<T> const &P1 = ListP1[0];
   MyMatrix<T> const &P2 = ListP2[0];
   IsometryComponent<T> comp1 = BuildIsometryComponent<T, Tint>(
-      A1, IdentityMat<T>(n1), P1, static_cast<int>(FiniteMatrixOrder(P1)));
+      A1, IdentityMat<T>(n1), P1,
+      UniversalScalarConversion<int, size_t>(FiniteMatrixOrder(P1)));
   IsometryComponent<T> comp2 = BuildIsometryComponent<T, Tint>(
-      A2, IdentityMat<T>(n2), P2, static_cast<int>(FiniteMatrixOrder(P2)));
+      A2, IdentityMat<T>(n2), P2,
+      UniversalScalarConversion<int, size_t>(FiniteMatrixOrder(P2)));
   // the further generators (the basis is that of L_i: sigma_k = P_k)
   for (size_t k = 1; k < n_gen; k++) {
     comp1.extra_sigma.push_back(ListP1[k]);
@@ -481,26 +513,21 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
   // the order of the glue: |Gamma|^2 = det1 det2 / det
   std::optional<Tint> target;
   if (det) {
-    T sq = det1 * det2 / *det;
-    if (!IsInteger(sq)) {
+    target = GlueOrderOfDeterminants<T, Tint>(det1, det2, *det);
+    if (!target) {
       return {};
     }
-    Tint sq_i = UniversalScalarConversion<Tint, T>(sq);
-    Tint root = IntegerSquareRoot(sq_i);
-    if (root * root != sq_i) {
-      return {};
-    }
-    target = root;
   }
   // the glue is killed by g_1 and g_2 acting on it, so by the resultant
   // of their minimal polynomials (u mu_1 + v mu_2 = Res, u, v in Z[x]),
   // when they are coprime: only its primes, and the elements killed by it.
   // For a group, by the gcd of these over the generators (those with a
   // non zero resultant).
-  T res_mu(0);
+  Tint res_mu(0);
   for (size_t k = 0; k < n_gen; k++) {
-    T r = T_abs(PolyResultant(MinimalPolynomialCoeffs(ListP1[k]),
-                              MinimalPolynomialCoeffs(ListP2[k])));
+    Tint r = UniversalScalarConversion<Tint, T>(
+        T_abs(PolyResultant(MinimalPolynomialCoeffs(ListP1[k]),
+                            MinimalPolynomialCoeffs(ListP2[k]))));
     if (r != 0) {
       res_mu = (res_mu == 0) ? r : GcdPair(res_mu, r);
     }
@@ -509,27 +536,21 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
   // characters of an abelian group, IsometryGlueFactors.h) bounds its
   // exponent as well
   if (glue_bound && *glue_bound != 0) {
-    T b = UniversalScalarConversion<T, Tint>(*glue_bound);
-    res_mu = (res_mu == 0) ? b : GcdPair(res_mu, b);
+    res_mu = (res_mu == 0) ? *glue_bound : GcdPair(res_mu, *glue_bound);
   }
   // the primes dividing both determinants (and the resultant)
-  T g_T = GcdPair(det1, det2);
+  Tint g_i = GcdPair(UniversalScalarConversion<Tint, T>(det1),
+                     UniversalScalarConversion<Tint, T>(det2));
   if (res_mu != 0) {
-    g_T = GcdPair(g_T, res_mu);
+    g_i = GcdPair(g_i, res_mu);
   }
-  Tint g_i = UniversalScalarConversion<Tint, T>(g_T);
-  std::vector<Tint> primes;
-  if (g_i > 1) {
-    primes = FactorsInt(g_i);
-    std::sort(primes.begin(), primes.end());
-    primes.erase(std::unique(primes.begin(), primes.end()), primes.end());
-  }
+  std::vector<Tint> primes = PrimeDivisors(g_i);
   // the valuation at q of the resultant, -1 for no bound
-  auto exponent_at = [&](Tint const &q_i) -> int {
+  auto exponent_at = [&](Tint const &q) -> int {
     if (res_mu == 0) {
       return -1;
     }
-    return IntegerValuation(UniversalScalarConversion<Tint, T>(res_mu), q_i);
+    return IntegerValuation(res_mu, q);
   };
   if (target) {
     // the glue order is supported on these primes
@@ -545,66 +566,51 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
   }
   /*
     The glue up to the centralizers C_i of sigma_i in O(L_i): glue groups in
-    the same orbit of C_1 x C_2 give isometric pairs. The orbits are taken
-    at one prime only, the one with the largest module: the group acts on
-    all the primes at once, and moving the part at that prime to its
-    representative leaves the other parts arbitrary, which are all kept.
+    the same orbit of C_1 x C_2 give isometric pairs. At one prime the
+    orbits are taken by GlueSubgroups; at several, C_1 x C_2 acts on all
+    the primes at once, by the permutations of the lists of subgroups
+    (exact_orbits). Without a prime there is no glue and no orbit.
    */
-  PairMethods methods = DefaultPairMethods();
-  std::vector<MyMatrix<Tint>> ListGen1 =
-      PairCentralizer<T, Tint, Tgroup>(A1, ListP1, methods.automorphism, os)
-          .ListGen;
-  std::vector<MyMatrix<Tint>> ListGen2 =
-      PairCentralizer<T, Tint, Tgroup>(A2, ListP2, methods.automorphism, os)
-          .ListGen;
-  size_t i_reduced = 0;
-  {
-    size_t best = 0;
-    for (size_t iq = 0; iq < primes.size(); iq++) {
-      int64_t q = UniversalScalarConversion<int64_t, Tint>(primes[iq]);
-      size_t size = SaturatedSizeProduct(BuildPrimaryQuadModule(comp1, q).size(),
-                                         BuildPrimaryQuadModule(comp2, q).size());
-      if (iq == 0 || size > best) {
-        best = size;
-        i_reduced = iq;
-      }
-    }
+  std::vector<MyMatrix<Tint>> ListGen1, ListGen2;
+  if (!primes.empty()) {
+    PairMethods methods = DefaultPairMethods();
+    ListGen1 =
+        PairCentralizer<T, Tint, Tgroup>(A1, ListP1, methods.automorphism, os)
+            .ListGen;
+    ListGen2 =
+        PairCentralizer<T, Tint, Tgroup>(A2, ListP2, methods.automorphism, os)
+            .ListGen;
   }
-  // the orbits are taken on all the primes at once when there are several
   bool exact_orbits = primes.size() > 1;
   // per prime, the subgroups with the lifts of their generators, and the
   // permutations of them by the generators of C_1 x C_2 (exact_orbits)
   std::vector<std::vector<std::vector<MyVector<T>>>> ListLifts;
-  std::vector<std::vector<int64_t>> ListOrders;
+  // the orders of the subgroups, whose products are the glue orders
+  std::vector<std::vector<T>> ListOrders;
   std::vector<std::vector<std::vector<size_t>>> ListPerms;
-  for (size_t iq = 0; iq < primes.size(); iq++) {
-    Tint const &q_i = primes[iq];
-    int64_t q = UniversalScalarConversion<int64_t, Tint>(q_i);
+  for (Tint const &q : primes) {
     PrimaryQuadModule M1 = BuildPrimaryQuadModule(comp1, q);
     PrimaryQuadModule M2 = BuildPrimaryQuadModule(comp2, q);
     PrimaryQuadModule M = DirectSumModule(M1, M2);
-    std::vector<MyVector<T>> gens1 = PrimaryModuleGenerators(comp1, M1);
-    std::vector<MyVector<T>> gens2 = PrimaryModuleGenerators(comp2, M2);
+    std::vector<MyVector<T>> mgens1 = PrimaryModuleGenerators(comp1, M1);
+    std::vector<MyVector<T>> mgens2 = PrimaryModuleGenerators(comp2, M2);
     std::vector<ModuleAut> group_gens;
-    if (iq == i_reduced || exact_orbits) {
-      for (auto const &h : ListGen1) {
-        group_gens.push_back(ExtendModuleAut(
-            ModuleActionOfIsometry(comp1, M1, gens1, h), M1.rank(),
-            M2.rank(), true));
-      }
-      for (auto const &h : ListGen2) {
-        group_gens.push_back(ExtendModuleAut(
-            ModuleActionOfIsometry(comp2, M2, gens2, h), M1.rank(),
-            M2.rank(), false));
-      }
+    for (auto const &h : ListGen1) {
+      group_gens.push_back(ExtendModuleAut(
+          ModuleActionOfIsometry(comp1, M1, mgens1, h), M1.rank(), M2.rank(),
+          true));
+    }
+    for (auto const &h : ListGen2) {
+      group_gens.push_back(ExtendModuleAut(
+          ModuleActionOfIsometry(comp2, M2, mgens2, h), M1.rank(), M2.rank(),
+          false));
     }
     // the q-part of the target order, by its valuation, and as a power
     // capped above |M| (0: no target), which every subgroup order is below
-    int max_val = target ? IntegerValuation(*target, q_i) : -1;
-    size_t max_order =
-        target ? QPowerCapped(q, max_val, M.size()) : 0;
+    int max_val = target ? IntegerValuation(*target, q) : -1;
+    size_t max_order = target ? QPowerCapped(M.q, max_val, M.size()) : 0;
     std::optional<GlueSubgroupList> opt = GlueSubgroups(
-        M, M1.rank(), max_val, exponent_at(q_i),
+        M, M1.rank(), max_val, exponent_at(q),
         exact_orbits ? std::vector<ModuleAut>{} : group_gens,
         exact_orbits ? group_gens : std::vector<ModuleAut>{}, bounds);
     if (!opt) {
@@ -615,13 +621,15 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
       throw TerminalException{1};
     }
     std::vector<std::vector<MyVector<T>>> lifts;
-    std::vector<int64_t> orders;
+    std::vector<T> orders;
     // the kept subgroups (of the order asked for) are a union of orbits
+    auto is_kept = [&](GlueSubgroup const &sg) -> bool {
+      return max_order == 0 || sg.elements.size() == max_order;
+    };
     std::vector<size_t> new_index(opt->subgroups.size(), 0);
     for (size_t isg = 0; isg < opt->subgroups.size(); isg++) {
       GlueSubgroup const &sg = opt->subgroups[isg];
-      size_t order = sg.elements.size();
-      if (max_order != 0 && order != max_order) {
+      if (!is_kept(sg)) {
         continue;
       }
       new_index[isg] = lifts.size();
@@ -629,19 +637,21 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
       for (auto const &x : sg.orbit_gens) {
         MyVector<T> v = ZeroVector<T>(n);
         for (size_t i = 0; i < M1.rank(); i++) {
+          T x_T = UniversalScalarConversion<T, int64_t>(x[i]);
           for (int j = 0; j < n1; j++) {
-            v(j) += UniversalScalarConversion<T, int64_t>(x[i]) * gens1[i](j);
+            v(j) += x_T * mgens1[i](j);
           }
         }
         for (size_t i = 0; i < M2.rank(); i++) {
+          T x_T = UniversalScalarConversion<T, int64_t>(x[M1.rank() + i]);
           for (int j = 0; j < n2; j++) {
-            v(n1 + j) += UniversalScalarConversion<T, int64_t>(x[M1.rank() + i]) * gens2[i](j);
+            v(n1 + j) += x_T * mgens2[i](j);
           }
         }
         vects.push_back(v);
       }
       lifts.push_back(vects);
-      orders.push_back(static_cast<int64_t>(order));
+      orders.push_back(UniversalScalarConversion<T, size_t>(sg.elements.size()));
     }
 #ifdef DEBUG_ISOMETRY_GLUE
     os << "ISOM_GLUE: q=" << q << " |D1|=" << M1.size() << " |D2|="
@@ -651,8 +661,7 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
     for (auto const &perm : opt->perms) {
       std::vector<size_t> p(lifts.size());
       for (size_t isg = 0; isg < opt->subgroups.size(); isg++) {
-        size_t order = opt->subgroups[isg].elements.size();
-        if (max_order == 0 || order == max_order) {
+        if (is_kept(opt->subgroups[isg])) {
           p[new_index[isg]] = new_index[perm[isg]];
         }
       }
@@ -682,13 +691,12 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
       for (auto const &v : ListLifts[iq][choice[iq]]) {
         rows.push_back(v);
       }
-      glue_order *= UniversalScalarConversion<T, int64_t>(ListOrders[iq][choice[iq]]);
+      glue_order *= ListOrders[iq][choice[iq]];
     }
-    MyMatrix<T> Gen(n + static_cast<int>(rows.size()), n);
+    // L_1 (+) L_2 and the lifts of the glue
+    MyMatrix<T> Gen = ZeroMatrix<T>(n + static_cast<int>(rows.size()), n);
     for (int i = 0; i < n; i++) {
-      for (int j = 0; j < n; j++) {
-        Gen(i, j) = (i == j) ? T(1) : T(0);
-      }
+      Gen(i, i) = T(1);
     }
     for (size_t k = 0; k < rows.size(); k++) {
       for (int j = 0; j < n; j++) {
@@ -703,25 +711,21 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
     for (auto const &P0 : ListP0) {
       ListP.push_back(B * P0 * Binv);
     }
+#ifdef SANITY_CHECK_ISOMETRY_GLUE
     bool stable = IsIntegralMatrix(A);
     for (auto const &P : ListP) {
       stable = stable && IsIntegralMatrix(P);
     }
-#ifdef SANITY_CHECK_ISOMETRY_GLUE
     if (!stable) {
       std::cerr << "ISOM_GLUE: the glued lattice is not integral or not "
                    "stable\n";
       throw TerminalException{1};
     }
-#endif
-    for (int i = 0; i < n; i++) {
-#ifdef SANITY_CHECK_ISOMETRY_GLUE
-      if (!IsInteger(A(i, i) / T(2))) {
-        std::cerr << "ISOM_GLUE: the glued lattice is not even\n";
-        throw TerminalException{1};
-      }
-#endif
+    if (!IsEvenDiagonal(A)) {
+      std::cerr << "ISOM_GLUE: the glued lattice is not even\n";
+      throw TerminalException{1};
     }
+#endif
     MyMatrix<T> B_T =
         UniversalMatrixConversion<T, Tint>(LLLreducedBasis<T, Tint>(A, os).Pmat);
     MyMatrix<T> Ared = B_T * A * B_T.transpose();

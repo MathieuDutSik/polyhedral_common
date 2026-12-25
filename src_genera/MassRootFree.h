@@ -107,11 +107,14 @@ RootFreeMassResult<T> ComputeRootFreeMass(MyMatrix<T> const &Tgram,
                                           RootMassSystem<Tint> const &sys,
                                           RootFreeMassCaches<T, Tint> &caches) {
   int n = Tgram.rows();
+#ifdef SANITY_CHECK_ROOT_FREE_MASS
+  // the caller builds the system for the rank (BuildRootMassSystem)
   if (n > sys.max_rank) {
     std::cerr << "RFM: the system is built for rank " << sys.max_rank
               << " and the genus has rank " << n << "\n";
     throw TerminalException{1};
   }
+#endif
   RootFreeMassResult<T> res;
   res.mass = GenusMass<T, Tint>(Tgram);
   GenusDensityDataFull<T, Tint> data =

@@ -159,11 +159,12 @@ A computation that cannot be completed is one of four kinds:
   throw under the guard, then `__builtin_unreachable();`. An iteration
   count put there as a safety net goes under the guard too.
 - A bound on the time or the memory (a group of more than `max_group`
-  elements, 2^24 vectors to list): under `#ifdef TOO_LONG_<CONTEXT>` the
+  elements, 2^24 vectors to list): a parameter of the function (a field of
+  a bounds struct, an option of the program) or a named constant whose
+  comment says what it bounds and how it was chosen, always active: the
   function returns early (an empty `std::optional`, a `too_long` flag of
-  the result, a weaker bound) and the caller decides; without it the
-  computation goes on, however long. Each header maps `TOO_LONG` onto its
-  contexts, as for `SANITY_CHECK`.
+  the result) and the caller decides. Never a preprocessor macro: an
+  `#ifdef` must not change what is computed.
 - A numerical failure that cannot be corrected (a precision that cannot
   be reached): a plain `TerminalException{1}`, no guard.
 - A case not done (the dyadic ramified Hermitian genus, more than 64

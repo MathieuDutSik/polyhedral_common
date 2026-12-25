@@ -19,6 +19,13 @@
 # define SANITY_CHECK_ISOMETRY_MASS
 #endif
 
+#ifdef DEBUG
+# define DEBUG_ISOMETRY_MASS
+#endif
+
+// DEBUG_ISOMETRY_MASS_UNITARY_BLOCK, defined explicitly only (it computes a
+// second mass): the mass of a CM block by the Tamagawa number, printed.
+
 /*
   The components of the mass of a pair (L, G) for a non-abelian finite
   group G (MassIsometry.h): the isotypic components V_rho, End_G(V_rho)
@@ -75,10 +82,7 @@ EndomorphismSpanSubmodule(MyMatrix<T> const &E,
   auto try_vector = [&](MyVector<T> const &y) -> std::optional<MyMatrix<T>> {
     MyMatrix<T> span(static_cast<int>(EndBlk.size()), k);
     for (size_t i = 0; i < EndBlk.size(); i++) {
-      MyVector<T> z = EndBlk[i].transpose() * y;
-      for (int j = 0; j < k; j++) {
-        span(static_cast<int>(i), j) = z(j);
-      }
+      span.row(static_cast<int>(i)) = (EndBlk[i].transpose() * y).transpose();
     }
     if (RankMat(span) != dim) {
       return {};
@@ -90,14 +94,9 @@ EndomorphismSpanSubmodule(MyMatrix<T> const &E,
     MyMatrix<Tint> Ann_i(Ann.rows(), n);
     // the annihilator rows with their denominators cleared
     for (int i = 0; i < Ann.rows(); i++) {
-      Tint den(1);
-      for (int j = 0; j < n; j++) {
-        den = LCMpair(den, GetDenominator_z(Ann(i, j)));
-      }
-      for (int j = 0; j < n; j++) {
-        Ann_i(i, j) = UniversalScalarConversion<Tint, T>(
-            Ann(i, j) * UniversalScalarConversion<T, Tint>(den));
-      }
+      MyMatrix<T> row = Ann.row(i);
+      row *= MatrixDenominator(row);
+      Ann_i.row(i) = UniversalMatrixConversion<Tint, T>(row).row(0);
     }
     MyMatrix<Tint> K_i = NullspaceIntTrMat(Ann_i);
     if (K_i.rows() != dim) {
@@ -148,30 +147,13 @@ std::optional<MyMatrix<T>>
 FirstKernelOfDimension(std::vector<MyMatrix<T>> const &conditions,
                        std::vector<MyMatrix<T>> const &cand,
                        std::vector<size_t> const &owner, int n, int dim) {
-  int64_t const p = 2147483647;
-  auto to_mod = [&](MyMatrix<T> const &M) -> ModRowsI64 {
-    ModRowsI64 R(M.rows(), std::vector<int64_t>(M.cols()));
-    for (int i = 0; i < M.rows(); i++) {
-      for (int j = 0; j < M.cols(); j++) {
-#ifdef SANITY_CHECK_ISOMETRY_MASS
-        if (!IsInteger(M(i, j))) {
-          std::cerr << "ISOM_MASS: a condition is not integral\n";
-          throw TerminalException{1};
-        }
-#endif
-        R[i][j] = ResModOfI64(GetNumerator_z(M(i, j)), p);
-      }
-    }
-    return R;
-  };
+  // the prime of the dimensions modulo p: any prime is correct (a miss
+  // only when p divides a minor), a large one makes a miss unlikely
+  T_small_prime const p = 2147483647;
   auto hconcat = [&](std::vector<MyMatrix<T>> const &l) -> MyMatrix<T> {
     MyMatrix<T> Big(n, n * static_cast<int>(l.size()));
     for (size_t a = 0; a < l.size(); a++) {
-      for (int i = 0; i < n; i++) {
-        for (int j = 0; j < n; j++) {
-          Big(i, static_cast<int>(a) * n + j) = l[a](i, j);
-        }
-      }
+      Big.middleCols(static_cast<int>(a) * n, n) = l[a];
     }
     return Big;
   };
@@ -189,39 +171,38 @@ FirstKernelOfDimension(std::vector<MyMatrix<T>> const &conditions,
     }
     return UniversalMatrixConversion<T, Tint>(K_i);
   };
-  // the block modulo p, then each S_c in its coordinates
-  ModRowsI64 B;
-  if (conditions.empty()) {
-    B.assign(n, std::vector<int64_t>(n, 0));
-    for (int i = 0; i < n; i++) {
-      B[i][i] = 1;
-    }
-  } else {
-    B = LeftNullspaceModPI64(to_mod(hconcat(conditions)), p);
-  }
-  std::vector<ModRowsI64> S(cand.size());
+  // the block modulo p (the matrices are integral, ModMatrixOfMatrix
+  // checks it), then each S_c in its coordinates
+  ModMatrix B = conditions.empty()
+                    ? ModMatrixIdentity(n)
+                    : LeftNullspaceModP(ModMatrixOfMatrix(hconcat(conditions), p), p);
+  std::vector<ModMatrix> S(cand.size());
   for (size_t c = 0; c < cand.size(); c++) {
-    S[c] = B.empty() ? ModRowsI64{} : LeftNullspaceModPI64(ModRowsProductI64(B, to_mod(cand[c]), p), p);
+    S[c] = (B.rows() == 0)
+               ? ModMatrix(0, n)
+               : LeftNullspaceModP(
+                     ModMatrixProduct(B, ModMatrixOfMatrix(cand[c], p), p), p);
   }
   for (size_t a = 0; a < cand.size(); a++) {
-    if (static_cast<int>(S[a].size()) == dim) {
+    if (S[a].rows() == dim) {
       if (std::optional<MyMatrix<T>> opt = exact({a})) {
         return opt;
       }
     }
   }
   for (size_t a = 0; a < cand.size(); a++) {
-    if (static_cast<int>(S[a].size()) < dim) {
+    if (S[a].rows() < dim) {
       continue;
     }
     for (size_t b = a + 1; b < cand.size(); b++) {
-      if (owner[a] == owner[b] || static_cast<int>(S[b].size()) < dim) {
+      if (owner[a] == owner[b] || S[b].rows() < dim) {
         continue;
       }
-      ModRowsI64 stacked = S[a];
-      stacked.insert(stacked.end(), S[b].begin(), S[b].end());
-      int d = static_cast<int>(S[a].size() + S[b].size()) -
-              static_cast<int>(RankModPrimeI64(stacked, p));
+      ModMatrix stacked(S[a].rows() + S[b].rows(), S[a].cols());
+      stacked.topRows(S[a].rows()) = S[a];
+      stacked.bottomRows(S[b].rows()) = S[b];
+      int d = static_cast<int>(stacked.rows()) -
+              static_cast<int>(RankModPrime(stacked, p));
       if (d == dim) {
         if (std::optional<MyMatrix<T>> opt = exact({a, b})) {
           return opt;
@@ -236,28 +217,26 @@ FirstKernelOfDimension(std::vector<MyMatrix<T>> const &conditions,
   An End_G-submodule of the block of dimension dim, as the integral kernel
   of Phi_d(g), for one element or two, d dividing the order of g, together
   with the conditions of the block (row convention, as the elements): the
-  rows of a basis of L cap F, or nothing.
+  rows of a basis of L cap F, or nothing. orders: the orders of the
+  elements. With same_element_pairs, the intersections of two kernels of
+  one element are tried too.
  */
 template <typename T, typename Tint>
 std::optional<MyMatrix<T>>
 CyclotomicKernelSubmodule(std::vector<MyMatrix<T>> const &elts,
+                          std::vector<size_t> const &orders,
                           std::vector<MyMatrix<T>> const &conditions, int n,
-                          int dim) {
-  std::vector<std::pair<size_t, MyMatrix<T>>> cand;
-  for (size_t i = 0; i < elts.size(); i++) {
-    int o = static_cast<int>(FiniteMatrixOrder(elts[i]));
-    for (int dd = 1; dd <= o; dd++) {
-      if (o % dd == 0) {
-        cand.push_back({i, EvaluatePolynomialMatrix(CyclotomicPolynomial<Tint>(dd),
-                                               elts[i])});
-      }
-    }
-  }
+                          int dim, bool same_element_pairs) {
   std::vector<MyMatrix<T>> mats;
   std::vector<size_t> owner;
-  for (auto const &c : cand) {
-    owner.push_back(c.first);
-    mats.push_back(c.second);
+  for (size_t i = 0; i < elts.size(); i++) {
+    // the order of an element of a group listed in RAM, so small
+    for (size_t dd : DivisorsOf(orders[i])) {
+      mats.push_back(EvaluatePolynomialMatrix(
+          CyclotomicPolynomial<Tint>(UniversalScalarConversion<int, size_t>(dd)),
+          elts[i]));
+      owner.push_back(same_element_pairs ? mats.size() - 1 : i);
+    }
   }
   return FirstKernelOfDimension<T, Tint>(conditions, mats, owner, n, dim);
 }
@@ -328,12 +307,12 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
     i_id = ifind(Id);
   }
   // the orders and the inverses, by the powers
-  std::vector<int> iorder(n_elt);
+  std::vector<size_t> iorder(n_elt);
   std::vector<size_t> iinv(n_elt);
   for (size_t i = 0; i < n_elt; i++) {
     IMat pw = ielts[i];
     size_t prev = i;
-    int o = 1;
+    size_t o = 1;
     while (true) {
       size_t ip = ifind(pw);
       if (ip == i_id) {
@@ -350,10 +329,10 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
     return ifind(imul(imul(ielts[iinv[j]], ielts[u]), ielts[j]));
   };
   // the index of x^a
-  auto ipow = [&](size_t i, int64_t a) -> size_t {
+  auto ipow = [&](size_t i, size_t a) -> size_t {
     IMat pw = ielts[i_id];
-    int64_t e2 = a % iorder[i];
-    for (int64_t t = 0; t < e2; t++) {
+    size_t e2 = a % iorder[i];
+    for (size_t t = 0; t < e2; t++) {
       pw = imul(pw, ielts[i]);
     }
     return ifind(pw);
@@ -375,9 +354,9 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
         nb.push_back(conj(j, u));
       }
       // the powers prime to the order
-      int o = iorder[u];
+      size_t o = iorder[u];
       IMat pw = ielts[u];
-      for (int k = 2; k < o; k++) {
+      for (size_t k = 2; k < o; k++) {
         pw = imul(pw, ielts[u]);
         if (std::gcd(k, o) == 1) {
           nb.push_back(ifind(pw));
@@ -418,7 +397,8 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
       std::vector<T> mp = MinimalPolynomialCoeffs(act);
       int tot = 0;
       auto add_eigenspace = [&](int64_t lambda) -> void {
-        MyMatrix<T> M = Rk - UniversalScalarConversion<T, int64_t>(lambda) * IdentityMat<T>(n);
+        MyMatrix<T> M = Rk - UniversalScalarConversion<T, int64_t>(lambda) *
+                                 IdentityMat<T>(n);
         MyMatrix<T> EM = blk.E * M;
         MyMatrix<Tint> EM_i = UniversalMatrixConversion<Tint, T>(EM);
         MyMatrix<Tint> K_i = NullspaceIntTrMat(MyMatrix<Tint>(EM_i.transpose()));
@@ -452,6 +432,56 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
     }
     blocks = std::move(next);
   }
+  /*
+    The conjugacy classes (ccls[i] the class of the element i) and their
+    sums, computed at the first block that needs them, and the exponent
+    of G.
+   */
+  std::vector<int> ccls;
+  std::vector<MyMatrix<T>> ClassSum;
+  auto compute_conjugacy_classes = [&]() -> void {
+    if (!ccls.empty()) {
+      return;
+    }
+    ccls.assign(n_elt, -1);
+    int n_ccls = 0;
+    for (size_t i = 0; i < n_elt; i++) {
+      if (ccls[i] != -1) {
+        continue;
+      }
+      for (size_t j = 0; j < n_elt; j++) {
+        ccls[conj(j, i)] = n_ccls;
+      }
+      n_ccls++;
+    }
+    ClassSum.assign(n_ccls, ZeroMatrix<T>(n, n));
+    for (size_t i = 0; i < n_elt; i++) {
+      ClassSum[ccls[i]] += elts[i];
+    }
+  };
+  int64_t Nexp = 1;
+  for (size_t i = 0; i < n_elt; i++) {
+    Nexp = std::lcm(Nexp, UniversalScalarConversion<int64_t, size_t>(iorder[i]));
+  }
+  // the conductor and the subgroup H of (Z/N)^* of the center of End_G
+  struct CenterFieldData {
+    int64_t n;
+    std::vector<int64_t> H;
+  };
+  // the common +-1-eigenspaces of one or two elements, of dimension dim
+  std::vector<MyMatrix<T>> sign_cand;
+  std::vector<size_t> sign_owner;
+  for (size_t i = 0; i < n_elt; i++) {
+    for (int sgn : {1, -1}) {
+      sign_cand.push_back(elts[i] - T(sgn) * IdentityMat<T>(n));
+      sign_owner.push_back(i);
+    }
+  }
+  auto sign_eigenspace_submodule = [&](Block const &blk,
+                                       int dim) -> std::optional<MyMatrix<T>> {
+    return FirstKernelOfDimension<T, Tint>(blk.conditions, sign_cand,
+                                           sign_owner, n, dim);
+  };
   std::vector<IsometryComponent<T>> res;
   for (auto const &blk : blocks) {
     int k = blk.E.rows();
@@ -475,16 +505,17 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
     if (commuting) {
       // a cyclic quotient: the element of largest order on the block
       size_t i_best = 0;
-      int o_best = 0;
+      size_t o_best = 0;
       for (size_t i = 0; i < n_elt; i++) {
-        int o = static_cast<int>(FiniteMatrixOrder(action(elts[i])));
+        size_t o = FiniteMatrixOrder(action(elts[i]));
         if (o > o_best) {
           o_best = o;
           i_best = i;
         }
       }
-      res.push_back(
-          BuildIsometryComponent<T, Tint>(A, blk.E, elts[i_best], o_best));
+      // on the block it acts by Phi_d, d its order
+      res.push_back(BuildIsometryComponent<T, Tint>(
+          A, blk.E, elts[i_best], UniversalScalarConversion<int, size_t>(o_best)));
       continue;
     }
     IsometryComponent<T> comp =
@@ -496,36 +527,16 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
     for (size_t i = 1; i < ListP.size(); i++) {
       comp.extra_sigma.push_back(action(ListP[i]));
     }
-    // the class sums, the exponent N of G and the a with sigma_a fixing
-    // the center K of End_G (the subfield of Q(zeta_N) it is)
-    auto center_field = [&]()
-        -> std::tuple<std::vector<MyMatrix<T>>, int64_t, std::vector<int64_t>> {
-      // the conjugacy classes and their sums on the block
-      std::vector<int> ccls(n_elt, -1);
-      int n_ccls = 0;
-      for (size_t i = 0; i < n_elt; i++) {
-        if (ccls[i] != -1) {
-          continue;
-        }
-        for (size_t j = 0; j < n_elt; j++) {
-          ccls[conj(j, i)] = n_ccls;
-        }
-        n_ccls++;
-      }
-      std::vector<MyMatrix<T>> ClassSum(n_ccls, ZeroMatrix<T>(n, n));
-      for (size_t i = 0; i < n_elt; i++) {
-        ClassSum[ccls[i]] += elts[i];
-      }
-      int64_t Nexp = 1;
-      for (size_t i = 0; i < n_elt; i++) {
-        Nexp = std::lcm(Nexp, static_cast<int64_t>(iorder[i]));
-      }
+    // the exponent N of G and the a with sigma_a fixing the center K of
+    // End_G (the subfield of Q(zeta_N) it is)
+    auto center_field = [&]() -> CenterFieldData {
+      compute_conjugacy_classes();
       // the class sums on the block, once
       std::vector<MyMatrix<T>> ActClassSum;
       for (auto const &Cs : ClassSum) {
         ActClassSum.push_back(action(Cs));
       }
-      std::vector<int64_t> Hgens;
+      CenterFieldData cfd{Nexp, {}};
       for (int64_t a = 1; a < Nexp; a++) {
         if (std::gcd(a, Nexp) != 1) {
           continue;
@@ -533,16 +544,16 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
         bool fixes = true;
         for (size_t i = 0; i < n_elt && fixes; i++) {
           int ci = ccls[i];
-          int ca = ccls[ipow(i, a)];
+          int ca = ccls[ipow(i, static_cast<size_t>(a))];
           if (ci != ca && ActClassSum[ci] != ActClassSum[ca]) {
             fixes = false;
           }
         }
         if (fixes) {
-          Hgens.push_back(a);
+          cfd.H.push_back(a);
         }
       }
-      return {std::move(ClassSum), Nexp, std::move(Hgens)};
+      return cfd;
     };
     std::vector<MyMatrix<T>> End = RationalCommutant(ListAct, k);
     /*
@@ -554,33 +565,13 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
       I^4 (k = 32, dim End_G = 128).
      */
     std::vector<MyMatrix<T>> CenterBasis = [&]() -> std::vector<MyMatrix<T>> {
-      std::vector<int> ccls(n_elt, -1);
-      int n_ccls = 0;
-      for (size_t i = 0; i < n_elt; i++) {
-        if (ccls[i] != -1) {
-          continue;
-        }
-        for (size_t j = 0; j < n_elt; j++) {
-          ccls[conj(j, i)] = n_ccls;
-        }
-        n_ccls++;
-      }
-      std::vector<MyMatrix<T>> Sums(n_ccls, ZeroMatrix<T>(n, n));
-      for (size_t i = 0; i < n_elt; i++) {
-        Sums[ccls[i]] += elts[i];
-      }
+      compute_conjugacy_classes();
       std::vector<MyMatrix<T>> Acts;
-      MyMatrix<T> Fl(n_ccls, k * k);
-      for (int ic = 0; ic < n_ccls; ic++) {
-        Acts.push_back(action(Sums[ic]));
-        for (int u = 0; u < k; u++) {
-          for (int v = 0; v < k; v++) {
-            Fl(ic, u * k + v) = Acts[ic](u, v);
-          }
-        }
+      for (auto const &Cs : ClassSum) {
+        Acts.push_back(action(Cs));
       }
       std::vector<MyMatrix<T>> basis;
-      for (int i_row : TMat_SelectRowCol(Fl).ListRowSelect) {
+      for (int i_row : TMat_SelectRowCol(FlattenMatrices(Acts)).ListRowSelect) {
         basis.push_back(Acts[i_row]);
       }
       return basis;
@@ -624,13 +615,9 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
         if (r2 == 1) {
           // the center K, its discriminant, and D a division algebra
           if (c > 1) {
-            auto [ClassSum2, Nexp2, Hgens2] = center_field();
-            (void)ClassSum2;
-            FKq_holder = MakeAbelianRealField(Nexp2, Hgens2);
-            DirichletGroup Gd = ComputeDirichletGroup(FKq_holder->n);
-            for (auto const &t : FieldCharacters(Gd, FKq_holder->H, false)) {
-              dKq_holder *= UniversalScalarConversion<T, int64_t>(PrimitiveCharacter(Gd, t).first);
-            }
+            CenterFieldData cfd = center_field();
+            FKq_holder = MakeAbelianRealField(cfd.n, cfd.H);
+            dKq_holder = AbelianFieldDiscriminant<T>(*FKq_holder);
           }
           if (EndIsQuaternionDivision<T, Tint>(EndC, k, c, dKq_holder,
                                                QuaternionicMassBounds(), os)) {
@@ -655,8 +642,10 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
           if (qm && rq == 1 && c == 1) {
             std::optional<T> tm = TypeThreeRankOneTamagawaMass<T, Tint>(
                 Gx, Ds, AlbertTypeTwoMassBounds{qb}, os);
+# ifdef DEBUG_ISOMETRY_MASS
             os << "ISOM_MASS: type III rank one, mass " << *qm
                << ", by the Tamagawa number " << (tm ? *tm : T(-1)) << "\n";
+# endif
             if (tm && *tm != *qm) {
               std::cerr << "ISOM_MASS: the Tamagawa route disagrees on type III\n";
               throw TerminalException{1};
@@ -698,9 +687,8 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
         std::optional<AbelianField> FKq;
         T dKq(1);
         if (c > 1) {
-          auto [ClassSumq, Nexpq, Hgensq] = center_field();
-          (void)ClassSumq;
-          FKq = MakeAbelianRealField(Nexpq, Hgensq);
+          CenterFieldData cfd = center_field();
+          FKq = MakeAbelianRealField(cfd.n, cfd.H);
 #ifdef SANITY_CHECK_ISOMETRY_MASS
           if (AbelianFieldDegree(*FKq) != c) {
             std::cerr << "ISOM_MASS: the center has degree " << c
@@ -709,26 +697,12 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
             throw TerminalException{1};
           }
 #endif
-          DirichletGroup Gd = ComputeDirichletGroup(FKq->n);
-          for (auto const &t : FieldCharacters(Gd, FKq->H, false)) {
-            dKq *= UniversalScalarConversion<T, int64_t>(PrimitiveCharacter(Gd, t).first);
-          }
+          dKq = AbelianFieldDiscriminant<T>(*FKq);
         }
         comp.kind = ComponentKind::Precomputed;
         QuaternionicMassBounds qbounds;
         // G spans M_s(D) on the block, of dimension 4 c s^2
-        int dimA = 0;
-        {
-          MyMatrix<T> Fl(static_cast<int>(EltsC.size()), k * k);
-          for (size_t i = 0; i < EltsC.size(); i++) {
-            for (int u = 0; u < k; u++) {
-              for (int v = 0; v < k; v++) {
-                Fl(static_cast<int>(i), u * k + v) = EltsC[i](u, v);
-              }
-            }
-          }
-          dimA = RankMat(Fl);
-        }
+        int dimA = RankMat(FlattenMatrices(EltsC));
         // checked just below: 4 c sq^2 = dimA
         int sq = IntegerSquareRoot<int>(dimA / (4 * c));
         if (4 * c * sq * sq != dimA || k != 4 * c * sq * rq) {
@@ -762,23 +736,9 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
             that of X times the local factors [U(X_p) : Stab(L_p)].
            */
           int dimF = 4 * c * rq;
-          std::vector<MyMatrix<T>> cand;
-          for (size_t i = 0; i < n_elt; i++) {
-            int o = iorder[i];
-            for (int dd = 1; dd <= o; dd++) {
-              if (o % dd == 0) {
-                cand.push_back(EvaluatePolynomialMatrix(
-                    CyclotomicPolynomial<Tint>(dd), elts[i]));
-              }
-            }
-          }
           // every pair allowed, two kernels of one element included
-          std::vector<size_t> owner(cand.size());
-          for (size_t a = 0; a < cand.size(); a++) {
-            owner[a] = a;
-          }
-          std::optional<MyMatrix<T>> Xq = FirstKernelOfDimension<T, Tint>(
-              blk.conditions, cand, owner, n, dimF);
+          std::optional<MyMatrix<T>> Xq = CyclotomicKernelSubmodule<T, Tint>(
+              elts, iorder, blk.conditions, n, dimF, true);
           if (Xq) {
             MyMatrix<T> const &Xb = *Xq;
             MyMatrix<T> GramX = Xb * A * Xb.transpose();
@@ -791,16 +751,13 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
             }
             comp.precomputed_mass = quat_mass(GramX, DspanX, qbounds);
             std::vector<MyMatrix<T>> OmegaQ;
-            for (auto const &W2 : QuatIntegralPoints<T, Tint>(DspanX, dimF)) {
+            for (auto const &W2 : MatrixSpanIntegralPoints(DspanX, dimF)) {
               OmegaQ.push_back(W2.transpose());
             }
-            auto [ClassSumq, Nexpq, Hgensq] = center_field();
-            (void)Nexpq;
-            (void)Hgensq;
             MultiplicityFactorBounds mbounds;
             if (!type2_split) {
               comp.multiplicity_factor = MultiplicityLocalFactor<T, Tint>(
-                  A, Xb, blk.E, elts, ListP, OmegaQ, ClassSumq, true, mbounds,
+                  A, Xb, blk.E, elts, ListP, OmegaQ, ClassSum, true, mbounds,
                   os);
             }
           }
@@ -829,16 +786,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
       std::optional<MyMatrix<T>> found;
       MyMatrix<T> found_basis;
       // the common +-1-eigenspaces of one or two elements
-      std::vector<MyMatrix<T>> cand;
-      std::vector<size_t> owner;
-      for (size_t i = 0; i < n_elt; i++) {
-        for (int sgn : {1, -1}) {
-          cand.push_back(elts[i] - UniversalScalarConversion<T, int64_t>(sgn) * IdentityMat<T>(n));
-          owner.push_back(i);
-        }
-      }
-      if (std::optional<MyMatrix<T>> X =
-              FirstKernelOfDimension<T, Tint>(blk.conditions, cand, owner, n, m)) {
+      if (std::optional<MyMatrix<T>> X = sign_eigenspace_submodule(blk, m)) {
         found = MyMatrix<T>(*X * A * X->transpose());
         found_basis = *X;
       }
@@ -847,7 +795,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
         // or by pairs: any End_G-submodule of dimension m does (its
         // orthogonal projection is a primitive idempotent of the span of G)
         std::optional<MyMatrix<T>> Xq = CyclotomicKernelSubmodule<T, Tint>(
-            elts, blk.conditions, n, m);
+            elts, iorder, blk.conditions, n, m, false);
         if (Xq) {
           found = MyMatrix<T>(*Xq * A * Xq->transpose());
           found_basis = *Xq;
@@ -909,23 +857,13 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
           is_cm = true;
         }
       }
-      auto [ClassSum, Nexp, Hgens] = center_field();
+      std::vector<int64_t> const Hgens = center_field().H;
       std::optional<MyMatrix<T>> found_basis;
       if (Nexp > 2) {
-        std::vector<MyMatrix<T>> cand;
-        std::vector<size_t> owner;
-        for (size_t i = 0; i < n_elt; i++) {
-          for (int sgn : {1, -1}) {
-            cand.push_back(elts[i] -
-                           UniversalScalarConversion<T, int64_t>(sgn) * IdentityMat<T>(n));
-            owner.push_back(i);
-          }
-        }
-        found_basis = FirstKernelOfDimension<T, Tint>(blk.conditions, cand,
-                                                      owner, n, m * c);
+        found_basis = sign_eigenspace_submodule(blk, m * c);
         if (!found_basis) {
           found_basis = CyclotomicKernelSubmodule<T, Tint>(
-              elts, blk.conditions, n, m * c);
+              elts, iorder, blk.conditions, n, m * c, false);
         }
       }
       if (!found_basis) {
@@ -949,15 +887,14 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
             QuaternionicMassBounds(), os);
       };
       // the mass of the block by the Tamagawa number, printed for a
-      // comparison: a second mass computation, expensive
-#ifdef SANITY_CHECK_UNITARY_INNER_FORM_MASS_EXTENSIVE
-      std::cerr << "ISOM_MASS: SANITY_CHECK_UNITARY_INNER_FORM_MASS_EXTENSIVE\n";
+      // comparison by hand: a second mass computation, expensive, which
+      // DEBUG_ISOMETRY_MASS_UNITARY_BLOCK switches on (not -DDEBUG)
+#ifdef DEBUG_ISOMETRY_MASS_UNITARY_BLOCK
       if (found_basis && is_cm && m <= 2) {
         std::optional<T> um = unitary_block_mass();
         os << "ISOM_MASS: unitary mass of the block by the Tamagawa number "
            << (um ? *um : T(-1)) << "\n";
       }
-      std::cerr << "ISOM_MASS: SANITY_CHECK_UNITARY_INNER_FORM_MASS_EXTENSIVE, done\n";
 #endif
       if (!found_basis && is_cm && m == 2) {
         /*
@@ -966,19 +903,11 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
           of U_2 over K^+. When G spans the commutant of D on the block
           (of dimension 4 c), X is the whole block.
          */
-        int dimA = 0;
-        {
-          MyMatrix<T> Fl(static_cast<int>(n_elt), k * k);
-          for (size_t i = 0; i < n_elt; i++) {
-            MyMatrix<T> Ai = action(elts[i]);
-            for (int u2 = 0; u2 < k; u2++) {
-              for (int v2 = 0; v2 < k; v2++) {
-                Fl(static_cast<int>(i), u2 * k + v2) = Ai(u2, v2);
-              }
-            }
-          }
-          dimA = RankMat(Fl);
+        std::vector<MyMatrix<T>> EltsAct;
+        for (auto const &x : elts) {
+          EltsAct.push_back(action(x));
         }
+        int dimA = RankMat(FlattenMatrices(EltsAct));
         if (dimA == 4 * c && k == 4 * c) {
           comp.kind = ComponentKind::Precomputed;
           comp.precomputed_mass = unitary_block_mass();
@@ -995,7 +924,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
         int mX = Xb.rows();
         MyMatrix<T> XX = Xb * Xb.transpose();
         MyMatrix<T> XXinv = Inverse(XX);
-        // the class sums on X, then the ring they generate
+        // the class sums on X, which span a ring
         auto on_X = [&](MyMatrix<T> const &Mc) -> MyMatrix<T> {
           return Xb * Mc * Xb.transpose() * XXinv;
         };
@@ -1003,50 +932,35 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
         for (auto const &Cs : ClassSum) {
           gens.push_back(on_X(Cs));
         }
+        // a Z-basis of the lattice of the integral matrices of L
         auto zbasis = [&](std::vector<MyMatrix<T>> const &L)
             -> std::vector<MyMatrix<T>> {
-          MyMatrix<Tint> F(static_cast<int>(L.size()), mX * mX);
-          for (size_t i = 0; i < L.size(); i++) {
-            for (int u = 0; u < mX; u++) {
-              for (int v = 0; v < mX; v++) {
-                F(static_cast<int>(i), u * mX + v) =
-                    UniversalScalarConversion<Tint, T>(L[i](u, v));
-              }
-            }
-          }
-          MyMatrix<Tint> Bz = GetZbasis(F);
-          std::vector<MyMatrix<T>> res_b;
-          for (int i = 0; i < Bz.rows(); i++) {
-            MyMatrix<T> Y(mX, mX);
-            for (int u = 0; u < mX; u++) {
-              for (int v = 0; v < mX; v++) {
-                Y(u, v) = UniversalScalarConversion<T, Tint>(Bz(i, u * mX + v));
-              }
-            }
-            res_b.push_back(Y);
-          }
-          return res_b;
+          MyMatrix<Tint> Bz =
+              GetZbasis(UniversalMatrixConversion<Tint, T>(FlattenMatrices(L)));
+          return UnflattenMatrices(UniversalMatrixConversion<T, Tint>(Bz), mX);
         };
-        std::vector<MyMatrix<T>> Omega = zbasis(gens);
-        for (int iter = 0; iter < 8; iter++) {
-          std::vector<MyMatrix<T>> prods = Omega;
-          for (auto const &X1 : Omega) {
-            for (auto const &X2 : Omega) {
-              prods.push_back(X1 * X2);
-            }
+        /*
+          The Z-span of the class sums of G is a ring (the center of Z[G],
+          with integral structure constants, the class of 1 its unit), and
+          so is its image on the invariant X: the products of two elements
+          of the basis below lie in its span already, and no closure is
+          needed. The products stay in the family given to the Hermite
+          basis only so that the basis of the same lattice is the one used
+          so far (a different family gives a different basis of it).
+         */
+        std::vector<MyMatrix<T>> Omega_gens = zbasis(gens);
+        std::vector<MyMatrix<T>> prods = Omega_gens;
+        for (auto const &X1 : Omega_gens) {
+          for (auto const &X2 : Omega_gens) {
+            prods.push_back(X1 * X2);
           }
-          std::vector<MyMatrix<T>> next = zbasis(prods);
-          if (next.size() == Omega.size()) {
-            Omega = next;
-            break;
-          }
-          Omega = next;
         }
+        std::vector<MyMatrix<T>> Omega = zbasis(prods);
         // the multiplier ring of X in K (the integral matrices of the span
         // of the class sums on X), which can be larger than the order the
         // class sums generate: X is an O_K-lattice when it is O_K
         if (static_cast<int>(Omega.size()) == c) {
-          std::vector<MyMatrix<T>> Mult = QuatIntegralPoints<T, Tint>(Omega, mX);
+          std::vector<MyMatrix<T>> Mult = MatrixSpanIntegralPoints(Omega, mX);
           if (static_cast<int>(Mult.size()) == c) {
             Omega = Mult;
           }
@@ -1057,24 +971,9 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
         // of the conductors of the characters)
         bool maximal = (static_cast<int>(Omega.size()) == c);
         if (maximal) {
-          MyMatrix<T> Tr(c, c);
-          for (int i = 0; i < c; i++) {
-            for (int j = 0; j < c; j++) {
-              MyMatrix<T> P = Omega[i] * Omega[j];
-              T t(0);
-              for (int u = 0; u < mX; u++) {
-                t += P(u, u);
-              }
-              Tr(i, j) = t / UniversalScalarConversion<T, int64_t>(m);
-            }
-          }
-          T dO = T_abs(DeterminantMat(Tr));
-          DirichletGroup Gd = ComputeDirichletGroup(Fk.n);
-          T dK(1);
-          for (auto const &t : FieldCharacters(Gd, Fk.H, false)) {
-            dK *= UniversalScalarConversion<T, int64_t>(PrimitiveCharacter(Gd, t).first);
-          }
-          maximal = (dO == dK);
+          // Tr_{K/Q} is the trace on X divided by m = mX / c
+          T dO = T_abs(DeterminantMat(TraceGramMatrix(Omega, T(m))));
+          maximal = (dO == AbelianFieldDiscriminant<T>(Fk));
         }
 #ifdef DEBUG_ISOMETRY_MASS
         os << "ISOM_MASS: the order of the class sums on X has rank "
@@ -1103,37 +1002,8 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
             (MassQuaternionic.h, which holds for any order acting).
            */
           comp.kind = ComponentKind::Precomputed;
-          auto zbasis_rat = [&](std::vector<MyMatrix<T>> const &L)
-              -> std::vector<MyMatrix<T>> {
-            MyMatrix<T> F(static_cast<int>(L.size()), mX * mX);
-            for (size_t i = 0; i < L.size(); i++) {
-              for (int u = 0; u < mX; u++) {
-                for (int v = 0; v < mX; v++) {
-                  F(static_cast<int>(i), u * mX + v) = L[i](u, v);
-                }
-              }
-            }
-            MyMatrix<T> Bz = GetZbasis(F);
-            std::vector<MyMatrix<T>> res_b;
-            for (int i = 0; i < Bz.rows(); i++) {
-              MyMatrix<T> Y(mX, mX);
-              for (int u = 0; u < mX; u++) {
-                for (int v = 0; v < mX; v++) {
-                  Y(u, v) = Bz(i, u * mX + v);
-                }
-              }
-              res_b.push_back(Y);
-            }
-            return res_b;
-          };
-          T dKval(1);
-          {
-            DirichletGroup Gd = ComputeDirichletGroup(Fk.n);
-            for (auto const &t : FieldCharacters(Gd, Fk.H, false)) {
-              dKval *= UniversalScalarConversion<T, int64_t>(PrimitiveCharacter(Gd, t).first);
-            }
-          }
-          T tr_scale = UniversalScalarConversion<T, int64_t>(mX / c);
+          T dKval = AbelianFieldDiscriminant<T>(Fk);
+          T tr_scale(mX / c);
           auto disc_of = [&](std::vector<MyMatrix<T>> const &L) -> T {
             return T_abs(DeterminantMat(TraceGramMatrix(L, tr_scale)));
           };
@@ -1153,32 +1023,39 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
                 T term = ek[kk - i] * pk[i];
                 sacc += (i % 2 == 1) ? term : T(-term);
               }
-              ek[kk] = sacc / UniversalScalarConversion<T, int64_t>(kk);
+              ek[kk] = sacc / T(kk);
               if (!IsInteger(ek[kk])) {
                 return false;
               }
             }
             return true;
           };
+          /*
+            The ring generated by L, elements integral over Z: an order of
+            K, whose discriminant is a multiple of d_K divided by the
+            square of the index at each step that changes the lattice, so
+            the loop ends.
+           */
           auto ring_of = [&](std::vector<MyMatrix<T>> L) -> std::vector<MyMatrix<T>> {
-            for (int iter = 0; iter < 20; iter++) {
+            while (true) {
               std::vector<MyMatrix<T>> prods = L;
               for (auto const &X1 : L) {
                 for (auto const &X2 : L) {
                   prods.push_back(X1 * X2);
                 }
               }
-              std::vector<MyMatrix<T>> next = zbasis_rat(prods);
+              std::vector<MyMatrix<T>> next = MatrixLatticeZBasis(prods, mX);
               if (next.size() == L.size() && disc_of(next) == disc_of(L)) {
                 return next;
               }
               L = next;
             }
-            return L;
           };
+          // each enlargement divides disc / d_K, a positive integer, by the
+          // square of an index > 1
           std::vector<MyMatrix<T>> OK = Omega;
           bool ok_found = false;
-          for (int iter = 0; iter < 64; iter++) {
+          while (true) {
             T q = disc_of(OK) / dKval;
             if (q == T(1)) {
               ok_found = true;
@@ -1187,9 +1064,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
             if (!IsInteger(q)) {
               break;
             }
-            std::vector<Tint> pr = FactorsInt(UniversalScalarConversion<Tint, T>(q));
-            std::sort(pr.begin(), pr.end());
-            pr.erase(std::unique(pr.begin(), pr.end()), pr.end());
+            std::vector<Tint> pr = PrimeDivisors(UniversalScalarConversion<Tint, T>(q));
             bool enlarged = false;
             for (Tint const &pp : pr) {
               // the p^c elements are listed
@@ -1209,7 +1084,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
                 if (integral(x)) {
                   std::vector<MyMatrix<T>> L = OK;
                   L.push_back(x);
-                  OK = ring_of(zbasis_rat(L));
+                  OK = ring_of(MatrixLatticeZBasis(L, mX));
                   enlarged = true;
                 }
               }
@@ -1234,13 +1109,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
                 rows.push_back(GetMatrixRow(w, i));
               }
             }
-            MyMatrix<T> Rall(static_cast<int>(rows.size()), mX);
-            for (size_t i = 0; i < rows.size(); i++) {
-              for (int j = 0; j < mX; j++) {
-                Rall(static_cast<int>(i), j) = rows[i](j);
-              }
-            }
-            MyMatrix<T> Sb = GetZbasis(Rall);
+            MyMatrix<T> Sb = GetZbasis(MatrixFromVectorFamily(rows));
             MyMatrix<T> SbInv = Inverse(Sb);
             MyMatrix<T> GramS = Sb * GramX * Sb.transpose();
             // integral by a scaling, which changes neither U nor the mass
@@ -1276,23 +1145,11 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
               T discX = TraceGramDeterminant(uX);
               T discS = TraceGramDeterminant(uS);
               // the integral forms B(w x, y), w in the order
-              auto forms = [&](MyMatrix<T> const &Bz,
-                               std::vector<MyMatrix<T>> const &W)
-                  -> std::vector<MyMatrix<T>> {
-                std::vector<MyMatrix<T>> L;
-                for (auto const &w : W) {
-                  L.push_back(MyMatrix<T>(w.transpose() * Bz));
-                }
-                return QuatIntegralPoints<T, Tint>(L, Bz.rows());
-              };
-              std::vector<MyMatrix<T>> FormsX = forms(GramX, gX);
-              std::vector<MyMatrix<T>> FormsS = forms(GramS, gS);
+              std::vector<MyMatrix<T>> FormsX = QuatIntegralForms(GramX, gX);
+              std::vector<MyMatrix<T>> FormsS = QuatIntegralForms(GramS, gS);
               MultiplicityFactorBounds ib;
-              std::vector<Tint> pr_SX =
-                  FactorsInt(UniversalScalarConversion<Tint, T>(index_SX));
-              std::sort(pr_SX.begin(), pr_SX.end());
-              pr_SX.erase(std::unique(pr_SX.begin(), pr_SX.end()), pr_SX.end());
-              for (Tint const &pp : pr_SX) {
+              for (Tint const &pp :
+                   PrimeDivisors(UniversalScalarConversion<Tint, T>(index_SX))) {
                 int cc = (pp == 2) ? 2 : 1;
                 auto nX = QuatLocalImageOrders<T, Tint>(GramX, gX, LamX, FormsX,
                                                         pp, cc, ib, os);
@@ -1302,28 +1159,11 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
                   mass_X = {};
                   break;
                 }
-                int vX = rational_prime_valuation(discX, pp);
-                int vS = rational_prime_valuation(discS, pp);
-#ifdef SANITY_CHECK_ISOMETRY_MASS
-                if ((vX - vS) % 2 != 0) {
-                  std::cerr << "ISOM_MASS: the Lie discriminants differ by an "
-                               "odd power of " << pp << "\n";
-                  throw TerminalException{1};
-                }
-#endif
-                T ratio = UniversalScalarConversion<T, Tint>(nS->first) /
-                          UniversalScalarConversion<T, Tint>(nX->first);
-                int ex = (vX - vS) / 2;
-                for (int i = 0; i < (ex >= 0 ? ex : -ex); i++) {
-                  if (ex >= 0) {
-                    ratio *= UniversalScalarConversion<T, Tint>(pp);
-                  } else {
-                    ratio /= UniversalScalarConversion<T, Tint>(pp);
-                  }
-                }
+                T ratio = QuatVolumeRatio<T, Tint>(nX->mod_pc, nS->mod_pc,
+                                                   discX, discS, pp);
 #ifdef DEBUG_ISOMETRY_MASS
-                os << "ISOM_MASS: p=" << pp << " |U(X_p)|=" << nX->first
-                   << " |U(S_p)|=" << nS->first << " ratio=" << ratio << "\n";
+                os << "ISOM_MASS: p=" << pp << " |U(X_p)|=" << nX->mod_pc
+                   << " |U(S_p)|=" << nS->mod_pc << " ratio=" << ratio << "\n";
 #endif
                 *mass_X *= ratio;
               }

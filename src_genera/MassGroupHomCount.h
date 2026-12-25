@@ -18,6 +18,10 @@
 #include <vector>
 // clang-format on
 
+#ifdef DEBUG
+# define DEBUG_GROUP_HOM_COUNT
+#endif
+
 /*
   The total mass of the genera of pairs (L, G), L in the genus of A and G
   acting with the character of a model representation R (matrices R_j of
@@ -52,11 +56,7 @@ template <typename T> std::vector<T> TracesOfPowers(MyMatrix<T> const &X) {
   std::vector<T> res;
   MyMatrix<T> P = X;
   for (int m = 1; m <= n; m++) {
-    T tr(0);
-    for (int i = 0; i < n; i++) {
-      tr += P(i, i);
-    }
-    res.push_back(tr);
+    res.push_back(P.trace());
     P = P * X;
   }
   return res;
@@ -73,45 +73,28 @@ bool IsHomomorphismOfCharacter(std::vector<MyMatrix<T>> const &R,
                                bool check_traces) {
   int nR = R[0].rows();
   int nY = Y[0].rows();
-  auto flat = [](MyMatrix<T> const &M) -> std::vector<T> {
-    std::vector<T> v;
-    for (int i = 0; i < M.rows(); i++) {
-      for (int j = 0; j < M.cols(); j++) {
-        v.push_back(M(i, j));
-      }
-    }
-    return v;
-  };
-  std::map<std::vector<T>, std::vector<T>> graph;
-  std::vector<std::pair<MyMatrix<T>, MyMatrix<T>>> work{
-      {IdentityMat<T>(nR), IdentityMat<T>(nY)}};
-  graph[flat(work[0].first)] = flat(work[0].second);
-  for (size_t pos = 0; pos < work.size(); pos++) {
+  // the graph R(g) -> rho(g), in the order of the list of the R(g)
+  std::map<MyMatrix<T>, size_t> graph;
+  std::vector<MyMatrix<T>> work_R{IdentityMat<T>(nR)};
+  std::vector<MyMatrix<T>> work_Y{IdentityMat<T>(nY)};
+  graph[work_R[0]] = 0;
+  for (size_t pos = 0; pos < work_R.size(); pos++) {
     for (size_t j = 0; j < R.size(); j++) {
-      MyMatrix<T> a = work[pos].first * R[j];
-      MyMatrix<T> b = work[pos].second * Y[j];
-      std::vector<T> ka = flat(a), kb = flat(b);
-      auto iter = graph.find(ka);
+      MyMatrix<T> a = work_R[pos] * R[j];
+      MyMatrix<T> b = work_Y[pos] * Y[j];
+      auto iter = graph.find(a);
       if (iter != graph.end()) {
-        if (iter->second != kb) {
+        if (work_Y[iter->second] != b) {
           return false;
         }
         continue;
       }
-      if (check_traces) {
-        T ta(0), tb(0);
-        for (int i = 0; i < nR; i++) {
-          ta += a(i, i);
-        }
-        for (int i = 0; i < nY; i++) {
-          tb += b(i, i);
-        }
-        if (ta != tb) {
-          return false;
-        }
+      if (check_traces && a.trace() != b.trace()) {
+        return false;
       }
-      graph[ka] = kb;
-      work.push_back({a, b});
+      graph[a] = work_R.size();
+      work_R.push_back(a);
+      work_Y.push_back(b);
     }
   }
   return true;
@@ -184,7 +167,9 @@ T HomomorphismClassMass(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &R,
     gen_traces.push_back(TracesOfPowers(Rj));
   }
   T total(0);
+#ifdef DEBUG_GROUP_HOM_COUNT
   size_t n_hom = 0;
+#endif
   std::vector<Telt> xs(k);
   std::function<void(size_t, Tgroup const &)> rec =
       [&](size_t j, Tgroup const &H) -> void {
@@ -195,7 +180,9 @@ T HomomorphismClassMass(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &R,
       }
       if (IsHomomorphismOfCharacter(R, Y, true)) {
         total += T(1) / UniversalScalarConversion<T, TintGroup>(H.size());
+#ifdef DEBUG_GROUP_HOM_COUNT
         n_hom++;
+#endif
       }
       return;
     }
@@ -229,9 +216,11 @@ T HomomorphismClassMass(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &R,
     }
   };
   rec(0, O);
+#ifdef DEBUG_GROUP_HOM_COUNT
   os << "GROUP_HOM_COUNT: |O| = " << O.size() << ", " << classes.size()
      << " classes, " << n_hom << " classes of homomorphisms, mass " << total
      << "\n";
+#endif
   return total;
 }
 
@@ -265,8 +254,10 @@ std::optional<T> HomomorphismGenusMass(MyMatrix<T> const &A,
   for (auto const &L : genus.ListGram) {
     total += HomomorphismClassMass<T, Tint, Tgroup>(L, R, os);
   }
+#ifdef DEBUG_GROUP_HOM_COUNT
   os << "GROUP_HOM_COUNT: " << genus.ListGram.size()
      << " classes in the genus, total mass " << total << "\n";
+#endif
   return total;
 }
 

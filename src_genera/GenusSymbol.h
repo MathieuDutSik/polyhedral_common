@@ -12,7 +12,7 @@
 #include "LocalSymbol.h"
 #include "ClassicLLL.h"
 #include "MAT_MatrixInt.h"
-#include "ResidueArithmetic.h"
+#include <algorithm>
 #include <array>
 #include <functional>
 #include <set>
@@ -82,7 +82,8 @@
      following backwards the local symbols of a chain going up from G_p to
      a maximal lattice: every lattice of V_p lies in a maximal one and the
      maximal even lattices of V_p are isometric, so the target is reached;
-  5. an LLL reduction, and the check that the genus is the given one.
+  5. an LLL reduction, and (SANITY_CHECK_GENUS_SYMBOL) the check that the
+     genus is the given one.
 
   References:
   - J. H. Conway and N. J. A. Sloane, Sphere Packings, Lattices and Groups,
@@ -109,7 +110,7 @@
 template <typename Tint> struct GenusSymbol {
   int rank;
   bool even;
-  std::vector<std::array<int, 5>> sym2;
+  std::vector<TwoAdicComponent> sym2;
   std::map<Tint, std::vector<LocalJordanBlock>> sym_odd;
 };
 
@@ -127,7 +128,7 @@ bool operator!=(GenusSymbol<Tint> const &a, GenusSymbol<Tint> const &b) {
 template <typename Tint> Tint GenusSymbolDeterminant(GenusSymbol<Tint> const &s) {
   Tint det(1);
   for (auto const &c : s.sym2) {
-    det *= MyPow<Tint>(Tint(2), c[0] * c[1]);
+    det *= MyPow<Tint>(Tint(2), c.scale * c.rank);
   }
   for (auto const &[p, comps] : s.sym_odd) {
     for (auto const &c : comps) {
@@ -135,6 +136,20 @@ template <typename Tint> Tint GenusSymbolDeterminant(GenusSymbol<Tint> const &s)
     }
   }
   return det;
+}
+
+/*
+  The sign of the local symbol at p of a determinant d > 0, u = d / p^v_p(d)
+  its part prime to p: the Legendre symbol (u / p) at an odd p, the
+  Kronecker symbol (2 / u) at p = 2, which is +1 iff u = +-1 mod 8.
+ */
+template <typename Tint> int LocalDeterminantSign(Tint const &d, Tint const &p) {
+  Tint u = QuoInt(d, PrimePowerPart(d, p));
+  if (p == 2) {
+    Tint u8 = ResInt(u, Tint(8));
+    return (u8 == 1 || u8 == 7) ? 1 : -1;
+  }
+  return jacobi_symbol(u, p);
 }
 
 template <typename Tint>
@@ -150,22 +165,22 @@ std::string GenusSymbolString(GenusSymbol<Tint> const &s) {
   size_t i = 0;
   while (i < s.sym2.size()) {
     auto const &c = s.sym2[i];
-    if (c[3] == 0) {
-      str += comp(two, c[0], c[1], c[2]) + "_{II}";
+    if (c.type == 0) {
+      str += comp(two, c.scale, c.rank, c.sign) + "_{II}";
       i++;
       continue;
     }
     // the compartment starting at i
     size_t j = i + 1;
-    while (j < s.sym2.size() && s.sym2[j][3] == 1 &&
-           s.sym2[j][0] == s.sym2[j - 1][0] + 1) {
+    while (j < s.sym2.size() && s.sym2[j].type == 1 &&
+           s.sym2[j].scale == s.sym2[j - 1].scale + 1) {
       j++;
     }
     int oddity = 0;
     std::string inner;
     for (size_t k = i; k < j; k++) {
-      inner += comp(two, s.sym2[k][0], s.sym2[k][1], s.sym2[k][2]);
-      oddity += s.sym2[k][4];
+      inner += comp(two, s.sym2[k].scale, s.sym2[k].rank, s.sym2[k].sign);
+      oddity += s.sym2[k].oddity;
     }
     oddity = static_cast<int>(ResModSigned(oddity, 8));
     if (j == i + 1) {
@@ -203,9 +218,9 @@ GenusSymbol<Tint> GenusSymbolOfGram(MyMatrix<T> const &G) {
   s.rank = n;
   s.even = IsEvenDiagonal(G);
   // the Jordan splitting of G, as TwoAdicSymbolRaw reads it from 2 G
-  std::vector<std::array<int, 5>> raw = TwoAdicSymbolRaw<T, Tint>(T(2) * G);
+  std::vector<TwoAdicComponent> raw = TwoAdicSymbolRaw<T, Tint>(T(2) * G);
   for (auto &c : raw) {
-    c[0] -= 1;
+    c.scale -= 1;
   }
   s.sym2 = CanonicalTwoAdicReduction(raw);
   T det = DeterminantMat(G);
@@ -252,22 +267,22 @@ inline std::array<std::array<bool, 8>, 2> OddTwoAdicPairs(int r) {
   every compartment components of these signs whose oddities add up to the
   total of sym2, up to the shift of the oddity made by the walks.
  */
-inline bool TwoAdicSymbolExists(std::vector<std::array<int, 5>> const &sym2) {
+inline bool TwoAdicSymbolExists(std::vector<TwoAdicComponent> const &sym2) {
   size_t r = sym2.size();
   for (uint64_t mask = 0; mask < (uint64_t(1) << r); mask++) {
-    std::vector<std::array<int, 5>> raw = sym2;
+    std::vector<TwoAdicComponent> raw = sym2;
     for (size_t i = 0; i < r; i++) {
-      raw[i][2] = ((mask >> i) & 1) ? -1 : 1;
-      raw[i][4] = 0;
+      raw[i].sign = ((mask >> i) & 1) ? -1 : 1;
+      raw[i].oddity = 0;
     }
-    std::vector<std::array<int, 5>> red = CanonicalTwoAdicReduction(raw);
+    std::vector<TwoAdicComponent> red = CanonicalTwoAdicReduction(raw);
     bool ok = true;
     for (size_t i = 0; i < r; i++) {
-      ok = ok && red[i][2] == sym2[i][2];
+      ok = ok && red[i].sign == sym2[i].sign;
     }
     size_t i = 0;
     while (ok && i < r) {
-      if (sym2[i][3] == 0) {
+      if (sym2[i].type == 0) {
         i++;
         continue;
       }
@@ -277,7 +292,7 @@ inline bool TwoAdicSymbolExists(std::vector<std::array<int, 5>> const &sym2) {
       reach[0] = true;
       do {
         std::array<bool, 8> poss =
-            OddTwoAdicPairs(sym2[i][1])[raw[i][2] == 1 ? 1 : 0];
+            OddTwoAdicPairs(sym2[i].rank)[raw[i].sign == 1 ? 1 : 0];
         std::array<bool, 8> next{};
         for (int t1 = 0; t1 < 8; t1++) {
           for (int t2 = 0; t2 < 8; t2++) {
@@ -288,8 +303,9 @@ inline bool TwoAdicSymbolExists(std::vector<std::array<int, 5>> const &sym2) {
         }
         reach = next;
         i++;
-      } while (i < r && sym2[i][3] == 1 && sym2[i][0] == sym2[i - 1][0] + 1);
-      ok = reach[ResModSigned(sym2[first][4] - red[first][4], 8)];
+      } while (i < r && sym2[i].type == 1 &&
+               sym2[i].scale == sym2[i - 1].scale + 1);
+      ok = reach[ResModSigned(sym2[first].oddity - red[first].oddity, 8)];
     }
     if (ok) {
       return true;
@@ -307,8 +323,8 @@ template <typename Tint>
 bool GenusSymbolOddityFormula(GenusSymbol<Tint> const &s) {
   int64_t total = -s.rank;
   for (auto const &c : s.sym2) {
-    total += c[4];
-    if (c[0] % 2 == 1 && c[2] == -1) {
+    total += c.oddity;
+    if (c.scale % 2 == 1 && c.sign == -1) {
       total += 4;
     }
   }
@@ -327,10 +343,6 @@ bool GenusSymbolOddityFormula(GenusSymbol<Tint> const &s) {
 }
 
 //
-// Parsing
-//
-
-//
 // The local Gram matrices
 //
 
@@ -341,14 +353,16 @@ MyMatrix<T> OddPrimeLocalGram(Tint const &p,
                               std::vector<LocalJordanBlock> const &comps,
                               int n) {
   MyMatrix<T> G = ZeroMatrix<T>(n, n);
+  T p_T = UniversalScalarConversion<T, Tint>(p);
+  T delta = UniversalScalarConversion<T, Tint>(LeastNonResidue(p));
   int pos = 0;
   for (auto const &c : comps) {
-    T q = MyPow<T>(UniversalScalarConversion<T, Tint>(p), c.scale);
+    T q = MyPow<T>(p_T, c.scale);
     for (int i = 0; i < c.rank; i++) {
       G(pos + i, pos + i) = q;
     }
     if (c.det == -1) {
-      G(pos + c.rank - 1, pos + c.rank - 1) *= UniversalScalarConversion<T, Tint>(LeastNonResidue(p));
+      G(pos + c.rank - 1, pos + c.rank - 1) *= delta;
     }
     pos += c.rank;
   }
@@ -365,9 +379,7 @@ inline std::optional<std::vector<int>> OddUnitDiagonal(int r, int sign,
   for (auto &a : reach) {
     a.fill(false);
   }
-  auto idx = [](int prod, int sum) -> int {
-    return static_cast<int>((prod / 2) * 8 + sum);
-  };
+  auto idx = [](int prod, int sum) -> int { return (prod / 2) * 8 + sum; };
   reach[0][idx(1, 0)] = true;
   for (int i = 0; i < r; i++) {
     for (int prod : {1, 3, 5, 7}) {
@@ -379,7 +391,7 @@ inline std::optional<std::vector<int>> OddUnitDiagonal(int r, int sign,
           int j = idx((prod * u) % 8, (sum + u) % 8);
           if (!reach[i + 1][j]) {
             reach[i + 1][j] = true;
-            pred[i + 1][j] = idx(prod, sum) * 8 + static_cast<int>(u);
+            pred[i + 1][j] = idx(prod, sum) * 8 + u;
           }
         }
       }
@@ -406,58 +418,61 @@ inline std::optional<std::vector<int>> OddUnitDiagonal(int r, int sign,
 // over the trains, so the individual (sign, oddity) of the components are
 // searched among those whose canonical reduction is the given one.
 template <typename T>
-MyMatrix<T> TwoAdicLocalGram(std::vector<std::array<int, 5>> const &sym2,
+MyMatrix<T> TwoAdicLocalGram(std::vector<TwoAdicComponent> const &sym2,
                              int n) {
   size_t r = sym2.size();
   // per component, the possible (sign, oddity)
   std::vector<std::vector<std::pair<int, int>>> options(r);
   for (size_t i = 0; i < r; i++) {
     for (int sign : {1, -1}) {
-      if (sym2[i][3] == 0) {
+      if (sym2[i].type == 0) {
         options[i].push_back({sign, 0});
         continue;
       }
       for (int t = 0; t < 8; t++) {
-        if (OddUnitDiagonal(sym2[i][1], sign, t)) {
+        if (OddUnitDiagonal(sym2[i].rank, sign, t)) {
           options[i].push_back({sign, t});
         }
       }
     }
   }
   std::vector<size_t> choice(r, 0);
-  [[maybe_unused]] size_t n_tried = 0;
+#ifdef SANITY_CHECK_GENUS_SYMBOL
+  // a safety net: a valid symbol is reached long before
+  size_t const max_tried = 4000000;
+  size_t n_tried = 0;
+#endif
   while (true) {
-    std::vector<std::array<int, 5>> raw = sym2;
+    std::vector<TwoAdicComponent> raw = sym2;
     for (size_t i = 0; i < r; i++) {
-      raw[i][2] = options[i][choice[i]].first;
-      raw[i][4] = options[i][choice[i]].second;
+      raw[i].sign = options[i][choice[i]].first;
+      raw[i].oddity = options[i][choice[i]].second;
     }
     if (CanonicalTwoAdicReduction(raw) == sym2) {
       MyMatrix<T> G = ZeroMatrix<T>(n, n);
       int pos = 0;
       for (auto const &c : raw) {
-        T q = MyPow<T>(T(2), c[0]);
-        if (c[3] == 1) {
-          std::vector<int> units = *OddUnitDiagonal(c[1], c[2], c[4]);
-          for (int i = 0; i < c[1]; i++) {
+        T q = MyPow<T>(T(2), c.scale);
+        if (c.type == 1) {
+          std::vector<int> units = *OddUnitDiagonal(c.rank, c.sign, c.oddity);
+          for (int i = 0; i < c.rank; i++) {
             G(pos + i, pos + i) = q * T(units[i]);
           }
         } else {
           // H = [[0, 1], [1, 0]] (sign +1), V = [[2, 1], [1, 2]] (sign -1)
-          for (int i = 0; i < c[1]; i += 2) {
+          for (int i = 0; i < c.rank; i += 2) {
             G(pos + i, pos + i + 1) = q;
             G(pos + i + 1, pos + i) = q;
           }
-          if (c[2] == -1) {
+          if (c.sign == -1) {
             G(pos, pos) = T(2) * q;
             G(pos + 1, pos + 1) = T(2) * q;
           }
         }
-        pos += c[1];
+        pos += c.rank;
       }
       return G;
     }
-    n_tried++;
     size_t i = 0;
     while (i < r) {
       choice[i]++;
@@ -471,7 +486,8 @@ MyMatrix<T> TwoAdicLocalGram(std::vector<std::array<int, 5>> const &sym2,
       break;
     }
 #ifdef SANITY_CHECK_GENUS_SYMBOL
-    if (n_tried > 4000000) {
+    n_tried++;
+    if (n_tried > max_tried) {
       break;
     }
 #endif
@@ -553,7 +569,9 @@ int HasseInvariantDiagonal(std::vector<T> const &diag, Tint const &p) {
   Hasse invariant hasse[p] at the primes of `hasse` and 1 at the others:
   (d) for n = 1, (x, d x) for n = 2, (1, ..., 1, x, y, d x y) for n >= 3,
   with squarefree x, y found by search. The invariants at a prime outside
-  those of 2 d x y are 1 since all the entries are units there.
+  those of 2 d x y are 1 since all the entries are units there. The search
+  ends when the product formula holds (Conway-Sloane, Chapter 15, 7.7); the
+  bounds on x and x + y are a safety net, under SANITY_CHECK_GENUS_SYMBOL.
  */
 template <typename T, typename Tint>
 std::vector<T> RationalDiagonalWithInvariants(int n, Tint const &d,
@@ -563,12 +581,13 @@ std::vector<T> RationalDiagonalWithInvariants(int n, Tint const &d,
     auto iter = hasse.find(p);
     return (iter == hasse.end()) ? 1 : iter->second;
   };
+  std::set<Tint> hasse_primes;
+  for (auto const &kv : hasse) {
+    hasse_primes.insert(kv.first);
+  }
   auto matches = [&](std::vector<T> const &diag,
                      std::vector<Tint> const &extra) -> bool {
-    std::set<Tint> primes;
-    for (auto const &kv : hasse) {
-      primes.insert(kv.first);
-    }
+    std::set<Tint> primes = hasse_primes;
     primes.insert(extra.begin(), extra.end());
     for (Tint const &p : primes) {
       if (HasseInvariantDiagonal<T, Tint>(diag, p) != required(p)) {
@@ -583,7 +602,12 @@ std::vector<T> RationalDiagonalWithInvariants(int n, Tint const &d,
       return diag;
     }
   } else if (n == 2) {
-    for (int x = 1; x <= 1000000; x++) {
+    for (int x = 1;; x++) {
+#ifdef SANITY_CHECK_GENUS_SYMBOL
+      if (x > 1000000) {
+        break;
+      }
+#endif
       if (!IsSquareFree(int64_t(x))) {
         continue;
       }
@@ -594,7 +618,12 @@ std::vector<T> RationalDiagonalWithInvariants(int n, Tint const &d,
       }
     }
   } else {
-    for (int sum = 2; sum <= 4000; sum++) {
+    for (int sum = 2;; sum++) {
+#ifdef SANITY_CHECK_GENUS_SYMBOL
+      if (sum > 4000) {
+        break;
+      }
+#endif
       for (int x = 1; x < sum; x++) {
         int y = sum - x;
         if (!IsSquareFree(int64_t(x)) || !IsSquareFree(int64_t(y))) {
@@ -732,10 +761,14 @@ inline std::optional<ModVector> IsotropicVectorFp(ModMatrix M,
 
 /*
   A vector y of the even L, mod p, with L + Z y / p even: y G = 0 mod p,
-  and y G y^T = 0 mod p^2 (odd p) or mod 8 (p = 2). Odd p: the form y G y^T / p mod p on the radical mod p is
-  diagonalized. p = 2: the spans of the first j vectors of a basis of the
-  radical are enumerated, j up to 20.
+  and y G y^T = 0 mod p^2 (odd p) or mod 8 (p = 2). Odd p: the form y G y^T
+  / p mod p on the radical mod p is diagonalized. p = 2: the combinations
+  of the first j + 1 vectors of a basis of the radical with last coefficient
+  1 are enumerated, for j < ISOTROPIC_RADICAL_TWO_MAX_SPAN, at most 2^j
+  each.
  */
+inline constexpr int ISOTROPIC_RADICAL_TWO_MAX_SPAN = 20;
+
 template <typename T, typename Tint>
 std::optional<ModVector> IsotropicRadicalVector(MyMatrix<T> const &G,
                                                 Tint const &p) {
@@ -777,7 +810,7 @@ std::optional<ModVector> IsotropicRadicalVector(MyMatrix<T> const &G,
     return combine(*c);
   }
   ModMatrix N = form(T(1), 8);
-  int jmax = std::min(m, 20);
+  int jmax = std::min(m, ISOTROPIC_RADICAL_TWO_MAX_SPAN);
   for (int j = 0; j < jmax; j++) {
     // the vectors with c_j = 1, c_i = 0 for i > j
     for (uint64_t mask = 0; mask < (uint64_t(1) << j); mask++) {
@@ -786,7 +819,7 @@ std::optional<ModVector> IsotropicRadicalVector(MyMatrix<T> const &G,
       for (int i = 0; i < j; i++) {
         c[i] = (mask >> i) & 1;
       }
-      // a sum of at most 20^2 residues modulo 8
+      // a sum of at most ISOTROPIC_RADICAL_TWO_MAX_SPAN^2 residues modulo 8
       T_residue norm = 0;
       for (int a = 0; a <= j; a++) {
         if (c[a] == 0) {
@@ -925,7 +958,8 @@ std::pair<MyMatrix<T>, std::vector<T>> PadicAdaptedBasis(MyMatrix<T> const &G,
   tried in the descent: in coordinates of a Jordan-adapted basis, the
   combinations of at most `weight` basis vectors, with all coefficients for
   p <= 13 and a few more those making a binary combination isotropic.
-  Normalized with first non-zero coordinate 1, without repetition.
+  Normalized with first non-zero coordinate 1, without repetition, by
+  increasing weight.
  */
 template <typename T, typename Tint>
 std::vector<ModVector> SublatticeForms(MyMatrix<T> const &G, Tint const &p,
@@ -987,18 +1021,6 @@ std::vector<ModVector> SublatticeForms(MyMatrix<T> const &G, Tint const &p,
       }
     }
   }
-  if (weight >= 4) {
-    // p = 2 only: the sums of four basis vectors
-    for (int i = 0; i < n; i++) {
-      for (int j = i + 1; j < n; j++) {
-        for (int k = j + 1; k < n; k++) {
-          for (int l = k + 1; l < n; l++) {
-            push({{i, 1}, {j, 1}, {k, 1}, {l, 1}});
-          }
-        }
-      }
-    }
-  }
   if (weight >= 3) {
     std::vector<T_residue> ls3;
     for (T_residue l = 1; l < p_s && l <= 4; l++) {
@@ -1011,6 +1033,18 @@ std::vector<ModVector> SublatticeForms(MyMatrix<T> const &G, Tint const &p,
             for (T_residue l2 : ls3) {
               push({{i, 1}, {j, l1}, {k, l2}});
             }
+          }
+        }
+      }
+    }
+  }
+  if (weight >= 4) {
+    // p = 2 only: the sums of four basis vectors
+    for (int i = 0; i < n; i++) {
+      for (int j = i + 1; j < n; j++) {
+        for (int k = j + 1; k < n; k++) {
+          for (int l = k + 1; l < n; l++) {
+            push({{i, 1}, {j, 1}, {k, 1}, {l, 1}});
           }
         }
       }
@@ -1064,28 +1098,34 @@ int MaxScaleAt(MyMatrix<T> const &G, Tint const &p) {
   the target class, and gets the empty key.
  */
 // The precision of SymbolKeyAt for the largest scale exponent e, and the
-// modulus p^{prec+5} of LocalSymbolKeyModular, when it fits.
+// modulus p^{prec+5} of LocalSymbolKeyModular, when it is at most
+// LOCAL_SYMBOL_KEY_MAX_MODULUS; above it the key is computed over the
+// rationals.
+struct SymbolKeyPrecision {
+  int prec;
+  T_residue modulus;
+};
+
 template <typename Tint>
-std::optional<std::pair<int, T_residue>> SymbolKeyModulus(Tint const &p,
-                                                          int e) {
+std::optional<SymbolKeyPrecision> SymbolKeyModulus(Tint const &p, int e) {
   int prec = (p == 2) ? e + 2 : e + 1;
   Tint M = MyPow<Tint>(p, prec + 5);
-  if (M > Tint(1 << 30)) {
+  if (M > UniversalScalarConversion<Tint, T_residue>(
+              LOCAL_SYMBOL_KEY_MAX_MODULUS)) {
     return {};
   }
-  return std::make_pair(prec, UniversalScalarConversion<T_residue, Tint>(M));
+  return SymbolKeyPrecision{prec, UniversalScalarConversion<T_residue, Tint>(M)};
 }
 
 template <typename T, typename Tint>
 std::vector<int> SymbolKeyAt(MyMatrix<T> const &G, Tint const &p, int e) {
   MyMatrix<T> G2 = (p == 2) ? MyMatrix<T>(T(2) * G) : G;
-  std::optional<std::pair<int, T_residue>> mod = SymbolKeyModulus(p, e);
+  std::optional<SymbolKeyPrecision> mod = SymbolKeyModulus(p, e);
   if (!mod) {
     return LocalSymbolKey<T, Tint>(G2, p);
   }
-  auto [prec, M] = *mod;
-  std::optional<std::vector<int>> key =
-      LocalSymbolKeyModular(ModMatrixOfMatrix(G2, M), p, prec);
+  std::optional<std::vector<int>> key = LocalSymbolKeyModular(
+      ModMatrixOfMatrix(G2, mod->modulus), p, mod->prec);
   if (key) {
     return *key;
   }
@@ -1172,8 +1212,7 @@ SymbolLattice<T> DescendToLocalSymbol(SymbolLattice<T> const &L,
                                       MyMatrix<T> const &Gp,
                                       [[maybe_unused]] std::ostream &os) {
   int n = Gp.rows();
-  [[maybe_unused]] int v_target =
-      PadicFromRational<T, Tint>(DeterminantMat(Gp), p).val;
+  T_small_prime p_s = UniversalScalarConversion<T_small_prime, Tint>(p);
   // the chain of keys, from Gp up to a maximal lattice
   std::vector<std::vector<int>> chain;
   std::vector<int> scales;
@@ -1198,6 +1237,7 @@ SymbolLattice<T> DescendToLocalSymbol(SymbolLattice<T> const &L,
   }
   int steps = static_cast<int>(chain.size()) - 1;
 #ifdef SANITY_CHECK_GENUS_SYMBOL
+  int v_target = PadicFromRational<T, Tint>(DeterminantMat(Gp), p).val;
   int v0 = v_target - 2 * steps;
   if (PadicFromRational<T, Tint>(DeterminantMat(L.G), p).val != v0 ||
       SymbolKeyAt<T, Tint>(L.G, p, MaxScaleAt<T, Tint>(L.G, p)) !=
@@ -1213,21 +1253,20 @@ SymbolLattice<T> DescendToLocalSymbol(SymbolLattice<T> const &L,
   SymbolLattice<T> cur = L;
   for (int i = steps - 1; i >= 0; i--) {
     bool found = false;
-    // weight 2, 3 (and 4 at p = 2) in an adapted basis, then all forms
+    // weight up to 3 (4 at p = 2) in an adapted basis, then all forms
     int max_weight = (p == 2) ? 4 : 3;
     // the keys of the candidates from the residues of the Gram matrix
-    std::optional<std::pair<int, T_residue>> mod =
-        SymbolKeyModulus(p, scales[i]);
+    std::optional<SymbolKeyPrecision> mod = SymbolKeyModulus(p, scales[i]);
     ModMatrix Gm;
     if (mod) {
       MyMatrix<T> G2 = (p == 2) ? MyMatrix<T>(T(2) * cur.G) : cur.G;
-      Gm = ModMatrixOfMatrix(G2, mod->second);
+      Gm = ModMatrixOfMatrix(G2, mod->modulus);
     }
     auto try_form = [&](ModVector const &f) -> bool {
       bool match;
       if (mod) {
         std::optional<std::vector<int>> key = LocalSymbolKeyModular(
-            SublatticeGramModular(Gm, f, UniversalScalarConversion<T_small_prime, Tint>(p), mod->second), p, mod->first);
+            SublatticeGramModular(Gm, f, p_s, mod->modulus), p, mod->prec);
         match = key && *key == chain[i];
       } else {
         SymbolLattice<T> N = cur;
@@ -1239,17 +1278,16 @@ SymbolLattice<T> DescendToLocalSymbol(SymbolLattice<T> const &L,
       }
       return match;
     };
-    for (int weight = 2; weight <= max_weight && !found; weight++) {
-      std::vector<ModVector> forms = SublatticeForms<T, Tint>(cur.G, p, weight);
+    std::vector<ModVector> forms =
+        SublatticeForms<T, Tint>(cur.G, p, max_weight);
 #ifdef DEBUG_GENUS_SYMBOL
-      os << "GSYM: p=" << p << " step " << i << " weight " << weight << ", "
-         << forms.size() << " forms\n";
+    os << "GSYM: p=" << p << " step " << i << ", " << forms.size()
+       << " forms of weight at most " << max_weight << "\n";
 #endif
-      for (auto const &f : forms) {
-        if (try_form(f)) {
-          found = true;
-          break;
-        }
+    for (auto const &f : forms) {
+      if (try_form(f)) {
+        found = true;
+        break;
       }
     }
     // then all the forms: a sublattice in the next local class exists, so
@@ -1258,7 +1296,7 @@ SymbolLattice<T> DescendToLocalSymbol(SymbolLattice<T> const &L,
 #ifdef DEBUG_GENUS_SYMBOL
       os << "GSYM: p=" << p << " step " << i << ", all the forms\n";
 #endif
-      found = ForEachLinearForm(n, UniversalScalarConversion<T_small_prime, Tint>(p), try_form);
+      found = ForEachLinearForm(n, p_s, try_form);
     }
 #ifdef SANITY_CHECK_GENUS_SYMBOL
     if (!found) {
@@ -1285,7 +1323,9 @@ template <typename T, typename Tint>
 MyMatrix<T> GenusSymbolRepresentative(GenusSymbol<Tint> const &s, std::ostream &os) {
   int n = s.rank;
   Tint d = GenusSymbolDeterminant<Tint>(s);
+#ifdef SANITY_CHECK_GENUS_SYMBOL
   T d_T = UniversalScalarConversion<T, Tint>(d);
+#endif
   // 1. the local Gram matrices and their Hasse invariants. The scaling by
   // 4 of an odd genus is a square: it changes neither.
   std::map<Tint, MyMatrix<T>> local;
@@ -1294,12 +1334,14 @@ MyMatrix<T> GenusSymbolRepresentative(GenusSymbol<Tint> const &s, std::ostream &
     local.emplace(p, OddPrimeLocalGram<T, Tint>(p, comps, n));
   }
   std::map<Tint, int> hasse;
+#ifdef SANITY_CHECK_GENUS_SYMBOL
   int hasse_prod = 1;
+#endif
   for (auto const &[p, Gp] : local) {
     std::vector<T> diag = RationalDiagonalForm(Gp);
+#ifdef SANITY_CHECK_GENUS_SYMBOL
     // det G_p / d must be a square of Q_p
     T ratio = DeterminantMat(Gp) / d_T;
-#ifdef SANITY_CHECK_GENUS_SYMBOL
     PadicClass<Tint> c = PadicFromRational<T, Tint>(ratio, p);
     bool square = (c.val % 2 == 0) &&
                   ((p == 2) ? (c.unit == 1) : (jacobi_symbol(c.unit, p) == 1));
@@ -1310,8 +1352,13 @@ MyMatrix<T> GenusSymbolRepresentative(GenusSymbol<Tint> const &s, std::ostream &
     }
 #endif
     hasse[p] = HasseInvariantDiagonal<T, Tint>(diag, p);
+#ifdef SANITY_CHECK_GENUS_SYMBOL
     hasse_prod *= hasse[p];
+#endif
   }
+#ifdef SANITY_CHECK_GENUS_SYMBOL
+  // the product formula is the oddity formula, checked by ParseGenusSymbol
+  // and EnumerateGenusSymbols
   if (hasse_prod != 1) {
     std::cerr << "GSYM: the Hasse invariants of the symbol "
               << GenusSymbolString(s)
@@ -1319,6 +1366,7 @@ MyMatrix<T> GenusSymbolRepresentative(GenusSymbol<Tint> const &s, std::ostream &
                  "lattice has it (the oddity formula fails)\n";
     throw TerminalException{1};
   }
+#endif
   // 2. the rational space
   std::vector<T> diag = RationalDiagonalWithInvariants<T, Tint>(n, d, hasse);
 #ifdef DEBUG_GENUS_SYMBOL
@@ -1352,16 +1400,14 @@ MyMatrix<T> GenusSymbolRepresentative(GenusSymbol<Tint> const &s, std::ostream &
         GoUp(L, *y, p);
       }
       LLLReduceSymbolLattice<T, Tint>(L, os);
-      if (p != 2 && s.sym_odd.count(p) == 0) {
-        T det_p = DeterminantMat(L.G);
 #ifdef SANITY_CHECK_GENUS_SYMBOL
-        if (PadicFromRational<T, Tint>(det_p, p).val != 0) {
-          std::cerr << "GSYM: the maximal lattice at p=" << p
-                    << " is not unimodular\n";
-          throw TerminalException{1};
-        }
-#endif
+      if (p != 2 && s.sym_odd.count(p) == 0 &&
+          PadicFromRational<T, Tint>(DeterminantMat(L.G), p).val != 0) {
+        std::cerr << "GSYM: the maximal lattice at p=" << p
+                  << " is not unimodular\n";
+        throw TerminalException{1};
       }
+#endif
     }
   }
   // 4. the descents at the primes of 2 d, to 2 L for an odd genus
@@ -1375,8 +1421,8 @@ MyMatrix<T> GenusSymbolRepresentative(GenusSymbol<Tint> const &s, std::ostream &
     L.B /= T(2);
   }
   // 5. the check
-  GenusSymbol<Tint> s_L = GenusSymbolOfGram<T, Tint>(L.G);
 #ifdef SANITY_CHECK_GENUS_SYMBOL
+  GenusSymbol<Tint> s_L = GenusSymbolOfGram<T, Tint>(L.G);
   if (s_L != s) {
     std::cerr << "GSYM: the lattice built has the genus "
               << GenusSymbolString(s_L) << ", not " << GenusSymbolString(s)
@@ -1441,6 +1487,16 @@ std::vector<GenusSymbol<Tint>> EnumerateGenusSymbols(int n, Tint const &d, bool 
   if (d > 1) {
     fac = FactorsIntMap(d);
   }
+  // the scales k of the components of non-zero rank of a composition
+  auto present_scales = [](std::vector<int> const &comp) -> std::vector<int> {
+    std::vector<int> present;
+    for (size_t k = 0; k < comp.size(); k++) {
+      if (comp[k] > 0) {
+        present.push_back(static_cast<int>(k));
+      }
+    }
+    return present;
+  };
   // the local symbols at the odd primes
   std::vector<Tint> odd_primes;
   std::vector<std::vector<std::vector<LocalJordanBlock>>> local_odd;
@@ -1451,19 +1507,10 @@ std::vector<GenusSymbol<Tint>> EnumerateGenusSymbols(int n, Tint const &d, bool 
       v2 = v;
       continue;
     }
-    Tint u = d;
-    for (int i = 0; i < v; i++) {
-      u = QuoInt(u, p);
-    }
-    int sign_det = jacobi_symbol(u, p);
+    int sign_det = LocalDeterminantSign(d, p);
     std::vector<std::vector<LocalJordanBlock>> lst;
     for (auto const &comp : JordanRankCompositions(n, v)) {
-      std::vector<int> present;
-      for (int k = 0; k <= v; k++) {
-        if (comp[k] > 0) {
-          present.push_back(k);
-        }
-      }
+      std::vector<int> present = present_scales(comp);
       size_t np = present.size();
       for (uint64_t mask = 0; mask < (uint64_t(1) << np); mask++) {
         int prod = 1;
@@ -1482,24 +1529,11 @@ std::vector<GenusSymbol<Tint>> EnumerateGenusSymbols(int n, Tint const &d, bool 
     local_odd.push_back(lst);
   }
   // the local symbols at 2, canonical, without repetition
-  int sign2;
-  {
-    Tint u = d;
-    for (int i = 0; i < v2; i++) {
-      u /= Tint(2);
-    }
-    Tint u8 = ResInt(u, Tint(8));
-    sign2 = (u8 == 1 || u8 == 7) ? 1 : -1;
-  }
-  std::set<std::vector<std::array<int, 5>>> local2;
+  int sign2 = LocalDeterminantSign(d, Tint(2));
+  std::set<std::vector<TwoAdicComponent>> local2;
   for (auto const &comp : JordanRankCompositions(n, v2)) {
     // the options of each present component: (sign, type, oddity)
-    std::vector<int> present;
-    for (int k = 0; k <= v2; k++) {
-      if (comp[k] > 0) {
-        present.push_back(k);
-      }
-    }
+    std::vector<int> present = present_scales(comp);
     // an odd lattice has an odd unimodular component at 2
     if (!even && comp[0] == 0) {
       continue;
@@ -1534,7 +1568,7 @@ std::vector<GenusSymbol<Tint>> EnumerateGenusSymbols(int n, Tint const &d, bool 
     }
     std::vector<size_t> idx(present.size(), 0);
     while (true) {
-      std::vector<std::array<int, 5>> raw;
+      std::vector<TwoAdicComponent> raw;
       int prod = 1;
       for (size_t i = 0; i < present.size(); i++) {
         auto const &o = options[i][idx[i]];
@@ -1556,18 +1590,14 @@ std::vector<GenusSymbol<Tint>> EnumerateGenusSymbols(int n, Tint const &d, bool 
     }
   }
   // the products of the local symbols with the oddity formula
+  for (auto const &l : local_odd) {
+    if (l.empty()) {
+      return res;
+    }
+  }
   std::vector<size_t> idx(odd_primes.size(), 0);
   for (auto const &s2 : local2) {
     std::fill(idx.begin(), idx.end(), 0);
-    bool empty = false;
-    for (auto const &l : local_odd) {
-      if (l.empty()) {
-        empty = true;
-      }
-    }
-    if (empty) {
-      break;
-    }
     while (true) {
       GenusSymbol<Tint> g;
       g.rank = n;
@@ -1631,21 +1661,18 @@ bool OddSymbolsAddUp(GenusSymbol<Tint> const &g1, GenusSymbol<Tint> const &g2,
     }
   }
   for (Tint const &p : primes) {
-    std::map<int, std::pair<int, int>> merged;
+    std::map<int, OddLevel> merged;
     for (auto const *g : {&g1, &g2}) {
       for (auto const &c : OddLocalComponents<Tint>(*g, p)) {
-        auto &m = merged[c.scale];
-        if (m.first == 0) {
-          m.second = 1;
-        }
-        m.first += c.rank;
-        m.second *= c.det;
+        OddLevel &lv = merged[c.scale];
+        lv.rank += c.rank;
+        lv.sign *= c.det;
       }
     }
     std::vector<LocalJordanBlock> sum;
-    for (auto const &[k, rs] : merged) {
-      if (rs.first > 0) {
-        sum.push_back({k, rs.first, rs.second});
+    for (auto const &[k, lv] : merged) {
+      if (lv.rank > 0) {
+        sum.push_back({k, lv.rank, lv.sign});
       }
     }
     std::vector<LocalJordanBlock> target;
@@ -1709,9 +1736,9 @@ LocalSymbol GenusSymbolLocal(GenusSymbol<Tint> const &g, Tint const &p) {
   LocalSymbol res;
   if (p == 2) {
     for (auto const &c : g.sym2) {
-      res.blocks.push_back({c[0], c[1], c[2]});
-      res.norms.push_back(c[3] == 1 ? c[0] : c[0] + 1);
-      res.oddities.push_back(c[4]);
+      res.blocks.push_back({c.scale, c.rank, c.sign});
+      res.norms.push_back(c.type == 1 ? c.scale : c.scale + 1);
+      res.oddities.push_back(c.oddity);
     }
     return res;
   }

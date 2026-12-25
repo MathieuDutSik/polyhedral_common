@@ -136,10 +136,12 @@ MyMatrix<T> NumberFieldOrderBasisStartingWith(MyMatrix<T> const &A,
                                      MyVector<T> const &v) {
   int n = A.rows();
   std::optional<MyVector<T>> opt = SolutionMat(A, v);
+#ifdef SANITY_CHECK_NUMBER_FIELD_ORDER
   if (!opt || !IsIntegralVector(*opt)) {
     std::cerr << "NFORDER: 1 is not in the order\n";
     throw TerminalException{1};
   }
+#endif
   MyVector<Tint> c = UniversalVectorConversion<Tint, T>(*opt);
   // the coordinates of v, then n - 1 vectors completing them to a basis
   MyMatrix<Tint> compl_c = ComplementToBasis(c);
@@ -152,10 +154,12 @@ MyMatrix<T> NumberFieldOrderBasisStartingWith(MyMatrix<T> const &A,
       U(i + 1, j) = compl_c(i, j);
     }
   }
+#ifdef SANITY_CHECK_NUMBER_FIELD_ORDER
   if (T_abs(DeterminantMat(U)) != 1) {
     std::cerr << "NFORDER: 1 is not primitive in the order\n";
     throw TerminalException{1};
   }
+#endif
   return MyMatrix<T>(UniversalMatrixConversion<T, Tint>(U) * A);
 }
 
@@ -171,7 +175,7 @@ NumberFieldOrder<T, Tint> NumberFieldOrderOfField(NumberField<T> const &K, bool 
   for (int k = 0; k < d; k++) {
     O0.push_back(EMulMatrix(EZetaPower(k, K), K));
   }
-  std::vector<MyMatrix<T>> O = maximal ? CommutativeMaximalOrder<T, Tint>(O0, d)
+  std::vector<MyMatrix<T>> O = maximal ? CommutativeMaximalOrder<T, Tint>(O0)
                                        : O0;
   MyMatrix<T> A(d, d);
   for (int a = 0; a < d; a++) {
@@ -186,10 +190,12 @@ NumberFieldOrder<T, Tint> NumberFieldOrderOfField(NumberField<T> const &K, bool 
   MyMatrix<T> Binv = Inverse(ord.basis_theta);
   ord.basis_theta_inv = Binv;
   auto to_int = [&](MyMatrix<T> const &M) -> MyMatrix<Tint> {
+#ifdef SANITY_CHECK_NUMBER_FIELD_ORDER
     if (!IsIntegralMatrix(M)) {
       std::cerr << "NFORDER: the basis is not that of an order\n";
       throw TerminalException{1};
     }
+#endif
     return UniversalMatrixConversion<Tint, T>(M);
   };
   for (int a = 0; a < d; a++) {
@@ -215,17 +221,15 @@ NumberFieldOrder<T, Tint> NumberFieldOrderOfField(NumberField<T> const &K, bool 
     theta_t(0) = -UniversalScalarConversion<T, typename NumberField<T>::Tint>(K.Phi[0]);
   }
   MyVector<T> theta_e = Binv.transpose() * theta_t;
+#ifdef SANITY_CHECK_NUMBER_FIELD_ORDER
   if (!IsIntegralVector(theta_e)) {
     std::cerr << "NFORDER: theta is not in the order\n";
     throw TerminalException{1};
   }
+#endif
   ord.theta = UniversalVectorConversion<Tint, T>(theta_e);
   for (int a = 0; a < d; a++) {
-    Tint t(0);
-    for (int i = 0; i < d; i++) {
-      t += ord.mult[a](i, i);
-    }
-    ord.trace.push_back(t);
+    ord.trace.push_back(ord.mult[a].trace());
   }
   // the roots of unity: Tr(x conj(x)) = d
   MyMatrix<Tint> Q = ord.trace_norm_form();
@@ -309,12 +313,7 @@ NumberFieldOrderOfInput(NumberField<T> const &K, std::ostream &os,
   for (int i = 0; i < d; i++) {
     for (int j = 0; j < d; j++) {
       ElemE<T> x = EMul(EZetaPower(i, K), EConj(EZetaPower(j, K), K), K);
-      MyMatrix<T> M = EMulMatrix(x, K);
-      T tr(0);
-      for (int k = 0; k < d; k++) {
-        tr += M(k, k);
-      }
-      Q0(i, j) = tr;
+      Q0(i, j) = EMulMatrix(x, K).trace();
     }
   }
   if (!IsPositiveDefinite(Q0, os)) {
@@ -336,11 +335,89 @@ NumberFieldOrderOfInput(NumberField<T> const &K, std::ostream &os,
 }
 
 /*
+  The trace form of E^m with the Hermitian form h = sum_k theta^k h_k (h_k
+  on the powers of theta, k < d): B(a m + i, b m + j) = Tr(e_a h_ij
+  conj(e_b)), over Q.
+ */
+template <typename T, typename Tint>
+MyMatrix<T> NumberFieldOrderTraceForm(NumberFieldOrder<T, Tint> const &ord,
+                                      int m,
+                                      std::vector<MyMatrix<T>> const &h) {
+  int d = ord.deg;
+  // the entries h_ij on the basis e, and the multiplications by e_a and
+  // conj(e_b) and the traces of the e_c in T
+  MyMatrix<T> const &Binv = ord.basis_theta_inv;
+  std::vector<MyMatrix<T>> l_Ma, l_Mcb;
+  for (int a = 0; a < d; a++) {
+    MyVector<Tint> ea = ZeroVector<Tint>(d);
+    ea(a) = 1;
+    l_Ma.push_back(UniversalMatrixConversion<T, Tint>(ord.mult[a]));
+    l_Mcb.push_back(
+        UniversalMatrixConversion<T, Tint>(ord.mult_matrix(ord.conjugate(ea))));
+  }
+  std::vector<T> trace_T = UniversalStdVectorScalarConversion<T, Tint>(ord.trace);
+  MyMatrix<T> B_T(d * m, d * m);
+  for (int i = 0; i < m; i++) {
+    for (int j = 0; j < m; j++) {
+      MyVector<T> h_theta = ZeroVector<T>(d);
+      for (int k = 0; k < static_cast<int>(h.size()); k++) {
+        h_theta(k) = h[k](i, j);
+      }
+      MyVector<T> h_e = Binv.transpose() * h_theta;
+      // Tr(e_a h conj(e_b)) = Tr(h conj(e_b) e_a), over Q
+      for (int a = 0; a < d; a++) {
+        MyVector<T> ah = l_Ma[a].transpose() * h_e;
+        for (int b = 0; b < d; b++) {
+          MyVector<T> prod = l_Mcb[b].transpose() * ah;
+          T tr(0);
+          for (int c = 0; c < d; c++) {
+            tr += prod(c) * trace_T[c];
+          }
+          B_T(a * m + i, b * m + j) = tr;
+        }
+      }
+    }
+  }
+  return B_T;
+}
+
+/*
+  The reason why h cannot be the Hermitian form of
+  NumberFieldOrderRealifiedRing (m < 1, more than d matrices h_k or one
+  that is not m x m, a trace form that is not integral), for the programs
+  to check their input before it; empty when it can.
+ */
+template <typename T, typename Tint>
+std::optional<std::string>
+NumberFieldOrderRealifiedRingError(NumberFieldOrder<T, Tint> const &ord, int m,
+                                   std::vector<MyMatrix<T>> const &h) {
+  if (m < 1) {
+    return "the dimension m = " + std::to_string(m) + " is not positive";
+  }
+  if (static_cast<int>(h.size()) > ord.deg) {
+    return "the form has " + std::to_string(h.size()) +
+           " matrices h_k, more than the degree " + std::to_string(ord.deg);
+  }
+  for (auto const &hk : h) {
+    if (hk.rows() != m || hk.cols() != m) {
+      return "a matrix h_k of the form is not " + std::to_string(m) + " x " +
+             std::to_string(m);
+    }
+  }
+  if (!IsIntegralMatrix(NumberFieldOrderTraceForm(ord, m, h))) {
+    return "the trace form of h is not integral";
+  }
+  return {};
+}
+
+/*
   The realified ring of E^m with the Hermitian form h = sum_k theta^k h_k
   (h_k on the powers of theta): B(a m + i, b m + j) = Tr(e_a h_ij
-  conj(e_b)), which must be integral. W is the multiplication by theta, the
-  units are the roots of unity; for d = 2, s and p are the trace and the
-  norm of e_1, so that O_E = Z[e_1] is the ring of RealifiedRing.h. The
+  conj(e_b)) (NumberFieldOrderTraceForm), which must be integral (the
+  programs check it by NumberFieldOrderRealifiedRingError). W is the
+  multiplication by theta, the units are the roots of unity; for d = 2, s
+  and p are the trace and the norm of e_1, so that O_E = Z[e_1] is the
+  ring of RealifiedRing.h. The
   multiplication M_x by x in O_E acts on E^m as M_x (x) I_m (the entry (a m
   + j, b m + j) is M_x(a, b), KroneckerWithIdentity).
  */
@@ -365,39 +442,16 @@ RealifiedRing<T, Tint> NumberFieldOrderRealifiedRing(NumberFieldOrder<T, Tint> c
   for (auto &u : ord.roots_of_unity) {
     ring.l_unit.push_back(KroneckerWithIdentity(ord.mult_matrix(u), m));
   }
-  // the entries h_ij on the basis e
-  MyMatrix<T> Binv = Inverse(ord.basis_theta);
-  MyMatrix<T> B_T(d * m, d * m);
-  for (int i = 0; i < m; i++) {
-    for (int j = 0; j < m; j++) {
-      MyVector<T> h_theta = ZeroVector<T>(d);
-      for (int k = 0; k < static_cast<int>(h.size()); k++) {
-        h_theta(k) = h[k](i, j);
-      }
-      MyVector<T> h_e = Binv.transpose() * h_theta;
-      // Tr(e_a h conj(e_b)) = Tr(h conj(e_b) e_a), over Q
-      for (int a = 0; a < d; a++) {
-        for (int b = 0; b < d; b++) {
-          MyMatrix<T> Ma = UniversalMatrixConversion<T, Tint>(ord.mult[a]);
-          MyVector<Tint> eb = ZeroVector<Tint>(d);
-          eb(b) = 1;
-          MyMatrix<T> Mcb =
-              UniversalMatrixConversion<T, Tint>(ord.mult_matrix(ord.conjugate(eb)));
-          MyVector<T> prod = Mcb.transpose() * (Ma.transpose() * h_e);
-          T tr(0);
-          for (int c = 0; c < d; c++) {
-            tr += prod(c) * UniversalScalarConversion<T, Tint>(ord.trace[c]);
-          }
-          B_T(a * m + i, b * m + j) = tr;
-        }
-      }
-    }
-  }
-  if (!IsIntegralMatrix(B_T)) {
-    std::cerr << "NFORDER: the trace form of h is not integral\n";
+#ifdef SANITY_CHECK_NUMBER_FIELD_ORDER
+  std::optional<std::string> error =
+      NumberFieldOrderRealifiedRingError(ord, m, h);
+  if (error) {
+    std::cerr << "NFORDER: NumberFieldOrderRealifiedRing: " << *error << "\n";
     throw TerminalException{1};
   }
-  ring.B = UniversalMatrixConversion<Tint, T>(B_T);
+#endif
+  ring.B =
+      UniversalMatrixConversion<Tint, T>(NumberFieldOrderTraceForm(ord, m, h));
   return ring;
 }
 

@@ -63,7 +63,7 @@
 // a lattice of it (empty at an odd prime).
 template <typename T> struct QuadLocalGenus {
   LocalSymbol sym;
-  KMat<T> gram;
+  FieldGram<T> gram;
 };
 
 // A unimodular lattice at a dyadic prime by its invariants (Kirschmer,
@@ -83,6 +83,11 @@ std::vector<std::pair<uint64_t, ElemE<T>>>
 DyadicUnitClassRepresentatives(DyadicSquareClasses<T> const &C,
                                NumberField<T> const &K) {
   int dim = C.data.dim();
+  if (dim >= 64) {
+    std::cerr << "QLGEN: the listing of the 2^" << dim - 1
+              << " unit square classes is not done\n";
+    throw TerminalException{1};
+  }
   std::vector<std::pair<uint64_t, ElemE<T>>> res;
   for (uint64_t x = 0; x < (uint64_t(1) << dim); x += 2) {
     ElemE<T> u = EOne(K);
@@ -96,28 +101,23 @@ DyadicUnitClassRepresentatives(DyadicSquareClasses<T> const &C,
   return res;
 }
 
+// The binary A(a, b) = [[a, 1], [1, b]], and the rank one <a>.
 template <typename T>
-KMat<T> KMatDiagonalSum(std::vector<KMat<T>> const &l, NumberField<T> const &K) {
-  size_t n = 0;
-  for (auto const &M : l) {
-    n += M.size();
-  }
-  KMat<T> res(n, std::vector<ElemE<T>>(n, ElemE<T>(K.deg, T(0))));
-  size_t pos = 0;
-  for (auto const &M : l) {
-    for (size_t i = 0; i < M.size(); i++) {
-      for (size_t j = 0; j < M.size(); j++) {
-        res[pos + i][pos + j] = M[i][j];
-      }
-    }
-    pos += M.size();
-  }
-  return res;
+FieldGram<T> QuadBinaryGram(ElemE<T> const &a, ElemE<T> const &b,
+                            NumberField<T> const &K) {
+  FieldGram<T> G(2, K);
+  G(0, 0) = a;
+  G(0, 1) = EOne(K);
+  G(1, 0) = EOne(K);
+  G(1, 1) = b;
+  return G;
 }
 
 template <typename T>
-KMat<T> KMatA(ElemE<T> const &a, ElemE<T> const &b, NumberField<T> const &K) {
-  return {{a, EOne(K)}, {EOne(K), b}};
+FieldGram<T> QuadRankOneGram(ElemE<T> const &a, NumberField<T> const &K) {
+  FieldGram<T> G(1, K);
+  G(0, 0) = a;
+  return G;
 }
 
 /*
@@ -126,13 +126,13 @@ KMat<T> KMatA(ElemE<T> const &a, ElemE<T> const &b, NumberField<T> const &K) {
   and Remark 3.3.12; Hecke.jl: _quadratic_unimodular_lattice_dyadic).
  */
 template <typename T>
-KMat<T> QuadUnimodularGramDyadic(PrimeIdealLocal<T> &P,
+FieldGram<T> QuadUnimodularGramDyadic(PrimeIdealLocal<T> &P,
                                  DyadicSquareClasses<T> const &C, int m,
                                  QuadUnimodularDyadic<T> const &U) {
   NumberField<T> const &K = P.K;
   FiniteField const &F = P.F;
   if (m == 1) {
-    return {{U.d}};
+    return QuadRankOneGram(U.d, K);
   }
   int e = P.e;
   ElemE<T> zero(K.deg, T(0));
@@ -140,21 +140,21 @@ KMat<T> QuadUnimodularGramDyadic(PrimeIdealLocal<T> &P,
   ElemE<T> rho = (EOne(K) - D) * (T(1) / T(4));
   ElemE<T> pw = PiPower(U.w, P);
   ElemE<T> pw_inv = EInv(pw, K);
-  std::vector<KMat<T>> mats;
+  std::vector<FieldGram<T>> mats;
   if (m % 2 != 0) {
     int r = (m - 1) / 2;
     ElemE<T> sgn = (r % 2 == 0) ? EOne(K) : -EOne(K);
     if (U.witt == 1) {
-      mats.push_back(KMatA(pw, zero, K));
-      mats.push_back({{EMul(sgn, U.d, K)}});
+      mats.push_back(QuadBinaryGram(pw, zero, K));
+      mats.push_back(QuadRankOneGram(EMul(sgn, U.d, K), K));
     } else {
-      mats.push_back(KMatA(pw, EMul(rho * T(4), pw_inv, K), K));
-      mats.push_back({{EMul(EInv(D, K), EMul(sgn, U.d, K), K)}});
+      mats.push_back(QuadBinaryGram(pw, EMul(rho * T(4), pw_inv, K), K));
+      mats.push_back(QuadRankOneGram(EMul(EInv(D, K), EMul(sgn, U.d, K), K), K));
     }
     for (int i = 0; i < r - 1; i++) {
-      mats.push_back(KMatA(zero, zero, K));
+      mats.push_back(QuadBinaryGram(zero, zero, K));
     }
-    return KMatDiagonalSum(mats, K);
+    return FieldGramBlockDiagonal(mats, K);
   }
   int r = m / 2;
   ElemE<T> dd = (m % 4 == 0 || m % 4 == 1) ? U.d : -U.d;
@@ -168,26 +168,26 @@ KMat<T> QuadUnimodularGramDyadic(PrimeIdealLocal<T> &P,
       throw TerminalException{1};
     }
 #endif
-    mats.push_back(KMatA(U.alpha, -EMul(gamma, ainv, K), K));
+    mats.push_back(QuadBinaryGram(U.alpha, -EMul(gamma, ainv, K), K));
     for (int i = 0; i < r - 1; i++) {
-      mats.push_back(KMatA(zero, zero, K));
+      mats.push_back(QuadBinaryGram(zero, zero, K));
     }
   } else if (r == 1) {
-    mats.push_back(KMatA(U.alpha, -EMul(gamma, ainv, K), K));
+    mats.push_back(QuadBinaryGram(U.alpha, -EMul(gamma, ainv, K), K));
   } else {
     ElemE<T> opg = EOne(K) + gamma;
     if (U.witt == HilbertSymbolDyadic(U.alpha, opg, P, F)) {
-      mats.push_back(KMatA(U.alpha, -EMul(gamma, ainv, K), K));
-      mats.push_back(KMatA(pw, zero, K));
+      mats.push_back(QuadBinaryGram(U.alpha, -EMul(gamma, ainv, K), K));
+      mats.push_back(QuadBinaryGram(pw, zero, K));
     } else {
-      mats.push_back(KMatA(U.alpha, -EMul(gamma - rho * T(4), ainv, K), K));
-      mats.push_back(KMatA(pw, EMul(rho * T(4), pw_inv, K), K));
+      mats.push_back(QuadBinaryGram(U.alpha, -EMul(gamma - rho * T(4), ainv, K), K));
+      mats.push_back(QuadBinaryGram(pw, EMul(rho * T(4), pw_inv, K), K));
     }
     for (int i = 0; i < r - 2; i++) {
-      mats.push_back(KMatA(zero, zero, K));
+      mats.push_back(QuadBinaryGram(zero, zero, K));
     }
   }
-  return KMatDiagonalSum(mats, K);
+  return FieldGramBlockDiagonal(mats, K);
 }
 
 /*
@@ -322,31 +322,25 @@ QuadLocalGeneraDyadic(PrimeIdealLocal<T> &P, DyadicSquareClasses<T> const &C,
   std::map<int, std::vector<QuadUnimodularDyadic<T>>> blocks_of_rank;
   std::vector<QuadLocalGenus<T>> res;
   for (auto const &sr : l_sr) {
-    std::vector<std::vector<KMat<T>>> choices;
+    std::vector<std::vector<FieldGram<T>>> choices;
     for (auto const &[s, r] : sr) {
       if (blocks_of_rank.count(r) == 0) {
         blocks_of_rank[r] = QuadUnimodularBlocksDyadic(P, C, r);
       }
       ElemE<T> ps = PiPower(s, P);
-      std::vector<KMat<T>> l;
+      std::vector<FieldGram<T>> l;
       for (auto const &U : blocks_of_rank[r]) {
-        KMat<T> G = QuadUnimodularGramDyadic(P, C, r, U);
-        for (auto &row : G) {
-          for (auto &x : row) {
-            x = EMul(x, ps, K);
-          }
-        }
-        l.push_back(std::move(G));
+        l.push_back(QuadUnimodularGramDyadic(P, C, r, U).scaled(ps, K));
       }
       choices.push_back(std::move(l));
     }
     std::vector<size_t> idx(choices.size(), 0);
     while (true) {
-      std::vector<KMat<T>> parts;
+      std::vector<FieldGram<T>> parts;
       for (size_t i = 0; i < choices.size(); i++) {
         parts.push_back(choices[i][idx[i]]);
       }
-      KMat<T> G = KMatDiagonalSum(parts, K);
+      FieldGram<T> G = FieldGramBlockDiagonal(parts, K);
       LocalSymbol sym = QuadDyadicLocalSymbol(G, P, C);
 #ifdef SANITY_CHECK_QUADRATIC_LOCAL_GENERA
       if (sym.blocks.size() != sr.size()) {

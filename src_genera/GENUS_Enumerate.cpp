@@ -18,6 +18,7 @@ template <typename T, typename Tint, typename Tgroup>
 void ProcessGenus(FullNamelist const &eFull, std::ostream &os) {
   GenusEnumerationInput<T, Tint, Tgroup> input =
       ReadGenusEnumerationInput<T, Tint, Tgroup>(eFull, os);
+  WriteGenusEnumerationInput(os, input);
   GenusSpec<Tint> const &spec = input.spec;
   Tint const &prime = input.prime;
   GenusEnumerationResult<T, Tint, Tgroup> result =
@@ -30,7 +31,7 @@ void ProcessGenus(FullNamelist const &eFull, std::ostream &os) {
                 input.ListSeed, input.TotalMass, prime, spec.methods,
                 spec.strategy, spec.rw, spec.hecke, spec.order, spec.stop,
                 input.max_runtime_second, os);
-  // With the iterate and random_walk strategies there is no single prime; 0
+  // With the strategies other than out_prime there is no single prime; 0
   // marks that in the output record.
   Tint prime_out =
       (spec.strategy == NeighborStrategy::OutPrime) ? prime : Tint(0);

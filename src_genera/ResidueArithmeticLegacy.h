@@ -5,8 +5,8 @@
 // clang-format off
 #include "MAT_MatrixModPrime.h"
 #include "ResidueArithmetic.h"
+#include "ResidueModInteger.h"
 #include <cstdint>
-#include <optional>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -29,11 +29,6 @@ inline int64_t ResModI64(int64_t a, int64_t m) {
   return (r < 0) ? r + m : r;
 }
 
-// x mod m in [0, m), for an unbounded integer x.
-template <typename Tint> int64_t ResModOfI64(Tint const &x, int64_t m) {
-  return ResToSigned(ResModOf(x, static_cast<T_residue>(m)));
-}
-
 // The operations on residues a, b in [0, m).
 inline int64_t ResAddI64(int64_t a, int64_t b, int64_t m) {
   int64_t s = a + b;
@@ -45,27 +40,11 @@ inline int64_t ResSubI64(int64_t a, int64_t b, int64_t m) {
   return (s < 0) ? s + m : s;
 }
 
-inline int64_t ResNegI64(int64_t a, int64_t m) { return (a == 0) ? 0 : m - a; }
-
 // a b mod m in [0, m), for any signs of a and b.
 inline int64_t ResMulI64(int64_t a, int64_t b, int64_t m) {
   __int128 prod = static_cast<__int128>(a) * static_cast<__int128>(b);
   int64_t r = static_cast<int64_t>(prod % static_cast<__int128>(m));
   return (r < 0) ? r + m : r;
-}
-
-// a^e mod m in [0, m), e >= 0, by binary exponentiation.
-inline int64_t ResPowI64(int64_t a, int64_t e, int64_t m) {
-  int64_t res = ResModI64(1, m);
-  a = ResModI64(a, m);
-  while (e > 0) {
-    if (e & 1) {
-      res = ResMulI64(res, a, m);
-    }
-    a = ResMulI64(a, a, m);
-    e >>= 1;
-  }
-  return res;
 }
 
 // The inverse of a modulo m, an error when a is not invertible. The
@@ -93,17 +72,7 @@ inline int64_t ResInvI64(int64_t a, int64_t m) {
 
 using ModRowsI64 = std::vector<std::vector<int64_t>>;
 
-// The conversions between the two representations.
-inline ModRowsI64 ModRowsOfModMatrixI64(ModMatrix const &X) {
-  ModRowsI64 R(X.rows(), std::vector<int64_t>(X.cols()));
-  for (int i = 0; i < X.rows(); i++) {
-    for (int j = 0; j < X.cols(); j++) {
-      R[i][j] = ResToSigned(X(i, j));
-    }
-  }
-  return R;
-}
-
+// The conversion to a ModMatrix.
 inline ModMatrix ModMatrixOfModRowsI64(ModRowsI64 const &R, int n_col) {
   ModMatrix X(static_cast<int>(R.size()), n_col);
   for (size_t i = 0; i < R.size(); i++) {
@@ -133,14 +102,6 @@ inline ModRowsI64 ModRowsProductI64(ModRowsI64 const &X, ModRowsI64 const &Y,
     }
   }
   return Z;
-}
-
-inline ModRowsI64 ModRowsIdentityI64(size_t n) {
-  ModRowsI64 Id(n, std::vector<int64_t>(n, 0));
-  for (size_t i = 0; i < n; i++) {
-    Id[i][i] = 1;
-  }
-  return Id;
 }
 
 /*
@@ -198,17 +159,6 @@ inline size_t RankModPrimeI64(ModRowsI64 const &rows, int64_t p) {
   return ComputeRowSpaceModPI64(rows, p).pivots.size();
 }
 
-// The coordinates of a vector of the row space in its echelon basis.
-inline std::vector<int64_t>
-CoordinatesInRowSpaceModPI64(RowSpaceModPI64 const &rs,
-                          std::vector<int64_t> const &v) {
-  std::vector<int64_t> c(rs.pivots.size());
-  for (size_t i = 0; i < rs.pivots.size(); i++) {
-    c[i] = v[rs.pivots[i]];
-  }
-  return c;
-}
-
 // A basis of the x with x M = 0 modulo p (M with r rows).
 inline ModRowsI64 LeftNullspaceModPI64(ModRowsI64 const &M, int64_t p) {
   size_t r = M.size();
@@ -230,27 +180,6 @@ inline ModRowsI64 LeftNullspaceModPI64(ModRowsI64 const &M, int64_t p) {
   }
   return res;
 }
-
-// The solution x of x B = v modulo p (B with independent rows), if any.
-inline std::optional<std::vector<int64_t>>
-SolveRowsModPI64(ModRowsI64 const &B, std::vector<int64_t> const &v, int64_t p) {
-  size_t r = B.size();
-  ModRowsI64 M = B;
-  M.push_back(v);
-  ModRowsI64 ker = LeftNullspaceModPI64(M, p);
-  for (auto const &x : ker) {
-    if (x[r] != 0) {
-      int64_t inv = ResInvI64(ResNegI64(x[r], p), p);
-      std::vector<int64_t> sol(r);
-      for (size_t i = 0; i < r; i++) {
-        sol[i] = ResMulI64(x[i], inv, p);
-      }
-      return sol;
-    }
-  }
-  return {};
-}
-
 
 // clang-format off
 #endif  // SRC_GENERA_RESIDUEARITHMETICLEGACY_H_

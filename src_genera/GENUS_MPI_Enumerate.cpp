@@ -28,24 +28,28 @@ void process(boost::mpi::communicator &comm, FullNamelist const &eFull,
   int i_rank = comm.rank();
   GenusEnumerationInput<T, Tint, Tgroup> input =
       ReadGenusEnumerationInput<T, Tint, Tgroup>(eFull, os);
+  WriteGenusEnumerationInput(os, input);
+  if (!GenusMPISupportsSpec(input.spec)) {
+    if (i_rank == 0) {
+      std::cerr << "GENUS_MPI_Enumerate: the recognition must be canonical or "
+                   "invariant and the strategy out_prime or iterate\n";
+    }
+    throw TerminalException{1};
+  }
   if (i_rank == 0) {
     std::cerr << "GENUS_MPI_Enumerate: " << comm.size() << " processes\n";
   }
-  std::vector<MyMatrix<T>> ListSeedEnum = input.ListSeed;
-  Tmass TotalMassEnum = input.TotalMass;
+  // an odd genus: the genus of the even sublattices, of its own mass
+  GenusEvenSublatticeData<T, Tmass> data_enum{input.ListSeed, input.TotalMass};
   if (!input.even) {
-    // the genus of the even sublattices, of its own mass
-    ListSeedEnum = {EvenSublatticeGram<T, Tint>(input.ListSeed[0])};
-    // computed in mpq_class, the type of Tmass (GenusEnumerationInput.h)
-    TotalMassEnum = GenusMass<mpq_class, mpz_class>(
-        UniversalMatrixConversion<mpq_class, T>(ListSeedEnum[0]));
+    data_enum = GenusEvenSublatticeSeeds<T, Tint, Tmass>(input.ListSeed);
   }
-  std::pair<GenusEnumerationResult<T, Tint, Tgroup>, bool> pair =
+  GenusEnumerationResult<T, Tint, Tgroup> local =
       GenusEnumerationMPI<T, Tint, Tgroup>(
-          comm, ListSeedEnum, TotalMassEnum, input.prime, input.spec,
-          input.max_runtime_second, os);
-  GenusEnumerationResult<T, Tint, Tgroup> local = pair.first;
-  bool complete = pair.second;
+          comm, data_enum.ListSeed, data_enum.TotalMass, input.prime,
+          input.spec, input.max_runtime_second, os);
+  // the odd classes below replace the field complete of the even ones
+  bool complete = local.complete;
   if (!input.even) {
     // the odd classes over the even classes of this node
     local = GenusOddClassesOfEven<T, Tint, Tgroup>(

@@ -18,6 +18,10 @@
 # define SANITY_CHECK_LOCAL_DENSITY_FIELD
 #endif
 
+#ifdef DEBUG
+# define DEBUG_LOCAL_DENSITY_FIELD
+#endif
+
 /*
   The local densities alpha_P(S, T) at a non-dyadic prime P of a number
   field K = Q(theta), for S and T Gram matrices over K (entries on the
@@ -57,8 +61,8 @@ std::vector<std::pair<PolyQ, int>> FieldPrimeFactors(PolyZ<Tint> const &f,
 template <typename T>
 std::optional<PrimeIdealLocal<T>>
 FieldPrime(NumberField<T> const &K,
-              std::vector<std::pair<PolyQ, int>> const &fac, size_t i,
-              typename underlying_z_ring<T>::ring_type const &p) {
+           std::vector<std::pair<PolyQ, int>> const &fac, size_t i,
+           typename underlying_z_ring<T>::ring_type const &p) {
   auto const &[g, e] = fac[i];
   if (!DedekindMaximalAt(K.Phi, fac, g, e, p)) {
     return {};
@@ -72,24 +76,22 @@ FieldPrime(NumberField<T> const &K,
 // The pieces pi^s u of the Jordan splitting of G / 2 at P, as (s, class
 // of u).
 template <typename T>
-std::vector<OddSquareClass> FieldOddSquareClasses(SmallGram<T> G,
+std::vector<OddSquareClass> FieldOddSquareClasses(FieldGram<T> G,
                                                   PrimeIdealLocal<T> &P) {
-  for (auto &row : G) {
-    for (auto &x : row) {
-      x = x * (T(1) / T(2));
-    }
+  for (auto &x : G.entries) {
+    x = x * (T(1) / T(2));
   }
   std::vector<OddSquareClass> res;
   for (auto const &C : LocalJordanSplit(G, P, JordanForm::Quadratic)) {
     for (auto const &piece : C.pieces) {
 #ifdef SANITY_CHECK_LOCAL_DENSITY_FIELD
-      if (piece.size() != 1) {
-        std::cerr << "LDFIELD: a piece of rank " << piece.size()
+      if (piece.n != 1) {
+        std::cerr << "LDFIELD: a piece of rank " << piece.n
                   << " at an odd prime\n";
         throw TerminalException{1};
       }
 #endif
-      FqElt u = LocalResidue(LocalShift(piece[0][0], C.s, P), P);
+      FqElt u = LocalResidue(LocalShift(piece(0, 0), C.s, P), P);
       res.push_back({C.s, FqQuadraticCharacter(P.F, u)});
     }
   }
@@ -98,7 +100,7 @@ std::vector<OddSquareClass> FieldOddSquareClasses(SmallGram<T> G,
 
 // alpha_P(S, T) at the odd prime P.
 template <typename T>
-T FieldOddDensity(SmallGram<T> const &S, SmallGram<T> const &Tg,
+T FieldOddDensity(FieldGram<T> const &S, FieldGram<T> const &Tg,
                   PrimeIdealLocal<T> &P) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   T val = DensityOddDiagonalSq<T>(FieldOddSquareClasses(S, P),
@@ -106,12 +108,12 @@ T FieldOddDensity(SmallGram<T> const &S, SmallGram<T> const &Tg,
                                   MakeOddResidueField<T, Tint>(P.qf));
 #ifdef SANITY_CHECK_LOCAL_DENSITY_FIELD
   if (P.K.deg == 1) {
-    auto to_q = [](SmallGram<T> const &G) -> MyMatrix<T> {
-      int n = static_cast<int>(G.size());
+    auto to_q = [](FieldGram<T> const &G) -> MyMatrix<T> {
+      int n = static_cast<int>(G.n);
       MyMatrix<T> M(n, n);
       for (int i = 0; i < n; i++) {
         for (int j = 0; j < n; j++) {
-          M(i, j) = G[i][j][0];
+          M(i, j) = G(i, j)[0];
         }
       }
       return M;
@@ -181,10 +183,12 @@ struct FieldResidueRing {
     }
     return res;
   }
-  // the multiplication table, when there are at most 2^12 elements (64 MB)
+  // the multiplication table, when there are at most MAX_TABLE_ELT = 2^12
+  // elements (2^24 entries of int32_t, 64 MB)
+  static constexpr int64_t MAX_TABLE_ELT = int64_t(1) << 12;
   std::vector<int32_t> mul_table;
   void build_mul_table() {
-    if (n_elt > 4096) {
+    if (n_elt > MAX_TABLE_ELT) {
       return;
     }
     std::vector<int32_t> tab(n_elt * n_elt);
@@ -459,7 +463,7 @@ FieldCountAtLevel(FieldResidueRing const &R, int m,
   2^22 states.
  */
 template <typename T>
-std::optional<T> FieldCountingDensity(SmallGram<T> const &S, SmallGram<T> const &Tg,
+std::optional<T> FieldCountingDensity(FieldGram<T> const &S, FieldGram<T> const &Tg,
                                       PrimeIdealLocal<T> &P,
                                       std::vector<std::pair<PolyQ, int>> const &fac,
                                       size_t i_fac, int64_t budget) {
@@ -468,12 +472,12 @@ std::optional<T> FieldCountingDensity(SmallGram<T> const &S, SmallGram<T> const 
   Tint const &ell = P.ell;
   int e = P.e;
   int dP = e * P.f_res;
-  int n = static_cast<int>(Tg.size());
-  int m = static_cast<int>(S.size());
+  int n = static_cast<int>(Tg.n);
+  int m = static_cast<int>(S.n);
   int M = m * (m + 1) / 2;
   std::vector<LocalJordanComponent<T>> comps =
       LocalJordanSplit(Tg, P, JordanForm::Quadratic);
-  std::vector<SmallGram<T>> pieces;
+  std::vector<FieldGram<T>> pieces;
   int vT = 0;
   for (auto const &C : comps) {
     vT = std::max(vT, C.s);
@@ -487,36 +491,12 @@ std::optional<T> FieldCountingDensity(SmallGram<T> const &S, SmallGram<T> const 
     // the determinant
     int v_pieces = 0;
     for (auto const &piece : pieces) {
-      v_pieces += LocalVal(JordanPieceDet(piece, K), P);
+      v_pieces += LocalVal(piece.determinant(K), P);
     }
-    SmallGram<T> Tm = Tg;
-    int nn = static_cast<int>(Tm.size());
-    ElemE<T> det = EZetaPower(0, K);
-    // Gaussian elimination over K
-    for (int a = 0; a < nn; a++) {
-      int piv = -1;
-      for (int b = a; b < nn; b++) {
-        if (!Tm[b][a].is_zero()) {
-          piv = b;
-          break;
-        }
-      }
-      if (piv < 0) {
-        std::cerr << "LDFIELD: a degenerate T\n";
-        throw TerminalException{1};
-      }
-      if (piv != a) {
-        std::swap(Tm[a], Tm[piv]);
-        det = -det;
-      }
-      det = EMul(det, Tm[a][a], K);
-      ElemE<T> inv = EInv(Tm[a][a], K);
-      for (int b = a + 1; b < nn; b++) {
-        ElemE<T> f = EMul(Tm[b][a], inv, K);
-        for (int cc = a; cc < nn; cc++) {
-          Tm[b][cc] -= EMul(f, Tm[a][cc], K);
-        }
-      }
+    ElemE<T> det = Tg.determinant(K);
+    if (det.is_zero()) {
+      std::cerr << "LDFIELD: a degenerate T\n";
+      throw TerminalException{1};
     }
     if (LocalVal(det, P) != v_pieces) {
       std::cerr << "LDFIELD: the Jordan splitting changed the determinant "
@@ -537,18 +517,14 @@ std::optional<T> FieldCountingDensity(SmallGram<T> const &S, SmallGram<T> const 
   auto note_den = [&](ElemE<T> const &x) -> void {
     k_max = std::max(k_max, IntegerValuation(ClearDenominators(x).second, ell));
   };
-  for (auto const &row : S) {
-    for (auto const &x : row) {
-      note_den(x);
-      note_den(x * (T(1) / T(2)));
-    }
+  for (auto const &x : S.entries) {
+    note_den(x);
+    note_den(x * (T(1) / T(2)));
   }
   for (auto const &piece : pieces) {
-    for (auto const &row : piece) {
-      for (auto const &x : row) {
-        note_den(x);
-        note_den(x * (T(1) / T(2)));
-      }
+    for (auto const &x : piece.entries) {
+      note_den(x);
+      note_den(x * (T(1) / T(2)));
     }
   }
   int v2 = (ell == 2) ? e : 0;
@@ -602,7 +578,7 @@ std::optional<T> FieldCountingDensity(SmallGram<T> const &S, SmallGram<T> const 
     // the target: S_ii / 2, then S_ij for i < j
     std::vector<int64_t> tgt;
     for (int a = 0; a < m; a++) {
-      std::optional<int64_t> v = code_of(S[a][a] * (T(1) / T(2)));
+      std::optional<int64_t> v = code_of(S(a, a) * (T(1) / T(2)));
       if (!v) {
         return {};
       }
@@ -610,7 +586,7 @@ std::optional<T> FieldCountingDensity(SmallGram<T> const &S, SmallGram<T> const 
     }
     for (int a = 0; a < m; a++) {
       for (int b = a + 1; b < m; b++) {
-        std::optional<int64_t> v = code_of(S[a][b]);
+        std::optional<int64_t> v = code_of(S(a, b));
         if (!v) {
           return {};
         }
@@ -621,17 +597,17 @@ std::optional<T> FieldCountingDensity(SmallGram<T> const &S, SmallGram<T> const 
     std::vector<std::pair<std::vector<int64_t>, std::vector<std::vector<int64_t>>>>
         l_piece;
     for (auto const &piece : pieces) {
-      int r = static_cast<int>(piece.size());
+      int r = static_cast<int>(piece.n);
       std::vector<int64_t> half(r);
       std::vector<std::vector<int64_t>> full(r, std::vector<int64_t>(r));
       for (int a = 0; a < r; a++) {
-        std::optional<int64_t> h = code_of(piece[a][a] * (T(1) / T(2)));
+        std::optional<int64_t> h = code_of(piece(a, a) * (T(1) / T(2)));
         if (!h) {
           return {};
         }
         half[a] = *h;
         for (int b = 0; b < r; b++) {
-          std::optional<int64_t> v = code_of(piece[a][b]);
+          std::optional<int64_t> v = code_of(piece(a, b));
           if (!v) {
             return {};
           }
@@ -670,7 +646,7 @@ std::optional<T> FieldCountingDensity(SmallGram<T> const &S, SmallGram<T> const 
     if (!cnt) {
       return {};
     }
-    T val = *cnt / MyPowSigned(ell_T, cc * dP * (n * m - M));
+    T val = *cnt / MyPowSigned<T>(ell_T, cc * dP * (n * m - M));
 #ifdef DEBUG_LOCAL_DENSITY_FIELD
     std::cerr << "LDFIELD: level c=" << cc << " n_elt=" << n_elt
               << " density=" << val << "\n";
@@ -707,8 +683,8 @@ std::optional<T> FieldCountingDensity(SmallGram<T> const &S, SmallGram<T> const 
   q^{k (n m - m (m + 1) / 2)}, q = p^deg.
  */
 template <typename T>
-std::optional<T> FieldBruteForceDensity(SmallGram<T> const &S,
-                                        SmallGram<T> const &Tg,
+std::optional<T> FieldBruteForceDensity(FieldGram<T> const &S,
+                                        FieldGram<T> const &Tg,
                                         NumberField<T> const &K,
                                         typename underlying_z_ring<T>::ring_type const &p,
                                         int k, int64_t max_count) {
@@ -719,8 +695,8 @@ std::optional<T> FieldBruteForceDensity(SmallGram<T> const &S,
       !DedekindMaximalAt(K.Phi, fac, fac[0].first, fac[0].second, p)) {
     return {};
   }
-  int n = static_cast<int>(Tg.size());
-  int m = static_cast<int>(S.size());
+  int n = static_cast<int>(Tg.n);
+  int m = static_cast<int>(S.n);
   int64_t p_s = UniversalScalarConversion<int64_t, Tint>(p);
   auto count_at = [&](int kk) -> std::optional<T> {
     int64_t pk = CheckedPow<int64_t>(p_s, kk);
@@ -756,17 +732,15 @@ std::optional<T> FieldBruteForceDensity(SmallGram<T> const &S,
       }
       return res;
     };
-    auto reduce_gram = [&](SmallGram<T> const &G)
+    auto reduce_gram = [&](FieldGram<T> const &G)
         -> std::optional<std::vector<std::vector<int64_t>>> {
       std::vector<std::vector<int64_t>> res;
-      for (auto const &row : G) {
-        for (auto const &x : row) {
-          std::optional<std::vector<int64_t>> r = reduce_elt(x);
-          if (!r) {
-            return {};
-          }
-          res.push_back(*r);
+      for (auto const &x : G.entries) {
+        std::optional<std::vector<int64_t>> r = reduce_elt(x);
+        if (!r) {
+          return {};
         }
+        res.push_back(*r);
       }
       return res;
     };
@@ -831,9 +805,9 @@ std::optional<T> FieldBruteForceDensity(SmallGram<T> const &S,
         cnt++;
       }
     }
-    T q_T = MyPowSigned(UniversalScalarConversion<T, Tint>(p), d);
+    T q_T = MyPow<T>(UniversalScalarConversion<T, Tint>(p), d);
     return UniversalScalarConversion<T, int64_t>(cnt) /
-           MyPowSigned(q_T, kk * (n * m - m * (m + 1) / 2));
+           MyPowSigned<T>(q_T, kk * (n * m - m * (m + 1) / 2));
   };
   std::optional<T> v1 = count_at(k - 1);
   std::optional<T> v2 = count_at(k);

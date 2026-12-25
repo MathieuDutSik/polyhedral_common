@@ -11,6 +11,7 @@
 #include "MassAbelianQuadraticLocal_parsing.h"
 #include <fstream>
 #include <map>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -103,31 +104,19 @@ std::vector<MyMatrix<T>> ReadGeneratorsFile(std::string const &file) {
   return ReadListMatrixFile<T>(file);
 }
 
-template <typename T> std::vector<int64_t> FlattenMatrix(MyMatrix<T> const &M) {
-  std::vector<int64_t> v;
-  for (int i = 0; i < M.rows(); i++) {
-    for (int j = 0; j < M.cols(); j++) {
-      v.push_back(UniversalScalarConversion<int64_t, T>(M(i, j)));
-    }
-  }
-  return v;
-}
-
 template <typename T, typename Tint>
-std::vector<int> KernelRanks(MyMatrix<T> const &P, int m) {
+std::vector<int> KernelRanks(MyMatrix<T> const &P, size_t m) {
   std::vector<int> res;
-  for (int d = 1; d <= m; d++) {
-    if (m % d != 0) {
-      continue;
-    }
-    MyMatrix<T> Phi = EvaluatePolynomialMatrix(CyclotomicPolynomial<Tint>(d), P);
+  for (size_t d : DivisorsOf(m)) {
+    MyMatrix<T> Phi = EvaluatePolynomialMatrix(
+        CyclotomicPolynomial<Tint>(UniversalScalarConversion<int, size_t>(d)), P);
     res.push_back(P.rows() - RankMat(Phi));
   }
   return res;
 }
 
 template <typename T>
-void AddCheckResult(std::map<std::string, std::pair<int64_t, T>> &groups,
+void AddCheckResult(std::map<std::string, std::pair<size_t, T>> &groups,
                     IsometryMassResult<T> const &res) {
   std::ostringstream key;
   key << "mass=" << *res.mass;
@@ -150,12 +139,12 @@ void AddCheckResult(std::map<std::string, std::pair<int64_t, T>> &groups,
 template <typename T>
 void WriteCheckGroups(
     std::ostream &os,
-    std::map<std::string, std::pair<int64_t, T>> const &groups,
+    std::map<std::string, std::pair<size_t, T>> const &groups,
     T const &order_T) {
   bool all_integral = true;
   for (auto const &kv : groups) {
-    T ratio =
-        UniversalScalarConversion<T, int64_t>(kv.second.first) / (order_T * kv.second.second);
+    T ratio = UniversalScalarConversion<T, size_t>(kv.second.first) /
+              (order_T * kv.second.second);
     os << "count=" << kv.second.first << " ratio=" << ratio << " " << kv.first
        << "\n";
     if (!IsInteger(ratio)) {
@@ -185,14 +174,15 @@ std::vector<MyMatrix<T>> OrthogonalGroupElements(MyMatrix<T> const &A,
           std::cerr);
   std::vector<MyMatrix<T>> gens =
       UniversalStdVectorMatrixConversion<T, Tint>(aut.ListGen);
-  size_t max_elt = 2000000;
-  std::set<std::vector<int64_t>> seen;
+  // the elements are listed: a bound on the memory of the check
+  size_t const max_elt = 2000000;
+  std::set<MyMatrix<T>> seen;
   std::vector<MyMatrix<T>> elts{IdentityMat<T>(n)};
-  seen.insert(FlattenMatrix(elts[0]));
+  seen.insert(elts[0]);
   for (size_t pos = 0; pos < elts.size(); pos++) {
     for (auto const &h : gens) {
       MyMatrix<T> x = elts[pos] * h;
-      if (seen.insert(FlattenMatrix(x)).second) {
+      if (seen.insert(x).second) {
         elts.push_back(x);
         if (elts.size() > max_elt) {
           std::cerr << "GENUS_IsometryMass: O(L) is too large for the check\n";
@@ -203,13 +193,12 @@ std::vector<MyMatrix<T>> OrthogonalGroupElements(MyMatrix<T> const &A,
   }
   // compared in the integers of the group, which need not convert to T
   using TintGroup = typename Tgroup::Tint;
-  if (UniversalScalarConversion<TintGroup, int64_t>(
-          static_cast<int64_t>(elts.size())) != aut.order) {
+  if (UniversalScalarConversion<TintGroup, size_t>(elts.size()) != aut.order) {
     std::cerr << "GENUS_IsometryMass: listed " << elts.size()
               << " elements but |O(L)| = " << aut.order << "\n";
     throw TerminalException{1};
   }
-  order_T = UniversalScalarConversion<T, int64_t>(static_cast<int64_t>(elts.size()));
+  order_T = UniversalScalarConversion<T, size_t>(elts.size());
   return elts;
 }
 
@@ -222,14 +211,14 @@ void ProcessCheckConjugates(MyMatrix<T> const &A, MyMatrix<T> const &g,
                             IsometryMassBounds const &bounds,
                             std::ostream &os) {
   MyMatrix<T> P0 = g.transpose();
-  int m = static_cast<int>(FiniteMatrixOrder(P0));
+  size_t m = FiniteMatrixOrder(P0);
   std::vector<int> ranks0 = KernelRanks<T, Tint>(P0, m);
   T order_T;
   std::vector<MyMatrix<T>> elts =
       OrthogonalGroupElements<T, Tint, Tgroup>(A, order_T);
-  std::map<std::string, std::pair<int64_t, T>> groups;
+  std::map<std::string, std::pair<size_t, T>> groups;
   for (auto const &P : elts) {
-    if (FiniteMatrixOrder(P) != static_cast<size_t>(m) ||
+    if (FiniteMatrixOrder(P) != m ||
         KernelRanks<T, Tint>(P, m) != ranks0) {
       continue;
     }
@@ -262,8 +251,8 @@ void ProcessCheckCentralizer(MyMatrix<T> const &A, MyMatrix<T> const &g,
   T order_T;
   std::vector<MyMatrix<T>> elts =
       OrthogonalGroupElements<T, Tint, Tgroup>(A, order_T);
-  std::map<std::string, std::pair<int64_t, T>> groups;
-  int64_t n_cent = 0;
+  std::map<std::string, std::pair<size_t, T>> groups;
+  size_t n_cent = 0;
   for (auto const &P : elts) {
     if (P * P0 != P0 * P) {
       continue;
@@ -278,7 +267,7 @@ void ProcessCheckCentralizer(MyMatrix<T> const &A, MyMatrix<T> const &g,
     AddCheckResult(groups, res);
   }
   os << "|O(L)| = " << elts.size() << " |C(g)| = " << n_cent << "\n";
-  WriteCheckGroups(os, groups, UniversalScalarConversion<T, int64_t>(n_cent));
+  WriteCheckGroups(os, groups, UniversalScalarConversion<T, size_t>(n_cent));
 }
 
 template <typename T, typename Tint, typename Tgroup>
@@ -299,6 +288,19 @@ void ProcessIsometryMass(FullNamelist const &eFull) {
   bounds.lvalue = ParseQuadLValueMethod(BlockMETHOD.get_string("lvalue"));
   MyMatrix<T> A = ReadMatrixFile<T>(GramFile);
   std::vector<MyMatrix<T>> gens = ReadGeneratorsFile<T>(GeneratorsFile);
+  if (gens.empty()) {
+    std::cerr << "GENUS_IsometryMass: " << GeneratorsFile
+              << " holds no generator\n";
+    throw TerminalException{1};
+  }
+  for (size_t i = 0; i < gens.size(); i++) {
+    std::optional<std::string> err = IsometryInputError(A, gens[i]);
+    if (err) {
+      std::cerr << "GENUS_IsometryMass: " << GramFile << ", generator " << i
+                << " of " << GeneratorsFile << ": " << *err << "\n";
+      throw TerminalException{1};
+    }
+  }
   auto f = [&](std::ostream &os) -> void {
     if (mode == "mass") {
       WriteIsometryMassResult(

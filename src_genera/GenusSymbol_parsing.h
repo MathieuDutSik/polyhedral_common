@@ -5,6 +5,8 @@
 // clang-format off
 #include "GenusSymbol.h"
 #include "parsing.h"
+#include <algorithm>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -29,6 +31,14 @@ inline std::optional<int> ParseSymbolInteger(std::string const &str) {
   }
   return std::stoi(str);
 }
+
+// A component {q}^{n} as read: q = p^k, the rank |n| and the sign of n.
+template <typename Tint> struct ParsedSymbolComponent {
+  Tint p;
+  int k;
+  int rank;
+  int sign;
+};
 
 /*
   The genus of the symbol. A symbol that cannot be read, or that no positive
@@ -127,10 +137,10 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
     return *opt;
   };
   // (scale exponent, rank, sign, type, oddity), oddity -1 when unknown
-  std::vector<std::array<int, 5>> comps2;
+  std::vector<TwoAdicComponent> comps2;
   std::map<Tint, std::vector<LocalJordanBlock>> comps_odd;
-  // reads {q}^{n}, returns (p, k, rank, sign)
-  auto read_component = [&]() -> std::tuple<Tint, int, int, int> {
+  // reads {q}^{n}
+  auto read_component = [&]() -> ParsedSymbolComponent<Tint> {
     std::string item_q = read_item();
     for (char c : item_q) {
       if (c < '0' || c > '9') {
@@ -159,7 +169,7 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
   while (pos < str.size()) {
     if (str[pos] == '[') {
       pos++;
-      std::vector<std::array<int, 5>> compart;
+      std::vector<TwoAdicComponent> compart;
       while (pos < str.size() && str[pos] != ']') {
         auto [p, k, r, sign] = read_component();
         if (p != 2) {
@@ -168,7 +178,7 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
         if (r == 0) {
           fail("a component of rank 0 in a compartment");
         }
-        if (!compart.empty() && k != compart.back()[0] + 1) {
+        if (!compart.empty() && k != compart.back().scale + 1) {
           fail("a compartment whose scales are not consecutive");
         }
         compart.push_back({k, r, sign, 1, 0});
@@ -185,7 +195,7 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
       }
       pos++;
       int t = read_integer(read_item());
-      compart[0][4] = static_cast<int>(ResModSigned(t, 8));
+      compart[0].oddity = static_cast<int>(ResModSigned(t, 8));
       comps2.insert(comps2.end(), compart.begin(), compart.end());
       continue;
     }
@@ -211,16 +221,16 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
   }
   // the 2-adic components, by scale; those of rank 0 are dropped
   std::sort(comps2.begin(), comps2.end(),
-            [](auto const &a, auto const &b) { return a[0] < b[0]; });
-  std::vector<std::array<int, 5>> raw2;
+            [](auto const &a, auto const &b) { return a.scale < b.scale; });
+  std::vector<TwoAdicComponent> raw2;
   int rank = 0;
   for (auto const &c : comps2) {
-    if (!raw2.empty() && raw2.back()[0] == c[0]) {
+    if (!raw2.empty() && raw2.back().scale == c.scale) {
       fail("two 2-adic components of the same scale");
     }
-    if (c[1] > 0) {
+    if (c.rank > 0) {
       raw2.push_back(c);
-      rank += c[1];
+      rank += c.rank;
     }
   }
   if (rank == 0) {
@@ -238,11 +248,12 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
     throw TerminalException{1};
   }
   for (auto const &c : raw2) {
-    if (c[3] == 0 && c[1] % 2 != 0) {
+    if (c.type == 0 && c.rank % 2 != 0) {
       fail("an even 2-adic component of odd rank");
     }
   }
-  bool has_odd_unimodular = !raw2.empty() && raw2[0][0] == 0 && raw2[0][3] == 1;
+  bool has_odd_unimodular =
+      !raw2.empty() && raw2[0].scale == 0 && raw2[0].type == 1;
   if (s.even == has_odd_unimodular) {
     std::cerr << "GSYM: in " << input
               << ", the prefix I / II does not match the type of the "
@@ -255,15 +266,13 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
               << input << "\n";
     throw TerminalException{1};
   }
-  // the determinant, from the components
-  Tint det(1);
-  for (auto const &c : raw2) {
-    det *= MyPow<Tint>(Tint(2), c[0] * c[1]);
-  }
-  for (auto const &[p, comps] : comps_odd) {
-    for (auto const &c : comps) {
-      det *= MyPow<Tint>(p, c.scale * c.rank);
-    }
+  // the determinant, from the components (the canonical reduction keeps
+  // the scales and the ranks)
+  Tint det;
+  {
+    GenusSymbol<Tint> s_all = s;
+    s_all.sym_odd = comps_odd;
+    det = GenusSymbolDeterminant(s_all);
   }
   if (prefix_det && *prefix_det != det) {
     std::cerr << "GSYM: the components of " << input << " have determinant "
@@ -272,15 +281,10 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
   }
   // the sign of the 2-adic symbol is that of the determinant
   {
-    Tint u = det;
-    while (ResInt(u, Tint(2)) == 0) {
-      u /= Tint(2);
-    }
-    Tint u8 = ResInt(u, Tint(8));
-    int sign = (u8 == 1 || u8 == 7) ? 1 : -1;
+    int sign = LocalDeterminantSign(det, Tint(2));
     int prod = 1;
     for (auto const &c : raw2) {
-      prod *= c[2];
+      prod *= c.sign;
     }
     if (prod != sign) {
       std::cerr << "GSYM: the 2-adic signs of " << input
@@ -291,11 +295,7 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
   // the odd primes, with their unimodular components
   for (auto &[p, comps] : comps_odd) {
     std::sort(comps.begin(), comps.end());
-    Tint u = det;
-    while (ResInt(u, p) == 0) {
-      u = QuoInt(u, p);
-    }
-    int sign_det = jacobi_symbol(u, p);
+    int sign_det = LocalDeterminantSign(det, p);
     int prod = 1, r_other = 0;
     bool has_unimodular = false;
     std::vector<LocalJordanBlock> kept;

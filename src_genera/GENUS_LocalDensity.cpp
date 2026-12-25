@@ -5,6 +5,7 @@
 # include "NumberTheoryFlint.h"
 #endif
 #include "LocalDensity.h"
+#include "parsing.h"
 #include "Mass.h"
 #include "LocalDensityOverlattice.h"
 #include "LocalDensityField.h"
@@ -115,6 +116,13 @@
                                    is beyond 2^24 matrices
  */
 
+// The budgets of the field countings, beyond which a record gives fail: the
+// operations of one level of field_density / field_counting
+// (FieldCountingDensity), and the matrices listed by field_brute_force
+// (FieldBruteForceDensity, the 2^24 of the task list above).
+constexpr int64_t FIELD_COUNTING_BUDGET = int64_t(1) << 26;
+constexpr int64_t FIELD_BRUTE_FORCE_MAX_COUNT = int64_t(1) << 24;
+
 template <typename T> MyMatrix<T> ReadSquareMatrixEntries(std::istream &is, int m) {
   MyMatrix<T> S(m, m);
   for (int i = 0; i < m; i++) {
@@ -128,7 +136,7 @@ template <typename T> MyMatrix<T> ReadSquareMatrixEntries(std::istream &is, int 
 // A Gram matrix over K = Q(theta), given by deg matrices of n*n entries,
 // G = sum_k theta^k G_k; the input must be symmetric and non-degenerate.
 template <typename T>
-SmallGram<T> ReadFieldGram(std::istream &is, int n, NumberField<T> const &K,
+FieldGram<T> ReadFieldGram(std::istream &is, int n, NumberField<T> const &K,
                            std::string const &FileIn) {
   int d = K.deg;
   if (n < 1) {
@@ -136,12 +144,12 @@ SmallGram<T> ReadFieldGram(std::istream &is, int n, NumberField<T> const &K,
               << "dimension " << n << " in " << FileIn << "\n";
     throw TerminalException{1};
   }
-  SmallGram<T> G(n, std::vector<ElemE<T>>(n, ElemE<T>(d, T(0))));
+  FieldGram<T> G(n, K);
   for (int k = 0; k < d; k++) {
     MyMatrix<T> M = ReadSquareMatrixEntries<T>(is, n);
     for (int i = 0; i < n; i++) {
       for (int j = 0; j < n; j++) {
-        G[i][j][k] = M(i, j);
+        G(i, j)[k] = M(i, j);
       }
     }
   }
@@ -149,12 +157,12 @@ SmallGram<T> ReadFieldGram(std::istream &is, int n, NumberField<T> const &K,
   MyMatrix<T> R(n * d, n * d);
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < n; j++) {
-      if (G[i][j] != G[j][i]) {
+      if (G(i, j) != G(j, i)) {
         std::cerr << "GENUS_LocalDensity: a Gram matrix over the field is "
                   << "not symmetric in " << FileIn << "\n";
         throw TerminalException{1};
       }
-      R.block(i * d, j * d, d, d) = EMulMatrix(G[i][j], K);
+      R.block(i * d, j * d, d, d) = EMulMatrix(G(i, j), K);
     }
   }
   if (DeterminantMat(R) == 0) {
@@ -169,16 +177,15 @@ SmallGram<T> ReadFieldGram(std::istream &is, int n, NumberField<T> const &K,
 // are P-integral, and at a dyadic P their diagonal is in 2 O_P (T and S
 // even, Q(x) = x^t T x / 2 integral).
 template <typename T>
-void CheckFieldGramAtPrime(SmallGram<T> const &G, PrimeIdealLocal<T> &P,
+void CheckFieldGramAtPrime(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
                            std::string const &name, std::string const &FileIn) {
   bool dyadic = (P.ell == 2);
-  size_t n = G.size();
-  for (size_t i = 0; i < n; i++) {
-    for (size_t j = 0; j < n; j++) {
-      if (G[i][j].is_zero()) {
+  for (size_t i = 0; i < G.n; i++) {
+    for (size_t j = 0; j < G.n; j++) {
+      if (G(i, j).is_zero()) {
         continue;
       }
-      int v = LocalVal(G[i][j], P);
+      int v = LocalVal(G(i, j), P);
       if (v < 0) {
         std::cerr << "GENUS_LocalDensity: the Gram matrix " << name
                   << " is not integral at the prime over " << P.ell << " in "
@@ -210,7 +217,7 @@ std::pair<NumberField<T>, Tint> ReadFieldAndPrime(std::istream &is,
   for (int k = 0; k <= d; k++) {
     std::string c;
     is >> c;
-    f[k] = ParseScalar<Tint>(c);
+    f[k] = ParseCheckedScalar<Tint>(c, "a coefficient of the field polynomial");
   }
   if (f[d] != 1) {
     std::cerr << "GENUS_LocalDensity: the polynomial of the field is not "
@@ -290,7 +297,7 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
       int k;
       std::string D_s;
       is >> k >> D_s;
-      push(GeneralizedBernoulli<T, Tint>(k, ParseScalar<Tint>(D_s)));
+      push(GeneralizedBernoulli<T, Tint>(k, ParseCheckedScalar<Tint>(D_s, "the discriminant D")));
     } else if (task == "euler_value") {
       int n, m;
       Tint detS, detT;
@@ -302,6 +309,11 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
       int n, m;
       Tint detS, detT;
       is >> n >> m >> detS >> detT;
+      if (n - m < 1) {
+        std::cerr << "GENUS_LocalDensity: generic_part needs n - m >= 1, got n="
+                  << n << " m=" << m << "\n";
+        throw TerminalException{1};
+      }
       push(GenericDensityPart<T, Tint>(n, m, detS, detT));
     } else if (task == "siegel_series") {
       Tint p;
@@ -391,6 +403,11 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
       MyMatrix<T> Tg = ReadSquareMatrixEntries<T>(is, n);
       is >> m;
       MyMatrix<T> S = ReadSquareMatrixEntries<T>(is, m);
+      if (n - m < 1) {
+        std::cerr << "GENUS_LocalDensity: mass_ratio needs n - m >= 1, got n="
+                  << n << " m=" << m << "\n";
+        throw TerminalException{1};
+      }
       // the genus data is computed once per distinct T, as a sweep over the
       // root lattices of one genus would
       std::vector<T> key(Tg.data(), Tg.data() + n * n);
@@ -438,24 +455,25 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
       int n;
       is >> n;
       MyMatrix<T> Tg = ReadSquareMatrixEntries<T>(is, n);
-      auto to_gap = [](std::vector<std::array<int, 5>> const &sym) {
+      auto to_gap = [](std::vector<TwoAdicComponent> const &sym) {
         std::ostringstream oss;
         oss << "[";
         for (size_t i = 0; i < sym.size(); i++) {
           if (i > 0) {
             oss << ", ";
           }
-          oss << "[" << sym[i][0] << ", " << sym[i][1] << ", " << sym[i][2]
-              << ", " << sym[i][3] << ", " << sym[i][4] << "]";
+          oss << "[" << sym[i].scale << ", " << sym[i].rank << ", "
+              << sym[i].sign << ", " << sym[i].type << ", " << sym[i].oddity
+              << "]";
         }
         oss << "]";
         return oss.str();
       };
-      std::vector<std::array<int, 5>> raw = TwoAdicSymbolRaw<T, Tint>(Tg);
+      std::vector<TwoAdicComponent> raw = TwoAdicSymbolRaw<T, Tint>(Tg);
       int v_det = RationalValuation(DeterminantMat(Tg), 2);
       std::optional<std::vector<int>> key =
           LocalSymbolKeyModular(UniversalMatrixConversion<Tint, T>(Tg), Tint(2), v_det);
-      std::vector<std::array<int, 5>> modular;
+      std::vector<TwoAdicComponent> modular;
       if (key) {
         for (size_t i = 0; i + 4 < key->size(); i += 5) {
           modular.push_back({(*key)[i], (*key)[i + 1], (*key)[i + 2],
@@ -480,9 +498,9 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
       size_t i_fac;
       int n, m;
       is >> i_fac >> n;
-      SmallGram<T> Tg = ReadFieldGram<T>(is, n, K, FileIn);
+      FieldGram<T> Tg = ReadFieldGram<T>(is, n, K, FileIn);
       is >> m;
-      SmallGram<T> S = ReadFieldGram<T>(is, m, K, FileIn);
+      FieldGram<T> S = ReadFieldGram<T>(is, m, K, FileIn);
       std::vector<std::pair<PolyQ, int>> fac = FieldPrimeFactors(K.Phi, p);
       if (i_fac >= fac.size()) {
         std::cerr << "GENUS_LocalDensity: there are " << fac.size()
@@ -497,7 +515,7 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
         if (p != 2 && task == "field_density") {
           val = FieldOddDensity(S, Tg, *P);
         } else {
-          val = FieldCountingDensity(S, Tg, *P, fac, i_fac, int64_t(1) << 26);
+          val = FieldCountingDensity(S, Tg, *P, fac, i_fac, FIELD_COUNTING_BUDGET);
         }
       }
       if (val) {
@@ -513,9 +531,9 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
         std::cerr << "GENUS_LocalDensity: field_brute_force needs k >= 1\n";
         throw TerminalException{1};
       }
-      SmallGram<T> Tg = ReadFieldGram<T>(is, n, K, FileIn);
+      FieldGram<T> Tg = ReadFieldGram<T>(is, n, K, FileIn);
       is >> m;
-      SmallGram<T> S = ReadFieldGram<T>(is, m, K, FileIn);
+      FieldGram<T> S = ReadFieldGram<T>(is, m, K, FileIn);
       std::vector<std::pair<PolyQ, int>> fac = FieldPrimeFactors(K.Phi, p);
       if (fac.size() == 1) {
         std::optional<PrimeIdealLocal<T>> P = FieldPrime(K, fac, 0, p);
@@ -525,7 +543,7 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
         }
       }
       std::optional<T> opt =
-          FieldBruteForceDensity(S, Tg, K, p, k, int64_t(1) << 24);
+          FieldBruteForceDensity(S, Tg, K, p, k, FIELD_BRUTE_FORCE_MAX_COUNT);
       if (opt) {
         push(*opt);
       } else {

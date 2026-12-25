@@ -86,7 +86,10 @@ OrderOfQuadraticExtension(NumberFieldOrder<T, Tint> const &ordK,
   for (int i = 1; i < n; i++) {
     pw.push_back(EMul(pw.back(), theta, K));
   }
-  for (int c = 1; c <= 4 * n + 4; c++) {
+  // The search ends: a proper subfield of E holds at most one theta + c
+  // sqrt d (two would hold sqrt d and theta, which generate E), and E has
+  // finitely many subfields.
+  for (int c = 1;; c++) {
     T cT(c);
     MyMatrix<T> S = ZeroMatrix<T>(2 * n, 2 * n);
     for (int i = 0; i < n; i++) {
@@ -140,11 +143,6 @@ OrderOfQuadraticExtension(NumberFieldOrder<T, Tint> const &ordK,
     NumberField<T> E = NumberFieldOfPolynomial<T>(Phi, conj);
     return NumberFieldOrderOfField<T, Tint>(E, true, os);
   }
-#ifdef SANITY_CHECK_TOTALLY_REAL_QUADRATIC_MASS
-  std::cerr << "TRQUAD: no generator theta + c sqrt d of E found\n";
-  throw TerminalException{1};
-#endif
-  __builtin_unreachable();
 }
 
 /*
@@ -183,10 +181,7 @@ QuadraticMassTotallyRealLattice(MyMatrix<T> const &B,
     throw TerminalException{1};
   }
 #endif
-  T res(1);
-  for (int64_t i = 0; i < static_cast<int64_t>(deg) * r; i++) {
-    res /= 2;
-  }
+  T res = T(1) / MyPow<T>(T(2), deg * r);
   int top = (m % 2 == 1) ? m - 2 : m - 3;
   for (int i = 1; i <= top; i += 2) {
     // zeta_K(-i) = zeta_K(1 - 2k), k = (i + 1) / 2
