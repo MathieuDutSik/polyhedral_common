@@ -33,6 +33,15 @@
         build, a lattice of each genus is constructed
         (GenusSymbolRepresentative, which checks its genus) and its symbol
         compared, printed with gram
+    GENUS_GenusSymbols count c_0,...,c_d m nmin nmax [n_1,...,n_d]
+    GENUS_GenusSymbols list c_0,...,c_d m det [n_1,...,n_d] [build]
+        the same over the totally real field K = Q(theta) of the genera
+        mode below (count: a line "m n N" per determinant n O_K): the
+        even genera, of norm in 2 O_K (QuadOrderGenusSymbolIsEven), and
+        with countodd and listodd the odd ones, among the integral genera
+        of the genera mode; list prints as genera, and with build as
+        genera_reps. Over K = Q (the polynomial 0,1) they are the genera of
+        the count and list modes over Z, by another code.
     GENUS_GenusSymbols labels File
         File has lines "label n g_11 g_12 ... g_1n g_22 ... g_nn" (a
         label and the upper triangle of a Gram matrix of the genus, as
@@ -87,7 +96,11 @@
 
 void PrintUsage() {
   std::cerr << "GENUS_GenusSymbols count|countodd n dmin dmax\n";
+  std::cerr << "GENUS_GenusSymbols count|countodd c_0,...,c_d m nmin nmax "
+               "[n_1,...,n_d]\n";
   std::cerr << "GENUS_GenusSymbols list|listodd n d [build [gram]]\n";
+  std::cerr << "GENUS_GenusSymbols list|listodd c_0,...,c_d m det "
+               "[n_1,...,n_d] [build]\n";
   std::cerr << "GENUS_GenusSymbols labels File\n";
   std::cerr << "GENUS_GenusSymbols same_genus D_1 ... D_k\n";
   std::cerr << "GENUS_GenusSymbols local_genera c_0,...,c_d p m dv max_scale "
@@ -349,20 +362,27 @@ bool ProcessLocalGenera(std::string const &str_poly, std::string const &str_p,
   return all_listed;
 }
 
-// Returns false when a representative is not in its genus.
+// The valuations at its primes of n O_K, n a positive integer.
 template <typename T, typename Tint>
-bool ProcessGenera(std::string const &str_poly, int m, std::string const &str_det,
-                   std::string const &str_neg, bool reps) {
-  std::string const name = reps ? "GENUS_GenusSymbols genera_reps"
-                                : "GENUS_GenusSymbols genera";
-  std::vector<std::string> l_poly = STRING_Split(str_poly, ",");
-  NumberFieldOrder<T, Tint> ord =
-      TotallyRealOrderOfPolynomial<T, Tint>(l_poly, name);
-  if (m < 1) {
-    std::cerr << name << ": the rank must be positive\n";
-    throw TerminalException{1};
+std::map<std::pair<Tint, size_t>, int>
+QuadDetValuationsOfInteger(NumberFieldOrder<T, Tint> const &ord,
+                           Tint const &n) {
+  std::map<std::pair<Tint, size_t>, int> dv_of;
+  for (auto const &[ell, a] : FactorsIntMap(n)) {
+    std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, ell);
+    for (size_t k = 0; k < l_prime.size(); k++) {
+      dv_of[{ell, k}] = static_cast<int>(a) * l_prime[k].e;
+    }
   }
-  // the valuations of det at its primes
+  return dv_of;
+}
+
+// The valuations at its primes of the determinant ideal of str_det: an
+// integer n for n O_K, or the factors (ell,k)^v.
+template <typename T, typename Tint>
+std::map<std::pair<Tint, size_t>, int>
+QuadDetValuations(NumberFieldOrder<T, Tint> const &ord,
+                  std::string const &str_det, std::string const &name) {
   std::map<std::pair<Tint, size_t>, int> dv_of;
   if (str_det.find('(') == std::string::npos) {
     Tint n_det = ParseScalar<Tint>(str_det);
@@ -370,12 +390,7 @@ bool ProcessGenera(std::string const &str_poly, int m, std::string const &str_de
       std::cerr << name << ": the determinant n must be positive\n";
       throw TerminalException{1};
     }
-    for (auto const &[ell, a] : FactorsIntMap(n_det)) {
-      std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, ell);
-      for (size_t k = 0; k < l_prime.size(); k++) {
-        dv_of[{ell, k}] = static_cast<int>(a) * l_prime[k].e;
-      }
-    }
+    dv_of = QuadDetValuationsOfInteger(ord, n_det);
   } else {
     std::string error;
     std::optional<std::vector<IdealFactor<Tint>>> opt =
@@ -402,6 +417,15 @@ bool ProcessGenera(std::string const &str_poly, int m, std::string const &str_de
       dv_of[key] = v;
     }
   }
+  return dv_of;
+}
+
+// The numbers of negative entries at the real places of str_neg (all 0,
+// positive definite, when it is empty).
+template <typename T, typename Tint>
+std::vector<int> QuadNegatives(NumberFieldOrder<T, Tint> const &ord, int m,
+                               std::string const &str_neg,
+                               std::string const &name) {
   std::vector<int> negatives(ord.deg, 0);
   if (!str_neg.empty()) {
     std::vector<std::string> l = STRING_Split(str_neg, ",");
@@ -418,11 +442,81 @@ bool ProcessGenera(std::string const &str_poly, int m, std::string const &str_de
       }
     }
   }
+  return negatives;
+}
+
+// The parity of the genera kept: all, the even ones (norm in 2 O_K) or the
+// odd ones.
+enum class QuadParity { All, Even, Odd };
+
+bool QuadParityKeeps(QuadParity parity, bool is_even) {
+  return parity == QuadParity::All || (parity == QuadParity::Even) == is_even;
+}
+
+// The genera of rank m over K of determinant n O_K, n from nmin to nmax, of
+// the parity: a line "m n N" per n.
+template <typename T, typename Tint>
+void ProcessCountField(std::string const &str_poly, int m,
+                       std::string const &str_nmin,
+                       std::string const &str_nmax, std::string const &str_neg,
+                       QuadParity parity) {
+  std::string const name = "GENUS_GenusSymbols count";
+  std::vector<std::string> l_poly = STRING_Split(str_poly, ",");
+  NumberFieldOrder<T, Tint> ord =
+      TotallyRealOrderOfPolynomial<T, Tint>(l_poly, name);
+  if (m < 1) {
+    std::cerr << name << ": the rank must be positive\n";
+    throw TerminalException{1};
+  }
+  Tint nmin = ParseScalar<Tint>(str_nmin);
+  Tint nmax = ParseScalar<Tint>(str_nmax);
+  if (nmin < 1) {
+    std::cerr << name << ": the determinants must be positive\n";
+    throw TerminalException{1};
+  }
+  std::vector<int> negatives = QuadNegatives(ord, m, str_neg, name);
+  for (Tint n = nmin; n <= nmax; n += 1) {
+    std::map<std::pair<Tint, size_t>, int> dv_of =
+        QuadDetValuationsOfInteger(ord, n);
+    QuadGeneraGlobalData<T, Tint> gd =
+        QuadGeneraSetup<T, Tint>(ord, dv_of, std::cerr);
+    std::vector<QuadGenus<Tint>> l_genus =
+        QuadraticGenera<T, Tint>(gd, m, negatives, std::cerr);
+    size_t count = 0;
+    for (auto const &G : l_genus) {
+      if (QuadParityKeeps(parity, QuadOrderGenusSymbolIsEven(G.sym))) {
+        count++;
+      }
+    }
+    std::cout << m << " " << n << " " << count << "\n";
+  }
+}
+
+// Returns false when a representative is not in its genus.
+template <typename T, typename Tint>
+bool ProcessGenera(std::string const &str_poly, int m, std::string const &str_det,
+                   std::string const &str_neg, bool reps, QuadParity parity) {
+  std::string const name = reps ? "GENUS_GenusSymbols genera_reps"
+                                : "GENUS_GenusSymbols genera";
+  std::vector<std::string> l_poly = STRING_Split(str_poly, ",");
+  NumberFieldOrder<T, Tint> ord =
+      TotallyRealOrderOfPolynomial<T, Tint>(l_poly, name);
+  if (m < 1) {
+    std::cerr << name << ": the rank must be positive\n";
+    throw TerminalException{1};
+  }
+  std::map<std::pair<Tint, size_t>, int> dv_of =
+      QuadDetValuations(ord, str_det, name);
+  std::vector<int> negatives = QuadNegatives(ord, m, str_neg, name);
   QuadGeneraGlobalData<T, Tint> gd = QuadGeneraSetup<T, Tint>(ord, dv_of, std::cerr);
   std::cerr << name << ": the kernel of G_S -> V has dimension "
             << gd.ker.size() << "\n";
-  std::vector<QuadGenus<Tint>> l_genus =
-      QuadraticGenera<T, Tint>(gd, m, negatives, std::cerr);
+  std::vector<QuadGenus<Tint>> l_genus;
+  for (auto &G : QuadraticGenera<T, Tint>(gd, m, negatives, std::cerr)) {
+    if (QuadParityKeeps(parity, QuadOrderGenusSymbolIsEven(G.sym))) {
+      l_genus.push_back(std::move(G));
+    }
+  }
   std::cout << l_genus.size() << " genera\n";
   bool all_ok = true;
   std::map<std::vector<std::pair<Tint, size_t>>, QuadGeneraGlobalData<T, Tint>> gd_cache;
@@ -477,7 +571,7 @@ bool process(int argc, char *argv[], int &exit_status) {
   if ((mode == "genera" || mode == "genera_reps") && (argc == 5 || argc == 6)) {
     if (!ProcessGenera<T, Tint>(argv[2], std::stoi(argv[3]), argv[4],
                                 argc == 6 ? std::string(argv[5]) : std::string(),
-                                mode == "genera_reps")) {
+                                mode == "genera_reps", QuadParity::All)) {
       exit_status = 2;
     }
     return true;
@@ -491,6 +585,35 @@ bool process(int argc, char *argv[], int &exit_status) {
   if (mode == "countodd" || mode == "listodd") {
     even = false;
     mode = mode.substr(0, mode.size() - 3);
+  }
+  // over K: the polynomial c_0,...,c_d in place of the rank
+  bool over_field = argc >= 3 && std::string(argv[2]).find(',') != std::string::npos;
+  QuadParity parity = even ? QuadParity::Even : QuadParity::Odd;
+  if (mode == "count" && over_field && (argc == 6 || argc == 7)) {
+    ProcessCountField<T, Tint>(argv[2], std::stoi(argv[3]), argv[4], argv[5],
+                               argc == 7 ? std::string(argv[6]) : std::string(),
+                               parity);
+    return true;
+  }
+  if (mode == "list" && over_field && argc >= 5) {
+    // the optional signatures, then the optional "build"
+    std::string str_neg;
+    bool build = false;
+    for (int i = 5; i < argc; i++) {
+      std::string arg = argv[i];
+      if (arg == "build") {
+        build = true;
+      } else if (str_neg.empty() && !build) {
+        str_neg = arg;
+      } else {
+        return false;
+      }
+    }
+    if (!ProcessGenera<T, Tint>(argv[2], std::stoi(argv[3]), argv[4], str_neg,
+                                build, parity)) {
+      exit_status = 2;
+    }
+    return true;
   }
   if (mode == "count" && argc == 5) {
     int n = std::stoi(argv[2]);

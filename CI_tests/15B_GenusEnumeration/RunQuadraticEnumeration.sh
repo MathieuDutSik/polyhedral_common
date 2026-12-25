@@ -296,21 +296,56 @@ while read -r poly n r; do
     case "$poly" in \#*|"") continue ;; esac
     kernel_case "$poly" "$n" "$r"
 done < kernel_dims.txt
+# The even and the odd genera over K (GENUS_GenusSymbols count and
+# countodd over a field): the lines of parity_genera_counts.txt.
+parity_case() {
+    ci_skip parity_case "$@" && return 0
+    name=$1
+    poly=$2
+    m=$3
+    nmin=$4
+    nmax=$5
+    parity=$6
+    shift 6
+    expected="$*"
+    if [ "$parity" = even ]; then
+        prog_mode=count
+    else
+        prog_mode=countodd
+    fi
+    got=$(../../src_genera/GENUS_GenusSymbols $prog_mode "$poly" "$m" "$nmin" "$nmax" 2>/dev/null \
+          | awk '{ print $3 }' | tr '\n' ' ' | sed 's/ $//')
+    echo "$name m=$m n=$nmin..$nmax $parity: $got"
+    if [ "$got" != "$expected" ]; then
+        echo "ERROR: the $parity genera of $name, rank $m, n from $nmin to $nmax:" \
+             "\"$got\", expected \"$expected\"" >&2
+        exit 1
+    fi
+}
+while read -r name poly m nmin nmax parity counts; do
+    case "$name" in \#*|"") continue ;; esac
+    parity_case "$name" "$poly" "$m" "$nmin" "$nmax" "$parity" $counts
+done < parity_genera_counts.txt
 # Over Q the positive definite genera of rank n and determinant d are the
 # even and the odd ones of the Conway-Sloane symbols (GENUS_GenusSymbols
-# count and countodd): two independent codes.
+# count and countodd over Z), and those of the general code over K = Q
+# (genera, and count and countodd over the field 0,1): two independent
+# codes.
 genera_q_case() {
     ci_skip genera_q_case "$@" && return 0
     n=$1
     d=$2
     even=$(../../src_genera/GENUS_GenusSymbols count "$n" "$d" "$d" 2>/dev/null | awk '{ print $3 }')
     odd=$(../../src_genera/GENUS_GenusSymbols countodd "$n" "$d" "$d" 2>/dev/null | awk '{ print $3 }')
+    even_k=$(../../src_genera/GENUS_GenusSymbols count 0,1 "$n" "$d" "$d" 2>/dev/null | awk '{ print $3 }')
+    odd_k=$(../../src_genera/GENUS_GenusSymbols countodd 0,1 "$n" "$d" "$d" 2>/dev/null | awk '{ print $3 }')
     got=$(../../src_genera/GENUS_GenusSymbols genera 0,1 "$n" "$d" 2>/dev/null \
           | awk '$2 == "genera" { print $1 }')
-    echo "Q n=$n d=$d: $got genera, $even even and $odd odd"
-    if [ "$got" != "$((even + odd))" ]; then
+    echo "Q n=$n d=$d: $got genera, $even even and $odd odd, over K $even_k and $odd_k"
+    if [ "$got" != "$((even + odd))" ] || [ "$even_k" != "$even" ] || [ "$odd_k" != "$odd" ]; then
         echo "ERROR: the genera over Q of rank $n and determinant $d:" \
-             "\"$got\", the Conway-Sloane symbols give $even + $odd" >&2
+             "\"$got\" (\"$even_k\" even, \"$odd_k\" odd), the Conway-Sloane" \
+             "symbols give $even + $odd" >&2
         exit 1
     fi
 }

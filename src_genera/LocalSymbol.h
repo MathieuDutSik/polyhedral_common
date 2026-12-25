@@ -297,6 +297,30 @@ template <typename Tint> struct OrderGenusSymbol {
 };
 
 /*
+  Whether the genus of a symbol of integral quadratic lattices over K (or
+  over Z) is even, its norm ideal in 2 O_K: at every dyadic prime P, of
+  ramification index e, the norm valuations of the blocks are at least e
+  (they are the u_i of the qdyadic symbols, and over Z at 2 the norms s
+  or s + 1 of the blocks of type I or II, e = 1). The symbol has an entry
+  at every dyadic prime, and the norm is the scale at the others.
+ */
+template <typename Tint>
+bool QuadOrderGenusSymbolIsEven(OrderGenusSymbol<Tint> const &g) {
+  for (auto const &ent : g.entries) {
+    if (ent.ell != 2) {
+      continue;
+    }
+    int e = ent.sym.qdyadic ? ent.sym.qdyadic->sq.e : 1;
+    for (int u : ent.sym.norms) {
+      if (u < e) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/*
   Whether two genus symbols of quadratic lattices over the same order (or
   over Z) are those of one genus: the same rank and primes, and at each
   prime equal symbols, or equivalent ones at a dyadic prime of K

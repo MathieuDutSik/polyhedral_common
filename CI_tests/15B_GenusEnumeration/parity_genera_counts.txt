@@ -1,0 +1,36 @@
+# The numbers of even genera (norm in 2 O_K) and of odd genera of positive
+# definite integral quadratic lattices over K = Q(theta), for parity_case of
+# RunQuadraticEnumeration.sh (GENUS_GenusSymbols count and countodd over
+# K): a line NAME c_0,...,c_d m nmin nmax PARITY N_nmin ... N_nmax, the
+# counts of the determinants n O_K, n from nmin to nmax.
+# The even counts are those of quadratic_genera of Hecke.jl (a cross-check;
+# the genera filtered by the norms of their dyadic local genera,
+# Hecke_bug_checks/even_genera_counts.jl). So are the odd ones, except in
+# rank 3 over Q(sqrt 5) (n = 3, 5) and Q(sqrt 17) (n = 1, 3, 5) and in rank
+# 4 over Q(sqrt 17) (n = 4), where 2 is unramified and Hecke.jl misses the
+# dyadic blocks of odd rank and Hasse invariant -1 of weight e; our
+# representatives of those genera are built and checked (list build).
+s5 -1,-1,1 2 1 6 even 0 0 1 1 0 0
+s5 -1,-1,1 2 1 6 odd 1 1 1 2 3 2
+s5 -1,-1,1 3 1 6 even 0 1 0 1 0 1
+s5 -1,-1,1 3 1 6 odd 1 1 2 6 4 2
+s5 -1,-1,1 4 1 6 even 1 0 0 2 3 0
+s5 -1,-1,1 4 1 6 odd 1 1 2 6 4 2
+s2 -2,0,1 2 1 6 even 0 1 1 2 0 2
+s2 -2,0,1 2 1 6 odd 2 2 3 3 4 4
+s2 -2,0,1 3 1 6 even 0 1 0 3 0 1
+s2 -2,0,1 3 1 6 odd 2 6 3 16 3 11
+s2 -2,0,1 4 1 6 even 1 2 0 7 1 2
+s2 -2,0,1 4 1 6 odd 4 11 6 33 6 20
+s3 -3,0,1 2 1 6 even 1 1 2 4 1 3
+s3 -3,0,1 2 1 6 odd 3 5 8 8 5 15
+s3 -3,0,1 3 1 6 even 0 2 0 6 0 6
+s3 -3,0,1 3 1 6 odd 4 12 14 32 6 46
+s3 -3,0,1 4 1 6 even 1 2 3 8 1 7
+s3 -3,0,1 4 1 6 odd 5 18 18 56 8 69
+s17 -4,-1,1 2 1 6 even 0 0 1 2 0 0
+s17 -4,-1,1 2 1 6 odd 2 2 3 6 4 4
+s17 -4,-1,1 3 1 6 even 0 1 0 2 0 1
+s17 -4,-1,1 3 1 6 odd 2 4 4 32 4 8
+s17 -4,-1,1 4 1 6 even 1 0 0 5 1 0
+s17 -4,-1,1 4 1 6 odd 4 2 4 47 8 4
