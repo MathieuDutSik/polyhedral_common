@@ -9,6 +9,7 @@
 #include "ResidueModInteger.h"
 #include "ScalarFiniteField.h"
 #include "ScalarPolynomialModQ.h"
+#include <any>
 #include <functional>
 #include <optional>
 #include <sstream>
@@ -134,6 +135,10 @@ template <typename Tint> struct PrimeIdeal {
   mutable std::vector<MyMatrix<Tint>> powers_hnf;
   // the uniformizer, computed on demand by PrimeIdealUniformizer
   mutable std::optional<MyVector<Tint>> uniformizer;
+  // at a dyadic prime of a totally real field, the local data that depend
+  // on the order and the prime only (QuadDyadicPrimeData of
+  // HermitianGenusSymbol.h), computed on demand
+  mutable std::any quad_dyadic;
   uint64_t q() const { return F.q; }
 };
 

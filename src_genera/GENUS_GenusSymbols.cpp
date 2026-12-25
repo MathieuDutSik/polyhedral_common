@@ -9,6 +9,7 @@
 #include "NumberFieldOrder_parsing.h"
 #include "QuadraticLocalGenera.h"
 #include "QuadraticGenera.h"
+#include "QuadraticGenusSeed.h"
 #include "OrderLatticeNeighbor.h"
 #include <algorithm>
 #include <chrono>
@@ -43,7 +44,8 @@
         the genera of the quadratic lattices over a totally real field
         given by the description files D_i (as for
         GENUS_HermitianGenusOfLattice, the identity involution): the
-        symbol of each (GenusSymbolOfOrderLattice) on stderr, and on
+        symbol of each (over K QuadGenusSymbolOfOrderLattice, with the
+        test primes; over Z GenusSymbolOfOrderLattice) on stderr, and on
         stdout the line "genus g_1 ... g_k", g_i the index of the first
         D_j in the genus of D_i (QuadOrderGenusSymbolEquivalent, the
         dyadic symbols compared by O'Meara 93:28). Over Z (NumberField 1 0
@@ -69,7 +71,18 @@
         increasing real root of the polynomial (default 0, positive
         definite). The scales are at least 0 (integral lattices)
         (QuadraticGenera.h): a line "N genera", then the N genus symbols,
-        with the local symbols at the primes over 2 and at those of det.
+        with the local symbols at the primes over 2 and at those of det,
+        and the unimodular ones at the test primes: when Cl / <S> has
+        2-rank r > 0 (S the primes over 2 and of det), the symbols at S
+        give 2^r genera each, told apart by the determinant classes at r
+        primes (QuadGeneraTestPrimes). The same_genus mode uses these
+        symbols over K.
+    GENUS_GenusSymbols genera_reps c_0,...,c_d m det [n_1,...,n_d]
+        the same, and a lattice of each genus (QuadraticGenusSeed.h): after
+        its symbol, the diagonal of its space and its basis (the rows in
+        the realified coordinates of K^m), and its symbol computed again
+        must be that of the genus, a line "FAIL i" otherwise (the exit
+        status is then 2); then "N representatives checked".
  */
 
 void PrintUsage() {
@@ -79,7 +92,8 @@ void PrintUsage() {
   std::cerr << "GENUS_GenusSymbols same_genus D_1 ... D_k\n";
   std::cerr << "GENUS_GenusSymbols local_genera c_0,...,c_d p m dv max_scale "
                "[D_1 ... D_k]\n";
-  std::cerr << "GENUS_GenusSymbols genera c_0,...,c_d m det [n_1,...,n_d]\n";
+  std::cerr << "GENUS_GenusSymbols genera|genera_reps c_0,...,c_d m det "
+               "[n_1,...,n_d]\n";
   std::cerr << "  with optionally arithmetic=NAME anywhere on the command "
                "line\n";
   std::cerr << "  arithmetic (default "
@@ -178,7 +192,16 @@ QuadFileSymbol<Tint> QuadSymbolOfFile(std::string const &file) {
   }
   MyMatrix<T> A = read_herm_lattice_basis<T, Tint>(tr, ord, ring);
   OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, A);
-  QuadFileSymbol<Tint> res{ord.field.Phi, GenusSymbolOfOrderLattice(L, false), {}};
+  // over Z the symbol of the general code, to compare it with the
+  // Conway-Sloane one; over K the complete one (with the test primes)
+  OrderGenusSymbol<Tint> sym;
+  if (ord.deg == 1) {
+    sym = GenusSymbolOfOrderLattice(L, false);
+  } else {
+    std::map<std::vector<std::pair<Tint, size_t>>, QuadGeneraGlobalData<T, Tint>> gd_cache;
+    sym = QuadGenusSymbolOfOrderLattice(L, gd_cache, std::cerr);
+  }
+  QuadFileSymbol<Tint> res{ord.field.Phi, sym, {}};
   if (ord.deg == 1) {
     res.sym_cs = GenusSymbolOfOrderLattice(L, true);
   }
@@ -326,10 +349,12 @@ bool ProcessLocalGenera(std::string const &str_poly, std::string const &str_p,
   return all_listed;
 }
 
+// Returns false when a representative is not in its genus.
 template <typename T, typename Tint>
-void ProcessGenera(std::string const &str_poly, int m, std::string const &str_det,
-                   std::string const &str_neg) {
-  std::string const name = "GENUS_GenusSymbols genera";
+bool ProcessGenera(std::string const &str_poly, int m, std::string const &str_det,
+                   std::string const &str_neg, bool reps) {
+  std::string const name = reps ? "GENUS_GenusSymbols genera_reps"
+                                : "GENUS_GenusSymbols genera";
   std::vector<std::string> l_poly = STRING_Split(str_poly, ",");
   NumberFieldOrder<T, Tint> ord =
       TotallyRealOrderOfPolynomial<T, Tint>(l_poly, name);
@@ -338,7 +363,7 @@ void ProcessGenera(std::string const &str_poly, int m, std::string const &str_de
     throw TerminalException{1};
   }
   // the valuations of det at its primes
-  std::vector<std::tuple<Tint, size_t, int>> l_dv;
+  std::map<std::pair<Tint, size_t>, int> dv_of;
   if (str_det.find('(') == std::string::npos) {
     Tint n_det = ParseScalar<Tint>(str_det);
     if (n_det < 1) {
@@ -348,7 +373,7 @@ void ProcessGenera(std::string const &str_poly, int m, std::string const &str_de
     for (auto const &[ell, a] : FactorsIntMap(n_det)) {
       std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, ell);
       for (size_t k = 0; k < l_prime.size(); k++) {
-        l_dv.push_back({ell, k, static_cast<int>(a) * l_prime[k].e});
+        dv_of[{ell, k}] = static_cast<int>(a) * l_prime[k].e;
       }
     }
   } else {
@@ -374,7 +399,7 @@ void ProcessGenera(std::string const &str_poly, int m, std::string const &str_de
         std::cerr << name << ": the determinant is not integral\n";
         throw TerminalException{1};
       }
-      l_dv.push_back({key.first, key.second, v});
+      dv_of[key] = v;
     }
   }
   std::vector<int> negatives(ord.deg, 0);
@@ -393,12 +418,43 @@ void ProcessGenera(std::string const &str_poly, int m, std::string const &str_de
       }
     }
   }
-  std::vector<OrderGenusSymbol<Tint>> l_genus =
-      QuadraticGenera<T, Tint>(ord, m, l_dv, negatives, std::cerr);
+  QuadGeneraGlobalData<T, Tint> gd = QuadGeneraSetup<T, Tint>(ord, dv_of, std::cerr);
+  std::cerr << name << ": the kernel of G_S -> V has dimension "
+            << gd.ker.size() << "\n";
+  std::vector<QuadGenus<Tint>> l_genus =
+      QuadraticGenera<T, Tint>(gd, m, negatives, std::cerr);
   std::cout << l_genus.size() << " genera\n";
-  for (auto const &G : l_genus) {
-    std::cout << OrderGenusSymbolString(G) << "\n";
+  bool all_ok = true;
+  std::map<std::vector<std::pair<Tint, size_t>>, QuadGeneraGlobalData<T, Tint>> gd_cache;
+  for (size_t i = 0; i < l_genus.size(); i++) {
+    QuadGenus<Tint> const &G = l_genus[i];
+    std::cout << OrderGenusSymbolString(G.sym) << "\n";
+    if (!reps) {
+      continue;
+    }
+    HermSeed<T, Tint> seed = QuadSeedOfGenus<T, Tint>(gd, G, negatives, std::cerr);
+    OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, seed.ring, seed.basis);
+    std::cout << "  space:";
+    for (int a = 0; a < m; a++) {
+      std::cout << " [";
+      for (int k = 0; k < ord.deg; k++) {
+        std::cout << (k > 0 ? "," : "") << seed.h[k](a, a);
+      }
+      std::cout << "]";
+    }
+    std::cout << "\n  basis: ";
+    WriteMatrixGAP(std::cout, seed.basis);
+    std::cout << "\n";
+    OrderGenusSymbol<Tint> sym = QuadGenusSymbolOfOrderLattice(L, gd_cache, std::cerr);
+    if (!QuadOrderGenusSymbolEquivalent(sym, G.sym)) {
+      std::cout << "FAIL " << (i + 1) << " " << OrderGenusSymbolString(sym) << "\n";
+      all_ok = false;
+    }
   }
+  if (reps) {
+    std::cout << l_genus.size() << " representatives checked\n";
+  }
+  return all_ok;
 }
 
 // Returns false when the arguments match no mode.
@@ -418,9 +474,12 @@ bool process(int argc, char *argv[], int &exit_status) {
     }
     return true;
   }
-  if (mode == "genera" && (argc == 5 || argc == 6)) {
-    ProcessGenera<T, Tint>(argv[2], std::stoi(argv[3]), argv[4],
-                           argc == 6 ? std::string(argv[5]) : std::string());
+  if ((mode == "genera" || mode == "genera_reps") && (argc == 5 || argc == 6)) {
+    if (!ProcessGenera<T, Tint>(argv[2], std::stoi(argv[3]), argv[4],
+                                argc == 6 ? std::string(argv[5]) : std::string(),
+                                mode == "genera_reps")) {
+      exit_status = 2;
+    }
     return true;
   }
   if (mode == "same_genus") {

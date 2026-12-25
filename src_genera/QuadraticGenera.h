@@ -10,7 +10,6 @@
 #include <map>
 #include <optional>
 #include <string>
-#include <tuple>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -62,10 +61,27 @@
   the roots of the polynomial of theta in increasing order, refined until a
   bound on the derivative certifies the sign.
 
+  The local genera at S do not always determine the genus: d is fixed by
+  them only modulo the kernel of G_S -> V, the z of even valuations that
+  are squares at S and positive at the real places. The K(sqrt z) are the
+  quadratic extensions unramified everywhere and split at S and at the real
+  places, so the kernel is dual to Cl / <S> modulo 2, of dimension r the
+  2-rank of Cl / <S>; z changes the determinant class of the lattices at
+  the primes outside S, where they are unimodular. So each choice of local
+  genera at S gives 2^r genera, and the symbol of a genus also lists the
+  unimodular symbols (0, m, +-1) at r test primes outside S where the
+  kernel is seen (QuadGeneraTestPrimes). The kernel is found by the same
+  search (QuadGeneraComputeW), with no class group: the products z of image
+  zero that a quadratic character at some prime proves not to be squares
+  give a lower bound, and the parity relations of the y, with a column for
+  every prime outside S of norm at most the Minkowski bound (they generate
+  Cl), an upper bound; they meet at r.
+
   Hecke.jl lists the determinants d instead (with the class group and the
   units: _possible_determinants) and returns a genus once per d, and none in
   rank one (_check_global_quadratic_genus asks for a P of Hasse invariant
-  -1 there).
+  -1 there). Its == of genera compares the local genera at S only, so it
+  does not tell apart the 2^r genera of one choice.
 
   References:
   - O. T. O'Meara, Introduction to Quadratic Forms, Grundlehren 117,
@@ -75,6 +91,9 @@
   - J. Neukirch, A. Schmidt and K. Wingberg, Cohomology of Number Fields,
     2nd ed., Grundlehren 323, Springer, 2008. (Theorem 8.6.7, the
     Poitou-Tate exact sequence)
+  - J. Neukirch, Algebraic Number Theory, Grundlehren 322, Springer, 1999.
+    (Chapter I, Section 6, the Minkowski bound; Chapter VI, the Hilbert
+    class field, of group Cl)
   - C. Fieker, W. Hart, T. Hofmann and F. Johansson, Nemo/Hecke: computer
     algebra and number theory packages for the Julia programming language,
     ISSAC 2017, 157-164. (QuadForm/Quad/Genus.jl: quadratic_genera,
@@ -116,21 +135,32 @@ struct F2Vector {
   A basis in echelon form of a subspace of F_2^N, each row with its own
   highest bit (its pivot), the rows by decreasing pivot. With the
   coordinates below dim_low and the others above, the rows of pivot below
-  dim_low span the vectors of the subspace that vanish above it.
+  dim_low span the vectors of the subspace that vanish above it. Each row
+  carries a combination (combs): when the vectors inserted are the images
+  of elements y_i, given with the combination {i}, the combination of a row
+  is a set of the y_i whose product has that row as image.
  */
 struct F2Echelon {
   std::vector<F2Vector> rows;
+  std::vector<F2Vector> combs;
   std::vector<size_t> pivots;
-  void reduce(F2Vector &x) const {
+  // reduces x, and adds to c the combinations of the rows used
+  void reduce(F2Vector &x, F2Vector *c = nullptr) const {
     for (size_t k = 0; k < rows.size(); k++) {
       if (x.get(pivots[k])) {
         x.add(rows[k]);
+        if (c) {
+          c->add(combs[k]);
+        }
       }
     }
   }
-  // inserts x, returns whether the dimension grew
-  bool insert(F2Vector x) {
-    reduce(x);
+  /*
+    Inserts x of combination c, returns whether the dimension grew. When it
+    does not, c is the combination of a product of image zero.
+   */
+  bool insert(F2Vector x, F2Vector &c) {
+    reduce(x, &c);
     std::optional<size_t> h = x.highest();
     if (!h) {
       return false;
@@ -139,9 +169,15 @@ struct F2Echelon {
     while (pos < pivots.size() && pivots[pos] > *h) {
       pos++;
     }
-    rows.insert(rows.begin() + static_cast<std::ptrdiff_t>(pos), std::move(x));
-    pivots.insert(pivots.begin() + static_cast<std::ptrdiff_t>(pos), *h);
+    std::ptrdiff_t off = static_cast<std::ptrdiff_t>(pos);
+    rows.insert(rows.begin() + off, std::move(x));
+    combs.insert(combs.begin() + off, c);
+    pivots.insert(pivots.begin() + off, *h);
     return true;
+  }
+  bool insert(F2Vector x) {
+    F2Vector c;
+    return insert(std::move(x), c);
   }
   size_t dim_below(size_t dim_low) const {
     size_t n = 0;
@@ -237,10 +273,10 @@ struct QuadGeneraLocalClass {
 
 template <typename T, typename Tint>
 QuadGeneraLocalClass
-QuadGeneraClassOfLocal(QuadGeneraPlace<T, Tint> &pl,
-                       QuadLocalGenus<T> const &g) {
+QuadGeneraClassOfSymbol(QuadGeneraPlace<T, Tint> const &pl,
+                        LocalSymbol const &sym) {
   if (pl.dyadic) {
-    QuadDyadicData const &q = *g.sym.qdyadic;
+    QuadDyadicData const &q = *sym.qdyadic;
     uint64_t det = 0;
     int hasse = 1;
     for (size_t i = 0; i < q.det_cls.size(); i++) {
@@ -250,24 +286,10 @@ QuadGeneraClassOfLocal(QuadGeneraPlace<T, Tint> &pl,
       }
       det ^= q.det_cls[i];
     }
-#ifdef SANITY_CHECK_QUADRATIC_GENERA
-    PrimeIdealLocal<T> &P = pl.dyadic->P;
-    std::vector<ElemE<T>> D = DiagonalizeK(g.gram, P.K);
-    ElemE<T> dd = EOne(P.K);
-    for (auto const &x : D) {
-      dd = EMul(dd, x, P.K);
-    }
-    if (HasseInvariantDyadic(D, P, P.F) != hasse ||
-        DyadicSquareClassOf(dd, pl.dyadic->C, P) != det) {
-      std::cerr << "QGEN: the Hasse invariant or the determinant of a dyadic "
-                   "local genus differs from that of its Gram matrix\n";
-      throw TerminalException{1};
-    }
-#endif
     return {det, hasse};
   }
   std::vector<uint64_t> entries;
-  for (auto const &b : g.sym.blocks) {
+  for (auto const &b : sym.blocks) {
     uint64_t v = static_cast<uint64_t>(b.scale % 2);
     for (int i = 0; i < b.rank; i++) {
       uint64_t c = (i == 0 && b.det == -1) ? 1 : 0;
@@ -285,10 +307,40 @@ QuadGeneraClassOfLocal(QuadGeneraPlace<T, Tint> &pl,
   return {det, hasse};
 }
 
+template <typename T, typename Tint>
+QuadGeneraLocalClass
+QuadGeneraClassOfLocal(QuadGeneraPlace<T, Tint> &pl,
+                       QuadLocalGenus<T> const &g) {
+  QuadGeneraLocalClass c = QuadGeneraClassOfSymbol(pl, g.sym);
+#ifdef SANITY_CHECK_QUADRATIC_GENERA
+  if (pl.dyadic) {
+    PrimeIdealLocal<T> &P = pl.dyadic->P;
+    std::vector<ElemE<T>> D = DiagonalizeK(g.gram, P.K);
+    ElemE<T> dd = EOne(P.K);
+    for (auto const &x : D) {
+      dd = EMul(dd, x, P.K);
+    }
+    if (HasseInvariantDyadic(D, P, P.F) != c.hasse ||
+        DyadicSquareClassOf(dd, pl.dyadic->C, P) != c.det) {
+      std::cerr << "QGEN: the Hasse invariant or the determinant of a dyadic "
+                   "local genus differs from that of its Gram matrix\n";
+      throw TerminalException{1};
+    }
+  }
+#endif
+  return c;
+}
+
 /*
-  The data of S and V: the places of S, the signs at the real places, and
-  W, the image of G_S in V (the rows of the echelon form of pivot below
-  dim_V).
+  The data of S and V: the places of S, the signs at the real places, W
+  the image of G_S in V (the rows of the echelon form of pivot below
+  dim_V), and the kernel of G_S -> V:
+  * l_y the elements met, a product being a combination (F2Vector) of
+    them;
+  * ker a basis of the kernel, as combinations;
+  * chi_primes the odd primes outside S at which the quadratic characters
+    of the unit parts certify the kernel elements (chi_y: those of the y);
+  * test_primes the canonical primes of the symbol (QuadGeneraTestPrimes).
  */
 template <typename T, typename Tint> struct QuadGeneraGlobalData {
   NumberFieldOrder<T, Tint> const *ord;
@@ -298,6 +350,11 @@ template <typename T, typename Tint> struct QuadGeneraGlobalData {
   size_t real_offset;
   size_t dim_V;
   F2Echelon W;
+  std::vector<MyVector<Tint>> l_y;
+  std::vector<F2Vector> ker;
+  std::vector<std::pair<Tint, size_t>> chi_primes;
+  std::vector<F2Vector> chi_y;
+  std::vector<std::pair<Tint, size_t>> test_primes;
   std::vector<PrimeIdeal<Tint>> const &above(Tint const &ell) {
     auto iter = primes_above.find(ell);
     if (iter == primes_above.end()) {
@@ -305,7 +362,46 @@ template <typename T, typename Tint> struct QuadGeneraGlobalData {
     }
     return iter->second;
   }
+  bool in_S(Tint const &ell, size_t k) const {
+    for (auto const &pl : places) {
+      if (pl.ell == ell && pl.i_P == k) {
+        return true;
+      }
+    }
+    return false;
+  }
 };
+
+// The square class of the nonzero y of O_K (coordinates on e) at the
+// prime of the place pl (of S, or an odd prime outside S).
+template <typename T, typename Tint>
+uint64_t QuadGeneraPlaceBits(QuadGeneraGlobalData<T, Tint> &gd,
+                             QuadGeneraPlace<T, Tint> &pl,
+                             MyVector<T> const &y_T) {
+  NumberFieldOrder<T, Tint> const &ord = *gd.ord;
+  if (pl.dyadic) {
+    QuadDyadicLocalData<T> &D = *pl.dyadic;
+    MyVector<T> a = D.e_to_local.transpose() * y_T;
+    ElemE<T> x(ord.deg, T(0));
+    for (int k = 0; k < ord.deg; k++) {
+      x[k] = a(k);
+    }
+    return DyadicSquareClassOf(x, D.C, D.P);
+  }
+  std::vector<PrimeIdeal<Tint>> const &l_prime = gd.above(pl.ell);
+  int v = PrimeIdealVal(ord, l_prime[pl.i_P], y_T);
+  int cls = HermLocalNormClass(ord, l_prime, pl.i_P, y_T);
+  return static_cast<uint64_t>(v % 2 != 0) |
+         (static_cast<uint64_t>(cls == -1) << 1);
+}
+
+// The Hilbert symbol at the prime of pl of two square classes.
+template <typename T, typename Tint>
+int QuadGeneraPlaceHilbert(QuadGeneraPlace<T, Tint> const &pl, uint64_t a,
+                           uint64_t b) {
+  return pl.dyadic ? DyadicHilbert(pl.dyadic->C.data, a, b)
+                   : QuadGeneraOddHilbert(pl.hilbert_pi_pi, a, b);
+}
 
 // The image in V of the nonzero y of O_K (coordinates on e).
 template <typename T, typename Tint>
@@ -315,22 +411,7 @@ F2Vector QuadGeneraImage(QuadGeneraGlobalData<T, Tint> &gd,
   MyVector<T> y_T = UniversalVectorConversion<T, Tint>(y);
   F2Vector res;
   for (auto &pl : gd.places) {
-    uint64_t bits;
-    if (pl.dyadic) {
-      QuadDyadicLocalData<T> &D = *pl.dyadic;
-      MyVector<T> a = D.e_to_local.transpose() * y_T;
-      ElemE<T> x(ord.deg, T(0));
-      for (int k = 0; k < ord.deg; k++) {
-        x[k] = a(k);
-      }
-      bits = DyadicSquareClassOf(x, D.C, D.P);
-    } else {
-      std::vector<PrimeIdeal<Tint>> const &l_prime = gd.above(pl.ell);
-      int v = PrimeIdealVal(ord, l_prime[pl.i_P], y_T);
-      int cls = HermLocalNormClass(ord, l_prime, pl.i_P, y_T);
-      bits = static_cast<uint64_t>(v % 2 != 0) |
-             (static_cast<uint64_t>(cls == -1) << 1);
-    }
+    uint64_t bits = QuadGeneraPlaceBits(gd, pl, y_T);
     for (size_t b = 0; b < pl.dim; b++) {
       if ((bits >> b) & 1) {
         res.flip(pl.offset + b);
@@ -362,11 +443,7 @@ int QuadGeneraPairing(QuadGeneraGlobalData<T, Tint> const &gd,
   int res = 1;
   for (auto const &pl : gd.places) {
     uint64_t a = slot(x, pl.offset, pl.dim), b = slot(y, pl.offset, pl.dim);
-    if (pl.dyadic) {
-      res *= DyadicHilbert(pl.dyadic->C.data, a, b);
-    } else {
-      res *= QuadGeneraOddHilbert(pl.hilbert_pi_pi, a, b);
-    }
+    res *= QuadGeneraPlaceHilbert(pl, a, b);
   }
   for (size_t i = 0; i < gd.signs.n_real(); i++) {
     if (x.get(gd.real_offset + i) && y.get(gd.real_offset + i)) {
@@ -376,12 +453,59 @@ int QuadGeneraPairing(QuadGeneraGlobalData<T, Tint> const &gd,
   return res;
 }
 
+// Whether the unit part of y (on e) is a non-square at the odd prime
+// (ell, k): the quadratic character, multiplicative in y.
+template <typename T, typename Tint>
+bool QuadGeneraChi(QuadGeneraGlobalData<T, Tint> &gd, Tint const &ell,
+                   size_t k, MyVector<Tint> const &y) {
+  return HermLocalNormClass(*gd.ord, gd.above(ell), k,
+                            UniversalVectorConversion<T, Tint>(y)) == -1;
+}
+
+// The odd primes outside S by increasing rational prime, from the prime
+// after (ell, k) (from the first one for ell = 0).
+template <typename T, typename Tint>
+std::pair<Tint, size_t> QuadGeneraNextPrime(QuadGeneraGlobalData<T, Tint> &gd,
+                                            Tint ell, size_t k) {
+  if (ell == 0) {
+    ell = 3;
+    k = 0;
+  } else {
+    k++;
+  }
+  while (true) {
+    if (IsPrime(ell)) {
+      std::vector<PrimeIdeal<Tint>> const &l_prime = gd.above(ell);
+      for (; k < l_prime.size(); k++) {
+        if (!gd.in_S(ell, k)) {
+          return {ell, k};
+        }
+      }
+    }
+    ell += 2;
+    k = 0;
+  }
+}
+
 /*
-  W, from the short vectors y of the trace form by increasing bound: the
-  vector of y is its image in V, then at dim_V + j the parity of v_Q(y) for
-  the j-th prime Q outside S met. A y whose norm has a prime factor above
-  2^31 is skipped (its primes would need a residue field of that size; the
-  other relations are enough).
+  The search for W and the kernel, from the short vectors y of the trace
+  form by increasing bound: the vector of y is its image in V, then at dim_V
+  + j the parity of v_Q(y) for the j-th prime Q outside S. A y whose norm
+  has a prime factor above 2^31 is skipped (its primes would need a residue
+  field of that size; the other relations are enough).
+
+  A y whose vector is in the span of the others gives a product z of image
+  zero and of even valuations: z is in the kernel or a square. It is kept
+  when its characters at the chi_primes are independent of those of the
+  kernel elements already kept, which proves that z times any product of
+  them is not a square; otherwise chi primes are added, up to max_chi_try.
+  The kernel is the dual of Cl / <S> modulo 2 (Kummer theory: the K(sqrt
+  z) are the quadratic extensions unramified everywhere and split at S and
+  at the real places), so its dimension is at most the number of the
+  columns of parities minus the rank of the parities of the y, once the
+  columns contain the primes outside S of norm at most the Minkowski bound,
+  which generate the class group. The search stops when W has dimension
+  dim_V / 2 and the kernel found reaches that bound.
  */
 template <typename T, typename Tint>
 void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd,
@@ -389,14 +513,75 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd,
   NumberFieldOrder<T, Tint> const &ord = *gd.ord;
   size_t target = gd.dim_V / 2;
   std::map<std::pair<Tint, size_t>, size_t> col_of;
-  std::map<std::pair<Tint, size_t>, bool> in_S;
-  for (auto const &pl : gd.places) {
-    in_S[{pl.ell, pl.i_P}] = true;
+  // the columns of the primes of norm at most the Minkowski bound B:
+  // N(Q)^2 n^(2n) <= (n!)^2 |disc|
+  {
+    int n = ord.deg;
+    Tint disc = T_abs(DeterminantMat(ord.trace_norm_form()));
+    Tint nf(1), nn(1);
+    for (int i = 1; i <= n; i++) {
+      nf *= i;
+      nn *= n;
+    }
+    Tint rhs = nf * nf * disc;
+    for (Tint ell(3); ell * ell * nn * nn <= rhs; ell += 2) {
+      if (!IsPrime(ell)) {
+        continue;
+      }
+      std::vector<PrimeIdeal<Tint>> const &l_prime = gd.above(ell);
+      for (size_t k = 0; k < l_prime.size(); k++) {
+        Tint q(1);
+        for (int i = 0; i < l_prime[k].f; i++) {
+          q *= ell;
+        }
+        if (q * q * nn * nn <= rhs && !gd.in_S(ell, k)) {
+          col_of.emplace(std::make_pair(ell, k), col_of.size());
+        }
+      }
+    }
   }
   Tint limit(1);
   for (int i = 0; i < 31; i++) {
     limit *= 2;
   }
+  auto chi_of = [&](F2Vector const &c) -> F2Vector {
+    F2Vector res;
+    for (size_t i = 0; i < gd.l_y.size(); i++) {
+      if (c.get(i)) {
+        res.add(gd.chi_y[i]);
+      }
+    }
+    return res;
+  };
+  auto add_chi_prime = [&]() -> void {
+    std::pair<Tint, size_t> last =
+        gd.chi_primes.empty() ? std::make_pair(Tint(0), size_t(0))
+                              : gd.chi_primes.back();
+    std::pair<Tint, size_t> Q = QuadGeneraNextPrime(gd, last.first, last.second);
+    size_t j = gd.chi_primes.size();
+    gd.chi_primes.push_back(Q);
+    for (size_t i = 0; i < gd.l_y.size(); i++) {
+      if (QuadGeneraChi(gd, Q.first, Q.second, gd.l_y[i])) {
+        gd.chi_y[i].flip(j);
+      }
+    }
+  };
+  size_t const max_chi_try = 16;
+  auto try_kernel = [&](F2Vector const &c) -> void {
+    for (size_t attempt = 0; attempt <= max_chi_try; attempt++) {
+      F2Echelon E;
+      for (auto const &z : gd.ker) {
+        E.insert(chi_of(z));
+      }
+      if (E.insert(chi_of(c))) {
+        gd.ker.push_back(c);
+        return;
+      }
+      if (attempt < max_chi_try) {
+        add_chi_prime();
+      }
+    }
+  };
   [[maybe_unused]] size_t n_elt = 0;
   auto process = [&](MyVector<Tint> const &y) -> void {
     n_elt++;
@@ -409,7 +594,7 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd,
         }
         std::vector<PrimeIdeal<Tint>> const &l_prime = gd.above(ell);
         for (size_t k = 0; k < l_prime.size(); k++) {
-          if (in_S.count({ell, k}) > 0) {
+          if (gd.in_S(ell, k)) {
             continue;
           }
           int v = PrimeIdealVal(ord, l_prime[k], UniversalVectorConversion<T, Tint>(y));
@@ -423,7 +608,36 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd,
         }
       }
     }
-    gd.W.insert(std::move(x));
+    size_t i = gd.l_y.size();
+    gd.l_y.push_back(y);
+    F2Vector cy;
+    for (size_t j = 0; j < gd.chi_primes.size(); j++) {
+      auto const &[ell, k] = gd.chi_primes[j];
+      if (QuadGeneraChi(gd, ell, k, y)) {
+        cy.flip(j);
+      }
+    }
+    gd.chi_y.push_back(cy);
+    F2Vector c;
+    c.flip(i);
+    if (!gd.W.insert(std::move(x), c)) {
+      try_kernel(c);
+    }
+  };
+  // the bound on the dimension of the kernel
+  auto upper = [&]() -> size_t {
+    size_t n_par = gd.W.rows.size() - gd.W.dim_below(gd.dim_V);
+    return col_of.size() - n_par;
+  };
+  auto done = [&]() -> bool {
+#ifdef SANITY_CHECK_QUADRATIC_GENERA
+    if (gd.ker.size() > upper()) {
+      std::cerr << "QGEN: more kernel elements than the bound from the "
+                   "relations\n";
+      throw TerminalException{1};
+    }
+#endif
+    return gd.W.dim_below(gd.dim_V) == target && gd.ker.size() == upper();
   };
   MyVector<Tint> minus_one = ZeroVector<Tint>(ord.deg);
   minus_one(0) = -1;
@@ -432,12 +646,12 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd,
   T prev(0);
   T bound = T(4 * ord.deg);
   size_t n_round = 0;
-  while (gd.W.dim_below(gd.dim_V) < target) {
+  while (!done()) {
     auto f_ins = [&](MyVector<Tint> const &y, T const &norm) -> bool {
       if (norm > prev) {
         process(y);
       }
-      return gd.W.dim_below(gd.dim_V) < target;
+      return !done();
     };
     computeLevel_GramMat_f<T, Tint>(Q, bound, f_ins, os);
     prev = bound;
@@ -445,16 +659,16 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd,
     n_round++;
 #ifdef SANITY_CHECK_QUADRATIC_GENERA
     if (n_round > 40) {
-      std::cerr << "QGEN: W not found after " << n_round
+      std::cerr << "QGEN: W and the kernel not found after " << n_round
                 << " rounds of the search\n";
       throw TerminalException{1};
     }
 #endif
   }
 #ifdef DEBUG_QUADRATIC_GENERA
-  os << "QGEN: dim V=" << gd.dim_V << ", W found from " << n_elt
-     << " elements, " << col_of.size() << " primes outside S, " << n_round
-     << " rounds\n";
+  os << "QGEN: dim V=" << gd.dim_V << ", W and a kernel of dimension "
+     << gd.ker.size() << " found from " << n_elt << " elements, "
+     << col_of.size() << " primes outside S, " << n_round << " rounds\n";
 #endif
 #ifdef SANITY_CHECK_QUADRATIC_GENERA
   // W is isotropic
@@ -476,23 +690,53 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd,
 }
 
 /*
-  The genera: l_dv the valuations of the determinant at the primes P of S
-  other than the dyadic ones (ell, the index of P above ell, the
-  valuation), negatives the n_i by real place. The symbols list the local
-  genera at the primes over 2 and at the primes of the determinant, named
-  as by GenusSymbolOfOrderLattice (HermK0PrimesAbove).
+  The test primes: the odd primes Q outside S by increasing rational prime
+  (and index above it), each kept when the characters at Q of the kernel
+  elements are independent of those at the primes kept before, until there
+  are dim ker of them. The choice depends on the kernel only (not on its
+  basis), so it is canonical for K and S. A genus is then given by its local
+  genera at S and the determinant classes at the test primes (where the
+  lattices are unimodular), which fix d modulo the squares.
  */
 template <typename T, typename Tint>
-std::vector<OrderGenusSymbol<Tint>>
-QuadraticGenera(NumberFieldOrder<T, Tint> const &ord, int m,
-                std::vector<std::tuple<Tint, size_t, int>> const &l_dv,
-                std::vector<int> const &negatives, std::ostream &os) {
-  QuadGeneraGlobalData<T, Tint> gd{&ord, {}, {}, RealPlaceSigns<T>(ord.field), 0, 0, {}};
+void QuadGeneraTestPrimes(QuadGeneraGlobalData<T, Tint> &gd) {
+  size_t r = gd.ker.size();
+  F2Echelon E;
+  std::pair<Tint, size_t> Q{Tint(0), 0};
+  while (gd.test_primes.size() < r) {
+    Q = QuadGeneraNextPrime(gd, Q.first, Q.second);
+    F2Vector v;
+    for (size_t j = 0; j < r; j++) {
+      bool chi = false;
+      for (size_t i = 0; i < gd.l_y.size(); i++) {
+        if (gd.ker[j].get(i) && QuadGeneraChi(gd, Q.first, Q.second, gd.l_y[i])) {
+          chi = !chi;
+        }
+      }
+      if (chi) {
+        v.flip(j);
+      }
+    }
+    if (E.insert(v)) {
+      gd.test_primes.push_back(Q);
+    }
+  }
+}
+
+/*
+  The data of K and S: S the primes over 2 and those of dv_of with a
+  positive valuation ((ell, index of P above ell) -> v_P(det)), the
+  places, W, the kernel and the test primes.
+ */
+template <typename T, typename Tint>
+QuadGeneraGlobalData<T, Tint>
+QuadGeneraSetup(NumberFieldOrder<T, Tint> const &ord,
+                std::map<std::pair<Tint, size_t>, int> const &dv_of,
+                std::ostream &os) {
+  QuadGeneraGlobalData<T, Tint> gd{&ord, {}, {}, RealPlaceSigns<T>(ord.field), 0, 0, {}, {}, {}, {}, {}, {}};
 #ifdef SANITY_CHECK_QUADRATIC_GENERA
-  if (static_cast<int>(gd.signs.n_real()) != ord.deg ||
-      negatives.size() != gd.signs.n_real()) {
-    std::cerr << "QGEN: the field is not totally real or the signatures do "
-                 "not match its real places\n";
+  if (static_cast<int>(gd.signs.n_real()) != ord.deg) {
+    std::cerr << "QGEN: the field is not totally real\n";
     throw TerminalException{1};
   }
 #endif
@@ -502,10 +746,6 @@ QuadraticGenera(NumberFieldOrder<T, Tint> const &ord, int m,
   h[0](0, 0) = T(1);
   RealifiedRing<T, Tint> ring = NumberFieldOrderRealifiedRing<T, Tint>(ord, 1, h);
   OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, IdentityMat<T>(d));
-  std::map<std::pair<Tint, size_t>, int> dv_of;
-  for (auto const &[ell, k, v] : l_dv) {
-    dv_of[{ell, k}] = v;
-  }
   {
     std::vector<PrimeIdeal<Tint>> const &l2 = gd.above(Tint(2));
     std::vector<HermK0Prime<Tint>> l_k0 = HermK0PrimesAbove(ord, l2);
@@ -534,6 +774,62 @@ QuadraticGenera(NumberFieldOrder<T, Tint> const &ord, int m,
   gd.real_offset = gd.dim_V;
   gd.dim_V += gd.signs.n_real();
   QuadGeneraComputeW(gd, os);
+  QuadGeneraTestPrimes(gd);
+  return gd;
+}
+
+// The product of the y_i of the combination c (coordinates on e).
+template <typename T, typename Tint>
+MyVector<Tint> QuadGeneraProduct(QuadGeneraGlobalData<T, Tint> const &gd,
+                                 F2Vector const &c) {
+  NumberFieldOrder<T, Tint> const &ord = *gd.ord;
+  MyVector<Tint> res = ZeroVector<Tint>(ord.deg);
+  res(0) = 1;
+  for (size_t i = 0; i < gd.l_y.size(); i++) {
+    if (c.get(i)) {
+      res = ord.product(res, gd.l_y[i]);
+    }
+  }
+  return res;
+}
+
+// A genus: its symbol and the combination of the y_i whose product d is
+// the determinant of its space modulo the squares.
+template <typename Tint> struct QuadGenus {
+  OrderGenusSymbol<Tint> sym;
+  F2Vector d_comb;
+};
+
+// The entry of a prime in the symbols: by rational prime, then index.
+template <typename Tint> struct QuadGeneraEntryKey {
+  Tint ell;
+  size_t k;
+  bool operator<(QuadGeneraEntryKey const &o) const {
+    return std::make_pair(ell, k) < std::make_pair(o.ell, o.k);
+  }
+};
+
+/*
+  The genera: dv_of the valuations of the determinant at the primes P
+  ((ell, the index of P above ell) -> v_P), negatives the n_i by real
+  place. The symbols list the local genera at the primes over 2 and at the
+  primes of the determinant, named as by GenusSymbolOfOrderLattice
+  (HermK0PrimesAbove), and the unimodular symbols (0, m, +-1) at the test
+  primes, by increasing rational prime and index. With the kernel of
+  dimension r, each choice of local genera at S that passes gives 2^r
+  genera, d running over d_0 times the kernel.
+ */
+template <typename T, typename Tint>
+std::vector<QuadGenus<Tint>>
+QuadraticGenera(QuadGeneraGlobalData<T, Tint> &gd, int m,
+                std::vector<int> const &negatives,
+                [[maybe_unused]] std::ostream &os) {
+#ifdef SANITY_CHECK_QUADRATIC_GENERA
+  if (negatives.size() != gd.signs.n_real()) {
+    std::cerr << "QGEN: the signatures do not match the real places\n";
+    throw TerminalException{1};
+  }
+#endif
   // the local genera and their classes
   std::vector<std::vector<QuadLocalGenus<T>>> l_local;
   std::vector<std::vector<QuadGeneraLocalClass>> l_class;
@@ -554,6 +850,21 @@ QuadraticGenera(NumberFieldOrder<T, Tint> const &ord, int m,
     l_local.push_back(std::move(l_gen));
     l_class.push_back(std::move(l_c));
   }
+  // the characters at the test primes of the y_i
+  size_t r = gd.ker.size();
+  std::vector<F2Vector> chi_test(gd.l_y.size());
+  for (size_t i = 0; i < gd.l_y.size(); i++) {
+    for (size_t j = 0; j < r; j++) {
+      auto const &[ell, k] = gd.test_primes[j];
+      if (QuadGeneraChi(gd, ell, k, gd.l_y[i])) {
+        chi_test[i].flip(j);
+      }
+    }
+  }
+  std::vector<std::string> test_names;
+  for (auto const &[ell, k] : gd.test_primes) {
+    test_names.push_back(HermK0PrimesAbove(*gd.ord, gd.above(ell))[k].name);
+  }
   // the real places
   F2Vector t_real;
   int hasse_real = 1;
@@ -566,7 +877,7 @@ QuadraticGenera(NumberFieldOrder<T, Tint> const &ord, int m,
       hasse_real = -hasse_real;
     }
   }
-  std::vector<OrderGenusSymbol<Tint>> res;
+  std::vector<QuadGenus<Tint>> res;
   std::vector<size_t> idx(gd.places.size(), 0);
   while (true) {
     F2Vector t = t_real;
@@ -580,15 +891,43 @@ QuadraticGenera(NumberFieldOrder<T, Tint> const &ord, int m,
         }
       }
     }
+    F2Vector d0;
     if (hasse == 1) {
-      gd.W.reduce(t);
-      if (!t.highest()) {
-        OrderGenusSymbol<Tint> G;
-        G.m = m;
-        for (size_t i = 0; i < gd.places.size(); i++) {
-          G.entries.push_back({gd.places[i].ell, gd.places[i].name,
-                               l_local[i][idx[i]].sym});
+      gd.W.reduce(t, &d0);
+    }
+    if (hasse == 1 && !t.highest()) {
+      for (uint64_t mask = 0; mask < (uint64_t(1) << r); mask++) {
+        F2Vector dc = d0;
+        for (size_t j = 0; j < r; j++) {
+          if ((mask >> j) & 1) {
+            dc.add(gd.ker[j]);
+          }
         }
+        F2Vector chi;
+        for (size_t i = 0; i < gd.l_y.size(); i++) {
+          if (dc.get(i)) {
+            chi.add(chi_test[i]);
+          }
+        }
+        std::map<QuadGeneraEntryKey<Tint>, GenusSymbolEntry<Tint>> entries;
+        for (size_t i = 0; i < gd.places.size(); i++) {
+          QuadGeneraPlace<T, Tint> const &pl = gd.places[i];
+          entries.emplace(QuadGeneraEntryKey<Tint>{pl.ell, pl.i_P},
+                          GenusSymbolEntry<Tint>{pl.ell, pl.name, l_local[i][idx[i]].sym});
+        }
+        for (size_t j = 0; j < r; j++) {
+          LocalSymbol sym;
+          sym.blocks.push_back({0, m, chi.get(j) ? -1 : 1});
+          auto const &[ell, k] = gd.test_primes[j];
+          entries.emplace(QuadGeneraEntryKey<Tint>{ell, k},
+                          GenusSymbolEntry<Tint>{ell, test_names[j], sym});
+        }
+        QuadGenus<Tint> G;
+        G.sym.m = m;
+        for (auto const &kv : entries) {
+          G.sym.entries.push_back(kv.second);
+        }
+        G.d_comb = dc;
         res.push_back(std::move(G));
       }
     }
@@ -604,6 +943,61 @@ QuadraticGenera(NumberFieldOrder<T, Tint> const &ord, int m,
     if (pos == idx.size()) {
       break;
     }
+  }
+  return res;
+}
+
+/*
+  The genus symbol of a quadratic lattice L over K in the form of the
+  genera above: its local symbols at the primes over 2 and at those of its
+  determinant, and at the test primes of K and that S (which gd_cache
+  keeps, by S). Over Z too the dyadic symbol is that of the general code
+  (not the Conway-Sloane one), the kernel being zero.
+ */
+template <typename T, typename Tint>
+OrderGenusSymbol<Tint> QuadGenusSymbolOfOrderLattice(
+    OrderLattice<T, Tint> const &L,
+    std::map<std::vector<std::pair<Tint, size_t>>, QuadGeneraGlobalData<T, Tint>> &gd_cache,
+    std::ostream &os) {
+  NumberFieldOrder<T, Tint> const &ord = *L.ord;
+  OrderGenusSymbol<Tint> base = GenusSymbolOfOrderLattice(L, false);
+  std::map<QuadGeneraEntryKey<Tint>, GenusSymbolEntry<Tint>> entries;
+  std::map<std::pair<Tint, size_t>, int> dv_of;
+  std::vector<std::pair<Tint, size_t>> key_S;
+  for (auto const &e : base.entries) {
+    std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, e.ell);
+    std::vector<HermK0Prime<Tint>> l_k0 = HermK0PrimesAbove(ord, l_prime);
+    size_t k = 0;
+    while (l_k0[k].name != e.name) {
+      k++;
+    }
+    int dv = 0;
+    for (auto const &b : e.sym.blocks) {
+      dv += b.scale * b.rank;
+    }
+    if (e.ell == 2 || dv > 0) {
+      entries.emplace(QuadGeneraEntryKey<Tint>{e.ell, k}, e);
+      dv_of[{e.ell, k}] = dv;
+      if (dv > 0) {
+        key_S.push_back({e.ell, k});
+      }
+    }
+  }
+  auto iter = gd_cache.find(key_S);
+  if (iter == gd_cache.end()) {
+    iter = gd_cache.emplace(key_S, QuadGeneraSetup<T, Tint>(ord, dv_of, os)).first;
+  }
+  QuadGeneraGlobalData<T, Tint> &gd = iter->second;
+  for (auto const &[ell, k] : gd.test_primes) {
+    std::vector<PrimeIdeal<Tint>> const &l_prime = gd.above(ell);
+    std::string name = HermK0PrimesAbove(ord, l_prime)[k].name;
+    entries.emplace(QuadGeneraEntryKey<Tint>{ell, k},
+                    GenusSymbolEntry<Tint>{ell, name, LocalSymbolOfOrderLattice(L, l_prime, k)});
+  }
+  OrderGenusSymbol<Tint> res;
+  res.m = base.m;
+  for (auto const &kv : entries) {
+    res.entries.push_back(kv.second);
   }
   return res;
 }

@@ -2,7 +2,12 @@
 # K = Q(theta) (GENUS_GenusSymbols genera, integral lattices) for genera_case
 # of RunQuadraticEnumeration.sh: a line NAME c_0,...,c_d m det n_1,...,n_d N,
 # det the integer n for n O_K, n_i the number of negative entries at the
-# i-th real place, N the number of genera. They are those of
+# i-th real place, N the number of genera, and an optional MODE. The case
+# runs genera_reps (a lattice of each genus is built and its symbol
+# checked), or genera (the count alone) if MODE is "count": the cases whose
+# representatives take beyond a minute, in rank 4 over the fields where 2
+# ramifies (the walk to the dyadic symbols at e = 2), the representatives
+# of rank 4 there being checked by the other determinants. They are those of
 # quadratic_genera of Hecke.jl (a cross-check, the genera counted once),
 # except in rank 4 and determinant 4 over Q, Q(sqrt 5) and Q(sqrt 17), where
 # a Jordan block of rank 3 at a prime over 2 with e = 1 occurs and
@@ -78,9 +83,9 @@ s2 -2,0,1 4 1 1,1 3
 s2 -2,0,1 4 1 2,2 5
 s2 -2,0,1 4 1 1,0 1
 s2 -2,0,1 4 1 2,0 2
-s2 -2,0,1 4 2 0,0 13
-s2 -2,0,1 4 2 1,1 11
-s2 -2,0,1 4 2 2,2 13
+s2 -2,0,1 4 2 0,0 13 count
+s2 -2,0,1 4 2 1,1 11 count
+s2 -2,0,1 4 2 2,2 13 count
 s2 -2,0,1 4 2 1,0 7
 s2 -2,0,1 4 2 2,0 9
 s2 -2,0,1 4 3 0,0 6
@@ -88,11 +93,11 @@ s2 -2,0,1 4 3 1,1 7
 s2 -2,0,1 4 3 2,2 6
 s2 -2,0,1 4 3 1,0 2
 s2 -2,0,1 4 3 2,0 6
-s2 -2,0,1 4 4 0,0 40
-s2 -2,0,1 4 4 1,1 32
-s2 -2,0,1 4 4 2,2 40
-s2 -2,0,1 4 4 1,0 24
-s2 -2,0,1 4 4 2,0 24
+s2 -2,0,1 4 4 0,0 40 count
+s2 -2,0,1 4 4 1,1 32 count
+s2 -2,0,1 4 4 2,2 40 count
+s2 -2,0,1 4 4 1,0 24 count
+s2 -2,0,1 4 4 2,0 24 count
 s3 -3,0,1 2 1 0,0 4
 s3 -3,0,1 2 1 1,1 5
 s3 -3,0,1 2 1 2,2 4
@@ -138,9 +143,9 @@ s3 -3,0,1 4 1 1,1 6
 s3 -3,0,1 4 1 2,2 6
 s3 -3,0,1 4 1 1,0 0
 s3 -3,0,1 4 1 2,0 3
-s3 -3,0,1 4 2 0,0 20
-s3 -3,0,1 4 2 1,1 19
-s3 -3,0,1 4 2 2,2 20
+s3 -3,0,1 4 2 0,0 20 count
+s3 -3,0,1 4 2 1,1 19 count
+s3 -3,0,1 4 2 2,2 20 count
 s3 -3,0,1 4 2 1,0 0
 s3 -3,0,1 4 2 2,0 16
 s3 -3,0,1 4 3 0,0 21
@@ -148,11 +153,11 @@ s3 -3,0,1 4 3 1,1 21
 s3 -3,0,1 4 3 2,2 21
 s3 -3,0,1 4 3 1,0 0
 s3 -3,0,1 4 3 2,0 15
-s3 -3,0,1 4 4 0,0 64
-s3 -3,0,1 4 4 1,1 60
-s3 -3,0,1 4 4 2,2 64
+s3 -3,0,1 4 4 0,0 64 count
+s3 -3,0,1 4 4 1,1 60 count
+s3 -3,0,1 4 4 2,2 64 count
 s3 -3,0,1 4 4 1,0 0
-s3 -3,0,1 4 4 2,0 48
+s3 -3,0,1 4 4 2,0 48 count
 s5 -1,-1,1 2 1 0,0 1
 s5 -1,-1,1 2 1 1,1 2
 s5 -1,-1,1 2 1 2,2 1
@@ -268,9 +273,9 @@ s17 -4,-1,1 4 3 1,1 9
 s17 -4,-1,1 4 3 2,2 4
 s17 -4,-1,1 4 3 1,0 6
 s17 -4,-1,1 4 3 2,0 4
-s17 -4,-1,1 4 4 0,0 52
+s17 -4,-1,1 4 4 0,0 52 count
 s17 -4,-1,1 4 4 1,1 50
-s17 -4,-1,1 4 4 2,2 52
+s17 -4,-1,1 4 4 2,2 52 count
 s17 -4,-1,1 4 4 1,0 50
 s17 -4,-1,1 4 4 2,0 48
 s10 -10,0,1 2 1 0,0 4
@@ -318,21 +323,21 @@ s10 -10,0,1 4 1 1,1 6
 s10 -10,0,1 4 1 2,2 10
 s10 -10,0,1 4 1 1,0 2
 s10 -10,0,1 4 1 2,0 4
-s10 -10,0,1 4 2 0,0 25
-s10 -10,0,1 4 2 1,1 22
-s10 -10,0,1 4 2 2,2 25
+s10 -10,0,1 4 2 0,0 25 count
+s10 -10,0,1 4 2 1,1 22 count
+s10 -10,0,1 4 2 2,2 25 count
 s10 -10,0,1 4 2 1,0 14
-s10 -10,0,1 4 2 2,0 19
+s10 -10,0,1 4 2 2,0 19 count
 s10 -10,0,1 4 3 0,0 24
 s10 -10,0,1 4 3 1,1 28
 s10 -10,0,1 4 3 2,2 24
 s10 -10,0,1 4 3 1,0 8
 s10 -10,0,1 4 3 2,0 24
-s10 -10,0,1 4 4 0,0 76
-s10 -10,0,1 4 4 1,1 64
-s10 -10,0,1 4 4 2,2 76
-s10 -10,0,1 4 4 1,0 48
-s10 -10,0,1 4 4 2,0 52
+s10 -10,0,1 4 4 0,0 76 count
+s10 -10,0,1 4 4 1,1 64 count
+s10 -10,0,1 4 4 2,2 76 count
+s10 -10,0,1 4 4 1,0 48 count
+s10 -10,0,1 4 4 2,0 52 count
 s15 -15,0,1 2 1 0,0 9
 s15 -15,0,1 2 1 1,1 9
 s15 -15,0,1 2 1 2,2 9
@@ -378,21 +383,21 @@ s15 -15,0,1 4 1 1,1 12
 s15 -15,0,1 4 1 2,2 12
 s15 -15,0,1 4 1 1,0 0
 s15 -15,0,1 4 1 2,0 6
-s15 -15,0,1 4 2 0,0 39
-s15 -15,0,1 4 2 1,1 39
-s15 -15,0,1 4 2 2,2 39
+s15 -15,0,1 4 2 0,0 39 count
+s15 -15,0,1 4 2 1,1 39 count
+s15 -15,0,1 4 2 2,2 39 count
 s15 -15,0,1 4 2 1,0 0
-s15 -15,0,1 4 2 2,0 33
-s15 -15,0,1 4 3 0,0 42
-s15 -15,0,1 4 3 1,1 42
-s15 -15,0,1 4 3 2,2 42
+s15 -15,0,1 4 2 2,0 33 count
+s15 -15,0,1 4 3 0,0 42 count
+s15 -15,0,1 4 3 1,1 42 count
+s15 -15,0,1 4 3 2,2 42 count
 s15 -15,0,1 4 3 1,0 0
 s15 -15,0,1 4 3 2,0 30
-s15 -15,0,1 4 4 0,0 124
-s15 -15,0,1 4 4 1,1 124
-s15 -15,0,1 4 4 2,2 124
+s15 -15,0,1 4 4 0,0 124 count
+s15 -15,0,1 4 4 1,1 124 count
+s15 -15,0,1 4 4 2,2 124 count
 s15 -15,0,1 4 4 1,0 0
-s15 -15,0,1 4 4 2,0 100
+s15 -15,0,1 4 4 2,0 100 count
 c49 1,-2,-1,1 2 1 0,0,0 1
 c49 1,-2,-1,1 2 1 1,1,1 2
 c49 1,-2,-1,1 2 1 2,2,2 1
@@ -443,7 +448,7 @@ c148 1,-3,-1,1 2 3 0,0,0 6
 c148 1,-3,-1,1 2 3 1,1,1 6
 c148 1,-3,-1,1 2 3 2,2,2 6
 c148 1,-3,-1,1 2 4 0,0,0 11
-c148 1,-3,-1,1 2 4 1,1,1 22
+c148 1,-3,-1,1 2 4 1,1,1 22 count
 c148 1,-3,-1,1 2 4 2,2,2 11
 c148 1,-3,-1,1 2 5 0,0,0 12
 c148 1,-3,-1,1 2 5 1,1,1 12
@@ -457,3 +462,33 @@ c148 1,-3,-1,1 2 7 2,2,2 6
 c148 1,-3,-1,1 2 8 0,0,0 23
 c148 1,-3,-1,1 2 8 1,1,1 23
 c148 1,-3,-1,1 2 8 2,2,2 23
+# Over Q(sqrt 34) the kernel of G_S -> V has dimension 1 (the class group
+# of order 2, the classes of S = {2, 17} trivial): every set of local
+# genera at S gives 2 genera, told apart by a test prime. These counts are
+# ours (each genus with a representative checked); the list of
+# quadratic_genera of Hecke.jl has the same length in rank 2 and 3, but its
+# == takes the two genera of a pair for one.
+s34 -34,0,1 1 1 0,0 2
+s34 -34,0,1 1 1 1,1 2
+s34 -34,0,1 1 2 0,0 2
+s34 -34,0,1 1 2 1,1 2
+s34 -34,0,1 2 1 0,0 4
+s34 -34,0,1 2 1 1,1 8
+s34 -34,0,1 2 1 2,2 4
+s34 -34,0,1 2 1 1,0 2
+s34 -34,0,1 2 2 0,0 6
+s34 -34,0,1 2 2 1,1 12
+s34 -34,0,1 2 2 2,2 6
+s34 -34,0,1 2 2 1,0 6
+s34 -34,0,1 3 1 0,0 4
+s34 -34,0,1 3 1 1,1 4
+s34 -34,0,1 3 1 2,2 4
+s34 -34,0,1 3 1 1,0 2
+s34 -34,0,1 3 2 0,0 14
+s34 -34,0,1 3 2 1,1 14
+s34 -34,0,1 3 2 2,2 14
+s34 -34,0,1 3 2 1,0 10
+s34 -34,0,1 4 1 0,0 10
+s34 -34,0,1 4 1 1,1 6
+s34 -34,0,1 4 1 2,2 10
+s34 -34,0,1 4 1 1,0 2

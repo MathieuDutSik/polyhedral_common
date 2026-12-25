@@ -16,6 +16,7 @@
 #include "LocalGramOverOK.h"
 #include "LocalJordan.h"
 #include "QuadraticDyadicSymbol.h"
+#include <any>
 #include <map>
 #include <sstream>
 #include <string>
@@ -439,31 +440,34 @@ template <typename T> struct QuadDyadicLocalData {
   MyMatrix<T> e_to_local;
 };
 
+/*
+  The part of QuadDyadicLocalData that depends on the order and the prime
+  only: the coefficients c of theta on e, its minimal polynomial f and
+  conjugate, the prime P over the powers of theta, the square classes and
+  e_to_local. It is kept in the PrimeIdeal (quad_dyadic), as finding theta
+  and the square classes is most of the cost of a symbol.
+ */
+template <typename T> struct QuadDyadicPrimeData {
+  std::vector<int> c;
+  PolyZ<typename underlying_z_ring<T>::ring_type> f;
+  ElemE<T> conj;
+  PrimeIdealLocal<T> P;
+  DyadicSquareClasses<T> C;
+  MyMatrix<T> e_to_local;
+};
+
 template <typename T, typename Tint>
-QuadDyadicLocalData<T> QuadDyadicLocalDataOfOrderLattice(
-    OrderLattice<T, Tint> const &L,
-    std::vector<PrimeIdeal<Tint>> const &l_prime, size_t i_P) {
-  NumberFieldOrder<T, Tint> const &ord = *L.ord;
-  MyMatrix<T> B = UniversalMatrixConversion<T, Tint>(L.G);
-  std::vector<MyMatrix<T>> Omega;
-  for (auto const &O : L.Omega) {
-    Omega.push_back(UniversalMatrixConversion<T, Tint>(O));
-  }
+QuadDyadicPrimeData<T>
+QuadDyadicPrimeDataOf(NumberFieldOrder<T, Tint> const &ord,
+                      LocalGenerator<T> const &lg,
+                      PrimeIdeal<Tint> const &Pq) {
   Tint two(2);
-  std::optional<LocalGenerator<T>> lg = FindLocalGenerator(B, Omega, two);
-  if (!lg) {
-    std::cerr << "HERMSYM: the local symbol of a quadratic lattice at a "
-                 "dyadic prime of a field without a small generator of O_K "
-                 "at 2 is not done\n";
-    throw TerminalException{1};
-  }
   MyVector<Tint> theta = ZeroVector<Tint>(ord.deg);
   for (int i = 0; i < ord.deg; i++) {
-    theta(i) = lg->c[i];
+    theta(i) = lg.c[i];
   }
-  PrimeIdeal<Tint> const &Pq = l_prime[i_P];
   std::vector<std::pair<PolyQ, int>> fac =
-      FactorModQWithMultiplicity(PolyReduceSigned(lg->f, T_small_prime(2)));
+      FactorModQWithMultiplicity(PolyReduceSigned(lg.f, T_small_prime(2)));
   for (auto const &[g, e] : fac) {
     // g(theta) on the basis e, e_0 = 1
     MyVector<Tint> y = ZeroVector<Tint>(ord.deg);
@@ -475,7 +479,7 @@ QuadDyadicLocalData<T> QuadDyadicLocalDataOfOrderLattice(
     if (PrimeIdealVal(ord, Pq, UniversalVectorConversion<T, Tint>(y)) == 0) {
       continue;
     }
-    PrimeIdealLocal<T> P = MakePrimeIdealLocal(*lg, g, e, two);
+    PrimeIdealLocal<T> P = MakePrimeIdealLocal(lg, g, e, two);
 #ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
     if (P.e != Pq.e || P.f_res != Pq.f) {
       std::cerr << "HERMSYM: the dyadic prime of the local generator has "
@@ -483,7 +487,6 @@ QuadDyadicLocalData<T> QuadDyadicLocalDataOfOrderLattice(
       throw TerminalException{1};
     }
 #endif
-    KMat<T> H = LocalOKGram(B, *lg, two);
     DyadicSquareClasses<T> C = MakeDyadicSquareClasses(P);
     // the rows theta^k on the basis e
     MyMatrix<T> Pw(ord.deg, ord.deg);
@@ -495,7 +498,7 @@ QuadDyadicLocalData<T> QuadDyadicLocalDataOfOrderLattice(
       }
       pw = ord.product(pw, theta);
     }
-    return {std::move(H), std::move(P), std::move(C), Inverse(Pw)};
+    return {lg.c, lg.f, lg.conj, std::move(P), std::move(C), Inverse(Pw)};
   }
 #ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
   std::cerr << "HERMSYM: no factor modulo 2 of the local generator is in "
@@ -503,6 +506,44 @@ QuadDyadicLocalData<T> QuadDyadicLocalDataOfOrderLattice(
   throw TerminalException{1};
 #endif
   __builtin_unreachable();
+}
+
+template <typename T, typename Tint>
+QuadDyadicLocalData<T> QuadDyadicLocalDataOfOrderLattice(
+    OrderLattice<T, Tint> const &L,
+    std::vector<PrimeIdeal<Tint>> const &l_prime, size_t i_P) {
+  NumberFieldOrder<T, Tint> const &ord = *L.ord;
+  MyMatrix<T> B = UniversalMatrixConversion<T, Tint>(L.G);
+  std::vector<MyMatrix<T>> Omega;
+  for (auto const &O : L.Omega) {
+    Omega.push_back(UniversalMatrixConversion<T, Tint>(O));
+  }
+  Tint two(2);
+  PrimeIdeal<Tint> const &Pq = l_prime[i_P];
+  QuadDyadicPrimeData<T> const *pd =
+      std::any_cast<QuadDyadicPrimeData<T>>(&Pq.quad_dyadic);
+  if (pd == nullptr) {
+    std::optional<LocalGenerator<T>> lg = FindLocalGenerator(B, Omega, two);
+    if (!lg) {
+      std::cerr << "HERMSYM: the local symbol of a quadratic lattice at a "
+                   "dyadic prime of a field without a small generator of "
+                   "O_K at 2 is not done\n";
+      throw TerminalException{1};
+    }
+    Pq.quad_dyadic = QuadDyadicPrimeDataOf(ord, *lg, Pq);
+    pd = std::any_cast<QuadDyadicPrimeData<T>>(&Pq.quad_dyadic);
+  }
+  // theta on L, from its coefficients (the same for every lattice)
+  int r = B.rows();
+  MyMatrix<T> S = ZeroMatrix<T>(r, r);
+  for (int i = 0; i < ord.deg; i++) {
+    if (pd->c[i] != 0) {
+      S += Omega[i] * T(pd->c[i]);
+    }
+  }
+  LocalGenerator<T> lg{S, pd->f, pd->conj, pd->c};
+  KMat<T> H = LocalOKGram(B, lg, two);
+  return {std::move(H), pd->P, pd->C, pd->e_to_local};
 }
 
 // The local symbol (qdyadic set, LocalSymbol.h) of the quadratic lattice L

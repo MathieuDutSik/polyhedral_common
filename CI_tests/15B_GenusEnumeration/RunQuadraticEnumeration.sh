@@ -249,19 +249,53 @@ genera_case() {
     det=$4
     sig=$5
     expected=$6
-    got=$(../../src_genera/GENUS_GenusSymbols genera "$poly" "$m" "$det" "$sig" 2>/dev/null \
-          | awk '$2 == "genera" { print $1 }')
-    echo "$name m=$m det=$det sig=$sig: $got genera"
-    if [ "$got" != "$expected" ]; then
+    mode=${7:-}
+    # genera_reps also builds a lattice of each genus and checks its symbol;
+    # with mode "count" the genera are counted only
+    if [ "$mode" = count ]; then
+        out=$(../../src_genera/GENUS_GenusSymbols genera "$poly" "$m" "$det" "$sig" 2>/dev/null)
+    else
+        out=$(../../src_genera/GENUS_GenusSymbols genera_reps "$poly" "$m" "$det" "$sig" 2>/dev/null)
+    fi
+    rc=$?
+    got=$(echo "$out" | awk '$2 == "genera" { print $1 }')
+    if [ "$mode" = count ]; then
+        checked=$got
+    else
+        checked=$(echo "$out" | awk '$2 == "representatives" && $3 == "checked" { print $1 }')
+    fi
+    echo "$name m=$m det=$det sig=$sig: $got genera, $checked representatives checked"
+    if [ "$rc" != 0 ] || [ "$got" != "$expected" ] || [ "$checked" != "$expected" ]; then
         echo "ERROR: the genera of $name, rank $m, det $det, signatures $sig:" \
-             "\"$got\", expected \"$expected\"" >&2
+             "\"$got\" genera and \"$checked\" representatives (exit status $rc)," \
+             "expected \"$expected\"" >&2
         exit 1
     fi
 }
-while read -r name poly m det sig count; do
+while read -r name poly m det sig count mode; do
     case "$name" in \#*|"") continue ;; esac
-    genera_case "$name" "$poly" "$m" "$det" "$sig" "$count"
+    genera_case "$name" "$poly" "$m" "$det" "$sig" "$count" $mode
 done < global_genera_counts.txt
+# The dimension of the kernel of G_S -> V (QuadraticGenera.h), the 2-rank
+# of Cl / <S>, S the primes over 2 and over those of n, found without the
+# class group: kernel_dims.txt has the values of PARI/GP (bnfinit).
+kernel_case() {
+    ci_skip kernel_case "$@" && return 0
+    poly=$1
+    n=$2
+    expected=$3
+    got=$(../../src_genera/GENUS_GenusSymbols genera "$poly" 1 "$n" 2>&1 >/dev/null \
+          | sed -n 's/.*has dimension //p')
+    echo "kernel $poly n=$n: $got"
+    if [ "$got" != "$expected" ]; then
+        echo "ERROR: the kernel of $poly, det $n: \"$got\", expected \"$expected\"" >&2
+        exit 1
+    fi
+}
+while read -r poly n r; do
+    case "$poly" in \#*|"") continue ;; esac
+    kernel_case "$poly" "$n" "$r"
+done < kernel_dims.txt
 # Over Q the positive definite genera of rank n and determinant d are the
 # even and the odd ones of the Conway-Sloane symbols (GENUS_GenusSymbols
 # count and countodd): two independent codes.
