@@ -29,3 +29,14 @@ improper spinor genus, on genera with 1, 2, 4 and 8 classes in ranks 3, 4,
 those of SageMath's spinor kernel; the representatives of the genera with
 4 and 8 classes were checked with Hecke.jl (in the genus, pairwise
 non-isometric).
+
+The modes and options of the programs that the other scripts do not use
+(RunProgramModesTests.sh): the symbol of a lattice, the report of the spinor
+genera, the enumeration over MPI, by isomorphism and by random walks, the
+files of Hermitian pieces, the GAP output of the gluing, and the Hecke
+characters of quadratic lattices against PARI/GP (hecke_characters_pari.txt,
+written by sage/HeckeCharacters.gp).
+
+The scheduled workflow also runs four of the suites with every
+SANITY_CHECK_*_EXTENSIVE of src_genera, a second method compared with the
+first.

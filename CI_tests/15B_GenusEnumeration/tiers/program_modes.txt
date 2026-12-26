@@ -1,0 +1,23 @@
+# name	tier	sel	seconds: the cases of program_modes by their time under the SANITY_CHECK build (MakeTiers.py)
+genus_of_lattice	10sec	a	0.2
+symbol_labels	10sec	a	0.2
+spinor_report spinor_two	10sec	a	0.1
+spinor_report spinor_four_jumps	10sec	a	0.1
+spinor_report_gram	10sec	a	0.1
+method_case rank8_det25 recognition = "isomorphism" isomorphism_bucket = "shortest_family"	10sec	a	0.1
+method_case spinor_two recognition = "isomorphism" isomorphism_bucket = "shortest_family"	10sec	a	0.1
+method_case spinor_two strategy = "random_walk" walk_prime_min = 5	10sec	a	0.1
+mpi_case rank8_det25 strategy = "out_prime" recognition = "canonical"	10sec	a	0.2
+mpi_case rank8_det25 strategy = "iterate" recognition = "invariant"	10sec	a	0.2
+mpi_case I12_odd strategy = "out_prime" recognition = "canonical"	10sec	a	1.2
+pieces_case 10 1 250	10sec	a	0.2
+pieces_case 10 2 20	10sec	a	8.1
+pieces_genera	10sec	a	0.0
+glue_gap	10sec	a	0.4
+hecke_character s5m2	10sec	a	1.1
+hecke_character s2m2	10sec	a	0.7
+hecke_character s3m2	10sec	a	1.1
+hecke_character z7pm2	10sec	a	0.8
+hecke_character s5abm2	10sec	a	0.7
+hecke_character s13nabm2	10sec	a	1.3
+refused_rings	10sec	a	0.1

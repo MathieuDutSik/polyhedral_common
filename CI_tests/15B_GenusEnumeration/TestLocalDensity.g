@@ -594,29 +594,10 @@ random_form_at_p:=function(rs, n, p)
     return TransposedMat(U) * E * U;
 end;
 
-test_reduction_vs_counting:=function(arith)
-    local rs, ListRec, p, i, n, T, ListS, S, ListRed, ListCnt, n_cmp, n_error, k;
-    rs:=RandomSource(IsMersenneTwister, 20261029);
-    ListRec:=[];
-    for p in [3, 5, 7]
-    do
-        # two non-unit entries: counting is cheap there; three or more are
-        # checked through the certified values of test_certified_mass_ratio
-        ListS:=[block_diagonal([p * cartan_A(1), p * cartan_A(1)]),
-                p * cartan_A(2),
-                block_diagonal([p * cartan_A(1), p^2 * cartan_A(1)])];
-        for i in [1..12]
-        do
-            n:=Random(rs, [5..8]);
-            T:=random_form_at_p(rs, n, p);
-            for S in ListS
-            do
-                if n - Length(S) >= 2 then
-                    Add(ListRec, Concatenation([p, n], Concatenation(T), [Length(S)], Concatenation(S)));
-                fi;
-            od;
-        od;
-    od;
+# The records p n T m S, at least min_cmp of them within the budget of the
+# counting.
+compare_reduction_counting:=function(arith, ListRec, min_cmp)
+    local ListRed, ListCnt, n_cmp, n_error, k;
     ListRed:=get_genus_local_density(arith, "reduction", ListRec);
     ListCnt:=get_genus_local_density(arith, "counting", ListRec);
     if is_error(ListRed) or is_error(ListCnt) then
@@ -635,11 +616,54 @@ test_reduction_vs_counting:=function(arith)
         fi;
     od;
     Print("  reduction vs counting: ", Length(ListRec), " cases, ", n_cmp, " compared\n");
-    if n_cmp < 20 then
+    if n_cmp < min_cmp then
         Print("  reduction vs counting: too few comparisons\n");
         n_error:=n_error + 1;
     fi;
     return n_error;
+end;
+
+reduction_counting_record:=function(p, T, S)
+    return Concatenation([p, Length(T)], Concatenation(T), [Length(S)], Concatenation(S));
+end;
+
+# The S with two non-unit entries: counting is cheap there; three or more are
+# checked through the certified values of test_certified_mass_ratio
+two_non_unit_forms:=p->[block_diagonal([p * cartan_A(1), p * cartan_A(1)]),
+                        p * cartan_A(2),
+                        block_diagonal([p * cartan_A(1), p^2 * cartan_A(1)])];
+
+test_reduction_vs_counting:=function(arith)
+    local rs, ListRec, p, i, n, T, S;
+    rs:=RandomSource(IsMersenneTwister, 20261029);
+    ListRec:=[];
+    for p in [3, 5, 7]
+    do
+        for i in [1..12]
+        do
+            n:=Random(rs, [5..8]);
+            T:=random_form_at_p(rs, n, p);
+            for S in two_non_unit_forms(p)
+            do
+                if n - Length(S) >= 2 then
+                    Add(ListRec, reduction_counting_record(p, T, S));
+                fi;
+            od;
+        od;
+    od;
+    return compare_reduction_counting(arith, ListRec, 20);
+end;
+
+# The records of a few seconds, for the tier of the scheduled CI: T unimodular
+# at 3 of rank 4, then with one and two entries of valuation 1.
+test_reduction_vs_counting_small:=function(arith)
+    local A1x4, S1, ListRec;
+    A1x4:=List([1..4], i->cartan_A(1));
+    S1:=two_non_unit_forms(3)[1];
+    ListRec:=List(two_non_unit_forms(3), S->reduction_counting_record(3, block_diagonal(A1x4), S));
+    Add(ListRec, reduction_counting_record(3, block_diagonal(Concatenation(A1x4, [3 * cartan_A(1)])), S1));
+    Add(ListRec, reduction_counting_record(3, block_diagonal([cartan_A(2), cartan_A(2)]), S1));
+    return compare_reduction_counting(arith, ListRec, 5);
 end;
 
 
@@ -1127,12 +1151,13 @@ ade_number_roots:=function(name)
     return Length(roots_and_products(ade_gram_of_name(name)).roots);
 end;
 
-test_root_free_mass:=function(arith)
+# On the genera ListName, at least min_root_free of them with root-free
+# lattices.
+root_free_mass_of_genera:=function(arith, ListName, min_root_free)
     local n_error, name, R, ListVal, val, by_roots_truth, by_roots, j, nr, t, n_root_free;
     n_error:=0;
     n_root_free:=0;
-    for name in ["E8", "rank8_det9", "rank8_det25", "rank8_det8", "rank8_det12", "rank8_det16a", "rank8_det16b",
-                 "rank4_det116", "rank4_det120", "rank4_det129"]
+    for name in ListName
     do
         if name = "E8" then
             R:=rec(complete:=true, ListGram:=[ReadListMatrixFile("E8_lattice.txt")[1]], ListAutOrder:=[696729600], accumulated_mass:=1/696729600);
@@ -1179,13 +1204,19 @@ test_root_free_mass:=function(arith)
             n_root_free:=n_root_free + 1;
         fi;
     od;
-    Print("  root-free mass: 10 enumerated genera, ", n_root_free, " with root-free lattices\n");
-    if n_root_free < 3 then
+    Print("  root-free mass: ", Length(ListName), " enumerated genera, ", n_root_free, " with root-free lattices\n");
+    if n_root_free < min_root_free then
         Print("  root-free mass: the rank-4 genera should have root-free lattices\n");
         n_error:=n_error + 1;
     fi;
     return n_error;
 end;
+
+test_root_free_mass:=arith->root_free_mass_of_genera(arith,
+    ["E8", "rank8_det9", "rank8_det25", "rank8_det8", "rank8_det12", "rank8_det16a", "rank8_det16b",
+     "rank4_det116", "rank4_det120", "rank4_det129"], 3);
+# two of them, for the tier of the scheduled CI
+test_root_free_mass_small:=arith->root_free_mass_of_genera(arith, ["E8", "rank4_det129"], 1);
 
 #
 # Determinants beyond 64 bits. Scaling S and T by c leaves the mass ratio
@@ -1636,6 +1667,7 @@ ListTest:=[["bernoulli", test_bernoulli],
           ["certified_mass_ratio", test_certified_mass_ratio],
           ["enumerated_genera", test_enumerated_genera],
           ["reduction_vs_counting", test_reduction_vs_counting],
+          ["reduction_vs_counting_small", test_reduction_vs_counting_small],
           ["overlattice_vs_brute_force", test_overlattice_vs_brute_force],
           ["overlattice_vs_reduction", test_overlattice_vs_reduction],
           ["certified_mass_ratio_even", test_certified_mass_ratio_even],
@@ -1644,6 +1676,7 @@ ListTest:=[["bernoulli", test_bernoulli],
           ["full_rank_enumerated", test_full_rank_enumerated],
           ["root_embedding", test_root_embedding],
           ["root_free_mass", test_root_free_mass],
+          ["root_free_mass_small", test_root_free_mass_small],
           ["large_determinants", test_large_determinants],
           ["field_over_Q", test_field_over_Q],
           ["field_inert", test_field_inert],

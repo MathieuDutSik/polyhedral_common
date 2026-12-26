@@ -601,20 +601,36 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
              << " (p=" << p << ")\n";
 # endif
         } else {
-          // the closure of the pi-adic image, capped (a check only)
+          // the closure of the pi-adic image, capped (a check only: 2 10^6
+          // matrices are a few GB); a closure stopped at the cap is not the
+          // group, and is not compared. The order of the group of the
+          // K-linear generators is known: beyond the cap nothing is listed
           size_t const max_closure = 2000000;
-          std::set<ModRowsI64> c2 = closure_of(*opt, true, max_closure);
-          std::set<ModRowsI64> c1 = closure_of(*kg, false, c2.size());
-          if (c1 != c2) {
+          bool too_large = LocalImageOrderValue<Tint>(order_k, p) >
+                           UniversalScalarConversion<Tint, size_t>(max_closure);
+          std::set<ModRowsI64> c2;
+          if (!too_large) {
+            c2 = closure_of(*opt, true, max_closure);
+            too_large = c2.size() > max_closure;
+          }
+          if (too_large) {
+            std::cerr << "MULT_FACTOR: "
+                         "SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR_EXTENSIVE, "
+                         "the image has more than " << max_closure
+                      << " elements, not compared (p=" << p << ")\n";
+          } else if (std::set<ModRowsI64> c1 = closure_of(*kg, false, c2.size());
+                     c1 != c2) {
             std::cerr << "MULT_FACTOR: SANITY: the K-linear generators give "
                       << c1.size() << " elements, the pi-adic image "
                       << c2.size() << " (p=" << p << ")\n";
             throw TerminalException{1};
           }
 # ifdef DEBUG_MULTIPLICITY_LOCAL_FACTOR
-          os << "MULT_FACTOR: SANITY: the K-linear generators give the "
-             << c1.size() << " elements of the pi-adic image (p=" << p
-             << ")\n";
+          if (!too_large) {
+            os << "MULT_FACTOR: SANITY: the K-linear generators give the "
+               << c2.size() << " elements of the pi-adic image (p=" << p
+               << ")\n";
+          }
 # endif
         }
       }

@@ -176,8 +176,10 @@ void PrintQuadHeckeL(std::string const &FileGram, std::string const &FileOmega,
   }
   std::cout << "\nDK: " << C->D_K << "\nNf: " << C->norm_conductor
             << "\ndelta: " << C->delta << "\na:";
-  for (auto const &x : QuadHeckeCoefficients(*C, X)) {
-    std::cout << " " << x;
+  // a[k] is a_k, a[0] is not a coefficient
+  std::vector<int64_t> a = QuadHeckeCoefficients(*C, X);
+  for (size_t k = 1; k < a.size(); k++) {
+    std::cout << " " << a[k];
   }
   std::cout << "\n";
   if (prec_bits > 0) {

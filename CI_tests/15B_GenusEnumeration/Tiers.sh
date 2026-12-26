@@ -17,6 +17,11 @@
 # CI_QUICK=1, if CI_TIER is not set, is CI_TIER=10sec. A case not in
 # tiers/FAMILY.txt (a new one) is always run, and reported as untimed.
 #
+# CI_EXCLUDE, a file of this directory with lines "FAMILY<TAB>name" (#
+# comments), leaves out these cases whatever the tier: those too long for a
+# build other than the one they were timed with (extensive_exclude.txt, for
+# the SANITY_CHECK_*_EXTENSIVE).
+#
 # Usage in a script:
 #   . ./Tiers.sh
 #   ci_tier_begin FAMILY
@@ -52,6 +57,11 @@ ci_tier_begin() {
     ci_current=
     ci_n_run=0
     ci_n_skip=0
+    # an exclusion that cannot be read would run the cases it leaves out
+    if [ -n "${CI_EXCLUDE:-}" ] && [ ! -r "$CI_EXCLUDE" ]; then
+        echo "Tiers.sh: cannot read CI_EXCLUDE=$CI_EXCLUDE" >&2
+        exit 1
+    fi
     ci_n_untimed=0
     ci_n_beyond=0
 }
@@ -90,6 +100,12 @@ ci_skip() {
     local name="$*" entry
     name=${name//$'\t'/ }
     name=${name//$'\n'/ }
+    if [ -n "${CI_EXCLUDE:-}" ] \
+           && grep -qxF "$ci_family"$'\t'"$name" "$CI_EXCLUDE"; then
+        echo "CI_EXCLUDED $ci_family $name"
+        ci_n_skip=$((ci_n_skip + 1))
+        return 0
+    fi
     entry=
     if [ -f "$ci_tier_file" ]; then
         entry=$(awk -F'\t' -v n="$name" '$1 == n { print $2, $3; exit }' "$ci_tier_file")

@@ -1,0 +1,8 @@
+# The cases left out of the extensive checks of ci_15B (CI_EXCLUDE, Tiers.sh):
+# FAMILY<TAB>name, each of 4 minutes or more with every SANITY_CHECK_*_EXTENSIVE
+isometry_mass	group_mass_case A6x3 F21 1/42
+isometry_mass	group_mass_case A6x4 F21 5/1008
+isometry_mass	group_mass_case bg1235c4 G 1/16
+isometry_mass	group_mass_case A4A4A4 D5 1/48
+glue	herm_case A2x4 3 2 4 193/20736
+isometry_mass	G48_15_rank2_loop R2w6s5_G 15

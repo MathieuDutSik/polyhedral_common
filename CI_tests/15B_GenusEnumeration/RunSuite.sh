@@ -10,7 +10,7 @@
 # Every test is run, each must leave its CI_CONCLUSION; the failures are
 # listed at the end (exit status 1). The tests:
 TESTS_15B="RunTests RunIsometryMassTests RunEnumerateIsometryTests
-RunGlueIsometryTests CharPoly Group HomCount Sanity
+RunGlueIsometryTests RunProgramModesTests CharPoly Group HomCount Sanity
 TestIndefiniteRepresentatives TestHermitianIndefinite TestHermitianEnumeration
 TestHermitianGenera TestLocalDensity"
 TESTS_19B="TestAlgebraicModularForms TestHermitianAlgebraicModularForms

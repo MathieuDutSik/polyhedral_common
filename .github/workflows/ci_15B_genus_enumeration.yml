@@ -12,13 +12,15 @@ on:
         default: "10sec_a"
 jobs:
   build-linux:
-    timeout-minutes: 120  # 2 hours
+    timeout-minutes: 180  # 3 hours
     runs-on: ubuntu-latest
     env:
       GMP_INCDIR: /usr/include
       GMP_CXX_LINK: "-lm -lgmp -lgmpxx"
       BOOST_INCDIR: "/usr/include"
       BOOST_LINK: "/usr/lib/x86_64-linux-gnu/libboost_serialization.a"
+      # Boost.MPI, for GENUS_MPI_Enumerate
+      MPI_LINK_CPP: "-lboost_mpi"
       EIGEN_PATH: /home/runner/work/opt/eigen
       NAUTY_PATH: /home/runner/work/opt/nauty
       NAUTY_INCLUDE: "-I/home/runner/work/opt/nauty/include"
@@ -45,6 +47,7 @@ jobs:
       - uses: ./.github/actions/install-flint
 
       - uses: ./.github/actions/install-boost
+      - uses: ./.github/actions/install-mpi
 
       - uses: ./.github/actions/install-nauty
       - uses: ./.github/actions/install-bliss
@@ -58,6 +61,7 @@ jobs:
       - name: Build with the SANITY_CHECK macros
         run: |
           make -C src_genera CDEFS="-DGMP_POOL -DSANITY_CHECK"
+          make -C src_genera CDEFS="-DGMP_POOL -DSANITY_CHECK" GENUS_MPI_Enumerate
 
       - name: The genus enumeration
         env:
@@ -78,6 +82,11 @@ jobs:
         env:
           CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
         run: CI_tests/15B_GenusEnumeration/RunSuite.sh RunGlueIsometryTests
+
+      - name: The modes and options of the programs
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh RunProgramModesTests
 
       - name: The genera of pairs by characteristic polynomial
         env:
@@ -123,6 +132,22 @@ jobs:
         env:
           CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
         run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestIndefiniteRepresentatives
+
+      # Every SANITY_CHECK_*_EXTENSIVE of src_genera, a second computation of
+      # the same object compared with the first (among others the listings of
+      # MassLocalImage.h, which the programs only use as a fallback), on the
+      # suites that end in minutes with them, without the cases of
+      # extensive_exclude.txt (4 minutes or more each); some cases of
+      # CharPoly take more than 10 minutes.
+      - name: The extensive checks
+        env:
+          CI_TIER: "10sec_a"
+          CI_EXCLUDE: "extensive_exclude.txt"
+        run: |
+          EXTENSIVE=$(grep -rhoE 'SANITY_CHECK_[A-Z0-9_]+_EXTENSIVE' src_genera/*.h src_genera/*.cpp | sort -u | sed 's/^/-D/' | tr '\n' ' ')
+          echo "$EXTENSIVE"
+          make -C src_genera -B CDEFS="-DGMP_POOL -DSANITY_CHECK $EXTENSIVE"
+          CI_tests/15B_GenusEnumeration/RunSuite.sh RunTests RunIsometryMassTests RunEnumerateIsometryTests RunGlueIsometryTests
 
       # last, as it rebuilds the programs with the boost types as well
       - name: Test the programs of the pairs with every arithmetic

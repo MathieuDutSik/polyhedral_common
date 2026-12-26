@@ -57,3 +57,7 @@ field_ramified_dyadic flint	30sec	a	13.5
 field_dyadic_over_Q flint	10sec	a	2.3
 field_counting_start flint	10sec	a	0.2
 field_input_checks flint	10sec	a	0.3
+reduction_vs_counting_small gmp	10sec	a	3.0
+root_free_mass_small gmp	10sec	a	5.1
+reduction_vs_counting_small flint	10sec	a	3.1
+root_free_mass_small flint	10sec	a	4.9

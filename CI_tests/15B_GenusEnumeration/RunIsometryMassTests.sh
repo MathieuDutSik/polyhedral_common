@@ -356,11 +356,16 @@ quadmass_method_case() {
     n=$3
     H=$4
     expected=$5
-    # without flint, lvalue=arb stops with an error, hence the || true
+    # without flint, lvalue=arb stops with an error, hence the || true; the
+    # stderr is kept apart: "return rec(mass:=" is printed before the mass is
+    # computed, and a message of the computation would come in between
+    err=$(mktemp)
     out=$(component_mass field=abelian_real output=local_factors \
               GramFile=quadm_${tag}_gram.txt OmegaFile=quadm_${tag}_omega.txt n=$n H=$H \
-              lvalue=$method 2>&1 || true)
-    if echo "$out" | grep -q "built without flint"; then
+              lvalue=$method 2>"$err" || true)
+    no_flint=$(grep -c "built without flint" "$err" || true)
+    rm -f "$err"
+    if [ "$no_flint" != 0 ]; then
         echo "--- quadratic lattice $tag with $method: skipped, no flint ---"
         return
     fi
