@@ -25,6 +25,10 @@
 #   ci_tier_end
 # The time of a case runs from its ci_skip to the next ci_skip or to
 # ci_tier_end, printed as "CI_CASE_TIME FAMILY seconds name".
+#
+# The times are written and compared with LC_ALL=C: in a locale with a
+# decimal comma awk prints "2,0", which it then compares as a string with the
+# bound of the tier, and which MakeTiers.py does not read.
 
 if [ -z "${CI_TIER:-}" ] && [ "${CI_QUICK:-0}" = 1 ]; then
     CI_TIER=10sec
@@ -55,11 +59,11 @@ ci_tier_begin() {
 ci_close() {
     if [ -n "$ci_current" ]; then
         local sec
-        sec=$(awk -v a="$ci_start" -v b="$(ci_now)" 'BEGIN { printf "%.1f", b - a }')
+        sec=$(LC_ALL=C awk -v a="$ci_start" -v b="$(ci_now)" 'BEGIN { printf "%.1f", b - a }')
         echo "CI_CASE_TIME $ci_family $sec $ci_current"
         # a case beyond the bound of its tier: reported (the times vary with
         # the machine), to be timed again (MakeTiers.py)
-        if [ -n "$ci_bound" ] && awk -v s="$sec" -v b="$ci_bound" 'BEGIN { exit !(s > b) }'; then
+        if [ -n "$ci_bound" ] && LC_ALL=C awk -v s="$sec" -v b="$ci_bound" 'BEGIN { exit !(s > b) }'; then
             echo "CI_BEYOND_TIER $ci_family $sec > $ci_bound $ci_current"
             ci_n_beyond=$((ci_n_beyond + 1))
         fi

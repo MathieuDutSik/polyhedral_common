@@ -48,6 +48,8 @@ end;
 # The arithmetics by library ("gmp", "flint") that the program ProgName was
 # built with, read off its usage text: flint is there only in a build with
 # ENABLE_FLINT_SUPPORT, gmp only in a build without DISABLE_GMP_ARITHMETIC.
+# None is an error (the program is not built, or does not start): a test over
+# an empty list of arithmetics would run no case and pass.
 AvailableArithmetics:=function(ProgName)
     local TmpDir, FileE, text, ListArith;
     TmpDir:=DirectoryTemporary();
@@ -60,6 +62,9 @@ AvailableArithmetics:=function(ProgName)
     fi;
     if PositionSublist(text, "FLINT") <> fail then
         Add(ListArith, "flint");
+    fi;
+    if Length(ListArith) = 0 then
+        Error("No arithmetic found in the usage text of ", ProgName, ": ", text);
     fi;
     RemoveFile(FileE);
     return ListArith;
