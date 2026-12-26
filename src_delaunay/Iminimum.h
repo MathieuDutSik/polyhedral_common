@@ -756,21 +756,29 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
     // be replayed conservatively; an entry with failures is only
     // replayed on the exact target, so that its failing constraints
     // do not spam the caller with unneeded joins.
-    auto find_best = [&]() -> SectionEntry * {
-      SectionEntry *best = nullptr;
-      for (auto &cc : classes[i_class].entries) {
+    auto find_best = [&]() -> std::optional<size_t> {
+      std::optional<size_t> best;
+      std::vector<SectionEntry> const &entries = classes[i_class].entries;
+      for (size_t i_ent = 0; i_ent < entries.size(); i_ent++) {
+        SectionEntry const &cc = entries[i_ent];
         bool usable = cc.result.fails.empty() ? (cc.target <= target)
                                               : (cc.target == target);
         if (usable) {
-          if (!best || cc.target > best->target) {
-            best = &cc;
+          if (!best || cc.target > entries[*best].target) {
+            best = i_ent;
           }
         }
       }
       return best;
     };
-    SectionEntry *best = find_best();
-    if (best == nullptr) {
+    std::optional<size_t> opt_best = find_best();
+    size_t i_best;
+    if (opt_best) {
+      i_best = *opt_best;
+#ifdef DEBUG_IMINIMUM
+      n_replay += 1;
+#endif
+    } else {
       // The recursion registers new classes, which can reallocate the
       // vector, so the representative is copied out.
       MyMatrix<Tint> rep = classes[i_class].rep;
@@ -785,17 +793,13 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
       }
       eEnt.excs.clear();
       classes[i_class].entries.push_back(std::move(eEnt));
-      best = &classes[i_class].entries.back();
+      i_best = classes[i_class].entries.size() - 1;
     }
-#ifdef DEBUG_IMINIMUM
-    else {
-      n_replay += 1;
-    }
-#endif
+    SectionEntry const &best = classes[i_class].entries[i_best];
     if (classes[i_class].rep == S) {
-      return best->result;
+      return best.result;
     }
-    return map_result(best->result, classes[i_class].rep, sigma, S);
+    return map_result(best.result, classes[i_class].rep, sigma, S);
   }
 
   // The actual computation of BOUND on the class representative S.

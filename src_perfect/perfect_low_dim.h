@@ -576,9 +576,9 @@ bool is_low_rank_product_zero(
     std::ostream &os) {
   using Fcell = typename CellChainBuilder<T, Tint>::Fcell;
   auto get_f_cell = [&](size_t i_rank) -> Fcell {
-    return [&ll_cell, i_rank](int const &iOrb) -> std::pair<MyMatrix<Tint> const *, OrientationInfo const *> {
+    return [&ll_cell, i_rank](int const &iOrb) -> CellView<Tint> {
       LowRankCell<T, Tint> const &cell = ll_cell[i_rank][iOrb];
-      return {&cell.EXT, &cell.or_info};
+      return {std::cref(cell.EXT), std::cref(cell.or_info)};
     };
   };
   for (size_t i_rank = 2; i_rank < ll_cell.size(); i_rank++) {

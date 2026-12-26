@@ -11,11 +11,11 @@
 #include "MAT_MatrixModPrime.h"
 #include "GenusSymbol.h"
 #include <algorithm>
-#include <fstream>
+#include <array>
 #include <functional>
 #include <map>
+#include <numeric>
 #include <optional>
-#include <sstream>
 #include <set>
 #include <string>
 #include <utility>
@@ -172,7 +172,7 @@ template <typename T> struct IsometryFactor {
   std::vector<int64_t> powers;
   int rank;
   // the Gram matrix and the actions of the generators (on the columns)
-  std::vector<std::pair<MyMatrix<T>, std::vector<MyMatrix<T>>>> pieces;
+  std::vector<GramIsometries<T>> pieces;
   std::vector<std::vector<T>> mus;
 };
 
@@ -443,7 +443,7 @@ Tint FactorsGroupOrder(std::vector<IsometryFactor<T>> const &factors) {
             CyclotomicCompanionMatrix<T>(UniversalScalarConversion<int, int64_t>(f.herm_d)),
             f.powers[j]));
       } else {
-        blocks[j].push_back(f.pieces[0].second[j]);
+        blocks[j].push_back(f.pieces[0].isometries[j]);
       }
     }
   }
@@ -486,7 +486,7 @@ FactorsModelRepresentation(std::vector<IsometryFactor<T>> const &factors) {
         blocks.push_back(
             KroneckerWithIdentity(MatrixPower(C, f.powers[j]), f.multiplicity));
       } else {
-        blocks.push_back(f.pieces[0].second[j]);
+        blocks.push_back(f.pieces[0].isometries[j]);
       }
     }
     MyMatrix<T> P = blocks[0];
@@ -528,8 +528,9 @@ GlueBound<Tint> GlueBounds(std::vector<IsometryFactor<T>> const &factors,
   int rank_in = FactorsRank(factors, idx_in);
   int rank_out = FactorsRank(factors, idx_out);
   bool all_character = true;
-  for (auto const *idx : {&idx_in, &idx_out}) {
-    for (size_t i : *idx) {
+  using IdxRef = std::reference_wrapper<std::vector<size_t> const>;
+  for (std::vector<size_t> const &idx : std::array<IdxRef, 2>{idx_in, idx_out}) {
+    for (size_t i : idx) {
       all_character = all_character && factors[i].character;
     }
   }
@@ -814,10 +815,10 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
           f.pieces.push_back({G, gens});
         }
       }
-      std::vector<std::pair<MyMatrix<T>, std::vector<MyMatrix<T>>>> kept;
+      std::vector<GramIsometries<T>> kept;
       for (auto const &pc : f.pieces) {
-        if (IsAdmissibleDeterminant(dets, DeterminantMat(pc.first)) &&
-            OddSymbolFitsIn<Tint>(GenusSymbolOfGram<T, Tint>(pc.first), S,
+        if (IsAdmissibleDeterminant(dets, DeterminantMat(pc.gram)) &&
+            OddSymbolFitsIn<Tint>(GenusSymbolOfGram<T, Tint>(pc.gram), S,
                                   glue_primes)) {
           kept.push_back(pc);
         }
@@ -857,11 +858,14 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
   auto rank_of = [&](std::vector<size_t> const &idx) -> int {
     return FactorsRank(factors, idx);
   };
-  // the split of idx into two parts
-  auto split = [&](std::vector<size_t> const &idx, bool top)
-      -> std::pair<std::vector<size_t>, std::vector<size_t>> {
+  // the split of idx into two parts, the two sums glued together
+  struct FactorSplit {
+    std::vector<size_t> idx_a;
+    std::vector<size_t> idx_b;
+  };
+  auto split = [&](std::vector<size_t> const &idx, bool top) -> FactorSplit {
     if (n_gen > 1) {
-      std::optional<std::pair<std::vector<size_t>, std::vector<size_t>>> best;
+      std::optional<FactorSplit> best;
       int best_gap = 0;
       int rank_all = rank_of(idx);
       for (size_t j = 0; j < n_gen; j++) {
@@ -881,7 +885,7 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
           }
           int gap = std::abs(rank_all - 2 * rank_of(part));
           if (!best || gap < best_gap) {
-            best = std::make_pair(part, other);
+            best = FactorSplit{part, other};
             best_gap = gap;
           }
         }

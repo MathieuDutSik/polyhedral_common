@@ -41,16 +41,21 @@ int main(int argc, char *argv[]) {
     std::string eFileI;
     std::string OutFormat = "NbTrig";
     std::string FileO = "stderr";
-    std::ostream *os_ptr = nullptr;
-    ArithmeticDispatch dispatch;
-    auto f_arith = [&]<typename T>() -> void {
-      process<T>(eFileI, method, OutFormat, *os_ptr);
+    // The dispatch writing its output to os.
+    auto make_dispatch = [&](std::ostream &os) -> ArithmeticDispatch {
+      ArithmeticDispatch dispatch;
+      auto f_arith = [&]<typename T>() -> void {
+        process<T>(eFileI, method, OutFormat, os);
+      };
+      add_integer_arithmetics(dispatch, f_arith);
+      add_rational_arithmetics(dispatch, f_arith);
+      add_algebraic_field_arithmetics(dispatch, f_arith);
+      dispatch.add("double", "floating point arithmetic (inexact)",
+                   [f_arith]() -> void {
+                     f_arith.template operator()<double>();
+                   });
+      return dispatch;
     };
-    add_integer_arithmetics(dispatch, f_arith);
-    add_rational_arithmetics(dispatch, f_arith);
-    add_algebraic_field_arithmetics(dispatch, f_arith);
-    dispatch.add("double", "floating point arithmetic (inexact)",
-                 [f_arith]() -> void { f_arith.template operator()<double>(); });
     if (argc != 4 && argc != 6) {
       std::cerr << "Number of argument is = " << argc << "\n";
       std::cerr << "This program is used as\n";
@@ -67,7 +72,7 @@ int main(int argc, char *argv[]) {
       std::cerr << "\n";
       std::cerr << "        --- arith ---\n";
       std::cerr << "\n";
-      dispatch.print_descriptions(std::cerr);
+      make_dispatch(std::cerr).print_descriptions(std::cerr);
       return -1;
     }
     //
@@ -79,8 +84,7 @@ int main(int argc, char *argv[]) {
       FileO = argv[5];
     }
     auto call_trig = [&](std::ostream &os) -> void {
-      os_ptr = &os;
-      dispatch.run(arith);
+      make_dispatch(os).run(arith);
     };
     FILE_PrintStderrStdoutFile(FileO, call_trig);
     std::cerr << "Normal termination of POLY_triangulation\n";

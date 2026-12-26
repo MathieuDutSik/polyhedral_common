@@ -61,8 +61,9 @@ struct GenusSignature {
   int n_minus;
 };
 
-template <typename T> GenusSignature GenusIndefiniteSignature(MyMatrix<T> const &G) {
-  DiagSymMat<T> diag = DiagonalizeSymmetricMatrix(G, std::cerr);
+template <typename T>
+GenusSignature GenusIndefiniteSignature(MyMatrix<T> const &G, std::ostream &os) {
+  DiagSymMat<T> diag = DiagonalizeSymmetricMatrix(G, os);
   return {diag.nbPlus, diag.nbMinus};
 }
 
@@ -171,7 +172,7 @@ GenusIndefiniteRepresentatives(MyMatrix<Tint> const &G, std::ostream &os) {
     ResultReduction<T, Tint> red = IndefiniteReduction<T, Tint>(M, os);
     return UniversalMatrixConversion<Tint, T>(red.Mred);
   };
-  for (Tint l(3); res.l_gram.size() < res.n_class; l = NextPrime(l)) {
+  for (Tint l(3); res.l_gram.size() < res.n_class; l = NextPrimeAfter(l)) {
     if (ResInt(det, l) == 0) {
       continue;
     }

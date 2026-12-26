@@ -10,12 +10,11 @@
 #include "Arithmetic_dispatch_types.h"
 #include <algorithm>
 #include <array>
+#include <compare>
 #include <cstdint>
 #include <map>
 #include <optional>
 #include <string>
-#include <tuple>
-#include <utility>
 #include <vector>
 // clang-format on
 
@@ -74,8 +73,24 @@ inline void serialize(Archive &ar, AmfLevelData &d,
   -> value, o an orbit of the level lines of L_i and o2 one of L_j, and the
   number of neighbors counted with the sizes of the orbits of lines.
  */
+// The position (o, j, o2) of an entry of a row: o an orbit of the level
+// lines of L_i, j a class and o2 an orbit of the level lines of L_j.
+struct AmfEntryKey {
+  size_t orbit_i;
+  size_t j;
+  size_t orbit_j;
+  auto operator<=>(AmfEntryKey const &) const = default;
+};
+
+// An orbit o of the level lines of L_i and an orbit o2 of those of L_j.
+struct AmfOrbitPair {
+  size_t orbit_i;
+  size_t orbit_j;
+  auto operator<=>(AmfOrbitPair const &) const = default;
+};
+
 template <typename Tint> struct AmfRow {
-  std::map<std::tuple<size_t, size_t, size_t>, Tint> entries;
+  std::map<AmfEntryKey, Tint> entries;
   size_t n_neighbor = 0;
 };
 
@@ -99,7 +114,7 @@ template <typename T, typename Tint, typename Fneighbor, typename Fisometry,
 AmfRow<Tint> AmfRowOfNeighbors(size_t i, std::vector<AmfLevelData> const &level,
                                bool has_level, Fneighbor for_each_neighbor,
                                Fisometry isometry_to, Fline line_map) {
-  std::map<std::tuple<size_t, size_t, size_t>, Tint> sums;
+  std::map<AmfEntryKey, Tint> sums;
   AmfRow<Tint> row;
   AmfLevelData const &level_i = level[i];
   auto f = [&](size_t size, MyMatrix<T> const &B, size_t j) -> void {
@@ -112,7 +127,7 @@ AmfRow<Tint> AmfRowOfNeighbors(size_t i, std::vector<AmfLevelData> const &level,
     MyMatrix<T> R = Inverse(B) * isometry_to(j, B);
     auto map = line_map(R, j);
     AmfLevelData const &level_j = level[j];
-    std::map<std::pair<size_t, size_t>, size_t> count;
+    std::map<AmfOrbitPair, size_t> count;
     for (size_t li = 0; li < level_i.orbit_of_line.size(); li++) {
       int64_t o = level_i.orbit_of_line[li];
       if (o < 0) {
@@ -130,14 +145,14 @@ AmfRow<Tint> AmfRowOfNeighbors(size_t i, std::vector<AmfLevelData> const &level,
                  level_j.orbit_of_line[*opt])}]++;
     }
     for (auto const &[key, c] : count) {
-      sums[{key.first, j, key.second}] +=
+      sums[{key.orbit_i, j, key.orbit_j}] +=
           size_X * UniversalScalarConversion<Tint, size_t>(c);
     }
   };
   for_each_neighbor(f);
   for (auto const &[key, s] : sums) {
     Tint size_O = UniversalScalarConversion<Tint, size_t>(
-        level_i.orbit_size[std::get<0>(key)]);
+        level_i.orbit_size[key.orbit_i]);
 #ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS
     if (ResInt(s, size_O) != 0) {
       std::cerr << "AMF: a Hecke matrix entry is not an integer\n";
@@ -174,6 +189,13 @@ size_t OrderLatticeAmfNeighbors(OrderLattice<T, Tint> const &L,
   return l_orbit.size();
 }
 
+// The position (row state, column state) of an entry of a Hecke matrix.
+struct AmfStatePair {
+  size_t row;
+  size_t col;
+  auto operator<=>(AmfStatePair const &) const = default;
+};
+
 /*
   The result: the Hecke matrices on the states, sparse, the states of the
   class j being offset[j], ..., offset[j] + n_orbit[j] - 1.
@@ -200,7 +222,7 @@ template <typename Tint, typename TintGroup> struct AmfResult {
   std::vector<size_t> ListAdjoint;
   std::vector<size_t> ListNeighbor;
   // per prime, (row state, column state) -> entry
-  std::vector<std::map<std::pair<size_t, size_t>, Tint>> ListHecke;
+  std::vector<std::map<AmfStatePair, Tint>> ListHecke;
   // over a CM field with LevelBlocks: the block of every state, the orbit
   // of its lines under the local unitary groups at the level primes
   // (AmfStateBlocks); empty otherwise
@@ -250,7 +272,7 @@ void AmfStateBlocks(AmfResult<Tint, TintGroup> &res,
   AmfUnionFind uf(res.n_state);
   for (auto const &H : res.ListHecke) {
     for (auto const &[key, val] : H) {
-      uf.unite(key.first, key.second);
+      uf.unite(key.row, key.col);
     }
   }
   for (auto const &[j, o1, o2] : local_merges) {
@@ -360,8 +382,8 @@ void WriteAmfResult(std::ostream &os, AmfResult<Tint, TintGroup> const &res,
       os << ", n_neighbor:=" << res.ListNeighbor[ip] << ", entries:=[";
       bool first = true;
       for (auto const &[key, val] : res.ListHecke[ip]) {
-        os << (first ? "" : ",") << "[" << (key.first + 1) << ","
-           << (key.second + 1) << "," << val << "]";
+        os << (first ? "" : ",") << "[" << (key.row + 1) << ","
+           << (key.col + 1) << "," << val << "]";
         first = false;
       }
       os << "])";
@@ -403,15 +425,15 @@ void AmfCheckResult([[maybe_unused]] AmfResult<Tint, TintGroup> const &res) {
     auto const &H_adj =
         res.ListHecke[res.ListAdjoint.empty() ? ip : res.ListAdjoint[ip]];
     for (auto const &[key, val] : H) {
-      auto iter = H_adj.find({key.second, key.first});
+      auto iter = H_adj.find({key.col, key.row});
       Tint val_t = (iter == H_adj.end()) ? Tint(0) : iter->second;
-      if (UniversalScalarConversion<Tmass, Tint>(val) * weight[key.first] !=
-          UniversalScalarConversion<Tmass, Tint>(val_t) * weight[key.second]) {
+      if (UniversalScalarConversion<Tmass, Tint>(val) * weight[key.row] !=
+          UniversalScalarConversion<Tmass, Tint>(val_t) * weight[key.col]) {
         std::cerr << "AMF: the Hecke operator at p=" << res.ListPrime[ip]
                   << (res.ListPrimeName.empty() ? "" : " ")
                   << (res.ListPrimeName.empty() ? "" : res.ListPrimeName[ip])
-                  << " is not self-adjoint at the states " << key.first
-                  << ", " << key.second << "\n";
+                  << " is not self-adjoint at the states " << key.row
+                  << ", " << key.col << "\n";
         throw TerminalException{1};
       }
     }
@@ -424,7 +446,7 @@ void AmfCheckResult([[maybe_unused]] AmfResult<Tint, TintGroup> const &res) {
   auto dense = [&](size_t ip) -> MyMatrix<mpz_class> {
     MyMatrix<mpz_class> M = ZeroMatrix<mpz_class>(S, S);
     for (auto const &[key, val] : res.ListHecke[ip]) {
-      M(key.first, key.second) = UniversalScalarConversion<mpz_class, Tint>(val);
+      M(key.row, key.col) = UniversalScalarConversion<mpz_class, Tint>(val);
     }
     return M;
   };

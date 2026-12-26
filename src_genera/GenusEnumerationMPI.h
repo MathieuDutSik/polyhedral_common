@@ -283,7 +283,14 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
   bool round_in_progress = false;
   int n_reply = 0;
   std::vector<GenusMPIStatus> ListStatus(n_proc);
-  std::optional<std::pair<uint64_t, uint64_t>> prev_idle_counts;
+  // the total numbers of messages sent and received, at the previous idle
+  // round
+  struct MessageCounts {
+    uint64_t sent;
+    uint64_t recv;
+    bool operator==(MessageCounts const &) const = default;
+  };
+  std::optional<MessageCounts> prev_idle_counts;
   auto local_busy = [&]() -> bool {
     if (!buffer.is_completely_clear()) {
       return true;
@@ -452,7 +459,7 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
       std::this_thread::sleep_for(std::chrono::milliseconds(20));
       return;
     }
-    std::pair<uint64_t, uint64_t> counts{sum_sent, sum_recv};
+    MessageCounts counts{sum_sent, sum_recv};
     if (!prev_idle_counts || *prev_idle_counts != counts) {
       prev_idle_counts = counts;
       return;
@@ -470,7 +477,7 @@ GenusEnumerationMPI(boost::mpi::communicator &comm,
     if (spec.strategy == NeighborStrategy::Iterate) {
       Tint p_last =
           *std::max_element(ListPrimeUsed.begin(), ListPrimeUsed.end());
-      Tint p_new = NextPrime(p_last);
+      Tint p_new = NextPrimeAfter(p_last);
 #ifdef DEBUG_GENUS_ENUMERATION_MPI
       os << "GENUS_MPI: every class expanded, the prime " << p_new
          << " comes in\n";

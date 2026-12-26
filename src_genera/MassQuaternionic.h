@@ -20,7 +20,6 @@
 #include "MAT_MatrixModPrime.h"
 #include "Timings.h"
 #include <algorithm>
-#include <map>
 #include <optional>
 #include <set>
 #include <utility>
@@ -619,10 +618,11 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
 
 // The orders of the image of U(Z_p) modulo p^c and modulo p^{c+1} (the
 // latter computed under SANITY_CHECK_QUATERNIONIC_MASS_EXTENSIVE only, 0
-// otherwise).
+// otherwise), with generators of the image modulo p^c.
 template <typename Tint> struct QuatImageOrders {
   Tint mod_pc;
   Tint mod_pc1;
+  std::vector<ModRowsI64> image_gens;
 };
 
 /*
@@ -637,7 +637,6 @@ QuatLocalImageOrdersGenerators(MyMatrix<T> const &B,
                                std::vector<MyMatrix<T>> const &Lam,
                                std::vector<MyMatrix<T>> const &Forms,
                                Tint const &p_T, int c, MultiplicityFactorBounds const &bounds,
-                               std::vector<ModRowsI64> *image_gens,
                                [[maybe_unused]] std::ostream &os) {
   int m = B.rows();
   int e = 0;
@@ -672,6 +671,7 @@ QuatLocalImageOrdersGenerators(MyMatrix<T> const &B,
     LamM.push_back(to_mod(Y));
   }
   std::vector<Tint> res;
+  std::vector<ModRowsI64> image_gens;
   // the image at c + 1 too, to check that it is stable: expensive
 #ifdef SANITY_CHECK_QUATERNIONIC_MASS_EXTENSIVE
   int c_top = c + 1;
@@ -685,7 +685,7 @@ QuatLocalImageOrdersGenerators(MyMatrix<T> const &B,
   for (int cc = c; cc <= c_top; cc++) {
     LocalImageOrder ord;
     std::optional<std::vector<ModRowsI64>> opt = LocalOrthogonalImageGenerators(
-        A_mod, Be, Om, LamM, FormsM, Lie, p_T, cc, e, bounds, &ord);
+        A_mod, Be, Om, LamM, FormsM, Lie, p_T, cc, e, bounds, ord);
 #ifdef DEBUG_QUATERNIONIC_MASS
     os << "QUAT_MASS: p=" << p_T << " c=" << cc << " e=" << e << " image "
        << (opt ? "found" : "not found") << ", order "
@@ -694,13 +694,14 @@ QuatLocalImageOrdersGenerators(MyMatrix<T> const &B,
     if (!opt) {
       return {};
     }
-    if (image_gens && cc == c) {
-      *image_gens = *opt;
+    if (cc == c) {
+      image_gens = std::move(*opt);
     }
     res.push_back(LocalImageOrderValue<Tint>(ord, p_T));
   }
   // without the sanity check the order modulo p^{c+1} is the theorem's
-  return QuatImageOrders<Tint>{res[0], res.size() > 1 ? res[1] : Tint(0)};
+  return QuatImageOrders<Tint>{res[0], res.size() > 1 ? res[1] : Tint(0),
+                               std::move(image_gens)};
 }
 
 // The orders alone.
@@ -712,7 +713,7 @@ QuatLocalImageOrders(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &gens,
                      int c,
                      MultiplicityFactorBounds const &bounds, std::ostream &os) {
   return QuatLocalImageOrdersGenerators<T, Tint>(B, gens, Lam, Forms, p, c,
-                                                 bounds, nullptr, os);
+                                                 bounds, os);
 }
 
 /*

@@ -7,11 +7,8 @@
 #include "Group.h"
 #include "Permutation.h"
 #include "GenusEnumerationInput.h"
-#include "SignatureSymmetric.h"
 #include "Arithmetic_dispatch_types.h"
-#include <optional>
 #include <string>
-#include <vector>
 // clang-format on
 
 template <typename T, typename Tint, typename Tgroup>

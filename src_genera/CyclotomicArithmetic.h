@@ -4,11 +4,13 @@
 
 // clang-format off
 #include "ArithmeticFunctions.h"
-#include "ResidueArithmetic.h"
 #include "ScalarPolynomialModQ.h"
 #include "SiegelSpecialValues.h"
 #include "MAT_Matrix.h"
 #include <cstdint>
+#include <numeric>
+#include <optional>
+#include <utility>
 #include <vector>
 // clang-format on
 
@@ -105,7 +107,11 @@ inline DirichletGroup ComputeDirichletGroup(int64_t d) {
   G.logs.assign(d, {});
   // the cyclic factors, one or two per prime power q^a dividing d, each by
   // a generator modulo q^a lifted to Z/d by the CRT (1 at the other primes)
-  std::vector<std::pair<int64_t, int64_t>> factors;
+  struct PrimePower {
+    int64_t q;
+    int64_t qa; // the power of q in d
+  };
+  std::vector<PrimePower> factors;
   for (int64_t q : PrimeDivisors<int64_t>(d)) {
     factors.push_back({q, PrimePowerPart<int64_t>(d, q)});
   }

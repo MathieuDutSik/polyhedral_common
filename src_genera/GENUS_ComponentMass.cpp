@@ -153,7 +153,7 @@ void PrintQuadHeckeL(std::string const &FileGram, std::string const &FileOmega,
   }
   int m = B.rows() / n_omega;
   AbelianField FK = MakeAbelianRealField(n, gens);
-  std::optional<std::pair<NumberField<T>, ElemE<T>>> Kd =
+  std::optional<QuadDiscriminantData<T>> Kd =
       QuadDiscriminantK(B, Omega);
   if (!Kd) {
     std::cout << "fail\n";
@@ -161,17 +161,17 @@ void PrintQuadHeckeL(std::string const &FileGram, std::string const &FileOmega,
   }
   auto f_none = [](auto const &, std::vector<QuadHeckePrime> const &) -> void {};
   std::optional<QuadHeckeCharacter<T>> C = ComputeQuadHeckeCharacter(
-      B, Omega, FK, Kd->second, Kd->first, m, X, true, f_none);
+      B, Omega, FK, Kd->d, Kd->K, m, X, true, f_none);
   if (!C) {
     std::cout << "fail\n";
     return;
   }
   std::cout << "f:";
-  for (auto const &c : Kd->first.Phi) {
+  for (auto const &c : Kd->K.Phi) {
     std::cout << " " << c;
   }
   std::cout << "\nd:";
-  for (auto const &c : Kd->second) {
+  for (auto const &c : Kd->d) {
     std::cout << " " << c;
   }
   std::cout << "\nDK: " << C->D_K << "\nNf: " << C->norm_conductor
@@ -182,7 +182,7 @@ void PrintQuadHeckeL(std::string const &FileGram, std::string const &FileOmega,
   std::cout << "\n";
   if (prec_bits > 0) {
     std::optional<QuadHeckeLData<T>> Ld =
-        MakeQuadHeckeLData(B, Omega, FK, Kd->second, Kd->first, m);
+        MakeQuadHeckeLData(B, Omega, FK, Kd->d, Kd->K, m);
     if (!Ld) {
       std::cout << "L: fail\n";
       return;
@@ -342,7 +342,12 @@ void ProcessComponentMass(FullNamelist const &eFull) {
                                        output, n, gens, lvalue);
     return;
   }
-  auto lattice = [&]() -> std::pair<MyMatrix<T>, std::vector<MyMatrix<T>>> {
+  // the lattice of GramFile, with the multiplications of OmegaFile
+  struct GramOmega {
+    MyMatrix<T> B;
+    std::vector<MyMatrix<T>> Omega;
+  };
+  auto lattice = [&]() -> GramOmega {
     if (GramFile == "unset" || OmegaFile == "unset") {
       std::cerr << "GENUS_ComponentMass: output = " << output
                 << " needs GramFile and OmegaFile\n";
@@ -407,7 +412,7 @@ void ProcessComponentMass(FullNamelist const &eFull) {
       }
     }
     std::cout << "return rec(mass:=";
-    PrintOptional(QuadraticMassAbelianLattice(B, Omega, FK, lvalue));
+    PrintOptional(QuadraticMassAbelianLattice(B, Omega, FK, lvalue, std::cerr));
     std::cout << ", local_mass:=";
     PrintOptional(local_mass);
     std::cout << ", factors:=[";

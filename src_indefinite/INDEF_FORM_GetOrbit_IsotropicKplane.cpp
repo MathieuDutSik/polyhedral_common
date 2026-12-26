@@ -69,11 +69,14 @@ int main(int argc, char *argv[]) {
     std::string choice;
     std::string OutFormat = "GAP";
     std::string OutFile = "stderr";
-    std::ostream *os_ptr = nullptr;
-    ArithmeticDispatch dispatch;
-    add_rational_arithmetics_by_library(dispatch, [&]<typename T>() -> void {
-      process<T>(MatFile, KStr, choice, OutFormat, *os_ptr);
-    });
+    // The dispatch writing its output to os.
+    auto make_dispatch = [&](std::ostream &os) -> ArithmeticDispatch {
+      ArithmeticDispatch dispatch;
+      add_rational_arithmetics_by_library(dispatch, [&]<typename T>() -> void {
+        process<T>(MatFile, KStr, choice, OutFormat, os);
+      });
+      return dispatch;
+    };
     if (argc != 5 && argc != 7) {
       std::cerr << "INDEF_FORM_GetOrbit_IsotropicKplane [arith] [MatFile] "
                    "[k] [choice]\n";
@@ -83,7 +86,7 @@ int main(int argc, char *argv[]) {
       std::cerr << "\n";
       std::cerr << "     ------- arith -------\n";
       std::cerr << "\n";
-      dispatch.print_descriptions(std::cerr);
+      make_dispatch(std::cerr).print_descriptions(std::cerr);
       throw TerminalException{1};
     }
     std::string arith = argv[1];
@@ -95,8 +98,7 @@ int main(int argc, char *argv[]) {
       OutFile = argv[6];
     }
     auto f = [&](std::ostream &os) -> void {
-      os_ptr = &os;
-      dispatch.run(arith);
+      make_dispatch(os).run(arith);
     };
     FILE_PrintStderrStdoutFile(OutFile, f);
     std::cerr << "Normal termination of INDEF_FORM_GetOrbit_IsotropicKplane\n";

@@ -10,8 +10,6 @@
 #include "GroupNeighborModP.h"
 #include "MAT_MatrixModPrime.h"
 #include <map>
-#include <set>
-#include <utility>
 #include <vector>
 // clang-format on
 

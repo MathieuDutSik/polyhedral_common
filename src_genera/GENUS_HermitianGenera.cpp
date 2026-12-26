@@ -9,7 +9,11 @@
 #include "Arithmetic_dispatch_types.h"
 #include "Namelist.h"
 #include "parsing.h"
+#include <array>
 #include <fstream>
+#include <functional>
+#include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -198,14 +202,16 @@ bool process(FullNamelist const &eFull) {
       l_ell.insert(f);
     }
   }
-  for (auto const *l : {&l_det, &l_min, &l_max}) {
-    for (auto const &f : *l) {
+  using IdealList = std::vector<IdealFactor<Tint>>;
+  for (IdealList const &l : std::array<std::reference_wrapper<IdealList const>, 3>{
+           l_det, l_min, l_max}) {
+    for (auto const &f : l) {
       l_ell.insert(f.ell);
     }
   }
   // the bounds by rational prime and representative index of the prime of
   // K_0
-  std::vector<std::pair<Tint, std::map<size_t, HermGeneraBounds>>> l_bound;
+  std::vector<HermEllBounds<Tint>> l_bound;
   for (Tint const &ell : l_ell) {
     std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, ell);
     auto val_of = [&](std::vector<IdealFactor<Tint>> const &l, size_t i_P,
@@ -277,8 +283,7 @@ bool process(FullNamelist const &eFull) {
                 << "\n";
       throw TerminalException{1};
     }
-    HermPrimeCache<T, Tint> cache;
-    cache.ord = &ord;
+    HermPrimeCache<T, Tint> cache(ord);
     std::vector<std::map<HermK0Ref<Tint>, LocalSymbol>> l_ours, l_other;
     std::vector<std::string> l_other_str;
     for (auto const &sym : l_genus) {

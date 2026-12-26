@@ -8,8 +8,11 @@
 #include "ClassicalGroupOrders.h"
 #include "LocalFactorNonDyadic.h"
 #include "MassQuadraticHeckeL.h"
+#include <algorithm>
+#include <functional>
 #include <map>
-#include <string>
+#include <optional>
+#include <set>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -68,7 +71,7 @@ template <typename Tint> Tint HermK0Norm(PrimeIdeal<Tint> const &P) {
 template <typename T, typename Tint>
 T HermLocalFactor(OrderLattice<T, Tint> const &L,
                   std::vector<PrimeIdeal<Tint>> const &l_prime, size_t i_P) {
-  NumberFieldOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   PrimeIdeal<Tint> const &P = l_prime[i_P];
   int m = L.n() / ord.deg;
   T q = UniversalScalarConversion<T, Tint>(HermK0Norm(P));
@@ -178,7 +181,7 @@ T HermLocalFactor(OrderLattice<T, Tint> const &L,
 template <typename T, typename Tint>
 T HermLocalMass(OrderLattice<T, Tint> const &L,
                 [[maybe_unused]] std::ostream &os) {
-  NumberFieldOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   Tint det = T_abs(DeterminantMat(L.G));
   std::set<Tint> l_ell{Tint(2)};
   for (Tint const &p : PrimeDivisors(det)) {
@@ -349,7 +352,7 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
       return it->second;
     };
     // v_P(D), once per prime
-    std::map<std::pair<Tint, size_t>, int> cache_vD;
+    std::map<HermK0Ref<Tint>, int> cache_vD;
     T dK = DeterminantMat(TK);
     int n0 = B0.rows();
     MyMatrix<T> Q_T = UniversalMatrixConversion<T, Tint>(Q);
@@ -472,13 +475,13 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
           }
           int e_rel = (lp[i].type == PrimeIdealType::Ramified) ? 2 : 1;
           int v_nu = PrimeIdealVal(ord, lp[i], nu) / e_rel;
-          auto it = cache_vD.find({ell, i});
+          auto it = cache_vD.find(HermK0Ref<Tint>{ell, i});
           if (it == cache_vD.end()) {
             int v_D = VALUATION_OF_ZERO;
             for (int r = 0; r < Dual.rows(); r++) {
               v_D = std::min(v_D, PrimeIdealVal(ord, lp[i], MyVector<T>(GetMatrixRow(Dual, r))) / e_rel);
             }
-            it = cache_vD.emplace(std::make_pair(ell, i), v_D).first;
+            it = cache_vD.emplace(HermK0Ref<Tint>{ell, i}, v_D).first;
           }
           int v = v_nu - it->second;
           T Np = UniversalScalarConversion<T, Tint>(HermK0Norm(lp[i]));
@@ -678,10 +681,10 @@ CMQuadHeckeLData(NumberFieldOrder<T, Tint> const &ord,
       bad.insert(p);
     }
   }
-  // kept in the data: the order by its address, not this frame
-  NumberFieldOrder<T, Tint> const *ord_ptr = &ord;
-  auto primes_fn = [ord_ptr](Tint const &p) -> std::vector<QuadHeckePrime> {
-    std::vector<PrimeIdeal<Tint>> lp = PrimeIdealsAbove(*ord_ptr, p);
+  // kept in the data: a reference to the order, not to this frame
+  auto primes_fn = [ord_ref = std::cref(ord)](
+                       Tint const &p) -> std::vector<QuadHeckePrime> {
+    std::vector<PrimeIdeal<Tint>> lp = PrimeIdealsAbove(ord_ref.get(), p);
     std::vector<QuadHeckePrime> res;
     for (size_t i = 0; i < lp.size(); i++) {
       if (HermK0Representative(lp, i) != i) {
@@ -820,7 +823,7 @@ T ExactMassFromLValues(T const &factor, std::vector<QuadHeckeLData<T>> &l_data,
  */
 template <typename T, typename Tint>
 T HermMassAnyField(OrderLattice<T, Tint> const &L, std::ostream &os) {
-  NumberFieldOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   int d = ord.deg;
   int n = d / 2;
   int m = L.n() / d;

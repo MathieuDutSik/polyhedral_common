@@ -7,7 +7,6 @@
 #include "LocalDensityOverlattice.h"
 #include "RootEmbeddings.h"
 #include <algorithm>
-#include <utility>
 #include <vector>
 // clang-format on
 
@@ -42,12 +41,18 @@
     the genus)
  */
 
+// A type j above a type i in RootMassSystem, with r(types[i], types[j]).
+template <typename Tint> struct RootTypeAbove {
+  size_t j;
+  Tint r;
+};
+
 template <typename Tint> struct RootMassSystem {
   int max_rank;
   // the types, by decreasing number of roots, the zero type last
   std::vector<AdeType> types;
   // above[i]: the j < i with r(types[i], types[j]) != 0, and that number
-  std::vector<std::vector<std::pair<size_t, Tint>>> above;
+  std::vector<std::vector<RootTypeAbove<Tint>>> above;
   std::vector<Tint> diagonal;
 };
 

@@ -8,6 +8,8 @@
 #include "MAT_SparseMatrixMod.h"
 #include <cstdio>
 #include <fstream>
+#include <functional>
+#include <optional>
 #include <string>
 // clang-format on
 
@@ -483,7 +485,7 @@ template <typename T, typename Tint>
 std::map<int, T> get_hecke_image_cell_sparse(
     int const &index, int const &i_cell, GammaComplex<T, Tint> const &gc,
     HeckeChainMap<T, Tint> const &hcm, HeckeCosets<T> const &cosets_gamma,
-    HeckeImageKeyActions const *actions = nullptr) {
+    std::optional<std::reference_wrapper<HeckeImageKeyActions const>> const &actions = {}) {
   std::map<int, T> V;
   int iOrb = gc.basis[index][i_cell].first;
   int i_coset = gc.basis[index][i_cell].second;
@@ -502,7 +504,7 @@ std::map<int, T> get_hecke_image_cell_sparse(
       PerfectFaceEntry<T, Tint> const &fe = chain[e];
       std::optional<std::pair<int, int>> opt;
       if (actions) {
-        auto iter = gc.ct.map_key.find(gc.ct.gamma.act(*key_conj, (*actions)[iOrb][pair.first][e]));
+        auto iter = gc.ct.map_key.find(gc.ct.gamma.act(*key_conj, actions->get()[iOrb][pair.first][e]));
         if (iter == gc.ct.map_key.end()) {
           std::cerr << "HECKE: get_hecke_image_cell_sparse, the coset of M g was not found\n";
           throw TerminalException{1};
@@ -529,7 +531,7 @@ template <typename T, typename Tint>
 MyVector<T> get_hecke_image_cell(
     int const &index, int const &i_cell, GammaComplex<T, Tint> const &gc,
     HeckeChainMap<T, Tint> const &hcm, HeckeCosets<T> const &cosets_gamma,
-    HeckeImageKeyActions const *actions = nullptr) {
+    std::optional<std::reference_wrapper<HeckeImageKeyActions const>> const &actions = {}) {
   int n_cell = gc.basis[index].size();
   MyVector<T> V = ZeroVector<T>(n_cell);
   for (auto &kv : get_hecke_image_cell_sparse(index, i_cell, gc, hcm, cosets_gamma, actions)) {
@@ -796,7 +798,7 @@ template <typename T, typename Tint>
 HeckeHomologyLevel<T> get_hecke_level_mod(int const &index, GammaComplex<T, Tint> const &gc,
                                  HeckeChainMap<T, Tint> const &hcm,
                                  HeckeCosets<T> const &cosets_gamma, int64_t const &p,
-                                 bool const &with_hecke, BoundaryMapData const *bmd,
+                                 bool const &with_hecke, std::optional<BoundaryMapData> const &bmd,
                                  [[maybe_unused]] std::ostream &os) {
   int n_cell = gc.basis[index].size();
   bool transposed = hcm.transposed;
@@ -878,13 +880,13 @@ HeckeHomologyLevel<T> get_hecke_level_mod(int const &index, GammaComplex<T, Tint
   std::vector<SparseVectorMod> cache_img(n_cell);
   std::vector<uint8_t> is_cached(n_cell, 0);
   SparseVectorMod img_buf;
-  // nullptr when a denominator of the image is divisible by p.
-  auto get_image = [&](int const &c) -> SparseVectorMod const * {
+  // Absent when a denominator of the image is divisible by p.
+  auto get_image = [&](int const &c) -> std::optional<std::reference_wrapper<SparseVectorMod const>> {
     if (is_cached[c] == 1) {
-      return &cache_img[c];
+      return std::cref(cache_img[c]);
     }
     SparseVectorMod img;
-    for (auto &kv : get_hecke_image_cell_sparse(index, c, gc, hcm, cosets_gamma, &actions)) {
+    for (auto &kv : get_hecke_image_cell_sparse(index, c, gc, hcm, cosets_gamma, std::cref(actions))) {
       if (pos_F[kv.first] == -1) {
         continue;
       }
@@ -895,7 +897,7 @@ HeckeHomologyLevel<T> get_hecke_level_mod(int const &index, GammaComplex<T, Tint
       }
       std::optional<int64_t> opt = residue_mod_p(value, p);
       if (!opt) {
-        return nullptr;
+        return std::nullopt;
       }
       if (*opt != 0) {
         img.push_back({pos_F[kv.first], *opt});
@@ -905,18 +907,18 @@ HeckeHomologyLevel<T> get_hecke_level_mod(int const &index, GammaComplex<T, Tint
       n_cache_entry += img.size();
       cache_img[c] = std::move(img);
       is_cached[c] = 1;
-      return &cache_img[c];
+      return std::cref(cache_img[c]);
     }
     img_buf = std::move(img);
-    return &img_buf;
+    return std::cref(img_buf);
   };
   for (int i = 0; i < dim_hom; i++) {
     SparseVectorMod const &v = l_cycle[i];
     // Its image, restricted to F, and its class modulo the boundaries.
     std::map<int, int64_t> acc;
     for (auto &e : v) {
-      SparseVectorMod const *img = get_image(e.first);
-      if (img == nullptr) {
+      std::optional<std::reference_wrapper<SparseVectorMod const>> opt_img = get_image(e.first);
+      if (!opt_img) {
         // The homology is known, but not the Hecke matrix.
         HeckeHomologyLevel<T> level{index, n_cell, MyMatrix<T>(dim_hom, 0), MyMatrix<T>(0, 0),
                                     "a denominator of an image is divisible by p=" + std::to_string(p)};
@@ -925,7 +927,7 @@ HeckeHomologyLevel<T> get_hecke_level_mod(int const &index, GammaComplex<T, Tint
         }
         return level;
       }
-      for (auto &kv : *img) {
+      for (auto &kv : opt_img->get()) {
         int64_t &val = acc[kv.first];
         val = ResidueModPrime(val + e.second * kv.second, p);
       }
@@ -1265,8 +1267,7 @@ HeckeHomologyResult<T> compute_hecke_homology(
         }
         opt_bmd = std::move(bmd);
       }
-      BoundaryMapData const *ptr_bmd = opt_bmd ? &(*opt_bmd) : nullptr;
-      result.l_level.emplace_back(get_hecke_level_mod(index, gc, hcm, cosets_gamma, prime, with_hecke, ptr_bmd, os));
+      result.l_level.emplace_back(get_hecke_level_mod(index, gc, hcm, cosets_gamma, prime, with_hecke, opt_bmd, os));
 #ifdef TIMINGS_HECKE_OPERATORS
       os << "|HECKE: homology mod p level " << index << "|=" << time << "\n";
 #endif
@@ -1289,7 +1290,7 @@ HeckeHomologyResult<T> compute_hecke_homology(
       std::vector<MyVector<T>> l_img(n_cell);
       HeckeImageKeyActions actions = get_hecke_image_key_actions(index, gc, hcm);
       for (int i_cell = 0; i_cell < n_cell; i_cell++) {
-        l_img[i_cell] = get_hecke_image_cell(index, i_cell, gc, hcm, cosets_gamma, &actions);
+        l_img[i_cell] = get_hecke_image_cell(index, i_cell, gc, hcm, cosets_gamma, std::cref(actions));
         if (dual) {
           // The dual complex of the quotient (see get_dual_stab_weight).
           for (int j_cell = 0; j_cell < n_cell; j_cell++) {

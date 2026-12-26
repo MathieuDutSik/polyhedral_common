@@ -5,10 +5,11 @@
 // clang-format off
 #include "ScalarPolynomialModQ.h"
 #include "ResidueArithmetic.h"
-#include <algorithm>
+#include "NumberTheoryModular.h"
 #include <cstdint>
 #include <iostream>
 #include <optional>
+#include <utility>
 #include <vector>
 // clang-format on
 
@@ -269,11 +270,7 @@ inline std::optional<FqElt> FqSqrt(FiniteField const &F, FqElt const &a) {
     return {};
   }
   uint64_t Q = q - 1;
-  int S = 0;
-  while (Q % 2 == 0) {
-    Q /= 2;
-    S++;
-  }
+  int S = RemovePrimePower(Q, uint64_t(2));
   FqElt z;
   for (uint64_t code = 2; code < q; code++) {
     z = FqDecode(F, code);

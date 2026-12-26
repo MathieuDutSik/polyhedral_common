@@ -5,7 +5,6 @@
 // clang-format off
 #include "ArithmeticFunctions.h"
 #include "NumberTheory.h"
-#include "ResidueArithmetic.h"
 #include <set>
 // clang-format on
 
@@ -23,18 +22,6 @@ template <typename T, typename Tint> std::set<Tint> PrimesOfRational(T const &x)
     }
   }
   return primes;
-}
-
-// The smallest prime above x (IsPrime of factorizations.h).
-template <typename Tint> Tint NextPrime(Tint const &x) {
-  Tint cand(2);
-  if (x >= cand) {
-    cand = x + 1;
-  }
-  while (!IsPrime(cand)) {
-    cand += Tint(1);
-  }
-  return cand;
 }
 
 // clang-format off

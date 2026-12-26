@@ -6,6 +6,7 @@
 #include "NumberFieldOrder.h"
 #include "RealifiedRing_parsing.h"
 #include "ScalarNumberField_parsing.h"
+#include <optional>
 #include <string>
 #include <vector>
 // clang-format on
@@ -28,8 +29,14 @@
   O_E is the maximal order. The other rings are passed to
   read_realified_ring.
  */
+template <typename T, typename Tint> struct RealifiedRingAndOrder {
+  RealifiedRing<T, Tint> ring;
+  // the order O_E, for a ring given as a NumberField
+  std::optional<NumberFieldOrder<T, Tint>> ord;
+};
+
 template <typename T, typename Tint>
-std::pair<RealifiedRing<T, Tint>, std::optional<NumberFieldOrder<T, Tint>>>
+RealifiedRingAndOrder<T, Tint>
 read_number_field_realified_ring(DescriptionTokenReader<Tint> &tr, std::ostream &os) {
   size_t pos0 = tr.pos;
   tr.expect("ring");

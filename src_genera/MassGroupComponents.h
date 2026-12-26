@@ -13,6 +13,12 @@
 #include "MassQuaternionic.h"
 #include "MassAlbertTypeTwo.h"
 #include "MassUnitaryInnerForm.h"
+#include <cstdint>
+#include <numeric>
+#include <optional>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 // clang-format on
 
 #ifdef SANITY_CHECK
@@ -1126,7 +1132,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
             std::optional<T> mass_S =
                 is_cm ? HermitianMassAbelianLattice(GramS, OmS, Fk)
                       : QuadraticMassAbelianLattice(GramS, OmS, Fk,
-                                                    QuadLValueMethod::Mpfr);
+                                                    QuadLValueMethod::Mpfr, os);
             T index_SX = T_abs(DeterminantMat(SbInv));
             std::optional<T> mass_X;
             if (mass_S) {

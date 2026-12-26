@@ -7,7 +7,7 @@
 #include "LocalDensityBadPrimes.h"
 #include "LocalJordan.h"
 #include "CheckedArithmetic.h"
-#include <map>
+#include <algorithm>
 #include <optional>
 #include <type_traits>
 #include <utility>
@@ -50,8 +50,8 @@
 
 // The factors of f modulo the prime p, (g, e).
 template <typename Tint>
-std::vector<std::pair<PolyQ, int>> FieldPrimeFactors(PolyZ<Tint> const &f,
-                                                     Tint const &p) {
+std::vector<PolyQFactor> FieldPrimeFactors(PolyZ<Tint> const &f,
+                                         Tint const &p) {
   T_small_prime p_u = UniversalScalarConversion<T_small_prime, Tint>(p);
   return FactorModQWithMultiplicity(PolyReduceSigned(f, p_u));
 }
@@ -61,7 +61,7 @@ std::vector<std::pair<PolyQ, int>> FieldPrimeFactors(PolyZ<Tint> const &f,
 template <typename T>
 std::optional<PrimeIdealLocal<T>>
 FieldPrime(NumberField<T> const &K,
-           std::vector<std::pair<PolyQ, int>> const &fac, size_t i,
+           std::vector<PolyQFactor> const &fac, size_t i,
            typename underlying_z_ring<T>::ring_type const &p) {
   auto const &[g, e] = fac[i];
   if (!DedekindMaximalAt(K.Phi, fac, g, e, p)) {
@@ -318,6 +318,12 @@ template <typename T, typename Tc> T FieldCountValue(Tc const &x) {
   }
 }
 
+// A piece of FieldCountAtLevel as codes: its half diagonal and its entries.
+struct FieldPieceCodes {
+  std::vector<int64_t> half;
+  std::vector<std::vector<int64_t>> full;
+};
+
 /*
   The count at one level of FieldCountingDensity, the elements of O_P /
   ell^c as codes (FieldResidueRing): the states are the m (m + 1) / 2
@@ -328,8 +334,7 @@ template <typename T, typename Tc> T FieldCountValue(Tc const &x) {
 template <typename Tc>
 std::optional<Tc>
 FieldCountAtLevel(FieldResidueRing const &R, int m,
-                  std::vector<std::pair<std::vector<int64_t>,
-                                        std::vector<std::vector<int64_t>>>> const &pieces,
+                  std::vector<FieldPieceCodes> const &pieces,
                   std::vector<int64_t> const &target, int64_t budget) {
   int64_t n_elt = R.n_elt;
   int M = m * (m + 1) / 2;
@@ -466,7 +471,7 @@ FieldCountAtLevel(FieldResidueRing const &R, int m,
 template <typename T>
 std::optional<T> FieldCountingDensity(FieldGram<T> const &S, FieldGram<T> const &Tg,
                                       PrimeIdealLocal<T> &P,
-                                      std::vector<std::pair<PolyQ, int>> const &fac,
+                                      std::vector<PolyQFactor> const &fac,
                                       size_t i_fac, int64_t budget) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   NumberField<T> const &K = P.K;
@@ -516,7 +521,7 @@ std::optional<T> FieldCountingDensity(FieldGram<T> const &S, FieldGram<T> const 
   }
   int k_max = 0;
   auto note_den = [&](ElemE<T> const &x) -> void {
-    k_max = std::max(k_max, IntegerValuation(ClearDenominators(x).second, ell));
+    k_max = std::max(k_max, IntegerValuation(ClearDenominators(x).den, ell));
   };
   for (auto const &x : S.entries) {
     note_den(x);
@@ -595,8 +600,7 @@ std::optional<T> FieldCountingDensity(FieldGram<T> const &S, FieldGram<T> const 
       }
     }
     // the pieces: the half diagonal and the entries
-    std::vector<std::pair<std::vector<int64_t>, std::vector<std::vector<int64_t>>>>
-        l_piece;
+    std::vector<FieldPieceCodes> l_piece;
     for (auto const &piece : pieces) {
       int r = UniversalScalarConversion<int, size_t>(piece.n);
       std::vector<int64_t> half(r);
@@ -691,9 +695,9 @@ std::optional<T> FieldBruteForceDensity(FieldGram<T> const &S,
                                         int k, int64_t max_count) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   int d = K.deg;
-  std::vector<std::pair<PolyQ, int>> fac = FieldPrimeFactors(K.Phi, p);
+  std::vector<PolyQFactor> fac = FieldPrimeFactors(K.Phi, p);
   if (fac.size() != 1 ||
-      !DedekindMaximalAt(K.Phi, fac, fac[0].first, fac[0].second, p)) {
+      !DedekindMaximalAt(K.Phi, fac, fac[0].factor, fac[0].mult, p)) {
     return {};
   }
   int n = UniversalScalarConversion<int, size_t>(Tg.n);

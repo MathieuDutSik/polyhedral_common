@@ -11,6 +11,8 @@
 #include "Arithmetic_dispatch_types.h"
 #include "Namelist.h"
 #include "parsing.h"
+#include <map>
+#include <optional>
 #include <string>
 #include <vector>
 // clang-format on

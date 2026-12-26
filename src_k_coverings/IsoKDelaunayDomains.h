@@ -446,9 +446,10 @@ void SetReferenceForm(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
   CVPSolver<T, Tint> solver(GramMat, os);
   std::string choice_initial = "direct";
   MyMatrix<Tint> ShvGraverBasis = GetGraverBasis<T, Tint>(GramMat);
-  data.data_ref.reset(new DataLattice<T, Tint, Tgroup>{
-      n, SHV, solver, ShvGraverBasis, choice_initial,
-      RecordDualDescOperation<T, Tgroup>(data.data.rddo.AllArr, os)});
+  data.data_ref = std::make_unique<DataLattice<T, Tint, Tgroup>>(
+      DataLattice<T, Tint, Tgroup>{
+          n, SHV, solver, ShvGraverBasis, choice_initial,
+          RecordDualDescOperation<T, Tgroup>(data.data.rddo.AllArr, os)});
 }
 
 template <typename T, typename Tint, typename Tgroup>

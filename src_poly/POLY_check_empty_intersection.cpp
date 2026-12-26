@@ -42,14 +42,17 @@ int main(int argc, char *argv[]) {
     std::string FileEXT2;
     std::string OutFormat = "CPP";
     std::string FileOut = "stderr";
-    std::ostream *os_ptr = nullptr;
-    ArithmeticDispatch dispatch;
-    auto f_arith = [&]<typename T>() -> void {
-      process<T>(FileEXT1, FileEXT2, OutFormat, *os_ptr,
-                          std::cerr);
+    // The dispatch writing its output to os.
+    auto make_dispatch = [&](std::ostream &os) -> ArithmeticDispatch {
+      ArithmeticDispatch dispatch;
+      auto f_arith = [&]<typename T>() -> void {
+        process<T>(FileEXT1, FileEXT2, OutFormat, os,
+                            std::cerr);
+      };
+      add_rational_arithmetics(dispatch, f_arith);
+      add_algebraic_field_arithmetics(dispatch, f_arith);
+      return dispatch;
     };
-    add_rational_arithmetics(dispatch, f_arith);
-    add_algebraic_field_arithmetics(dispatch, f_arith);
     if (argc != 4 && argc != 6) {
       std::cerr << "This program is used as\n";
       std::cerr << "POLY_check_empty_intersection arith [EXT1] [EXT2] "
@@ -65,7 +68,7 @@ int main(int argc, char *argv[]) {
       std::cerr << "\n";
       std::cerr << "     ------- arith -------\n";
       std::cerr << "\n";
-      dispatch.print_descriptions(std::cerr);
+      make_dispatch(std::cerr).print_descriptions(std::cerr);
       std::cerr << "\n";
       std::cerr << "     ------- EXT1, EXT2 -------\n";
       std::cerr << "\n";
@@ -94,8 +97,7 @@ int main(int argc, char *argv[]) {
     }
 
     auto f = [&](std::ostream &os_out) -> void {
-      os_ptr = &os_out;
-      dispatch.run(arith);
+      make_dispatch(os_out).run(arith);
     };
     FILE_PrintStderrStdoutFile(FileOut, f);
     //

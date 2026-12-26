@@ -4,7 +4,6 @@
 
 // clang-format off
 #include "FiniteMatrixGroupFund.h"
-#include "factorizations.h"
 #include <optional>
 // clang-format on
 

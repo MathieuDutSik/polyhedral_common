@@ -5,6 +5,7 @@
 // clang-format off
 #include "SiegelSpecialValues.h"
 #include <algorithm>
+#include <compare>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -46,9 +47,16 @@
   2N / h, and (rank, N) separates A_r, D_r and E_6, E_7, E_8.
  */
 
-// An ADE type: sorted (letter, rank) pairs, the empty one being the zero
-// root system. D_2 and D_3 are written A_1 + A_1 and A_3.
-using AdeType = std::vector<std::pair<char, int>>;
+// An irreducible ADE root system: its letter (A, D or E) and its rank.
+struct AdeComponent {
+  char letter;
+  int rank;
+  auto operator<=>(AdeComponent const &) const = default;
+};
+
+// An ADE type: sorted components, the empty one being the zero root
+// system. D_2 and D_3 are written A_1 + A_1 and A_3.
+using AdeType = std::vector<AdeComponent>;
 
 inline AdeType AdeCanonical(AdeType t) {
   std::sort(t.begin(), t.end());
@@ -58,7 +66,7 @@ inline AdeType AdeCanonical(AdeType t) {
 inline int AdeRank(AdeType const &t) {
   int r = 0;
   for (auto const &c : t) {
-    r += c.second;
+    r += c.rank;
   }
   return r;
 }
@@ -82,7 +90,7 @@ inline int64_t AdeNumberRootsIrreducible(char letter, int r) {
 inline int64_t AdeNumberRoots(AdeType const &t) {
   int64_t n = 0;
   for (auto const &c : t) {
-    n += AdeNumberRootsIrreducible(c.first, c.second);
+    n += AdeNumberRootsIrreducible(c.letter, c.rank);
   }
   return n;
 }
@@ -96,14 +104,14 @@ inline std::string AdeTypeName(AdeType const &t) {
     if (i > 0) {
       s += "+";
     }
-    s += t[i].first + std::to_string(t[i].second);
+    s += t[i].letter + std::to_string(t[i].rank);
   }
   return s;
 }
 
 // Every non-zero ADE type of rank at most max_rank.
 inline std::vector<AdeType> AdeTypesUpToRank(int max_rank) {
-  std::vector<std::pair<char, int>> comps;
+  std::vector<AdeComponent> comps;
   for (int r = 1; r <= max_rank; r++) {
     comps.push_back({'A', r});
   }
@@ -120,9 +128,9 @@ inline std::vector<AdeType> AdeTypesUpToRank(int max_rank) {
       out.push_back(AdeCanonical(cur));
     }
     for (size_t i = start; i < comps.size(); i++) {
-      if (comps[i].second <= left) {
+      if (comps[i].rank <= left) {
         cur.push_back(comps[i]);
-        rec(i, left - comps[i].second);
+        rec(i, left - comps[i].rank);
         cur.pop_back();
       }
     }
@@ -166,13 +174,13 @@ template <typename T> MyMatrix<T> AdeGramMatrix(AdeType const &t) {
   MyMatrix<T> M = ZeroMatrix<T>(n, n);
   int pos = 0;
   for (auto const &c : t) {
-    MyMatrix<T> C = CartanMatrixIrreducible<T>(c.first, c.second);
-    for (int i = 0; i < c.second; i++) {
-      for (int j = 0; j < c.second; j++) {
+    MyMatrix<T> C = CartanMatrixIrreducible<T>(c.letter, c.rank);
+    for (int i = 0; i < c.rank; i++) {
+      for (int j = 0; j < c.rank; j++) {
         M(pos + i, pos + j) = C(i, j);
       }
     }
-    pos += c.second;
+    pos += c.rank;
   }
   return M;
 }
@@ -214,7 +222,7 @@ template <typename Tint> Tint AutOrderAde(AdeType const &t) {
     while (j < t.size() && t[j] == t[i]) {
       j++;
     }
-    Tint a = AutOrderIrreducible<Tint>(t[i].first, t[i].second);
+    Tint a = AutOrderIrreducible<Tint>(t[i].letter, t[i].rank);
     for (size_t k = i; k < j; k++) {
       // the permutations of the isomorphic components
       res *= a * UniversalScalarConversion<Tint, size_t>(k - i + 1);
@@ -544,8 +552,12 @@ inline SplitTable ComputeSplitTable(char letter, int r) {
   };
   // a subsystem is carried with a basis of its integral span, at most rank
   // roots
+  struct RootSubsystem {
+    RootMask mask;
+    std::vector<int> basis;
+  };
   std::unordered_set<RootMask, RootMaskHash> seen;
-  std::vector<std::pair<RootMask, std::vector<int>>> frontier;
+  std::vector<RootSubsystem> frontier;
   for (int q = 0; q < n; q++) {
     RootMask m(rs.n_words, 0);
     MaskSet(m, q);
@@ -554,7 +566,7 @@ inline SplitTable ComputeSplitTable(char letter, int r) {
     record(m);
   }
   while (!frontier.empty()) {
-    std::vector<std::pair<RootMask, std::vector<int>>> next;
+    std::vector<RootSubsystem> next;
     for (auto const &[mask, basis] : frontier) {
       RootMask meet(rs.n_words, 0);
       for (int a : MaskElements(mask, n)) {
@@ -588,9 +600,16 @@ inline SplitTable ComputeSplitTable(char letter, int r) {
   return table;
 }
 
+// The pair (R, T) of r(R, T) in RootEmbeddingCache.
+struct RootEmbeddingKey {
+  AdeType R;
+  AdeType T;
+  auto operator<=>(RootEmbeddingKey const &) const = default;
+};
+
 template <typename Tint> struct RootEmbeddingCache {
-  std::map<std::pair<char, int>, SplitTable> split;
-  std::map<std::pair<AdeType, AdeType>, Tint> embeddings;
+  std::map<AdeComponent, SplitTable> split;
+  std::map<RootEmbeddingKey, Tint> embeddings;
 };
 
 template <typename Tint>
@@ -600,7 +619,7 @@ SplitTable const &GetSplitTable(char letter, int r,
   if (iter != cache.split.end()) {
     return iter->second;
   }
-  return cache.split.emplace(std::make_pair(letter, r),
+  return cache.split.emplace(AdeComponent{letter, r},
                              ComputeSplitTable(letter, r))
       .first->second;
 }
@@ -616,7 +635,7 @@ Tint RootEmbeddingNumber(AdeType const &R, AdeType const &T,
   if (AdeRank(R) > AdeRank(T) || AdeNumberRoots(R) > AdeNumberRoots(T)) {
     return Tint(0);
   }
-  auto key = std::make_pair(R, T);
+  RootEmbeddingKey key{R, T};
   auto iter = cache.embeddings.find(key);
   if (iter != cache.embeddings.end()) {
     return iter->second;
@@ -633,10 +652,10 @@ Tint RootEmbeddingNumber(AdeType const &R, AdeType const &T,
     while (i + mult < T.size() && T[i + mult] == T[i]) {
       mult++;
     }
-    if (T[i].second < R1[0].second) {
+    if (T[i].rank < R1[0].rank) {
       continue;
     }
-    SplitTable const &sp = GetSplitTable(T[i].first, T[i].second, cache);
+    SplitTable const &sp = GetSplitTable(T[i].letter, T[i].rank, cache);
     auto it_r = sp.find(R1);
     if (it_r == sp.end()) {
       continue;
@@ -655,7 +674,7 @@ Tint RootEmbeddingNumber(AdeType const &R, AdeType const &T,
                UniversalScalarConversion<Tint, size_t>(mult) * val;
     }
   }
-  total *= AutOrderIrreducible<Tint>(R1[0].first, R1[0].second);
+  total *= AutOrderIrreducible<Tint>(R1[0].letter, R1[0].rank);
   cache.embeddings[key] = total;
   return total;
 }

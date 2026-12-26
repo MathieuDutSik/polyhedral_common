@@ -5,8 +5,6 @@
 // clang-format off
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
-#include "MAT_Matrix.h"
-#include "MAT_MatrixPolynomial.h"
 #include <algorithm>
 #include <cstdint>
 #include <iostream>
@@ -157,8 +155,14 @@ inline PolyQ PolyScaleQ(PolyQ const &a, T_residue s) {
   return PolyQ(a.q, std::move(r));
 }
 
+// The quotient and the remainder of a division a = quo b + rem.
+struct PolyQDivision {
+  PolyQ quo;
+  PolyQ rem;
+};
+
 // quotient and remainder, b nonzero
-inline std::pair<PolyQ, PolyQ> PolyDivModQ(PolyQ const &a, PolyQ const &b) {
+inline PolyQDivision PolyDivModQ(PolyQ const &a, PolyQ const &b) {
   PolyCheckSameQ(a, b);
   T_small_prime q = a.q;
 #ifdef SANITY_CHECK_POLYQ
@@ -184,11 +188,11 @@ inline std::pair<PolyQ, PolyQ> PolyDivModQ(PolyQ const &a, PolyQ const &b) {
 }
 
 inline PolyQ operator/(PolyQ const &a, PolyQ const &b) {
-  return PolyDivModQ(a, b).first;
+  return PolyDivModQ(a, b).quo;
 }
 
 inline PolyQ operator%(PolyQ const &a, PolyQ const &b) {
-  return PolyDivModQ(a, b).second;
+  return PolyDivModQ(a, b).rem;
 }
 
 inline PolyQ PolyMonicQ(PolyQ const &a) {
@@ -213,10 +217,10 @@ inline PolyQ PolyInverseModQ(PolyQ const &a, PolyQ const &b) {
   PolyQ r0 = b, r1 = a % b;
   PolyQ s0(q), s1(q, {1});
   while (!r1.is_zero()) {
-    std::pair<PolyQ, PolyQ> qr = PolyDivModQ(r0, r1);
-    PolyQ s2 = s0 - qr.first * s1;
+    PolyQDivision qr = PolyDivModQ(r0, r1);
+    PolyQ s2 = s0 - qr.quo * s1;
     r0 = r1;
-    r1 = qr.second;
+    r1 = qr.rem;
     s0 = s1;
     s1 = s2;
   }
@@ -376,12 +380,18 @@ inline PolyZ<Tint> PolyZMul(PolyZ<Tint> const &a, PolyZ<Tint> const &b) {
   return c;
 }
 
+// An irreducible factor of a polynomial modulo q and its multiplicity.
+struct PolyQFactor {
+  PolyQ factor;
+  int mult;
+};
+
 // The distinct irreducible factors of f modulo q with their multiplicities.
-inline std::vector<std::pair<PolyQ, int>>
+inline std::vector<PolyQFactor>
 FactorModQWithMultiplicity(PolyQ const &f_in) {
   T_small_prime q = f_in.q;
   PolyQ f = PolyMonicQ(f_in);
-  std::vector<std::pair<PolyQ, int>> res;
+  std::vector<PolyQFactor> res;
   PolyQ rem = f;
   int deg = f.degree();
   PolyQ xpol = PolyQ::X(q);
@@ -399,11 +409,11 @@ FactorModQWithMultiplicity(PolyQ const &f_in) {
     for (auto const &fac : EqualDegreeFactorization(g, k)) {
       int mult = 0;
       while (true) {
-        std::pair<PolyQ, PolyQ> qr = PolyDivModQ(rem, fac);
-        if (!qr.second.is_zero()) {
+        PolyQDivision qr = PolyDivModQ(rem, fac);
+        if (!qr.rem.is_zero()) {
           break;
         }
-        rem = qr.first;
+        rem = qr.quo;
         mult++;
       }
       res.push_back({fac, mult});

@@ -8,6 +8,7 @@
 #include "MAT_MatrixInt.h"
 #include "MAT_MatrixModPrime.h"
 #include "ResidueArithmetic.h"
+#include <cstdint>
 #include <optional>
 #include <utility>
 #include <vector>

@@ -5,11 +5,12 @@
 // clang-format off
 #include "QuadraticGenera.h"
 #include "HermitianGenusSeed.h"
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <algorithm>
+#include <functional>
 #include <set>
-#include <utility>
 #include <vector>
 // clang-format on
 
@@ -63,19 +64,19 @@
 
 // The places of S and, on demand, those of the odd primes outside S.
 template <typename T, typename Tint> struct QuadSeedPlaces {
-  QuadGeneraGlobalData<T, Tint> *gd;
-  std::map<std::pair<Tint, size_t>, QuadGeneraPlace<T, Tint>> extra;
+  std::reference_wrapper<QuadGeneraGlobalData<T, Tint>> gd;
+  std::map<QuadGeneraPrimeKey<Tint>, QuadGeneraPlace<T, Tint>> extra;
   QuadGeneraPlace<T, Tint> &at(Tint const &ell, size_t k) {
-    for (auto &pl : gd->places) {
+    for (auto &pl : gd.get().places) {
       if (pl.ell == ell && pl.i_P == k) {
         return pl;
       }
     }
     auto iter = extra.find({ell, k});
     if (iter == extra.end()) {
-      std::vector<PrimeIdeal<Tint>> const &l_prime = gd->above(ell);
+      std::vector<PrimeIdeal<Tint>> const &l_prime = gd.get().above(ell);
       iter = extra
-                 .emplace(std::make_pair(ell, k),
+                 .emplace(QuadGeneraPrimeKey<Tint>{ell, k},
                           QuadGeneraOddPlace<T, Tint>(ell, k, l_prime[k].name,
                                                       0, 0, l_prime[k].f))
                  .first;
@@ -83,7 +84,7 @@ template <typename T, typename Tint> struct QuadSeedPlaces {
     return iter->second;
   }
   uint64_t bits(Tint const &ell, size_t k, MyVector<Tint> const &y) {
-    return QuadGeneraPlaceBits(*gd, at(ell, k),
+    return QuadGeneraPlaceBits(gd.get(), at(ell, k),
                                UniversalVectorConversion<T, Tint>(y));
   }
   int hilbert(Tint const &ell, size_t k, MyVector<Tint> const &y1,
@@ -93,15 +94,15 @@ template <typename T, typename Tint> struct QuadSeedPlaces {
   }
   // the primes above the rational primes of the norm of y, or nothing when
   // one is beyond 2^QUAD_GENERA_MAX_PRIME_BITS (QuadGeneraNormPrimes)
-  std::optional<std::set<std::pair<Tint, size_t>>>
+  std::optional<std::set<QuadGeneraPrimeKey<Tint>>>
   primes_of(MyVector<Tint> const &y) {
     Tint limit = QuadGeneraPrimeLimit<Tint>();
-    std::set<std::pair<Tint, size_t>> res;
-    for (Tint const &ell : QuadGeneraNormPrimes(*gd->ord, y)) {
+    std::set<QuadGeneraPrimeKey<Tint>> res;
+    for (Tint const &ell : QuadGeneraNormPrimes(gd.get().ord.get(), y)) {
       if (ell > limit) {
         return {};
       }
-      std::vector<PrimeIdeal<Tint>> const &l_prime = gd->above(ell);
+      std::vector<PrimeIdeal<Tint>> const &l_prime = gd.get().above(ell);
       for (size_t k = 0; k < l_prime.size(); k++) {
         res.insert({ell, k});
       }
@@ -127,7 +128,11 @@ void QuadSeedSearch(NumberFieldOrder<T, Tint> const &ord, F f,
   while (!stop) {
     // the shell prev < Tr(y^2) <= bound, sorted by the norm (the
     // enumeration does not list it in order), then by the coordinates
-    std::vector<std::pair<T, MyVector<Tint>>> shell;
+    struct ShellElement {
+      T norm;
+      MyVector<Tint> y;
+    };
+    std::vector<ShellElement> shell;
     auto f_ins = [&](MyVector<Tint> const &y, T const &norm) -> bool {
       if (norm > prev) {
         shell.push_back({norm, y});
@@ -136,14 +141,13 @@ void QuadSeedSearch(NumberFieldOrder<T, Tint> const &ord, F f,
     };
     computeLevel_GramMat_f<T, Tint>(Q, bound, f_ins, os);
     std::sort(shell.begin(), shell.end(),
-              [](std::pair<T, MyVector<Tint>> const &a,
-                 std::pair<T, MyVector<Tint>> const &b) {
-                if (a.first != b.first) {
-                  return a.first < b.first;
+              [](ShellElement const &a, ShellElement const &b) {
+                if (a.norm != b.norm) {
+                  return a.norm < b.norm;
                 }
                 return std::lexicographical_compare(
-                    a.second.data(), a.second.data() + a.second.size(),
-                    b.second.data(), b.second.data() + b.second.size());
+                    a.y.data(), a.y.data() + a.y.size(),
+                    b.y.data(), b.y.data() + b.y.size());
               });
     for (auto const &[norm, y] : shell) {
       if (f(y) || f(MyVector<Tint>(-y))) {
@@ -172,16 +176,16 @@ template <typename T, typename Tint>
 std::vector<MyVector<Tint>>
 QuadSeedSpace(QuadGeneraGlobalData<T, Tint> &gd, QuadGenus<Tint> const &G,
               std::vector<int> const &negatives, std::ostream &os) {
-  NumberFieldOrder<T, Tint> const &ord = *gd.ord;
+  NumberFieldOrder<T, Tint> const &ord = gd.ord.get();
   int m = G.sym.m;
   size_t n_real = gd.signs.n_real();
-  QuadSeedPlaces<T, Tint> pls{&gd, {}};
+  QuadSeedPlaces<T, Tint> pls{std::ref(gd), {}};
   MyVector<Tint> d = QuadGeneraProduct(gd, G.d_comb);
   if (m == 1) {
     return {d};
   }
   // the Hasse invariants at S
-  std::map<std::pair<Tint, size_t>, int> hasse_S;
+  std::map<QuadGeneraPrimeKey<Tint>, int> hasse_S;
   for (auto const &pl : gd.places) {
     for (auto const &e : G.sym.entries) {
       if (e.ell == pl.ell && e.name == pl.name) {
@@ -201,13 +205,13 @@ QuadSeedSpace(QuadGeneraGlobalData<T, Tint> &gd, QuadGenus<Tint> const &G,
     return true;
   };
   // the primes of d (those of the y_i of its combination)
-  std::set<std::pair<Tint, size_t>> base_primes;
+  std::set<QuadGeneraPrimeKey<Tint>> base_primes;
   for (auto const &pl : gd.places) {
     base_primes.insert({pl.ell, pl.i_P});
   }
   for (size_t i = 0; i < gd.l_y.size(); i++) {
     if (G.d_comb.get(i)) {
-      std::optional<std::set<std::pair<Tint, size_t>>> opt = pls.primes_of(gd.l_y[i]);
+      std::optional<std::set<QuadGeneraPrimeKey<Tint>>> opt = pls.primes_of(gd.l_y[i]);
 #ifdef SANITY_CHECK_QUADRATIC_GENUS_SEED
       if (!opt) {
         std::cerr << "QSEED: an element of d has a prime above 2^31\n";
@@ -256,11 +260,11 @@ QuadSeedSpace(QuadGeneraGlobalData<T, Tint> &gd, QuadGenus<Tint> const &G,
     if (a_last) {
       l_full.push_back(*a_last);
     }
-    std::set<std::pair<Tint, size_t>> l_P = base_primes;
+    std::set<QuadGeneraPrimeKey<Tint>> l_P = base_primes;
     MyVector<Tint> D1 = ZeroVector<Tint>(ord.deg);
     D1(0) = 1;
     for (auto const &a : l_full) {
-      std::optional<std::set<std::pair<Tint, size_t>>> opt = pls.primes_of(a);
+      std::optional<std::set<QuadGeneraPrimeKey<Tint>>> opt = pls.primes_of(a);
       if (!opt) {
         return false;
       }
@@ -269,7 +273,7 @@ QuadSeedSpace(QuadGeneraGlobalData<T, Tint> &gd, QuadGenus<Tint> const &G,
     }
     MyVector<Tint> delta = ord.product(d, D1);
     MyVector<Tint> mdelta = -delta;
-    std::map<std::pair<Tint, size_t>, int> t_P;
+    std::map<QuadGeneraPrimeKey<Tint>, int> t_P;
     for (auto const &[ell, k] : l_P) {
       auto iter_h = hasse_S.find({ell, k});
       int t = (iter_h == hasse_S.end()) ? 1 : iter_h->second;
@@ -290,11 +294,11 @@ QuadSeedSpace(QuadGeneraGlobalData<T, Tint> &gd, QuadGenus<Tint> const &G,
       if (!sign_ok(x, want_x)) {
         return false;
       }
-      std::optional<std::set<std::pair<Tint, size_t>>> opt = pls.primes_of(x);
+      std::optional<std::set<QuadGeneraPrimeKey<Tint>>> opt = pls.primes_of(x);
       if (!opt) {
         return false;
       }
-      std::set<std::pair<Tint, size_t>> l_Q = l_P;
+      std::set<QuadGeneraPrimeKey<Tint>> l_Q = l_P;
       l_Q.insert(opt->begin(), opt->end());
       for (auto const &[ell, k] : l_Q) {
         auto iter = t_P.find({ell, k});
@@ -337,7 +341,7 @@ HermSeed<T, Tint> QuadSeedOfGenus(QuadGeneraGlobalData<T, Tint> &gd,
                                   QuadGenus<Tint> const &G,
                                   std::vector<int> const &negatives,
                                   std::ostream &os) {
-  NumberFieldOrder<T, Tint> const &ord = *gd.ord;
+  NumberFieldOrder<T, Tint> const &ord = gd.ord.get();
   int m = G.sym.m;
   int deg = ord.deg;
   std::vector<MyVector<Tint>> l_diag = QuadSeedSpace(gd, G, negatives, os);
@@ -359,8 +363,7 @@ HermSeed<T, Tint> QuadSeedOfGenus(QuadGeneraGlobalData<T, Tint> &gd,
   // the target symbols: those of G, and at the other primes above 2 det
   // of the trace form or above the primes of G the unimodular one of the
   // determinant class of d
-  HermPrimeCache<T, Tint> cache;
-  cache.ord = &ord;
+  HermPrimeCache<T, Tint> cache(ord);
   std::map<HermK0Ref<Tint>, LocalSymbol> target;
   for (auto const &e : G.sym.entries) {
     std::vector<PrimeIdeal<Tint>> const &l_prime = cache.at(e.ell);

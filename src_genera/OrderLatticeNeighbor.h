@@ -6,20 +6,16 @@
 #include "OrderLattice.h"
 #include "LineSpaceOrbits.h"
 #include "PrimeIdeal.h"
-#include "ResidueModInteger.h"
 #include "ScalarFiniteField.h"
-#include "ScalarPolynomialModQ.h"
 #include "FiniteFieldProjective.h"
-#include "Basic_random.h"
-#include "PrimeSets.h"
+#include <compare>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <queue>
-#include <tuple>
 #include <optional>
 #include <sstream>
 #include <string>
-#include <utility>
 #include <vector>
 // clang-format on
 
@@ -196,7 +192,7 @@ std::vector<MyMatrix<T>>
 OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
               NeighborPrime<T, Tint> const &np,
               std::vector<int64_t> const &z) {
-  NumberFieldOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   int n = L.n();
   int d = ord.deg;
   Tint const &ell = np.P.ell;
@@ -369,31 +365,39 @@ OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
   of those at P (Hecke.jl uses a single prime too). The dyadic primes of a
   quadratic lattice are not taken (OrderLatticeNeighbors does not do them).
  */
+// A prime P of O_E waiting in NeighborPrimeSchedule, ordered by N(P) first.
+template <typename Tint> struct PendingNeighborPrime {
+  Tint norm;  // N(P)
+  Tint ell;   // the rational prime under P
+  size_t i_P; // the index of P among the primes above ell
+  std::weak_ordering operator<=>(PendingNeighborPrime const &) const = default;
+};
+
 template <typename T, typename Tint> struct NeighborPrimeSchedule {
-  NumberFieldOrder<T, Tint> const *ord;
+  std::reference_wrapper<NumberFieldOrder<T, Tint> const> ord;
   OrderLattice<T, Tint> L0;
   Tint max_prime;
   // the primes brought in, with all the primes above their ell
   std::vector<NeighborPrime<T, Tint>> l_np;
   std::vector<std::vector<PrimeIdeal<Tint>>> l_above;
   std::map<Tint, std::vector<PrimeIdeal<Tint>>> primes_above;
-  // (N(P), ell, index of P above ell), smallest first
-  using Tpending = std::tuple<Tint, Tint, size_t>;
+  // smallest N(P) first
+  using Tpending = PendingNeighborPrime<Tint>;
   std::priority_queue<Tpending, std::vector<Tpending>, std::greater<Tpending>>
       pending;
   Tint next_ell = Tint(2);
   NeighborPrimeSchedule(NumberFieldOrder<T, Tint> const &_ord,
                         OrderLattice<T, Tint> const &_L0,
                         Tint const &_max_prime)
-      : ord(&_ord), L0(_L0), max_prime(_max_prime) {}
+      : ord(std::cref(_ord)), L0(_L0), max_prime(_max_prime) {}
   void decompose_up_to(Tint const &bound) {
     while (next_ell <= max_prime && next_ell <= bound) {
       Tint ell = next_ell;
-      next_ell = NextPrime(ell);
+      next_ell = NextPrimeAfter(ell);
       if (!OrderLatticeIsUnimodularAt(L0, ell)) {
         continue;
       }
-      std::vector<PrimeIdeal<Tint>> l_p = PrimeIdealsAbove(*ord, ell);
+      std::vector<PrimeIdeal<Tint>> l_p = PrimeIdealsAbove(ord.get(), ell);
       for (size_t ip = 0; ip < l_p.size(); ip++) {
         bool dyadic_trivial =
             l_p[ip].type == PrimeIdealType::Trivial && ell == 2;
@@ -417,15 +421,15 @@ template <typename T, typename Tint> struct NeighborPrimeSchedule {
         continue;
       }
       // every ell <= N(P) must be decomposed before the smallest P is taken
-      Tint top_norm = std::get<0>(pending.top());
+      Tint top_norm = pending.top().norm;
       if (next_ell <= max_prime && next_ell <= top_norm) {
         decompose_up_to(top_norm);
         continue;
       }
-      auto [norm, ell, ip] = pending.top();
+      Tpending top = pending.top();
       pending.pop();
-      std::vector<PrimeIdeal<Tint>> const &l_prime = primes_above[ell];
-      l_np.push_back(GetNeighborPrime(*ord, l_prime, ip));
+      std::vector<PrimeIdeal<Tint>> const &l_prime = primes_above[top.ell];
+      l_np.push_back(GetNeighborPrime(ord.get(), l_prime, top.i_P));
       l_above.push_back(l_prime);
     }
     return l_np[i].P.ell;

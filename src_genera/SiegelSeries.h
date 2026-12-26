@@ -7,8 +7,8 @@
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
 #include "MAT_Matrix.h"
-#include "SiegelSpecialValues.h"
-#include <cstdint>
+#include "NumberTheoryModular.h"
+#include <algorithm>
 #include <map>
 #include <utility>
 #include <vector>
@@ -122,15 +122,8 @@ PadicClass<Tint> PadicFromRational(T const &x, Tint const &p) {
 #endif
   Tint num = UniversalScalarConversion<Tint, T>(GetNumerator(x));
   Tint den = UniversalScalarConversion<Tint, T>(GetDenominator(x));
-  int val = 0;
-  while (ResInt(num, p) == 0) {
-    num = QuoInt(num, p);
-    val++;
-  }
-  while (ResInt(den, p) == 0) {
-    den = QuoInt(den, p);
-    val--;
-  }
+  int val = RemovePrimePower(num, p);
+  val -= RemovePrimePower(den, p);
   Tint M = UnitModulus(p);
   Tint num_M = ResInt(num, M);
   Tint den_M = ResInt(den, M);
@@ -357,8 +350,13 @@ MyMatrix<T> BracketAction(MyMatrix<T> const &A, MyMatrix<T> const &B) {
   preferred for odd p and an off-diagonal one for p = 2; otherwise the first
   in the order (0,0), (0,1), ..., (1,1), ...
  */
+struct MatrixEntryPosition {
+  int i;
+  int j;
+};
+
 template <typename T, typename Tint>
-std::pair<int, int> FindMinOrderEntry(MyMatrix<T> const &S, Tint const &p) {
+MatrixEntryPosition FindMinOrderEntry(MyMatrix<T> const &S, Tint const &p) {
   int n = S.rows();
   // the non-zero entries (i, j), i <= j, with their orders
   struct OrderedEntry {

@@ -13,11 +13,13 @@
 #include "MAT_MatrixInt.h"
 #include "MatrixUtilities.h"
 #include "factorizations.h"
+#include "ResidueModInteger.h"
+#include <algorithm>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <optional>
 #include <set>
-#include <tuple>
 #include <unordered_set>
 #include <limits>
 #include <utility>
@@ -91,101 +93,11 @@ struct MultiplicityFactorBounds {
 };
 
 /*
-  An affine subspace of F_p^n: a particular solution and a basis of the
-  kernel, one row for each free unknown. The lifts modulo p^{j+1} of a
-  solution g modulo p^j, j >= 1, are the g + p^j Delta for the Delta
-  modulo p of such a space.
-
-  AffineSolutionsModP is the one solver of affine systems over F_p of
-  src_genera (the lifts here, the pi-adic lifts of MassAbelianQuadratic.h):
-  the reduced echelon form and the free kernel basis of
-  MAT_MatrixModPrime.h, on residues in [0, p).
+  The lifts modulo p^{j+1} of a solution g modulo p^j, j >= 1, are the
+  g + p^j Delta for the Delta modulo p of an affine space of F_p^n
+  (AffineSolutionsModP of MAT_MatrixModPrime.h, the one solver of affine
+  systems over F_p of src_genera).
  */
-struct AffineSpaceModP {
-  ModVector part;
-  ModMatrix ker;
-};
-
-// The dimension of the space.
-inline size_t AffineSpaceDimModP(AffineSpaceModP const &sp) {
-  return UniversalScalarConversion<size_t, Eigen::Index>(sp.ker.rows());
-}
-
-// The solutions x modulo the prime p of coef x = rhs, x with coef.cols()
-// coordinates (all of F_p^{n_var} when there is no equation); nothing when
-// the system is inconsistent. The entries need not be reduced.
-inline std::optional<AffineSpaceModP>
-AffineSolutionsModP(ModMatrix const &coef, ModVector const &rhs,
-                    T_small_prime p) {
-  int n_eq = coef.rows();
-  int n_var = coef.cols();
-#ifdef SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR
-  if (rhs.size() != UniversalScalarConversion<size_t, int>(n_eq)) {
-    std::cerr << "MULT_FACTOR: AffineSolutionsModP, " << n_eq
-              << " equations and " << rhs.size() << " right-hand sides\n";
-    throw TerminalException{1};
-  }
-#endif
-  ModMatrix aug(n_eq, n_var + 1);
-  for (int i = 0; i < n_eq; i++) {
-    for (int v = 0; v < n_var; v++) {
-      aug(i, v) = coef(i, v) % p;
-    }
-    aug(i, n_var) = rhs[UniversalScalarConversion<size_t, int>(i)] % p;
-  }
-  RowSpaceModP rs = ComputeRowSpaceModP(std::move(aug), p);
-  size_t const rhs_col = UniversalScalarConversion<size_t, int>(n_var);
-  AffineSpaceModP sp;
-  sp.part.assign(rhs_col, 0);
-  for (size_t i = 0; i < rs.pivots.size(); i++) {
-    // a pivot in the column of the right-hand side: no solution
-    if (rs.pivots[i] == rhs_col) {
-      return {};
-    }
-    sp.part[rs.pivots[i]] = rs.basis(UniversalScalarConversion<int, size_t>(i), n_var);
-  }
-  sp.ker = FreeKernelBasisModP(rs, n_var, p);
-  return sp;
-}
-
-// The point part + sum_i coef_i ker_i of the space.
-inline ModVector AffineSpacePointModP(AffineSpaceModP const &sp,
-                                      ModVector const &coef, T_small_prime p) {
-  ModVector x = sp.part;
-  for (int i = 0; i < sp.ker.rows(); i++) {
-    T_residue const cf = coef[UniversalScalarConversion<size_t, int>(i)] % p;
-    if (cf != 0) {
-      for (size_t v = 0; v < x.size(); v++) {
-        x[v] = ResAdd(x[v], ResMul(cf, sp.ker(i, UniversalScalarConversion<int, size_t>(v)), p), p);
-      }
-    }
-  }
-  return x;
-}
-
-// The digits in base p of u, dim of them, as coefficients modulo p.
-inline ModVector DigitsModP(size_t u, size_t dim, T_small_prime p) {
-  size_t const p_sz = UniversalScalarConversion<size_t, T_small_prime>(p);
-  ModVector coef(dim);
-  for (auto &cf : coef) {
-    cf = UniversalScalarConversion<T_residue, size_t>(u % p_sz);
-    u /= p_sz;
-  }
-  return coef;
-}
-
-// The next coefficient vector of F_p^dim in the order of DigitsModP;
-// false (and coef back to 0) after the last one.
-inline bool NextCoefficientsModP(ModVector &coef, T_small_prime p) {
-  for (auto &cf : coef) {
-    if (cf + 1 < p) {
-      cf++;
-      return true;
-    }
-    cf = 0;
-  }
-  return false;
-}
 
 // The transpose of X (any shape).
 inline ModRowsI64 ModRowsTransposeI64(ModRowsI64 const &X) {
@@ -665,10 +577,7 @@ inline void HowellFormCheck(ModRowsI64 const &rows, ModRowsI64 const &H,
   for (auto const &row : H) {
     for (size_t a = 0; a < r; a++) {
       if (row[a] != 0) {
-        int v = 0;
-        for (int64_t x = row[a]; x % p == 0; x /= p) {
-          v++;
-        }
+        int v = IntegerValuation(row[a], p);
         ord *= CheckedPow<size_t>(UniversalScalarConversion<size_t, int64_t>(p), C - v);
         break;
       }
@@ -715,12 +624,7 @@ ModRowsI64 HowellFormPrimePower(ModRowsI64 rows, Tint const &p_T, int C) {
     if (x == 0) {
       return C;
     }
-    int v = 0;
-    while (x % p == 0) {
-      x /= p;
-      v++;
-    }
-    return v;
+    return IntegerValuation(x, p);
   };
   size_t r = rows.empty() ? 0 : rows[0].size();
   for (auto &row : rows) {
@@ -902,12 +806,7 @@ inline JordanBasisModP JordanBasisModPW(ModRowsI64 const &A, int64_t p, int W) {
     if (x == 0) {
       return W;
     }
-    int v = 0;
-    while (x % p == 0) {
-      x /= p;
-      v++;
-    }
-    return v;
+    return IntegerValuation(x, p);
   };
   ModRowsI64 M(m, std::vector<int64_t>(m));
   for (size_t a = 0; a < m; a++) {
@@ -1234,14 +1133,14 @@ inline std::vector<ModRowsI64> CayleyLayerGenerators(std::vector<ModRowsI64> con
 
   The lifts modulo p^c of these elements generate G (by the filtration
   G_1 = G mod p, G_j / G_{j+1}), and |G| is the product of the orbit
-  lengths and of the orders of the layers (order, when asked). Nothing
+  lengths and of the orders of the layers (order). Nothing
   beyond the bounds.
  */
 inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore(
     ModRowsI64 const &A, ModRowsI64 const &Be, std::vector<ModRowsI64> const &Om,
     std::vector<ModRowsI64> const &Lam, std::vector<ModRowsI64> const &Bil, int64_t p,
     int c, int e, std::vector<int> const &levels, int layer_max,
-    MultiplicityFactorBounds const &bounds, LocalImageOrder *order) {
+    MultiplicityFactorBounds const &bounds, LocalImageOrder &order) {
   size_t m = A.size();
   int t = (p == 2) ? 1 : 0;
   T_residue const pu = ResModulusI64(p);
@@ -1307,11 +1206,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
     for (size_t a = 0; a < m; a++) {
       for (size_t b = 0; b < m; b++) {
         int64_t x = E[a][b];
-        int vx = 0;
-        while (vx < k && x % p == 0) {
-          x /= p;
-          vx++;
-        }
+        int vx = (x == 0) ? k : std::min(k, IntegerValuation(x, p));
         v = std::min(v, vx);
       }
     }
@@ -1780,11 +1675,22 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
     }
     return y;
   };
+  // w e_k, the action w = n_om being the identity
+  struct ActedBasisVector {
+    size_t k;
+    size_t w;
+  };
+  // a term coef * (w e_k) of a combination
+  struct ForcedTerm {
+    size_t k;
+    size_t w;
+    int64_t coef;
+  };
   // forced[j]: the coefficients (k, w, coefficient) of e_j
   std::vector<bool> forced(m, false);
-  std::vector<std::vector<std::tuple<size_t, size_t, int64_t>>> forced_combo(m);
+  std::vector<std::vector<ForcedTerm>> forced_combo(m);
   if (n_om > 0) {
-    std::vector<std::pair<size_t, size_t>> labels;
+    std::vector<ActedBasisVector> labels;
     ModRowsI64 span;
     for (size_t j = 0; j < m; j++) {
       std::vector<int64_t> ej(m, 0);
@@ -1800,9 +1706,9 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
           forced[j] = true;
           for (size_t r2 = 0; r2 < span.size(); r2++) {
             if (sol->part[r2] != 0) {
-              auto lb = labels[r2];
+              ActedBasisVector const &lb = labels[r2];
               forced_combo[j].push_back(
-                  {lb.first, lb.second, ResToSigned(sol->part[r2])});
+                  {lb.k, lb.w, ResToSigned(sol->part[r2])});
             }
           }
         }
@@ -2426,9 +2332,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
     }
     pj = CheckedMul<int64_t>(pj, p);
   }
-  if (order) {
-    *order = ord;
-  }
+  order = ord;
   return gens;
 }
 
@@ -2530,7 +2434,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsSear
     ModRowsI64 const &A, ModRowsI64 const &Be, std::vector<ModRowsI64> const &Om,
     std::vector<ModRowsI64> const &Lam, std::vector<ModRowsI64> const &Bil, int64_t p,
     int c, int e, int layer_max, MultiplicityFactorBounds const &bounds,
-    LocalImageOrder *order);
+    LocalImageOrder &order);
 
 template <typename Tint>
 std::optional<std::vector<ModRowsI64>>
@@ -2541,12 +2445,12 @@ LocalOrthogonalImageGenerators(ModRowsI64 const &A, ModRowsI64 const &Be,
                                std::vector<ModRowsI64> const &Lie,
                                Tint const &p_T, int c, int e,
                                MultiplicityFactorBounds const &bounds,
-                               LocalImageOrder *order) {
+                               LocalImageOrder &order) {
   int64_t const p = ResToSigned(UniversalScalarConversion<T_small_prime, Tint>(p_T));
   int layer_max = (p == 2) ? 2 : 1;
   LocalImageOrder ord;
   std::optional<std::vector<ModRowsI64>> gens = LocalOrthogonalImageGeneratorsSearch(
-      A, Be, Om, Lam, Bil, p, c, e, layer_max, bounds, &ord);
+      A, Be, Om, Lam, Bil, p, c, e, layer_max, bounds, ord);
   if (!gens) {
     return {};
   }
@@ -2555,9 +2459,7 @@ LocalOrthogonalImageGenerators(ModRowsI64 const &A, ModRowsI64 const &Be,
 #ifdef SANITY_CHECK_LOCAL_IMAGE_EXTENSIVE
   LocalImageCheck(A, Lam, p, c, e, ord);
 #endif
-  if (order) {
-    *order = ord;
-  }
+  order = ord;
   return gens;
 }
 
@@ -2565,7 +2467,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsSear
     ModRowsI64 const &A, ModRowsI64 const &Be, std::vector<ModRowsI64> const &Om,
     std::vector<ModRowsI64> const &Lam, std::vector<ModRowsI64> const &Bil, int64_t p,
     int c, int e, int layer_max, MultiplicityFactorBounds const &bounds,
-    LocalImageOrder *order) {
+    LocalImageOrder &order) {
   size_t m = A.size();
   if (e == 0) {
     return LocalOrthogonalImageGeneratorsCore(A, Be, Om, Lam, Bil, p, c, e,

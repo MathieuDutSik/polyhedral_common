@@ -7,6 +7,8 @@
 #include "ValuationOfZero.h"
 #include "GenusSymbol.h"
 #include "MatrixUtilities.h"
+#include <algorithm>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -139,12 +141,7 @@ std::optional<int> ConductorExponent(GroupLattice<T> const &M, Tint const &p) {
     return {};
   }
   Tint e = UniversalScalarConversion<Tint, T>(MatrixDenominator(Inverse(B)));
-  int a = 0;
-  while (ResInt(e, p) == 0) {
-    e /= p;
-    a++;
-  }
-  return a;
+  return IntegerValuation(e, p);
 }
 
 // The largest valuation at p of the determinants of dets.
@@ -170,9 +167,7 @@ std::set<Tint> PieceDetsOutside(GroupLattice<T> const &M, int c,
   int n = M.gram.rows();
   auto out_part = [&](Tint x) -> Tint {
     for (auto const &p : group_primes) {
-      while (ResInt(x, p) == 0) {
-        x /= p;
-      }
+      RemovePrimePower(x, p);
     }
     return x;
   };
@@ -210,8 +205,13 @@ std::set<Tint> PieceDetsOutside(GroupLattice<T> const &M, int c,
   the lattices of the searches have rational forms): the key, the Gram
   matrix then the generators in the canonical basis, and L in that basis.
  */
+template <typename T> struct PieceCanonical {
+  std::vector<MyMatrix<T>> key;
+  GroupLattice<T> L;
+};
+
 template <typename T, typename Tint, typename Tgroup>
-std::pair<std::vector<MyMatrix<T>>, GroupLattice<T>>
+PieceCanonical<T>
 PieceCanonicalKey(GroupLattice<T> const &L, std::ostream &os) {
   std::vector<MyMatrix<T>> ListP;
   for (auto const &g : L.gens) {
@@ -322,10 +322,16 @@ IsotypicPiecesCertified(GroupLattice<T> const &M, int c,
   }
   std::set<Tint> dets_X_out = PieceDetsOutside<T, Tint>(M, c, dets, group_primes);
   // the starts: per prime of G, the scaling e and the valuation of det X
-  std::vector<std::pair<Tint, Tint>> choices{{Tint(1), Tint(1)}};
+  // a start: the scaling of the form and the part of det X at the primes
+  // of G done so far
+  struct StartChoice {
+    Tint scale;
+    Tint det_X;
+  };
+  std::vector<StartChoice> choices{{Tint(1), Tint(1)}};
   for (size_t ip = 0; ip < group_primes.size(); ip++) {
     Tint const &p = group_primes[ip];
-    std::vector<std::pair<Tint, Tint>> next;
+    std::vector<StartChoice> next;
     for (int e = 0; e <= 2 * a[ip] + v_cont[ip]; e++) {
       // v(det N) = c v(det M) + n v(det X) - rank e in [lo, hi]
       for (int vx = 0;; vx++) {
@@ -470,7 +476,12 @@ IsotypicPiecesMaximalOrder(GroupLattice<T> const &M, int c,
     }
     extra = next;
   }
-  std::map<std::vector<Tint>, std::pair<Tint, GenusSymbol<Tint>>> starts_X;
+  // by the key of StartKey: the smallest det X and its genus symbol
+  struct StartX {
+    Tint d_X;
+    GenusSymbol<Tint> gs;
+  };
+  std::map<std::vector<Tint>, StartX> starts_X;
   for (auto const &d_out : dets_X_out) {
     for (auto const &e : extra) {
       Tint d_X = d_out * e;
@@ -480,7 +491,7 @@ IsotypicPiecesMaximalOrder(GroupLattice<T> const &M, int c,
           // class at them
           std::vector<Tint> key = StartKey<T, Tint>(gs, d_X, group_primes, os);
           auto iter = starts_X.find(key);
-          if (iter == starts_X.end() || d_X < iter->second.first) {
+          if (iter == starts_X.end() || d_X < iter->second.d_X) {
             starts_X[key] = {d_X, gs};
           }
         }
@@ -491,7 +502,7 @@ IsotypicPiecesMaximalOrder(GroupLattice<T> const &M, int c,
   // lattices at the primes of G (UpToMaximalLattice)
   std::vector<GroupLattice<T>> starts;
   for (auto const &[key, val] : starts_X) {
-    MyMatrix<T> X = GenusSymbolRepresentative<T, Tint>(val.second, os);
+    MyMatrix<T> X = GenusSymbolRepresentative<T, Tint>(val.gs, os);
     GroupLattice<T> L = TensorWithLattice(M, X);
     for (size_t ip = 0; ip < group_primes.size(); ip++) {
       L = UpToMaximalLattice<T, Tint>(L, orders[ip], group_primes[ip], n, true);

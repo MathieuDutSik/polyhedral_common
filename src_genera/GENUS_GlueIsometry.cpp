@@ -14,7 +14,6 @@
 #include <optional>
 #include <set>
 #include <string>
-#include <utility>
 #include <vector>
 // clang-format on
 
@@ -320,7 +319,7 @@ void process(std::string const &mode, std::string const &FileGram1,
       continue;
     }
     Tmass TotalMass = MassToGroupField<Tmass>(*mres.mass);
-    std::vector<std::pair<MyMatrix<T>, std::vector<MyMatrix<T>>>> ListSeed{
+    std::vector<GramIsometries<T>> ListSeed{
         {gp.gram, gens}};
     Tresult result = GenusEnumerationAbelianGroup<T, Tint, Tgroup>(
         ListSeed, TotalMass, Tint(0), 6, methods, std::cerr);

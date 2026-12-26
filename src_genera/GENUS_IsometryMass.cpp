@@ -115,8 +115,14 @@ std::vector<int> KernelRanks(MyMatrix<T> const &P, size_t m) {
   return res;
 }
 
+// The groups of the check with the same result: their number and mass.
+template <typename T> struct CheckGroupCount {
+  size_t count;
+  T mass;
+};
+
 template <typename T>
-void AddCheckResult(std::map<std::string, std::pair<size_t, T>> &groups,
+void AddCheckResult(std::map<std::string, CheckGroupCount<T>> &groups,
                     IsometryMassResult<T> const &res) {
   std::ostringstream key;
   key << "mass=" << *res.mass;
@@ -132,20 +138,20 @@ void AddCheckResult(std::map<std::string, std::pair<size_t, T>> &groups,
   if (iter == groups.end()) {
     groups[key.str()] = {1, *res.mass};
   } else {
-    iter->second.first++;
+    iter->second.count++;
   }
 }
 
 template <typename T>
 void WriteCheckGroups(
     std::ostream &os,
-    std::map<std::string, std::pair<size_t, T>> const &groups,
+    std::map<std::string, CheckGroupCount<T>> const &groups,
     T const &order_T) {
   bool all_integral = true;
   for (auto const &kv : groups) {
-    T ratio = UniversalScalarConversion<T, size_t>(kv.second.first) /
-              (order_T * kv.second.second);
-    os << "count=" << kv.second.first << " ratio=" << ratio << " " << kv.first
+    T ratio = UniversalScalarConversion<T, size_t>(kv.second.count) /
+              (order_T * kv.second.mass);
+    os << "count=" << kv.second.count << " ratio=" << ratio << " " << kv.first
        << "\n";
     if (!IsInteger(ratio)) {
       all_integral = false;
@@ -216,7 +222,7 @@ void ProcessCheckConjugates(MyMatrix<T> const &A, MyMatrix<T> const &g,
   T order_T;
   std::vector<MyMatrix<T>> elts =
       OrthogonalGroupElements<T, Tint, Tgroup>(A, order_T);
-  std::map<std::string, std::pair<size_t, T>> groups;
+  std::map<std::string, CheckGroupCount<T>> groups;
   for (auto const &P : elts) {
     if (FiniteMatrixOrder(P) != m ||
         KernelRanks<T, Tint>(P, m) != ranks0) {
@@ -251,7 +257,7 @@ void ProcessCheckCentralizer(MyMatrix<T> const &A, MyMatrix<T> const &g,
   T order_T;
   std::vector<MyMatrix<T>> elts =
       OrthogonalGroupElements<T, Tint, Tgroup>(A, order_T);
-  std::map<std::string, std::pair<size_t, T>> groups;
+  std::map<std::string, CheckGroupCount<T>> groups;
   size_t n_cent = 0;
   for (auto const &P : elts) {
     if (P * P0 != P0 * P) {

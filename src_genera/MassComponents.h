@@ -3,23 +3,17 @@
 #define SRC_GENERA_MASSCOMPONENTS_H_
 
 // clang-format off
-#include "ResidueArithmeticLegacy.h"
 #include "MatrixUtilities.h"
 #include "MatrixFiniteOrder.h"
 #include "MAT_MatrixPolynomial.h"
-#include "ResidueArithmetic.h"
 #include "WeightMatrix.h"
-#include "GRAPH_GraphicalBasic.h"
 #include "MAT_Matrix.h"
 #include "MAT_MatrixInt.h"
 #include "factorizations.h"
-#include <algorithm>
-#include <functional>
-#include <map>
 #include <optional>
-#include <set>
 #include <string>
-#include <unordered_map>
+#include <utility>
+#include <vector>
 #include "ScalarAbelianField.h"
 #include "CyclotomicArithmetic.h"
 // clang-format on

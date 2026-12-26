@@ -63,11 +63,14 @@ int main(int argc, char *argv[]) {
     std::string FileEXT;
     std::string OutFormat = "text";
     std::string OutFile = "stderr";
-    std::ostream *os_ptr = nullptr;
-    ArithmeticDispatch dispatch;
-    add_rational_arithmetics_by_library(dispatch, [&]<typename T>() -> void {
-      ComputePacking<T>(FileEXT, OutFormat, *os_ptr);
-    });
+    // The dispatch writing its output to os.
+    auto make_dispatch = [&](std::ostream &os) -> ArithmeticDispatch {
+      ArithmeticDispatch dispatch;
+      add_rational_arithmetics_by_library(dispatch, [&]<typename T>() -> void {
+        ComputePacking<T>(FileEXT, OutFormat, os);
+      });
+      return dispatch;
+    };
     if (argc != 3 && argc != 5) {
       std::cerr << "Number of argument is = " << argc << "\n";
       std::cerr << "This program is used as\n";
@@ -76,7 +79,7 @@ int main(int argc, char *argv[]) {
       std::cerr << "POLYNORM_Packing [arith] [FileEXT]\n";
       std::cerr << "\n";
       std::cerr << "arith values:\n";
-      dispatch.print_descriptions(std::cerr);
+      make_dispatch(std::cerr).print_descriptions(std::cerr);
       std::cerr << "FileEXT   : the vertices of the polytope, one per row\n";
       std::cerr << "            in homogeneous coordinates (1, v)\n";
       std::cerr << "OutFormat : text (default) or GAP\n";
@@ -94,8 +97,7 @@ int main(int argc, char *argv[]) {
       OutFile = argv[4];
     }
     auto prt = [&](std::ostream &os_out) -> void {
-      os_ptr = &os_out;
-      dispatch.run(arith);
+      make_dispatch(os_out).run(arith);
     };
     FILE_PrintStderrStdoutFile(OutFile, prt);
     std::cerr << "Normal termination of POLYNORM_Packing\n";

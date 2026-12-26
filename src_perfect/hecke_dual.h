@@ -5,6 +5,8 @@
 // clang-format off
 #include "hecke_chain_map.h"
 #include "SparseChainSolver.h"
+#include <functional>
+#include <optional>
 // clang-format on
 
 /*
@@ -414,7 +416,8 @@ std::optional<std::vector<PerfectFaceEntry<T, Tint>>>
 dual_partial_contracting_homotopy(int const &k, std::vector<PerfectFaceEntry<T, Tint>> const &rhs,
                           UpperFaceCache<T, Tint, Tgroup> &ufc, MyMatrix<T> const &Q0,
                           HeckeBudget const &budget, std::ostream &os,
-                          ConeWalker<T, Tint, Tgroup> const *walker = nullptr) {
+                          std::optional<std::reference_wrapper<ConeWalker<T, Tint, Tgroup> const>> const
+                              &opt_walker = {}) {
   FullComplexEnumeration<T, Tint, Tgroup> const &fce = ufc.fce;
   if (k > 1) {
     std::optional<std::vector<PerfectFaceEntry<T, Tint>>> opt_peel =
@@ -442,16 +445,17 @@ dual_partial_contracting_homotopy(int const &k, std::vector<PerfectFaceEntry<T, 
     joining two distant cones, so the facets crossed by the straight walks
     from the first cone to the others are added to the unknowns.
    */
-  if (k == 1 && walker && rhs.size() >= 2) {
+  if (k == 1 && opt_walker && rhs.size() >= 2) {
+    ConeWalker<T, Tint, Tgroup> const &walker = *opt_walker;
     std::optional<TopPerfectCone<Tint>> start_cone;
     for (auto &fe : rhs) {
       MyMatrix<T> EXT_T = UniversalMatrixConversion<T, Tint>(fce.levels[0].l_faces[fe.iOrb].EXT * fe.M);
       if (!start_cone) {
-        start_cone = walker->find_containing_cone_T(EXT_T);
+        start_cone = walker.find_containing_cone_T(EXT_T);
         continue;
       }
       std::optional<std::vector<PerfectFace<Tint>>> opt_path =
-          walker->walk_facets(start_cone->i_perfect, start_cone->M, EXT_T);
+          walker.walk_facets(start_cone->i_perfect, start_cone->M, EXT_T);
 #ifdef DEBUG_HECKE_OPERATORS
       os << "HECKE: dual level 1, walk between the cones of the right hand side: "
          << (opt_path ? std::to_string(opt_path->size()) + " facets" : std::string("failed")) << "\n";
@@ -702,7 +706,7 @@ compute_hecke_chain_map_dual(FullComplexEnumeration<T, Tint, Tgroup> const &fce,
           rhs = get_hecke_coboundary_image(index, iOrb, j, fce, cosets, images[index - 1], ufc, os);
           if (!rhs.empty()) {
             std::optional<std::vector<PerfectFaceEntry<T, Tint>>> opt_sol =
-                dual_partial_contracting_homotopy(index, rhs, ufc, Q0, budget, os, &walker);
+                dual_partial_contracting_homotopy<T, Tint, Tgroup>(index, rhs, ufc, Q0, budget, os, std::cref(walker));
             if (!opt_sol) {
               throw HeckeFailure{"no filling found for the cell of level " + std::to_string(index) +
                                  " orbit " + std::to_string(iOrb) + " coset " + std::to_string(j) +

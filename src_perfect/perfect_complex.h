@@ -1709,9 +1709,17 @@ FullComplexEnumeration<T,Tint,Tgroup> full_perfect_complex_enumeration(std::vect
   sign of the orientation. The cells are given by f_cell, which returns the
   vectors and the orientation of the cell iOrb of the level.
  */
+template<typename Tint>
+struct CellView {
+  // The vectors of the cell.
+  std::reference_wrapper<MyMatrix<Tint> const> EXT;
+  // The orientation of the cell.
+  std::reference_wrapper<OrientationInfo const> or_info;
+};
+
 template<typename T, typename Tint>
 struct CellChainBuilder {
-  using Fcell = std::function<std::pair<MyMatrix<Tint> const*, OrientationInfo const*>(int const&)>;
+  using Fcell = std::function<CellView<Tint>(int const&)>;
 private:
   std::unordered_map<MyMatrix<Tint>, size_t> map_ext_set;
   std::vector<MyMatrix<T>> const& ListMat;
@@ -1722,9 +1730,9 @@ public:
   CellChainBuilder(std::vector<MyMatrix<T>> const& _ListMat, Fcell _f_cell, std::ostream& _os) : ListMat(_ListMat), f_cell(_f_cell), os(_os) {
   }
   void f_insert(T const& value, int const& iOrb, MyMatrix<Tint> const& M) {
-    std::pair<MyMatrix<Tint> const*, OrientationInfo const*> cell = f_cell(iOrb);
-    MyMatrix<Tint> const& EXT1 = *cell.first;
-    OrientationInfo const& or_info = *cell.second;
+    CellView<Tint> cell = f_cell(iOrb);
+    MyMatrix<Tint> const& EXT1 = cell.EXT;
+    OrientationInfo const& or_info = cell.or_info;
     MyMatrix<Tint> EXT2 = EXT1 * M;
     MyMatrix<Tint> EXT3 = tot_set(EXT2);
     size_t& idx = map_ext_set[EXT3];
@@ -1776,9 +1784,9 @@ template<typename T, typename Tint, typename Tgroup>
 struct ChainBuilder : public CellChainBuilder<T, Tint> {
   ChainBuilder(int index, FullComplexEnumeration<T,Tint,Tgroup> const& fce, std::ostream& os)
     : CellChainBuilder<T, Tint>(fce.pctdi.LinSpa.ListMat,
-                                [&fce, index](int const& iOrb) -> std::pair<MyMatrix<Tint> const*, OrientationInfo const*> {
+                                [&fce, index](int const& iOrb) -> CellView<Tint> {
                                   FacePerfectComplex<T,Tint,Tgroup> const& face = fce.levels[index].l_faces[iOrb];
-                                  return {&face.EXT, &face.or_info};
+                                  return {std::cref(face.EXT), std::cref(face.or_info)};
                                 }, os) {
   }
 };
@@ -2026,7 +2034,7 @@ std::optional<MyVector<T>> l1_support_solve(MySparseMatrix<T> const& SpMat, MyVe
   Here we try to solve the equation in a specific set of top dimensional cells.
  */
 template<typename T, typename Tint, typename Tgroup>
-std::optional<std::vector<PerfectFaceEntry<T, Tint>>> partial_contracting_homotopy_specified(int const& index, std::vector<PerfectFaceEntry<T, Tint>> const& chain, FullComplexEnumeration<T,Tint,Tgroup> const& fce, std::vector<TopPerfectCone<Tint>> const& l_top, std::function<bool(MyMatrix<Tint> const&)> const& f_filter, std::ostream& os, std::vector<PerfectFace<Tint>>* l_obstruction = nullptr, CoveringOptions const& options = CoveringOptions()) {
+std::optional<std::vector<PerfectFaceEntry<T, Tint>>> partial_contracting_homotopy_specified(int const& index, std::vector<PerfectFaceEntry<T, Tint>> const& chain, FullComplexEnumeration<T,Tint,Tgroup> const& fce, std::vector<TopPerfectCone<Tint>> const& l_top, std::function<bool(MyMatrix<Tint> const&)> const& f_filter, std::ostream& os, std::optional<std::reference_wrapper<std::vector<PerfectFace<Tint>>>> const& l_obstruction = {}, CoveringOptions const& options = CoveringOptions()) {
 #ifdef DEBUG_PERFECT_COMPLEX
   os << "PERFCOMP: partial_contracting_homotopy_specified, step 1, index=" << index << "\n";
 #endif
@@ -2250,12 +2258,12 @@ std::optional<std::vector<PerfectFaceEntry<T, Tint>>> partial_contracting_homoto
         }
         for (int i2=0; i2<nbCol; i2++) {
           if (std::abs(r_d(i2)) >= 0.5 * max_r && max_r > 0) {
-            l_obstruction->push_back(cb2.faces[i2]);
+            l_obstruction->get().push_back(cb2.faces[i2]);
           }
         }
 #ifdef DEBUG_PERFECT_COMPLEX
         os << "PERFCOMP: partial_contracting_homotopy_specified, max residual=" << max_r
-           << " |obstruction|=" << l_obstruction->size() << "\n";
+           << " |obstruction|=" << l_obstruction->get().size() << "\n";
 #endif
       }
       return {};
@@ -2354,8 +2362,11 @@ std::vector<PerfectFaceEntry<T, Tint>> partial_contracting_homotopy_kernel(int c
     os << "PERFCOMP: partial_contracting_homotopy_kernel, start=" << start << "\n";
 #endif
     std::vector<PerfectFace<Tint>> l_obstruction;
-    std::vector<PerfectFace<Tint>>* ptr_obstruction = options.guided_growth ? &l_obstruction : nullptr;
-    std::optional<std::vector<PerfectFaceEntry<T, Tint>>> opt = partial_contracting_homotopy_specified(index, chain, fce, l_top, f_filter, os, ptr_obstruction, options);
+    std::optional<std::reference_wrapper<std::vector<PerfectFace<Tint>>>> opt_obstruction;
+    if (options.guided_growth) {
+      opt_obstruction = std::ref(l_obstruction);
+    }
+    std::optional<std::vector<PerfectFaceEntry<T, Tint>>> opt = partial_contracting_homotopy_specified(index, chain, fce, l_top, f_filter, os, opt_obstruction, options);
 #ifdef DEBUG_PERFECT_COMPLEX
     os << "PERFCOMP: partial_contracting_homotopy_kernel, we have opt\n";
 #endif

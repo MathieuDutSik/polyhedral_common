@@ -6,7 +6,9 @@
 #include "PrimeDecomposition.h"
 #include "FieldGram.h"
 #include "LocalSymbol.h"
+#include <optional>
 #include <type_traits>
+#include <utility>
 #include <vector>
 // clang-format on
 
@@ -79,13 +81,13 @@ inline ElemE<T> LocalComponentDet(LocalJordanComponent<T> const &C,
 /*
   The splitting, for the valuation val (an int of an ElemE) of a prime
   dyadic or not. pi is the uniformizer of P, used by the quadratic form at
-  a dyadic prime only (nullptr otherwise).
+  a dyadic prime only (std::nullopt otherwise).
  */
 template <typename T, typename Fval>
 inline std::vector<LocalJordanComponent<T>>
 LocalJordanSplitVal(FieldGram<T> G, NumberField<T> const &K, Fval const &val,
                     bool dyadic, JordanForm form,
-                    std::type_identity_t<ElemE<T>> const *pi) {
+                    std::optional<std::type_identity_t<ElemE<T>>> const &pi) {
   bool hermitian = (form == JordanForm::Hermitian);
   std::vector<LocalJordanComponent<T>> res;
   auto add_piece = [&](int s, std::vector<size_t> const &idx) {
@@ -206,7 +208,7 @@ inline std::vector<LocalJordanComponent<T>>
 LocalJordanSplit(FieldGram<T> G, PrimeIdealLocal<T> &P, JordanForm form) {
   auto val = [&](ElemE<T> const &x) -> int { return LocalVal(x, P); };
   return LocalJordanSplitVal<T>(std::move(G), P.K, val, P.ell == 2, form,
-                                &P.pi);
+                                P.pi);
 }
 
 // clang-format off

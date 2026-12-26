@@ -26,6 +26,7 @@
 #include "Basic_random.h"
 #include <algorithm>
 #include <chrono>
+#include <compare>
 #include <cstdlib>
 #include <functional>
 #include <cmath>
@@ -33,7 +34,6 @@
 #include <optional>
 #include <random>
 #include <string>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -663,7 +663,7 @@ MyMatrix<T> GenusCanonicalGram(MyMatrix<T> const &GramMat,
  */
 template <typename T, typename Tint> Tint ChooseNeighborPrime(T const &det) {
   // the primes in turn: one of them does not divide det != 0
-  for (Tint p(2);; p = NextPrime(p)) {
+  for (Tint p(2);; p = NextPrimeAfter(p)) {
     T p_T = UniversalScalarConversion<T, Tint>(p);
     // Divisibility, not an exact division: over a ring "det / p" truncates
     // and would say that every prime divides the determinant. ResInt is
@@ -719,8 +719,8 @@ std::map<T, int> GenusIsoInvariant(MyMatrix<T> const &GramMat,
     not known to the enumeration.
  */
 template <typename T, typename Tint> struct GenusOrderData {
-  NumberFieldOrder<T, Tint> const *ord;
-  RealifiedRing<T, Tint> const *ring;
+  std::reference_wrapper<NumberFieldOrder<T, Tint> const> ord;
+  std::reference_wrapper<RealifiedRing<T, Tint> const> ring;
   MyMatrix<T> B_T;
   MyMatrix<T> W_T;
   NeighborPrimeSchedule<T, Tint> schedule;
@@ -732,7 +732,7 @@ template <typename T, typename Tint> struct GenusOrderData {
   GenusOrderData(NumberFieldOrder<T, Tint> const &_ord,
                  RealifiedRing<T, Tint> const &_ring, MyMatrix<T> const &A_seed,
                  Tint const &max_prime)
-      : ord(&_ord), ring(&_ring),
+      : ord(_ord), ring(_ring),
         B_T(UniversalMatrixConversion<T, Tint>(_ring.B)),
         W_T(UniversalMatrixConversion<T, Tint>(_ring.W)),
         schedule(_ord, OrderLatticeOfBasis(_ord, _ring, A_seed), max_prime) {}
@@ -779,12 +779,18 @@ struct GenusEnumerationState {
   // classes by their BV invariant (Invariant)
   std::map<LatticeBVInvariant<T>, std::vector<size_t>> MapBucketBV;
   std::map<LatticeBVInvariant<T>, size_t> MapBV;
-  // Lattices over an order (see GenusOrderData): its data, nullptr for the
+  // Lattices over an order (see GenusOrderData): its data, absent for the
   // Z-lattices, the bases of the classes, and the classes by the canonical
   // pair (G, W) of their basis.
-  GenusOrderData<T, Tint> *order_data = nullptr;
+  std::optional<std::reference_wrapper<GenusOrderData<T, Tint>>>
+      order_data;
   std::vector<MyMatrix<T>> ListBasisWork;
-  std::map<std::pair<MyMatrix<T>, MyMatrix<T>>, size_t> MapCanonicPair;
+  struct CanonicPair {
+    MyMatrix<T> G;
+    MyMatrix<T> W;
+    std::weak_ordering operator<=>(CanonicPair const &) const = default;
+  };
+  std::map<CanonicPair, size_t> MapCanonicPair;
   std::vector<MyMatrix<T>> ListGramWork;
   // The automorphism data is kept alongside: it is the expensive part, it is
   // needed twice (the order for the mass, the generators for the orbits of
@@ -917,7 +923,7 @@ struct GenusEnumerationState {
   // Records a new class and its automorphism data; returns its index.
   size_t add(MyMatrix<T> const &StoreGram,
              LatticeAutInfo<T, Tint, Tgroup> const &info,
-             MyMatrix<T> const *basis = nullptr) {
+             std::optional<MyMatrix<T>> const &basis = {}) {
     size_t idx = result.ListGram.size();
     result.ListGram.push_back(StoreGram);
     if (basis) {
@@ -1022,17 +1028,17 @@ struct GenusEnumerationState {
   // The class of the lattice of basis A_in over an order (see
   // GenusOrderData), known or added.
   GenusInsertion insert_basis(MyMatrix<T> const &A_in) {
-    GenusOrderData<T, Tint> const &od = *order_data;
+    GenusOrderData<T, Tint> const &od = order_data->get();
     LLLreduction<T, Tint> rec = LLLreducedBasis<T, Tint>(
         MyMatrix<T>(A_in * od.B_T * A_in.transpose()), os);
     MyMatrix<T> A = UniversalMatrixConversion<T, Tint>(rec.Pmat) * A_in;
-    std::vector<MyMatrix<T>> l_mat = OrderPairOfBasis(*od.ring, A);
+    std::vector<MyMatrix<T>> l_mat = OrderPairOfBasis(od.ring.get(), A);
     MyMatrix<Tint> Pc = ComputeCanonicalFormMultiple<T, Tint, Tgroup>(l_mat, os);
     MyMatrix<T> Pc_T = UniversalMatrixConversion<T, Tint>(Pc);
     MyMatrix<T> Ac = Pc_T * A;
     MyMatrix<T> GramC = Ac * od.B_T * Ac.transpose();
     auto [iter, is_new] = MapCanonicPair.try_emplace(
-        std::make_pair(GramC, MyMatrix<T>(Ac * od.W_T * Inverse(Ac))), 0);
+        CanonicPair{GramC, MyMatrix<T>(Ac * od.W_T * Inverse(Ac))}, 0);
     if (!is_new) {
       return {false, iter->second};
     }
@@ -1047,9 +1053,9 @@ struct GenusEnumerationState {
       info.ListGenMat.push_back(UniversalMatrixConversion<Tint, T>(gc));
     }
     if (od.f_check_class) {
-      od.f_check_class(OrderLatticeOfBasis(*od.ord, *od.ring, Ac));
+      od.f_check_class(OrderLatticeOfBasis(od.ord.get(), od.ring.get(), Ac));
     }
-    iter->second = add(GramC, info, &Ac);
+    iter->second = add(GramC, info, Ac);
     return {true, iter->second};
   }
 
@@ -1059,9 +1065,9 @@ struct GenusEnumerationState {
   std::optional<Tint> next_prime() {
     std::vector<Tint> const &l_used = result.ListPrimeUsed;
     if (order_data) {
-      return order_data->schedule.ell_of(l_used.size());
+      return order_data->get().schedule.ell_of(l_used.size());
     }
-    return l_used.empty() ? Tint(2) : NextPrime(l_used.back());
+    return l_used.empty() ? Tint(2) : NextPrimeAfter(l_used.back());
   }
 
   // Whether the Hecke bookkeeping is done at the i-th prime: not at a split
@@ -1070,7 +1076,7 @@ struct GenusEnumerationState {
     if (!hecke) {
       return false;
     }
-    return !order_data || order_data->schedule.l_np[i_prime].P.type !=
+    return !order_data || order_data->get().schedule.l_np[i_prime].P.type !=
                               PrimeIdealType::Split;
   }
 
@@ -1080,10 +1086,10 @@ struct GenusEnumerationState {
   template <typename Tengine>
   std::vector<GenusInsertion> random_order_neighbors(size_t pos,
                                                      Tengine &engine) {
-    GenusOrderData<T, Tint> const &od = *order_data;
+    GenusOrderData<T, Tint> const &od = order_data->get();
     ExpansionSite site;
     site.A = ListBasisWork[pos];
-    site.L = OrderLatticeOfBasis(*od.ord, *od.ring, site.A);
+    site.L = OrderLatticeOfBasis(od.ord.get(), od.ring.get(), site.A);
     site.ls = OrderLineSpaceOf(*site.L, od.schedule.l_np[0].C);
     size_t idx = random_index(engine, site.ls->n_line());
     std::vector<GenusInsertion> l_ins;
@@ -1119,8 +1125,9 @@ struct GenusEnumerationState {
     std::vector<MyMatrix<Tint>> const &ListGenMat = ListAutInfo[pos].ListGenMat;
     if (order_data) {
       site.A = ListBasisWork[pos];
-      site.L = OrderLatticeOfBasis(*order_data->ord, *order_data->ring, site.A);
-      site.ls = OrderLineSpaceOf(*site.L, order_data->schedule.l_np[i_prime].C);
+      site.L = OrderLatticeOfBasis(order_data->get().ord.get(),
+                                   order_data->get().ring.get(), site.A);
+      site.ls = OrderLineSpaceOf(*site.L, order_data->get().schedule.l_np[i_prime].C);
       site.sel = LineSpaceOrbitRepresentatives(*site.ls, ListGenMat);
       return site;
     }
@@ -1129,7 +1136,7 @@ struct GenusEnumerationState {
     site.sel = random_gens
                    ? ProjectiveLineOrbitRepresentatives<Tint>(
                          n, site.p_u, ListGenMat,
-                         methods.orbit_random_generators, &orbit_rng)
+                         methods.orbit_random_generators, std::ref(orbit_rng))
                    : ProjectiveLineOrbitRepresentatives<Tint>(n, site.p_u,
                                                               ListGenMat);
     return site;
@@ -1139,14 +1146,14 @@ struct GenusEnumerationState {
   // realified space, checked by f_check_neighbor when it is set.
   std::vector<MyMatrix<T>> site_neighbors(ExpansionSite const &site,
                                           size_t i_prime, size_t idx) {
-    GenusOrderData<T, Tint> const &od = *order_data;
+    GenusOrderData<T, Tint> const &od = order_data->get();
     std::vector<MyMatrix<T>> l_A;
     for (auto const &Bn :
          OrderLatticeNeighbors(*site.L, od.schedule.l_np[i_prime],
                                site.ls->line_vector(idx))) {
       MyMatrix<T> A_n = Bn * site.A;
       if (od.f_check_neighbor) {
-        od.f_check_neighbor(*site.L, OrderLatticeOfBasis(*od.ord, *od.ring, A_n),
+        od.f_check_neighbor(*site.L, OrderLatticeOfBasis(od.ord.get(), od.ring.get(), A_n),
                             od.schedule.l_above[i_prime]);
       }
       l_A.push_back(std::move(A_n));
@@ -1163,7 +1170,7 @@ struct GenusEnumerationState {
       size_t n_here = 0;
       if (order_data) {
         n_here = OrderLatticeNeighbors(*site.L,
-                                       order_data->schedule.l_np[i_prime],
+                                       order_data->get().schedule.l_np[i_prime],
                                        site.ls->line_vector(site.sel.at(i_orbit)))
                      .size();
       } else {
@@ -1620,7 +1627,7 @@ std::vector<Tint> GenusWalkPrimes(T const &det,
   if (rw.walk_prime_min > Tint(3)) {
     p_before = rw.walk_prime_min - Tint(1);
   }
-  for (Tint p = NextPrime(p_before); p <= rw.walk_prime_max; p = NextPrime(p)) {
+  for (Tint p = NextPrimeAfter(p_before); p <= rw.walk_prime_max; p = NextPrimeAfter(p)) {
     if (ResInt(det, UniversalScalarConversion<T, Tint>(p)) != T(0)) {
       res.push_back(p);
     }
@@ -1647,7 +1654,7 @@ void GenusEnumerationRandomWalk(GenusEnumerationState<T, Tint, Tgroup> &state,
   // (random_order_neighbors), and walk_primes is not used.
   std::vector<T_small_prime> walk_primes;
   if (state.order_data) {
-    if (!state.order_data->schedule.ell_of(0)) {
+    if (!state.order_data->get().schedule.ell_of(0)) {
       return;
     }
   } else if (rw.walk_prime_max <= Tint(2)) {
@@ -1832,7 +1839,7 @@ void GenusEnumerationTwoPlusJumps(
     p_max_jump = std::max(p_max_jump, p);
   }
   std::vector<T_small_prime> jump_draw_primes;
-  for (Tint p(3); p <= p_max_jump; p = NextPrime(p)) {
+  for (Tint p(3); p <= p_max_jump; p = NextPrimeAfter(p)) {
     jump_draw_primes.push_back(UniversalScalarConversion<T_small_prime, Tint>(p));
   }
   // the primes of the full expansions, in their order of entry
@@ -1851,7 +1858,7 @@ void GenusEnumerationTwoPlusJumps(
       p_new = ListPrimeOrder[ListPrimeUsed.size()];
     } else {
       Tint p_last = *std::max_element(ListPrimeUsed.begin(), ListPrimeUsed.end());
-      p_new = NextPrime(p_last);
+      p_new = NextPrimeAfter(p_last);
     }
     ListPrimeUsed.push_back(p_new);
     result.ListNewClassPerPrime.push_back(0);

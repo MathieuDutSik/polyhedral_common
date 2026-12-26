@@ -10,6 +10,7 @@
 #include "MAT_MatrixInt.h"
 #include "MAT_MatrixModPrime.h"
 #include "MatrixUtilities.h"
+#include <cstdint>
 #include <optional>
 #include <vector>
 // clang-format on

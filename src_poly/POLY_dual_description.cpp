@@ -88,17 +88,22 @@ int main(int argc, char *argv[]) {
     std::string choice;
     std::string eFileI;
     std::string eFileO = "stderr";
-    std::ostream *os_ptr = nullptr;
-    ArithmeticDispatch dispatch;
-    auto f_arith = [&]<typename T>() -> void {
-      process<T>(eFileI, command, input, choice, *os_ptr);
-    };
+    // The dispatch writing its output to os.
+    auto make_dispatch = [&](std::ostream &os) -> ArithmeticDispatch {
+      ArithmeticDispatch dispatch;
+      auto f_arith = [&]<typename T>() -> void {
+        process<T>(eFileI, command, input, choice, os);
+      };
 #ifndef DISABLE_GMP_ARITHMETIC
-    dispatch.add("mpz_class", "integer arithmetic over GMP mpz_class",
-                 [f_arith]() -> void { f_arith.template operator()<mpz_class>(); });
+      dispatch.add("mpz_class", "integer arithmetic over GMP mpz_class",
+                   [f_arith]() -> void {
+                     f_arith.template operator()<mpz_class>();
+                   });
 #endif
-    add_rational_arithmetics(dispatch, f_arith);
-    add_algebraic_field_arithmetics(dispatch, f_arith);
+      add_rational_arithmetics(dispatch, f_arith);
+      add_algebraic_field_arithmetics(dispatch, f_arith);
+      return dispatch;
+    };
     if (argc != 6 && argc != 7) {
       std::cerr << "Number of argument is = " << argc << "\n";
       std::cerr << "This program is used as\n";
@@ -120,7 +125,7 @@ int main(int argc, char *argv[]) {
       std::cerr << "\n";
       std::cerr << "        --- arith ---\n";
       std::cerr << "\n";
-      dispatch.print_descriptions(std::cerr);
+      make_dispatch(std::cerr).print_descriptions(std::cerr);
       std::cerr << "\n";
       std::cerr << "        --- command ---\n";
       std::cerr << "\n";
@@ -158,8 +163,7 @@ int main(int argc, char *argv[]) {
     if (argc == 7)
       eFileO = argv[6];
     auto dual_desc = [&](std::ostream &os_out) -> void {
-      os_ptr = &os_out;
-      dispatch.run(arith);
+      make_dispatch(os_out).run(arith);
     };
     FILE_PrintStderrStdoutFile(eFileO, dual_desc);
     std::cerr << "Normal termination of POLY_dual_description\n";

@@ -88,11 +88,14 @@ int main(int argc, char *argv[]) {
     std::string FileEXT1, FileEXT2;
     std::string OutFormat = "text";
     std::string OutFile = "stderr";
-    std::ostream *os_ptr = nullptr;
-    ArithmeticDispatch dispatch;
-    add_rational_arithmetics_by_library(dispatch, [&]<typename T>() -> void {
-      ComputeCoveringPath<T>(FileEXT1, FileEXT2, OutFormat, *os_ptr);
-    });
+    // The dispatch writing its output to os.
+    auto make_dispatch = [&](std::ostream &os) -> ArithmeticDispatch {
+      ArithmeticDispatch dispatch;
+      add_rational_arithmetics_by_library(dispatch, [&]<typename T>() -> void {
+        ComputeCoveringPath<T>(FileEXT1, FileEXT2, OutFormat, os);
+      });
+      return dispatch;
+    };
     if (argc != 4 && argc != 6) {
       std::cerr << "Number of argument is = " << argc << "\n";
       std::cerr << "This program is used as\n";
@@ -102,7 +105,7 @@ int main(int argc, char *argv[]) {
       std::cerr << "POLYNORM_CoveringPath [arith] [FileP1] [FileP2]\n";
       std::cerr << "\n";
       std::cerr << "arith values:\n";
-      dispatch.print_descriptions(std::cerr);
+      make_dispatch(std::cerr).print_descriptions(std::cerr);
       std::cerr
           << "FileP1, FileP2 : the vertices of the polytopes P1 and P2,\n";
       std::cerr << "                 one per row in homogeneous coordinates\n";
@@ -122,8 +125,7 @@ int main(int argc, char *argv[]) {
       OutFile = argv[5];
     }
     auto prt = [&](std::ostream &os_out) -> void {
-      os_ptr = &os_out;
-      dispatch.run(arith);
+      make_dispatch(os_out).run(arith);
     };
     FILE_PrintStderrStdoutFile(OutFile, prt);
     std::cerr << "Normal termination of POLYNORM_CoveringPath\n";

@@ -18,13 +18,15 @@
 #include "ResidueArithmetic.h"
 #include "MassAbelianHermitian.h"
 #include "ClassicLLL.h"
+#include "PolynomialRealRoots.h"
 #include <algorithm>
 #include <cmath>
-#include <functional>
+#include <cstdint>
 #include <map>
 #include <numeric>
 #include <optional>
 #include <set>
+#include <utility>
 #include <vector>
 // clang-format on
 
@@ -1441,7 +1443,7 @@ QuadLocalFactorAtPrime(MyMatrix<T> const &B,
     return QuadLocalFactorsByPrimeGenerators(B, Omega, q, *dK);
   }
   using Tint = typename underlying_z_ring<T>::ring_type;
-  std::vector<std::pair<PolyQ, int>> fac =
+  std::vector<PolyQFactor> fac =
       FactorModQWithMultiplicity(PolyReduceSigned(lg->f, UniversalScalarConversion<T_small_prime, Tint>(q)));
   int m = B.rows() / (UniversalScalarConversion<int, size_t>(lg->f.size()) - 1);
   if (m == 1) {
@@ -1628,6 +1630,67 @@ inline AbelianField LiftAbelianField(AbelianField const &F, int64_t N) {
   return {N, std::move(H)};
 }
 
+// The field E = K(sqrt D) of RationalQuadraticTwist, with D.
+template <typename Tint> struct RationalQuadraticTwistResult {
+  Tint D;
+  AbelianField FE;
+};
+
+/*
+  E = K(sqrt d) written as K(sqrt D), D a rational fundamental
+  discriminant: the product of the prime discriminants of a subset of the
+  odd primes of ps (those of 2 n added) and of one of 1, -4, 8, -8, with
+  D != 1 (D < 0 when negative_only). The field E is returned as (N, H_E) in
+  Q(zeta_N), N = lcm(n, |D|), H_E the elements of H lifted to N with
+  (D / a) = 1. Nothing when no such D exists.
+ */
+template <typename T, typename Tint>
+std::optional<RationalQuadraticTwistResult<Tint>>
+RationalQuadraticTwist(AbelianField const &FK, ElemE<T> const &d,
+                       NumberField<T> const &K, std::set<Tint> ps,
+                       bool negative_only) {
+  for (Tint const &p :
+       PrimeDivisors(UniversalScalarConversion<Tint, int64_t>(2 * FK.n))) {
+    ps.insert(p);
+  }
+  ps.erase(Tint(2));
+  std::vector<Tint> odd(ps.begin(), ps.end());
+  if (odd.size() >= 63) {
+    std::cerr << "ABQUAD: " << odd.size()
+              << " odd primes for the rational twist, not done\n";
+    throw TerminalException{1};
+  }
+  for (uint64_t sub = 0; sub < (uint64_t(1) << odd.size()); sub++) {
+    Tint Dodd(1);
+    for (size_t i = 0; i < odd.size(); i++) {
+      if ((sub >> i) & 1) {
+        Dodd *= (ResInt(odd[i], Tint(4)) == 1) ? odd[i] : Tint(-odd[i]);
+      }
+    }
+    for (int two : {1, -4, 8, -8}) {
+      Tint D = Dodd * UniversalScalarConversion<Tint, int>(two);
+      if (D == 1 || (negative_only && D > 0)) {
+        continue;
+      }
+      if (!SqrtInK(d * UniversalScalarConversion<T, Tint>(D), K)) {
+        continue;
+      }
+      // the character group modulo N = lcm(n, |D|) is listed
+      int64_t N = ConductorAsInt64(
+          LCMpair(UniversalScalarConversion<Tint, int64_t>(FK.n), T_abs(D)));
+      AbelianField FK2 = LiftAbelianField(FK, N);
+      std::vector<int64_t> HE;
+      for (int64_t a : FK2.H) {
+        if (kronecker_symbol<Tint>(D, UniversalScalarConversion<Tint, int64_t>(a)) == 1) {
+          HE.push_back(a);
+        }
+      }
+      return RationalQuadraticTwistResult<Tint>{D, AbelianField{N, HE}};
+    }
+  }
+  return {};
+}
+
 /*
   E = K(sqrt d) abelian over Q but not of the form K(sqrt D), D rational.
 
@@ -1663,7 +1726,8 @@ ElemE<T> EApplyAut(ElemE<T> const &x, ElemE<T> const &g,
 }
 
 template <typename T>
-std::vector<ElemE<T>> AutomorphismsTotallyReal(NumberField<T> const &K) {
+std::vector<ElemE<T>> AutomorphismsTotallyReal(NumberField<T> const &K,
+                                               std::ostream &os) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   int n = K.deg;
   auto is_root = [&](ElemE<T> const &g) -> bool {
@@ -1705,7 +1769,7 @@ std::vector<ElemE<T>> AutomorphismsTotallyReal(NumberField<T> const &K) {
           G(a, b) = val;
         }
       }
-      LLLreduction<T, Tint> red = LLLreducedBasis<T, Tint>(G, std::cerr);
+      LLLreduction<T, Tint> red = LLLreducedBasis<T, Tint>(G, os);
       for (int r = 0; r <= n; r++) {
         Tint w = red.Pmat(r, n);
         if (w == 0) {
@@ -1846,9 +1910,9 @@ std::optional<AbelianField> AbelianQuadraticExtensionFieldPrimes(
     MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega,
     AbelianField const &FK, ElemE<T> const &d, NumberField<T> const &K,
     int m,
-    std::set<typename underlying_z_ring<T>::ring_type> ps) {
+    std::set<typename underlying_z_ring<T>::ring_type> ps, std::ostream &os) {
   using Tint = typename underlying_z_ring<T>::ring_type;
-  std::vector<ElemE<T>> auts = AutomorphismsTotallyReal(K);
+  std::vector<ElemE<T>> auts = AutomorphismsTotallyReal(K, os);
   if (!IsAbelianQuadraticExtension(d, K, auts)) {
     return {};
   }
@@ -1889,9 +1953,9 @@ std::optional<AbelianField> AbelianQuadraticExtensionFieldPrimes(
     if ((m * (m - 1) / 2) % 2 == 1) {
       dl = -dl;
     }
-    std::vector<std::pair<PolyQ, int>> fac =
+    std::vector<PolyQFactor> fac =
         FactorModQWithMultiplicity(PolyReduceSigned(lg->f, l));
-    PrimeIdealLocal<T> P = MakePrimeIdealLocal(*lg, fac[0].first, 1, l_T);
+    PrimeIdealLocal<T> P = MakePrimeIdealLocal(*lg, fac[0].factor, 1, l_T);
     if (LocalVal(dl, P) != 0) {
       continue;
     }

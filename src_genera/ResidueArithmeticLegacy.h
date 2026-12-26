@@ -5,11 +5,9 @@
 // clang-format off
 #include "MAT_MatrixModPrime.h"
 #include "ResidueArithmetic.h"
-#include "ResidueModInteger.h"
 #include <cstdint>
 #include <iostream>
 #include <limits>
-#include <utility>
 #include <vector>
 // clang-format on
 

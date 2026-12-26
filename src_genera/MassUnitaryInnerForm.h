@@ -6,6 +6,7 @@
 #include "MatrixCommutant.h"
 #include "MassAlbertTypeTwo.h"
 #include "MatrixUtilities.h"
+#include <cstdint>
 #include <optional>
 #include <set>
 #include <vector>

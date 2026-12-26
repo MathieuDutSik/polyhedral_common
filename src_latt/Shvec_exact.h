@@ -884,7 +884,7 @@ bool computeIt_fast(ShvecFastPrep<T> const &prep, MyVector<T> const &Cnum,
 
 /*
   The main enumeration entry: attempts the native-integer fast path and
-  falls back on the exact one. The optional prep pointer lets a caller
+  falls back on the exact one. The optional prep lets a caller
   amortize the Gram-only preparation across many enumerations of the same
   matrix, which is what CVPSolver does; without it the preparation is
   computed for the call.
@@ -892,22 +892,21 @@ bool computeIt_fast(ShvecFastPrep<T> const &prep, MyVector<T> const &Cnum,
 template <typename T, typename Tint, typename Finsert>
 inline bool computeIt(const FullGramInfo<T> &request, MyVector<T> const &coset,
                       bool const &central, const T &bound, Finsert f_insert,
-                      ShvecFastPrep<T> const *prep_ptr = nullptr) {
+                      std::optional<ShvecFastPrep<T>> const &prep_opt = {}) {
   if constexpr (shvec_has_fast_path<T>::value) {
     if (bound >= 0) {
       int dim = request.dim;
       std::optional<ShvecFastPrep<T>> prep_local;
-      ShvecFastPrep<T> const *prep = prep_ptr;
-      if (!prep) {
+      if (!prep_opt) {
         prep_local = ComputeShvecFastPrep(request.gram_matrix);
-        prep = &*prep_local;
       }
-      if (prep->usable) {
+      ShvecFastPrep<T> const &prep = prep_opt ? *prep_opt : *prep_local;
+      if (prep.usable) {
         T cden(1);
         for (int i = 0; i < dim; i++) {
           cden = LCMpair(cden, GetDenominator(coset(i)));
         }
-        T scal = prep->D * cden * cden;
+        T scal = prep.D * cden * cden;
         T bprod = scal * bound;
         // Early exit on a hopeless bound: the master bound dominates the
         // scaled bound (M >= d(dim-1) * bound_scal >= bound_scal), so a
@@ -926,14 +925,14 @@ inline bool computeIt(const FullGramInfo<T> &request, MyVector<T> const &coset,
           for (int i = 0; i < dim; i++) {
             Cnum(i) = cden * coset(i);
           }
-          T Mbound = shvec_fast_master_bound(*prep, Cnum, cden, bound_scal);
+          T Mbound = shvec_fast_master_bound(prep, Cnum, cden, bound_scal);
           if (shvec_fast_fits<int32_t, T>(Mbound)) {
             return computeIt_fast<int32_t, T, Tint, Finsert>(
-                *prep, Cnum, cden, bound_scal, scal, central, f_insert);
+                prep, Cnum, cden, bound_scal, scal, central, f_insert);
           }
           if (shvec_fast_fits<int64_t, T>(Mbound)) {
             return computeIt_fast<int64_t, T, Tint, Finsert>(
-                *prep, Cnum, cden, bound_scal, scal, central, f_insert);
+                prep, Cnum, cden, bound_scal, scal, central, f_insert);
           }
         }
       }
@@ -973,10 +972,10 @@ T get_initial_minimum(const FullGramInfo<T> &request, MyVector<T> const &C,
 }
 
 template <typename T, typename Tint>
-T_shvec_info<T, Tint> compute_minimum(const FullGramInfo<T> &request,
-                                      MyVector<T> const &coset,
-                                      bool const &central,
-                                      ShvecFastPrep<T> const *prep = nullptr) {
+T_shvec_info<T, Tint>
+compute_minimum(const FullGramInfo<T> &request, MyVector<T> const &coset,
+                bool const &central,
+                std::optional<ShvecFastPrep<T>> const &prep = {}) {
 #ifdef DEBUG_SHVEC
   std::cerr << "SHVEC: compute_minimum, begin\n";
 #endif
@@ -1183,7 +1182,7 @@ private:
           return f_insert(V, UniversalScalarConversion<T, Tring>(norm));
         };
         (void)computeIt<Tring, Tint, decltype(f_ring)>(
-            *request_ring, coset, true, bound_ring, f_ring, nullptr);
+            *request_ring, coset, true, bound_ring, f_ring, std::nullopt);
         return;
       }
     }
@@ -1212,12 +1211,7 @@ public:
   // The Gram matrix in the reduced basis of the solver, the one the
   // enumeration runs in.
   MyMatrix<T> const &get_reduced_gram() const { return eRec.GramMatRed; }
-  ShvecFastPrep<T> const *get_prep() const {
-    if (fast_prep) {
-      return &*fast_prep;
-    }
-    return nullptr;
-  }
+  std::optional<ShvecFastPrep<T>> const &get_prep() const { return fast_prep; }
   T comp_norm_vect(MyVector<Tint> const &x) const {
     MyVector<T> eDiff(dim);
     for (int i = 0; i < dim; i++) {
@@ -1360,7 +1354,8 @@ public:
       if (request_ring) {
         MyVector<Tring> coset = ZeroVector<Tring>(dim);
         T_shvec_info<Tring, Tint> info_ring =
-            compute_minimum<Tring, Tint>(*request_ring, coset, central, nullptr);
+            compute_minimum<Tring, Tint>(*request_ring, coset, central,
+                                         std::nullopt);
         info.short_vectors = std::move(info_ring.short_vectors);
         info.minimum = UniversalScalarConversion<T, Tring>(info_ring.minimum);
         done = true;

@@ -10,6 +10,7 @@
 #include "MassIsometry.h"
 #include "GenusEnumerationGroup.h"
 #include "MAT_MatrixPolynomial.h"
+#include <algorithm>
 #include <functional>
 #include <map>
 #include <optional>
@@ -556,9 +557,7 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
     // the glue order is supported on these primes
     Tint rest = *target;
     for (auto const &q : primes) {
-      while (ResInt(rest, q) == 0) {
-        rest /= q;
-      }
+      RemovePrimePower(rest, q);
     }
     if (rest != 1) {
       return {};

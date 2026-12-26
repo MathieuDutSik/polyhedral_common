@@ -13,15 +13,15 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <compare>
 #include <limits>
 #include <map>
 #include <memory>
-#include <numeric>
 #include <optional>
+#include <random>
 #include <set>
 #include <sstream>
 #include <string>
-#include <tuple>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -92,6 +92,13 @@
   - W. Plesken and B. Souvignier, Computing isometries of lattices, J. Symbolic
     Comput. 24 (1997), 327-334. (automorphism groups and canonical forms)
  */
+
+// A lattice with isometries: its Gram matrix and isometries of it (on the
+// columns or on the rows, as said where it is used).
+template <typename T> struct GramIsometries {
+  MyMatrix<T> gram;
+  std::vector<MyMatrix<T>> isometries;
+};
 
 template <typename T, typename Tint, typename Tgroup>
 struct GenusEnumerationGroupResult {
@@ -561,7 +568,7 @@ void ProjectiveLineOrbitForEach(int n, T_small_prime p,
   over to its reduced basis (on the row vectors).
  */
 template <typename T, typename Tint>
-std::optional<std::pair<MyMatrix<T>, std::vector<MyMatrix<T>>>>
+std::optional<GramIsometries<T>>
 GenusNeighborPair(MyMatrix<Tint> const &G, std::vector<MyMatrix<T>> const &ListP,
                   ModVector const &v, T_small_prime p, std::ostream &os) {
   std::optional<GenusNeighborBasis<T, Tint>> opt =
@@ -585,7 +592,7 @@ GenusNeighborPair(MyMatrix<Tint> const &G, std::vector<MyMatrix<T>> const &ListP
 #endif
     ListS.push_back(S);
   }
-  return std::make_pair(rec.GramMatRed, ListS);
+  return GramIsometries<T>{rec.GramMatRed, ListS};
 }
 
 template <typename T>
@@ -698,7 +705,7 @@ void GenusGroupFullySplitPrimeSecond(std::vector<Tint> &res, Tint const &m,
   if (i_full == res.size()) {
     Tint q = res.empty() ? Tint(1) : *std::max_element(res.begin(), res.end());
     while (true) {
-      q = NextPrime(q);
+      q = NextPrimeAfter(q);
       if (ResInt(q, m) == Tint(1) && is_usable(q)) {
         break;
       }
@@ -723,6 +730,22 @@ void GenusGroupFullySplitPrimeSecond(std::vector<Tint> &res, Tint const &m,
 size_t const GENUS_GROUP_EIGEN_CANDIDATE_PRIMES = 12;
 size_t const GENUS_GROUP_MODULE_CANDIDATE_PRIMES = 8;
 
+// A candidate neighbor prime p and the cost of its neighbors.
+template <typename Tint> struct NeighborPrimeCost {
+  double cost;
+  Tint p;
+};
+
+// By increasing cost, the primes of equal cost staying in their order.
+template <typename Tint>
+void SortNeighborPrimeCosts(std::vector<NeighborPrimeCost<Tint>> &l_cost) {
+  std::stable_sort(l_cost.begin(), l_cost.end(),
+                   [](NeighborPrimeCost<Tint> const &a,
+                      NeighborPrimeCost<Tint> const &b) -> bool {
+                     return a.cost < b.cost;
+                   });
+}
+
 /*
   The good primes in the order of the cost of their neighbors: the number
   of points sum_chi (p^k_chi - 1) / (p - 1) of the projective spaces of the
@@ -741,10 +764,10 @@ std::vector<Tint> OrderedNeighborPrimes(std::vector<MyMatrix<T>> const &ListP,
   std::vector<MyMatrix<Tint>> ListP_int =
       UniversalStdVectorMatrixConversion<Tint, T>(ListP);
   // the first good primes with an eigenspace over F_p
-  std::vector<std::pair<double, Tint>> ListCost;
+  std::vector<NeighborPrimeCost<Tint>> ListCost;
   Tint p(1);
   while (ListCost.size() < GENUS_GROUP_EIGEN_CANDIDATE_PRIMES) {
-    p = NextPrime(p);
+    p = NextPrimeAfter(p);
     if (!IsGoodNeighborPrime(p, m, det, scalar)) {
       continue;
     }
@@ -754,10 +777,10 @@ std::vector<Tint> OrderedNeighborPrimes(std::vector<MyMatrix<T>> const &ListP,
     }
     ListCost.push_back({cost, p});
   }
-  std::stable_sort(ListCost.begin(), ListCost.end());
+  SortNeighborPrimeCosts(ListCost);
   std::vector<Tint> res;
-  for (auto const &pair : ListCost) {
-    res.push_back(pair.second);
+  for (auto const &pc : ListCost) {
+    res.push_back(pc.p);
   }
   /*
     The neighbors at p realize only the moves of the characters with
@@ -917,20 +940,20 @@ std::vector<Tint>
 OrderedNeighborPrimesModule(MyMatrix<T> const &A,
                             std::vector<MyMatrix<T>> const &ListP,
                             Tint const &m, T const &det) {
-  std::vector<std::pair<double, Tint>> ListCost;
+  std::vector<NeighborPrimeCost<Tint>> ListCost;
   // 2 included: it is good when |G| and det are odd
   Tint p(1);
   while (ListCost.size() < GENUS_GROUP_MODULE_CANDIDATE_PRIMES) {
-    p = NextPrime(p);
+    p = NextPrimeAfter(p);
     if (!IsGoodNeighborPrime(p, m, det, false)) {
       continue;
     }
     ListCost.push_back({ModuleNeighborCost(A, ListP, p), p});
   }
-  std::stable_sort(ListCost.begin(), ListCost.end());
+  SortNeighborPrimeCosts(ListCost);
   std::vector<Tint> res;
-  for (auto const &pair : ListCost) {
-    res.push_back(pair.second);
+  for (auto const &pc : ListCost) {
+    res.push_back(pc.p);
   }
   // a prime p = 1 mod m second, as in OrderedNeighborPrimes: at the primes
   // inert in the center of a unitary component the local unitary group is
@@ -979,7 +1002,7 @@ void IndexOrbitForEach(size_t n_point, size_t n_gen, Fimage image, F f) {
   St: the reduced Gram matrix and the isometries in its basis.
  */
 template <typename T, typename Tint>
-std::pair<MyMatrix<T>, std::vector<MyMatrix<T>>>
+GramIsometries<T>
 GroupNeighborPair(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &ListP,
                   ModMatrix const &St, ModMatrix const &A2, T_small_prime p,
                   std::ostream &os) {
@@ -1116,7 +1139,7 @@ bool GroupSeedMatchesInvariants(GroupSeedInvariants<T, Tint> const &inv,
  */
 template <typename T, typename Tint>
 std::optional<std::string> GenusEnumerationAbelianGroupInputError(
-    std::vector<std::pair<MyMatrix<T>, std::vector<MyMatrix<T>>>> const
+    std::vector<GramIsometries<T>> const
         &ListSeed,
     Tint const &prime) {
   if (ListSeed.empty()) {
@@ -1124,11 +1147,11 @@ std::optional<std::string> GenusEnumerationAbelianGroupInputError(
   }
   std::optional<GroupSeedInvariants<T, Tint>> inv;
   for (auto const &eSeed : ListSeed) {
-    if (eSeed.second.empty()) {
+    if (eSeed.isometries.empty()) {
       return "a seed has no isometry";
     }
     GroupSeedData<T, Tint> sd =
-        ComputeGroupSeedData<T, Tint>(eSeed.first, eSeed.second);
+        ComputeGroupSeedData<T, Tint>(eSeed.gram, eSeed.isometries);
     if (!inv) {
       inv = GroupSeedInvariantsOfFirst(sd);
     } else if (!GroupSeedMatchesInvariants(*inv, sd)) {
@@ -1156,7 +1179,7 @@ std::optional<std::string> GenusEnumerationAbelianGroupInputError(
  */
 template <typename T, typename Tint, typename Tgroup>
 GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
-    std::vector<std::pair<MyMatrix<T>, std::vector<MyMatrix<T>>>> const
+    std::vector<GramIsometries<T>> const
         &ListSeed,
     typename GenusEnumerationGroupResult<T, Tint, Tgroup>::Tmass const &TotalMass,
     Tint const &prime, size_t max_n_prime, PairMethods const &methods,
@@ -1172,7 +1195,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
   result.accumulated_mass = Tmass(0);
   result.complete = false;
   // the work list: the canonical pairs (Gram, isometries on the rows)
-  std::vector<std::pair<MyMatrix<T>, std::vector<MyMatrix<T>>>> ListPairWork;
+  std::vector<GramIsometries<T>> ListPairWork;
   std::vector<IntAutomorphismGroup<Tint, Tgroup>> ListAutInfo;
   std::map<std::vector<MyMatrix<T>>, size_t> MapCanonic;
   // m: the exponent of the group, an unbounded integer: a least common
@@ -1218,7 +1241,13 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
   // the (class, prime index, space) whose space was cut into orbits, small
   // or medium, at once or in an orbit phase: there is nothing left to visit
   // in it
-  std::set<std::tuple<size_t, size_t, size_t>> orbits_done;
+  struct SpaceRef {
+    size_t pos;
+    size_t i_prime;
+    size_t i_space;
+    auto operator<=>(SpaceRef const &) const = default;
+  };
+  std::set<SpaceRef> orbits_done;
   // the random points of a space in the first round, multiplied by
   // sample_growth in each further round, of which there are at most
   // max_final_rounds
@@ -1235,7 +1264,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
   // random points then the orbits
   auto visit_mode = [&](size_t n_point, size_t pos, size_t i_space) -> int {
     if (n_point <= large_space) {
-      std::tuple<size_t, size_t, size_t> space{pos, i_prime_cur, i_space};
+      SpaceRef space{pos, i_prime_cur, i_space};
       if (orbits_done.count(space) > 0) {
         return 0;
       }
@@ -1308,7 +1337,14 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
     std::vector<size_t> classes;
   };
   std::map<MyMatrix<T>, PairBucket> MapBucketRoot;
-  std::map<std::pair<T, size_t>, PairBucket> MapBucketFree;
+  // the key of a bucket without roots: the largest norm of the family and
+  // its size
+  struct FreeKey {
+    T max_norm;
+    size_t n_vect;
+    std::weak_ordering operator<=>(FreeKey const &) const = default;
+  };
+  std::map<FreeKey, PairBucket> MapBucketFree;
   std::vector<std::vector<MyMatrix<Tint>>> ListFormsRed;
   std::vector<std::vector<MyMatrix<Tint>>> ListAutRed;
   std::vector<FamPtr> ListFamRed;
@@ -1332,7 +1368,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
   struct BucketData {
     bool with_roots;
     MyMatrix<T> Akey;
-    std::pair<T, size_t> key_free;
+    FreeKey key_free;
     MyMatrix<Tint> M;
     std::vector<MyMatrix<Tint>> forms;
     FamPtr fam;
@@ -1519,8 +1555,8 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
                                 std::vector<MyMatrix<T>> const &ListP) -> bool {
     for (size_t idx = 0; idx < ListPairWork.size(); idx++) {
       if (!ListHasKey[idx]) {
-        MapCanonic[canon_key(ListPairWork[idx].first,
-                             ListPairWork[idx].second)] = idx;
+        MapCanonic[canon_key(ListPairWork[idx].gram,
+                             ListPairWork[idx].isometries)] = idx;
         ListHasKey[idx] = 1;
       }
     }
@@ -1537,8 +1573,8 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
                                std::vector<MyMatrix<T>> const &ListP) -> bool {
     for (size_t idx = 0; idx < ListPairWork.size(); idx++) {
       if (!ListInBucket[idx]) {
-        put_in_bucket(idx, bucket_data(ListPairWork[idx].first,
-                                       ListPairWork[idx].second));
+        put_in_bucket(idx, bucket_data(ListPairWork[idx].gram,
+                                       ListPairWork[idx].isometries));
       }
     }
     BucketData bd = bucket_data(A, ListP);
@@ -1615,9 +1651,9 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
   // (GenusEnumerationAbelianGroupInputError when they come from the input)
   bool first_seed = true;
   for (auto &eSeed : ListSeed) {
-    MyMatrix<T> const &A = eSeed.first;
+    MyMatrix<T> const &A = eSeed.gram;
     GroupSeedData<T, Tint> sd =
-        ComputeGroupSeedData<T, Tint>(A, eSeed.second);
+        ComputeGroupSeedData<T, Tint>(A, eSeed.isometries);
     if (first_seed) {
       GroupSeedInvariants<T, Tint> inv = GroupSeedInvariantsOfFirst(sd);
       m = inv.m;
@@ -1628,7 +1664,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
     }
 #ifdef SANITY_CHECK_GENUS_ENUMERATION_GROUP
     if (!GroupSeedMatchesInvariants(
-            GroupSeedInvariants<T, Tint>{m, ListSeed[0].second.size(), det,
+            GroupSeedInvariants<T, Tint>{m, ListSeed[0].isometries.size(), det,
                                          scalar, abelian},
             sd)) {
       std::cerr << "GENUS_GROUP: the seeds have different exponents, numbers "
@@ -1642,8 +1678,8 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
     (void)f_insert(A, sd.ListP);
   }
   auto expand_at_module = [&](size_t pos, T_small_prime p, size_t i_prime) -> void {
-    MyMatrix<T> A = ListPairWork[pos].first;
-    std::vector<MyMatrix<T>> ListP = ListPairWork[pos].second;
+    MyMatrix<T> A = ListPairWork[pos].gram;
+    std::vector<MyMatrix<T>> ListP = ListPairWork[pos].isometries;
     GroupModuleAtPrime gm = ComputeGroupModuleAtPrime(A, ListP, p);
     ModMatrix A_p = ModMatrixOfMatrix(A, p);
     std::vector<size_t> order(gm.types.size());
@@ -1740,9 +1776,9 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
         if (!St) {
           return false;
         }
-        std::pair<MyMatrix<T>, std::vector<MyMatrix<T>>> nb =
+        GramIsometries<T> nb =
             GroupNeighborPair<T, Tint>(A, ListP, *St, gm.A, p, os);
-        if (f_insert(nb.first, nb.second)) {
+        if (f_insert(nb.gram, nb.isometries)) {
           result.ListNewClassPerPrime[i_prime]++;
         }
         closed = (result.accumulated_mass >= TotalMass);
@@ -1782,8 +1818,8 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
       expand_at_module(pos, p, i_prime);
       return;
     }
-    MyMatrix<T> A = ListPairWork[pos].first;
-    std::vector<MyMatrix<T>> ListP = ListPairWork[pos].second;
+    MyMatrix<T> A = ListPairWork[pos].gram;
+    std::vector<MyMatrix<T>> ListP = ListPairWork[pos].isometries;
     MyMatrix<Tint> G_int = UniversalMatrixConversion<Tint, T>(A);
     std::vector<MyMatrix<Tint>> ListP_int =
         UniversalStdVectorMatrixConversion<Tint, T>(ListP);
@@ -1817,12 +1853,12 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
             if (!opt_v) {
               return false;
             }
-            std::optional<std::pair<MyMatrix<T>, std::vector<MyMatrix<T>>>>
+            std::optional<GramIsometries<T>>
                 opt = GenusNeighborPair<T, Tint>(G_int, ListP, *opt_v, p, os);
             if (!opt) {
               return false;
             }
-            if (f_insert(opt->first, opt->second)) {
+            if (f_insert(opt->gram, opt->isometries)) {
               result.ListNewClassPerPrime[i_prime]++;
             }
             closed = (result.accumulated_mass >= TotalMass);
@@ -1868,7 +1904,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
 #endif
     if (abelian) {
       std::vector<MyMatrix<Tint>> ListP_int =
-          UniversalStdVectorMatrixConversion<Tint, T>(ListPairWork[0].second);
+          UniversalStdVectorMatrixConversion<Tint, T>(ListPairWork[0].isometries);
       module_path = EigenNeighborCost<Tint>(ListP_int, prime) == 0;
     }
     ListCandidate = {prime};
@@ -1876,15 +1912,15 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
   } else {
     if (abelian) {
       std::vector<Tint> ListEigen = OrderedNeighborPrimes<T, Tint>(
-          ListPairWork[0].second, m, det, scalar);
+          ListPairWork[0].isometries, m, det, scalar);
       std::vector<Tint> ListModule = OrderedNeighborPrimesModule<T, Tint>(
-          ListPairWork[0].first, ListPairWork[0].second, m, det);
+          ListPairWork[0].gram, ListPairWork[0].isometries, m, det);
       std::vector<MyMatrix<Tint>> ListP_int =
-          UniversalStdVectorMatrixConversion<Tint, T>(ListPairWork[0].second);
+          UniversalStdVectorMatrixConversion<Tint, T>(ListPairWork[0].isometries);
       double cost_eigen =
           EigenNeighborCost<Tint>(ListP_int, ListEigen[0]);
       double cost_module = ModuleNeighborCost(
-          ListPairWork[0].first, ListPairWork[0].second, ListModule[0]);
+          ListPairWork[0].gram, ListPairWork[0].isometries, ListModule[0]);
       module_path = cost_module < cost_eigen;
       ListCandidate = module_path ? ListModule : ListEigen;
 #ifdef DEBUG_GENUS_ENUMERATION_GROUP
@@ -1896,7 +1932,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
 #endif
     } else {
       ListCandidate = OrderedNeighborPrimesModule<T, Tint>(
-          ListPairWork[0].first, ListPairWork[0].second, m, det);
+          ListPairWork[0].gram, ListPairWork[0].isometries, m, det);
     }
   }
   std::vector<size_t> next_expand;

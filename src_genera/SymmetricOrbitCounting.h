@@ -7,6 +7,7 @@
 #include "SiegelSeries.h"
 #include "ResidueArithmetic.h"
 #include "hash_functions.h"
+#include "ArithmeticFunctions.h"
 #include <algorithm>
 #include <cstdint>
 #include <functional>
@@ -55,12 +56,7 @@ inline std::vector<int> SymmetricOrbitKey(std::vector<T_residue> a, int j,
     if (x == 0) {
       return k;
     }
-    int v = 0;
-    while (x % p == 0) {
-      x /= p;
-      v++;
-    }
-    return v;
+    return IntegerValuation(x, p);
   };
   std::vector<int> count(k + 1, 0);
   std::vector<T_residue> prod(k, 1);
@@ -137,6 +133,20 @@ inline std::vector<int> SymmetricOrbitKey(std::vector<T_residue> a, int j,
   return key;
 }
 
+// The class (e, u) of a coefficient c = p^e u modulo p^k.
+struct SymmetricCoefficientClass {
+  int e;
+  T_residue u;
+  bool operator==(SymmetricCoefficientClass const &) const = default;
+};
+
+struct SymmetricCoefficientClassHash {
+  size_t operator()(SymmetricCoefficientClass const &c) const {
+    size_t h = std::hash<T_residue>()(c.u);
+    return h ^ (std::hash<int>()(c.e) + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2));
+  }
+};
+
 struct SymmetricOrbits {
   T_small_prime p;
   int k;
@@ -145,8 +155,9 @@ struct SymmetricOrbits {
   std::unordered_map<std::vector<int>, int> index;
   std::vector<std::vector<T_residue>> rep;
   // H[class of c][C][A], keyed by the class of c: the numbers of vectors
-  std::unordered_map<std::pair<int, T_residue>,
-                     std::vector<std::vector<int64_t>>>
+  std::unordered_map<SymmetricCoefficientClass,
+                     std::vector<std::vector<int64_t>>,
+                     SymmetricCoefficientClassHash>
       H;
   int n_orbit() const { return UniversalScalarConversion<int, size_t>(rep.size()); }
 };
@@ -212,7 +223,7 @@ inline SymmetricOrbits BuildSymmetricOrbits(T_small_prime p, int k, int j) {
 // H_c for the class (e, u) of a coefficient c = p^e u.
 inline std::vector<std::vector<int64_t>> const &
 SymmetricOrbitTransitions(SymmetricOrbits &so, int e, T_residue u) {
-  auto key = std::make_pair(e, u);
+  SymmetricCoefficientClass key{e, u};
   auto iter = so.H.find(key);
   if (iter != so.H.end()) {
     return iter->second;

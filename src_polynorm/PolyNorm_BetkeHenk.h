@@ -1552,14 +1552,15 @@ template <typename T> struct BetkeHenkSolver {
   // test vectors) are claimed dynamically: every thread enumerates the same
   // sequence of prefixes and processes the prefix of index my_next, then
   // claims the next free index from the shared counter. So each prefix is
-  // processed by exactly one thread, whichever is free.
-  std::atomic<int> *shared_counter = nullptr;
+  // processed by exactly one thread, whichever is free. Absent with a single
+  // thread.
+  std::optional<std::reference_wrapper<std::atomic<int>>> shared_counter;
   int my_next = -1;
 
   void Enumerate(BetkeHenkCase const &eCase) {
     int prefix_index = 0;
     if (shared_counter) {
-      my_next = shared_counter->fetch_add(1);
+      my_next = shared_counter->get().fetch_add(1);
     }
     std::vector<std::array<int, 3>> const &U = eCase.U;
     int k = U.size();
@@ -1654,7 +1655,7 @@ template <typename T> struct BetkeHenkSolver {
           rec(i + 1);
         }
         if (claimed) {
-          my_next = shared_counter->fetch_add(1);
+          my_next = shared_counter->get().fetch_add(1);
         }
       }
       facets[i] = -1;
@@ -1678,7 +1679,7 @@ void BetkeHenk_EnumerateParallel(BetkeHenkSolver<T> &solver,
   ListSolver.reserve(n_thread);
   for (int t = 0; t < n_thread; t++) {
     ListSolver.emplace_back(solver.body, solver.det_bound, solver.os);
-    ListSolver.back().shared_counter = &counter;
+    ListSolver.back().shared_counter = std::ref(counter);
   }
   std::vector<std::thread> ListThread;
   for (int t = 0; t < n_thread; t++) {

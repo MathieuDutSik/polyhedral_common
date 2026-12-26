@@ -4,8 +4,8 @@
 
 // clang-format off
 #include "LocalDensityOverlattice.h"
+#include "SiegelSpecialValues.h"
 #include <array>
-#include <cstdint>
 #include <vector>
 // clang-format on
 

@@ -5,6 +5,8 @@
 // clang-format off
 #include "hecke_symbols.h"
 #include "hecke_dual.h"
+#include <functional>
+#include <optional>
 // clang-format on
 
 //
@@ -466,12 +468,12 @@ public:
     return geom.primitive_rows(W_T);
   }
   // The Ash-Rudolph reduction of the symbol of the rows of W, written
-  // as a chain of cells of the symbol level. If l_sample is not null, the
+  // as a chain of cells of the symbol level. If l_sample is present, the
   // symbols met and the 1-sharblies [w, v_1, ..., v_n] of the steps are
   // appended to it: they form a filling of the difference between the
   // symbol and its reduction in the sharbly complex.
   std::vector<PerfectFaceEntry<T, Tint>> reduce(MyMatrix<Tint> const &W_input,
-                                                std::vector<MyMatrix<Tint>> *l_sample = nullptr) const {
+                                                std::optional<std::reference_wrapper<std::vector<MyMatrix<Tint>>>> const &l_sample = {}) const {
     ChainBuilder<T, Tint, Tgroup> cb(symbol_level, fce, os);
     std::vector<std::pair<T, MyMatrix<Tint>>> l_work;
     l_work.push_back({T(1), W_input});
@@ -510,7 +512,7 @@ public:
       T coef_q = coef / T(n_q);
       int n_row = W.rows();
       if (l_sample) {
-        l_sample->push_back(W);
+        l_sample->get().push_back(W);
       }
       for (auto &pair : l_q) {
         MyVector<Tint> const &w = pair.first;
@@ -520,7 +522,7 @@ public:
           for (int i = 0; i < n_row; i++) {
             AssignMatrixRow(Wext, i + 1, GetMatrixRow(W, i));
           }
-          l_sample->push_back(std::move(Wext));
+          l_sample->get().push_back(std::move(Wext));
         }
         for (auto &i : pair.second) {
           MyMatrix<Tint> W_new = W;
@@ -670,7 +672,7 @@ get_sharbly_covering_seed(int const &index, int const &iOrb, MyMatrix<T> const &
     MyMatrix<Tint> EXT_G = geom.symbol_rows(face_G.EXT) * ebnd.M;
     MyMatrix<Tint> W = reducer.primitive_rows(UniversalMatrixConversion<T, Tint>(EXT_G) * y);
     l_sample.push_back(W);
-    (void)reducer.reduce(W, &l_sample);
+    (void)reducer.reduce(W, std::ref(l_sample));
   }
   std::vector<TopPerfectCone<Tint>> l_top;
   for (auto &P : l_sample) {

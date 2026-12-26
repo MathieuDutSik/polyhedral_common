@@ -7,6 +7,7 @@
 #include "Timings.h"
 #include <algorithm>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 // clang-format on
@@ -212,9 +213,11 @@ LatticeBVInvariant<T> LatticeBV(MyMatrix<T> const &GramMat,
       }
     }
     for (size_t i = 0; i < N; i++) {
-      uint64_t const *ri = A.data() + i * n_word;
+      std::span<uint64_t const> ri =
+          std::span<uint64_t const>(A).subspan(i * n_word, n_word);
       for (size_t j = 0; j < N; j++) {
-        uint64_t const *rj = A.data() + j * n_word;
+        std::span<uint64_t const> rj =
+            std::span<uint64_t const>(A).subspan(j * n_word, n_word);
         uint64_t s = 0;
         for (size_t k = 0; k < n_word; k++) {
           s += static_cast<uint64_t>(__builtin_popcountll(ri[k] & rj[k]));
@@ -245,10 +248,12 @@ LatticeBVInvariant<T> LatticeBV(MyMatrix<T> const &GramMat,
       }
     }
     for (size_t i = 0; i < N; i++) {
-      int64_t const *ri = A.data() + i * N;
+      std::span<int64_t const> ri =
+          std::span<int64_t const>(A).subspan(i * N, N);
       for (size_t j = 0; j < N; j++) {
         // A is symmetric: (A^2)_ij is the product of the rows i and j
-        int64_t const *rj = A.data() + j * N;
+        std::span<int64_t const> rj =
+            std::span<int64_t const>(A).subspan(j * N, N);
         int64_t s = 0;
         for (size_t k = 0; k < N; k++) {
           s += ri[k] * rj[k];

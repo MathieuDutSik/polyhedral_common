@@ -8,7 +8,9 @@
 #include "PolynomialRealRoots.h"
 #include "SiegelSpecialValues.h"
 #include "COMB_Combinatorics.h"
+#include <compare>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -176,14 +178,20 @@ struct F2Echelon {
   std::vector<F2Vector> rows;
   std::vector<F2Vector> combs;
   std::vector<size_t> pivots;
-  // reduces x, and adds to c the combinations of the rows used
-  void reduce(F2Vector &x, F2Vector *c = nullptr) const {
+  // reduces x
+  void reduce(F2Vector &x) const {
     for (size_t k = 0; k < rows.size(); k++) {
       if (x.get(pivots[k])) {
         x.add(rows[k]);
-        if (c) {
-          c->add(combs[k]);
-        }
+      }
+    }
+  }
+  // reduces x, and adds to c the combinations of the rows used
+  void reduce(F2Vector &x, F2Vector &c) const {
+    for (size_t k = 0; k < rows.size(); k++) {
+      if (x.get(pivots[k])) {
+        x.add(rows[k]);
+        c.add(combs[k]);
       }
     }
   }
@@ -192,7 +200,7 @@ struct F2Echelon {
     does not, c is the combination of a product of image zero.
    */
   bool insert(F2Vector x, F2Vector &c) {
-    reduce(x, &c);
+    reduce(x, c);
     std::optional<size_t> h = x.highest();
     if (!h) {
       return false;
@@ -401,6 +409,14 @@ QuadGeneraClassOfLocal(QuadGeneraPlace<T, Tint> &pl,
   return c;
 }
 
+// A prime of O_K: the k-th prime above the rational prime ell
+// (PrimeIdealsAbove), ordered by ell, then k.
+template <typename Tint> struct QuadGeneraPrimeKey {
+  Tint ell;
+  size_t k;
+  std::weak_ordering operator<=>(QuadGeneraPrimeKey const &) const = default;
+};
+
 /*
   The data of S and V: the places of S, the signs at the real places, W
   the image of G_S in V (the rows of the echelon form of pivot below
@@ -413,7 +429,7 @@ QuadGeneraClassOfLocal(QuadGeneraPlace<T, Tint> &pl,
   * test_primes the canonical primes of the symbol (QuadGeneraTestPrimes).
  */
 template <typename T, typename Tint> struct QuadGeneraGlobalData {
-  NumberFieldOrder<T, Tint> const *ord;
+  std::reference_wrapper<NumberFieldOrder<T, Tint> const> ord;
   std::map<Tint, std::vector<PrimeIdeal<Tint>>> primes_above;
   std::vector<QuadGeneraPlace<T, Tint>> places;
   RealPlaceSigns<T> signs;
@@ -422,13 +438,13 @@ template <typename T, typename Tint> struct QuadGeneraGlobalData {
   F2Echelon W;
   std::vector<MyVector<Tint>> l_y;
   std::vector<F2Vector> ker;
-  std::vector<std::pair<Tint, size_t>> chi_primes;
+  std::vector<QuadGeneraPrimeKey<Tint>> chi_primes;
   std::vector<F2Vector> chi_y;
-  std::vector<std::pair<Tint, size_t>> test_primes;
+  std::vector<QuadGeneraPrimeKey<Tint>> test_primes;
   std::vector<PrimeIdeal<Tint>> const &above(Tint const &ell) {
     auto iter = primes_above.find(ell);
     if (iter == primes_above.end()) {
-      iter = primes_above.emplace(ell, PrimeIdealsAbove(*ord, ell)).first;
+      iter = primes_above.emplace(ell, PrimeIdealsAbove(ord.get(), ell)).first;
     }
     return iter->second;
   }
@@ -448,7 +464,7 @@ template <typename T, typename Tint>
 uint64_t QuadGeneraPlaceBits(QuadGeneraGlobalData<T, Tint> &gd,
                              QuadGeneraPlace<T, Tint> &pl,
                              MyVector<T> const &y_T) {
-  NumberFieldOrder<T, Tint> const &ord = *gd.ord;
+  NumberFieldOrder<T, Tint> const &ord = gd.ord.get();
   if (pl.dyadic) {
     QuadDyadicLocalData<T> &D = *pl.dyadic;
     MyVector<T> a = D.e_to_local.transpose() * y_T;
@@ -477,7 +493,7 @@ int QuadGeneraPlaceHilbert(QuadGeneraPlace<T, Tint> const &pl, uint64_t a,
 template <typename T, typename Tint>
 F2Vector QuadGeneraImage(QuadGeneraGlobalData<T, Tint> &gd,
                          MyVector<Tint> const &y) {
-  NumberFieldOrder<T, Tint> const &ord = *gd.ord;
+  NumberFieldOrder<T, Tint> const &ord = gd.ord.get();
   MyVector<T> y_T = UniversalVectorConversion<T, Tint>(y);
   F2Vector res;
   for (auto &pl : gd.places) {
@@ -514,14 +530,14 @@ int QuadGeneraPairing(QuadGeneraGlobalData<T, Tint> const &gd,
 template <typename T, typename Tint>
 bool QuadGeneraChi(QuadGeneraGlobalData<T, Tint> &gd, Tint const &ell,
                    size_t k, MyVector<Tint> const &y) {
-  return HermLocalNormClass(*gd.ord, gd.above(ell), k,
+  return HermLocalNormClass(gd.ord.get(), gd.above(ell), k,
                             UniversalVectorConversion<T, Tint>(y)) == -1;
 }
 
 // The odd primes outside S by increasing rational prime, from the prime
 // after (ell, k) (from the first one for ell = 0).
 template <typename T, typename Tint>
-std::pair<Tint, size_t> QuadGeneraNextPrime(QuadGeneraGlobalData<T, Tint> &gd,
+QuadGeneraPrimeKey<Tint> QuadGeneraNextPrime(QuadGeneraGlobalData<T, Tint> &gd,
                                             Tint ell, size_t k) {
   if (ell == 0) {
     ell = 3;
@@ -565,9 +581,9 @@ std::pair<Tint, size_t> QuadGeneraNextPrime(QuadGeneraGlobalData<T, Tint> &gd,
  */
 template <typename T, typename Tint>
 void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd, std::ostream &os) {
-  NumberFieldOrder<T, Tint> const &ord = *gd.ord;
+  NumberFieldOrder<T, Tint> const &ord = gd.ord.get();
   size_t target = gd.dim_V / 2;
-  std::map<std::pair<Tint, size_t>, size_t> col_of;
+  std::map<QuadGeneraPrimeKey<Tint>, size_t> col_of;
   // the columns of the primes of norm at most the Minkowski bound B:
   // N(Q)^2 n^(2n) <= (n!)^2 |disc|
   {
@@ -584,7 +600,7 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd, std::ostream &os) {
       for (size_t k = 0; k < l_prime.size(); k++) {
         Tint q = MyPow<Tint>(ell, l_prime[k].f);
         if (q * q * nn * nn <= rhs && !gd.in_S(ell, k)) {
-          col_of.emplace(std::make_pair(ell, k), col_of.size());
+          col_of.emplace(QuadGeneraPrimeKey<Tint>{ell, k}, col_of.size());
         }
       }
     }
@@ -594,14 +610,14 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd, std::ostream &os) {
     return F2CombinationSum(c, gd.chi_y);
   };
   auto add_chi_prime = [&]() -> void {
-    std::pair<Tint, size_t> last =
-        gd.chi_primes.empty() ? std::make_pair(Tint(0), size_t(0))
+    QuadGeneraPrimeKey<Tint> last =
+        gd.chi_primes.empty() ? QuadGeneraPrimeKey<Tint>{Tint(0), 0}
                               : gd.chi_primes.back();
-    std::pair<Tint, size_t> Q = QuadGeneraNextPrime(gd, last.first, last.second);
+    QuadGeneraPrimeKey<Tint> Q = QuadGeneraNextPrime(gd, last.ell, last.k);
     size_t j = gd.chi_primes.size();
     gd.chi_primes.push_back(Q);
     for (size_t i = 0; i < gd.l_y.size(); i++) {
-      if (QuadGeneraChi(gd, Q.first, Q.second, gd.l_y[i])) {
+      if (QuadGeneraChi(gd, Q.ell, Q.k, gd.l_y[i])) {
         gd.chi_y[i].flip(j);
       }
     }
@@ -646,7 +662,7 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd, std::ostream &os) {
         if (v % 2 != 0) {
           auto iter = col_of.find({ell, k});
           if (iter == col_of.end()) {
-            iter = col_of.emplace(std::make_pair(ell, k), col_of.size()).first;
+            iter = col_of.emplace(QuadGeneraPrimeKey<Tint>{ell, k}, col_of.size()).first;
           }
           x.flip(gd.dim_V + iter->second);
         }
@@ -689,7 +705,7 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd, std::ostream &os) {
   MyMatrix<T> Q = UniversalMatrixConversion<T, Tint>(ord.trace_norm_form());
   T prev(0);
   T bound = UniversalScalarConversion<T, int>(4 * ord.deg);
-  size_t n_round = 0;
+  [[maybe_unused]] size_t n_round = 0;
   while (!done()) {
     auto f_ins = [&](MyVector<Tint> const &y, T const &norm) -> bool {
       if (norm > prev) {
@@ -746,9 +762,9 @@ template <typename T, typename Tint>
 void QuadGeneraTestPrimes(QuadGeneraGlobalData<T, Tint> &gd) {
   size_t r = gd.ker.size();
   F2Echelon E;
-  std::pair<Tint, size_t> Q{Tint(0), 0};
+  QuadGeneraPrimeKey<Tint> Q{Tint(0), 0};
   while (gd.test_primes.size() < r) {
-    Q = QuadGeneraNextPrime(gd, Q.first, Q.second);
+    Q = QuadGeneraNextPrime(gd, Q.ell, Q.k);
     // the characters at Q of the y_i met in the kernel elements, each
     // computed once
     std::vector<std::optional<bool>> chi_y(gd.l_y.size());
@@ -760,7 +776,7 @@ void QuadGeneraTestPrimes(QuadGeneraGlobalData<T, Tint> &gd) {
           continue;
         }
         if (!chi_y[i]) {
-          chi_y[i] = QuadGeneraChi(gd, Q.first, Q.second, gd.l_y[i]);
+          chi_y[i] = QuadGeneraChi(gd, Q.ell, Q.k, gd.l_y[i]);
         }
         if (*chi_y[i]) {
           chi = !chi;
@@ -784,9 +800,9 @@ void QuadGeneraTestPrimes(QuadGeneraGlobalData<T, Tint> &gd) {
 template <typename T, typename Tint>
 QuadGeneraGlobalData<T, Tint>
 QuadGeneraSetup(NumberFieldOrder<T, Tint> const &ord,
-                std::map<std::pair<Tint, size_t>, int> const &dv_of,
+                std::map<QuadGeneraPrimeKey<Tint>, int> const &dv_of,
                 std::ostream &os) {
-  QuadGeneraGlobalData<T, Tint> gd{&ord, {}, {}, RealPlaceSigns<T>(ord.field), 0, 0, {}, {}, {}, {}, {}, {}};
+  QuadGeneraGlobalData<T, Tint> gd{std::cref(ord), {}, {}, RealPlaceSigns<T>(ord.field), 0, 0, {}, {}, {}, {}, {}, {}};
 #ifdef SANITY_CHECK_QUADRATIC_GENERA
   if (UniversalScalarConversion<int, size_t>(gd.signs.n_real()) != ord.deg) {
     std::cerr << "QGEN: the field is not totally real\n";
@@ -830,7 +846,7 @@ QuadGeneraSetup(NumberFieldOrder<T, Tint> const &ord,
 template <typename T, typename Tint>
 MyVector<Tint> QuadGeneraProduct(QuadGeneraGlobalData<T, Tint> const &gd,
                                  F2Vector const &c) {
-  NumberFieldOrder<T, Tint> const &ord = *gd.ord;
+  NumberFieldOrder<T, Tint> const &ord = gd.ord.get();
   MyVector<Tint> res = ZeroVector<Tint>(ord.deg);
   res(0) = 1;
   for (size_t i = 0; i < gd.l_y.size(); i++) {
@@ -846,15 +862,6 @@ MyVector<Tint> QuadGeneraProduct(QuadGeneraGlobalData<T, Tint> const &gd,
 template <typename Tint> struct QuadGenus {
   OrderGenusSymbol<Tint> sym;
   F2Vector d_comb;
-};
-
-// The entry of a prime in the symbols: by rational prime, then index.
-template <typename Tint> struct QuadGeneraEntryKey {
-  Tint ell;
-  size_t k;
-  bool operator<(QuadGeneraEntryKey const &o) const {
-    return std::make_pair(ell, k) < std::make_pair(o.ell, o.k);
-  }
 };
 
 /*
@@ -916,7 +923,7 @@ QuadraticGenera(QuadGeneraGlobalData<T, Tint> &gd, int m,
   }
   std::vector<std::string> test_names;
   for (auto const &[ell, k] : gd.test_primes) {
-    test_names.push_back(HermK0PrimesAbove(*gd.ord, gd.above(ell))[k].name);
+    test_names.push_back(HermK0PrimesAbove(gd.ord.get(), gd.above(ell))[k].name);
   }
   // the real places
   F2Vector t_real;
@@ -946,7 +953,7 @@ QuadraticGenera(QuadGeneraGlobalData<T, Tint> &gd, int m,
     }
     F2Vector d0;
     if (hasse == 1) {
-      gd.W.reduce(t, &d0);
+      gd.W.reduce(t, d0);
     }
     if (hasse == 1 && !t.highest()) {
       for (uint64_t mask = 0; mask < (uint64_t(1) << r); mask++) {
@@ -957,17 +964,17 @@ QuadraticGenera(QuadGeneraGlobalData<T, Tint> &gd, int m,
           }
         }
         F2Vector chi = F2CombinationSum(dc, chi_test);
-        std::map<QuadGeneraEntryKey<Tint>, GenusSymbolEntry<Tint>> entries;
+        std::map<QuadGeneraPrimeKey<Tint>, GenusSymbolEntry<Tint>> entries;
         for (size_t i = 0; i < gd.places.size(); i++) {
           QuadGeneraPlace<T, Tint> const &pl = gd.places[i];
-          entries.emplace(QuadGeneraEntryKey<Tint>{pl.ell, pl.i_P},
+          entries.emplace(QuadGeneraPrimeKey<Tint>{pl.ell, pl.i_P},
                           GenusSymbolEntry<Tint>{pl.ell, pl.name, l_local[i][idx[i]].sym});
         }
         for (size_t j = 0; j < r; j++) {
           LocalSymbol sym;
           sym.blocks.push_back({0, m, chi.get(j) ? -1 : 1});
           auto const &[ell, k] = gd.test_primes[j];
-          entries.emplace(QuadGeneraEntryKey<Tint>{ell, k},
+          entries.emplace(QuadGeneraPrimeKey<Tint>{ell, k},
                           GenusSymbolEntry<Tint>{ell, test_names[j], sym});
         }
         QuadGenus<Tint> G;
@@ -995,13 +1002,13 @@ QuadraticGenera(QuadGeneraGlobalData<T, Tint> &gd, int m,
 template <typename T, typename Tint>
 OrderGenusSymbol<Tint> QuadGenusSymbolOfOrderLattice(
     OrderLattice<T, Tint> const &L,
-    std::map<std::vector<std::pair<Tint, size_t>>, QuadGeneraGlobalData<T, Tint>> &gd_cache,
+    std::map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> &gd_cache,
     std::ostream &os) {
-  NumberFieldOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   OrderGenusSymbol<Tint> base = GenusSymbolOfOrderLattice(L, false);
-  std::map<QuadGeneraEntryKey<Tint>, GenusSymbolEntry<Tint>> entries;
-  std::map<std::pair<Tint, size_t>, int> dv_of;
-  std::vector<std::pair<Tint, size_t>> key_S;
+  std::map<QuadGeneraPrimeKey<Tint>, GenusSymbolEntry<Tint>> entries;
+  std::map<QuadGeneraPrimeKey<Tint>, int> dv_of;
+  std::vector<QuadGeneraPrimeKey<Tint>> key_S;
   for (auto const &e : base.entries) {
     std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, e.ell);
     std::vector<HermK0Prime<Tint>> l_k0 = HermK0PrimesAbove(ord, l_prime);
@@ -1018,7 +1025,7 @@ OrderGenusSymbol<Tint> QuadGenusSymbolOfOrderLattice(
 #endif
     int dv = e.sym.det_valuation();
     if (e.ell == 2 || dv > 0) {
-      entries.emplace(QuadGeneraEntryKey<Tint>{e.ell, k}, e);
+      entries.emplace(QuadGeneraPrimeKey<Tint>{e.ell, k}, e);
       dv_of[{e.ell, k}] = dv;
       if (dv > 0) {
         key_S.push_back({e.ell, k});
@@ -1033,7 +1040,7 @@ OrderGenusSymbol<Tint> QuadGenusSymbolOfOrderLattice(
   for (auto const &[ell, k] : gd.test_primes) {
     std::vector<PrimeIdeal<Tint>> const &l_prime = gd.above(ell);
     std::string name = HermK0PrimesAbove(ord, l_prime)[k].name;
-    entries.emplace(QuadGeneraEntryKey<Tint>{ell, k},
+    entries.emplace(QuadGeneraPrimeKey<Tint>{ell, k},
                     GenusSymbolEntry<Tint>{ell, name, LocalSymbolOfOrderLattice(L, l_prime, k)});
   }
   OrderGenusSymbol<Tint> res;

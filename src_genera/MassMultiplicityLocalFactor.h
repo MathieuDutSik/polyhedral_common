@@ -5,7 +5,13 @@
 // clang-format off
 #include "MassGlue.h"
 #include "MatrixUtilities.h"
+#include "ResidueModInteger.h"
+#include <algorithm>
+#include <cstdint>
+#include <optional>
+#include <set>
 #include <string>
+#include <vector>
 // clang-format on
 
 // the place where the search of a local factor gives up, in the traces
@@ -437,7 +443,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       std::vector<ModRowsI64> Lie = ResidueMatrices(
           IntegralLieLatticeColumns<T, Tint>(GramX, {}), nd.pW_r);
       opt = LocalOrthogonalImageGenerators(A_mod, nd.Be, {}, {}, {}, Lie, p, c,
-                                           e, bounds, &order);
+                                           e, bounds, order);
       gens_over_Q = opt.has_value();
 #ifdef DEBUG_MULTIPLICITY_LOCAL_FACTOR
       os << "MULT_FACTOR: p=" << p << " generators of the image "
@@ -466,7 +472,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       }
       LocalImageOrder order;
       opt = LocalOrthogonalImageGenerators(A_mod, nd.Be, kd.Om, kd.Lam, Forms,
-                                           kd.Lie, p, c, e, bounds, &order);
+                                           kd.Lie, p, c, e, bounds, order);
       if (opt) {
         rows_convention = false;
         gens_over_K = true;
@@ -521,7 +527,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       KLinearData kd = k_linear_data(nd.pW_r);
       LocalImageOrder order_k;
       std::optional<std::vector<ModRowsI64>> kg = LocalOrthogonalImageGenerators(
-          A_mod, nd.Be, kd.Om, kd.Lam, {}, kd.Lie, p, c, e, bounds, &order_k);
+          A_mod, nd.Be, kd.Om, kd.Lam, {}, kd.Lie, p, c, e, bounds, order_k);
       if (kg) {
         int64_t pcl = ResToSigned(ResiduePrimePower(p_s, c));
         auto closure_of = [&](std::vector<ModRowsI64> const &gens, bool transpose,

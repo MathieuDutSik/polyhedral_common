@@ -13,8 +13,12 @@
 #include "ClassicLLL.h"
 #include "Namelist.h"
 #include "ScalarNumberField_parsing.h"
+#include <algorithm>
+#include <functional>
 #include <map>
+#include <numeric>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -405,7 +409,7 @@ HermitianEnumeration(NumberFieldOrder<T, Tint> const &ord,
   int n = seed.basis.rows();
   GenusEnumerationState<T, Tint, Tgroup> state(n, methods, total_mass,
                                                opt.hecke, opt.order, os);
-  state.order_data = &od;
+  state.order_data = std::ref(od);
   state.max_runtime_second = opt.max_runtime_second;
   state.stop.use_mass = target_mass.has_value();
   state.result.use_mass = target_mass.has_value();

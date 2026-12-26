@@ -8,6 +8,7 @@
 #include "MAT_MatrixInt.h"
 #include "MAT_MatrixInverse.h"
 #include <algorithm>
+#include <functional>
 #include <list>
 #include <map>
 #include <optional>
@@ -135,6 +136,10 @@ template <typename Tint> struct NmzFacet {
   bool positive;
   bool negative;
 };
+
+// A facet of the Facets vector referred to without copy.
+template <typename Tint>
+using NmzFacetRef = std::reference_wrapper<NmzFacet<Tint> const>;
 
 // One cone in the recursion (the top cone or a pyramid). Generators are not
 // copied: every level references rows of the one top matrix through RowIdx,
@@ -473,9 +478,9 @@ template <typename Tint> struct NmzKernel {
     size_t subfacet_dim = dim - 2;
     size_t facet_dim = dim - 1;
 
-    std::vector<NmzFacet<Tint> *> Pos_Simp, Pos_Non_Simp;
-    std::vector<NmzFacet<Tint> *> Neg_Simp, Neg_Non_Simp;
-    std::vector<NmzFacet<Tint> *> Neutral_Simp, Neutral_Non_Simp;
+    std::vector<NmzFacetRef<Tint>> Pos_Simp, Pos_Non_Simp;
+    std::vector<NmzFacetRef<Tint>> Neg_Simp, Neg_Non_Simp;
+    std::vector<NmzFacetRef<Tint>> Neutral_Simp, Neutral_Non_Simp;
 
     Face GenInPosHyp(nr_gen), GenInNegHyp(nr_gen);
     for (auto &facet : Facets) {
@@ -496,9 +501,9 @@ template <typename Tint> struct NmzKernel {
         facet.GenInHyp.set(new_generator);
         facet.simplicial = false;
         if (simplex)
-          Neutral_Simp.push_back(&facet);
+          Neutral_Simp.push_back(facet);
         else
-          Neutral_Non_Simp.push_back(&facet);
+          Neutral_Non_Simp.push_back(facet);
         continue;
       }
       size_t nr_relevant_gens = 0;
@@ -509,14 +514,14 @@ template <typename Tint> struct NmzKernel {
         continue;
       if (facet.positive) {
         if (simplex)
-          Pos_Simp.push_back(&facet);
+          Pos_Simp.push_back(facet);
         else
-          Pos_Non_Simp.push_back(&facet);
+          Pos_Non_Simp.push_back(facet);
       } else if (facet.negative) {
         if (simplex)
-          Neg_Simp.push_back(&facet);
+          Neg_Simp.push_back(facet);
         else
-          Neg_Non_Simp.push_back(&facet);
+          Neg_Non_Simp.push_back(facet);
       }
     }
     size_t nr_PosSimp = Pos_Simp.size();
@@ -529,7 +534,7 @@ template <typename Tint> struct NmzKernel {
     // subfacets of the negative simplicial facets
     std::vector<std::pair<Face, int>> Neg_Subfacet_Multi;
     for (i = 0; i < nr_NegSimp; i++) {
-      Face RelGen_NegHyp = Gen_BothSides & Neg_Simp[i]->GenInHyp;
+      Face RelGen_NegHyp = Gen_BothSides & Neg_Simp[i].get().GenInHyp;
       size_t nr_RelGen_NegHyp = 0;
       for (j = 0; j < nr_gen; j++) {
         if (RelGen_NegHyp.test(j))
@@ -584,21 +589,22 @@ template <typename Tint> struct NmzKernel {
         bool found = false;
         if (nr_NeuSimp < 100000) {
           for (i = 0; i < nr_NeuSimp; i++) {
-            found = subfacet.is_subset_of(Neutral_Simp[i]->GenInHyp);
+            found = subfacet.is_subset_of(Neutral_Simp[i].get().GenInHyp);
             if (found)
               break;
           }
         }
         if (!found && nr_NeuNonSimp < 100000) {
           for (i = 0; i < nr_NeuNonSimp; i++) {
-            found = subfacet.is_subset_of(Neutral_Non_Simp[i]->GenInHyp);
+            found =
+                subfacet.is_subset_of(Neutral_Non_Simp[i].get().GenInHyp);
             if (found)
               break;
           }
         }
         if (!found && nr_NegNonSimp < 100000) {
           for (i = 0; i < nr_NegNonSimp; i++) {
-            found = subfacet.is_subset_of(Neg_Non_Simp[i]->GenInHyp);
+            found = subfacet.is_subset_of(Neg_Non_Simp[i].get().GenInHyp);
             if (found)
               break;
           }
@@ -634,7 +640,7 @@ template <typename Tint> struct NmzKernel {
     Face CommonGens(nr_gen);
     for (i = 0; i < nr_PosSimp; i++) {
       RelGen_PosHyp = Gen_BothSides;
-      RelGen_PosHyp &= Pos_Simp[i]->GenInHyp;
+      RelGen_PosHyp &= Pos_Simp[i].get().GenInHyp;
       size_t nr_RelGen_PosHyp = RelGen_PosHyp.count();
       if (nr_RelGen_PosHyp < subfacet_dim)
         continue;
@@ -642,8 +648,9 @@ template <typename Tint> struct NmzKernel {
       if (nr_RelGen_PosHyp == subfacet_dim) {
         auto jj_map = Neg_Subfacet.find(RelGen_PosHyp);
         if (jj_map != Neg_Subfacet.end()) {
-          add_hyperplane(new_generator, *Pos_Simp[i],
-                         *Neg_Simp[(*jj_map).second], NewHypsSimp[i], true);
+          add_hyperplane(new_generator, Pos_Simp[i].get(),
+                         Neg_Simp[(*jj_map).second].get(), NewHypsSimp[i],
+                         true);
           (*jj_map).second = -1;
         }
       }
@@ -654,8 +661,8 @@ template <typename Tint> struct NmzKernel {
             subfacet.reset(k);
             auto jj_map = Neg_Subfacet.find(subfacet);
             if (jj_map != Neg_Subfacet.end()) {
-              add_hyperplane(new_generator, *Pos_Simp[i],
-                             *Neg_Simp[(*jj_map).second], NewHypsSimp[i],
+              add_hyperplane(new_generator, Pos_Simp[i].get(),
+                             Neg_Simp[(*jj_map).second].get(), NewHypsSimp[i],
                              true);
               (*jj_map).second = -1;
             }
@@ -668,9 +675,10 @@ template <typename Tint> struct NmzKernel {
       size_t allowed_missing = (nr_RelGen_PosHyp == facet_dim) ? 1 : 0;
       for (j = 0; j < nr_NegNonSimp; j++) {
         CommonGens = RelGen_PosHyp;
-        CommonGens &= Neg_Non_Simp[j]->GenInHyp;
+        CommonGens &= Neg_Non_Simp[j].get().GenInHyp;
         if (nr_RelGen_PosHyp - CommonGens.count() <= allowed_missing) {
-          add_hyperplane(new_generator, *Pos_Simp[i], *Neg_Non_Simp[j],
+          add_hyperplane(new_generator, Pos_Simp[i].get(),
+                         Neg_Non_Simp[j].get(),
                          NewHypsSimp[i], true);
           if (nr_RelGen_PosHyp == subfacet_dim)
             break;
@@ -686,11 +694,11 @@ template <typename Tint> struct NmzKernel {
       // successful reducers move to the front ("darwinistic" order)
       std::list<Face> Facets_0_1;
       for (i = 0; i < nr_PosNonSimp; ++i)
-        Facets_0_1.push_back(Pos_Non_Simp[i]->GenInHyp);
+        Facets_0_1.push_back(Pos_Non_Simp[i].get().GenInHyp);
       for (i = 0; i < nr_NegNonSimp; ++i)
-        Facets_0_1.push_back(Neg_Non_Simp[i]->GenInHyp);
+        Facets_0_1.push_back(Neg_Non_Simp[i].get().GenInHyp);
       for (i = 0; i < nr_NeuNonSimp; ++i)
-        Facets_0_1.push_back(Neutral_Non_Simp[i]->GenInHyp);
+        Facets_0_1.push_back(Neutral_Non_Simp[i].get().GenInHyp);
       size_t nr_NonSimp = nr_PosNonSimp + nr_NegNonSimp + nr_NeuNonSimp;
 
       size_t missing_bound;
@@ -699,18 +707,18 @@ template <typename Tint> struct NmzKernel {
         auto jj_map = Neg_Subfacet.begin();
         for (j = 0; j < nr_NegSubf; ++j, ++jj_map) {
           if ((*jj_map).second != -1) {
-            if (jj_map->first.is_subset_of(Pos_Non_Simp[i]->GenInHyp)) {
-              add_hyperplane(new_generator, *Pos_Non_Simp[i],
-                             *Neg_Simp[(*jj_map).second], NewHypsNonSimp[i],
-                             true);
+            if (jj_map->first.is_subset_of(Pos_Non_Simp[i].get().GenInHyp)) {
+              add_hyperplane(new_generator, Pos_Non_Simp[i].get(),
+                             Neg_Simp[(*jj_map).second].get(),
+                             NewHypsNonSimp[i], true);
               (*jj_map).second = -1;
             }
           }
         }
 
-        NmzFacet<Tint> *PosHyp_Pointer = Pos_Non_Simp[i];
+        NmzFacet<Tint> const &PosHyp = Pos_Non_Simp[i];
         RelGen_PosHyp = Gen_BothSides;
-        RelGen_PosHyp &= PosHyp_Pointer->GenInHyp;
+        RelGen_PosHyp &= PosHyp.GenInHyp;
         size_t nr_RelGen_PosHyp = RelGen_PosHyp.count();
         if (nr_RelGen_PosHyp < subfacet_dim)
           continue;
@@ -718,25 +726,25 @@ template <typename Tint> struct NmzKernel {
         missing_bound = nr_RelGen_PosHyp - subfacet_dim;
 
         for (j = 0; j < nr_NegNonSimp; j++) {
-          NmzFacet<Tint> *NegHyp_Pointer = Neg_Non_Simp[j];
+          NmzFacet<Tint> const &NegHyp = Neg_Non_Simp[j];
 
-          if (PosHyp_Pointer->Ident == NegHyp_Pointer->Mother ||
-              NegHyp_Pointer->Ident == PosHyp_Pointer->Mother) {
+          if (PosHyp.Ident == NegHyp.Mother ||
+              NegHyp.Ident == PosHyp.Mother) {
             // mother and daughter: their intersection is a subfacet
-            add_hyperplane(new_generator, *PosHyp_Pointer, *NegHyp_Pointer,
+            add_hyperplane(new_generator, PosHyp, NegHyp,
                            NewHypsNonSimp[i], false);
             continue;
           }
 
           bool extension_test =
-              PosHyp_Pointer->BornAt == NegHyp_Pointer->BornAt ||
-              (PosHyp_Pointer->BornAt < NegHyp_Pointer->BornAt &&
-               NegHyp_Pointer->Mother != 0) ||
-              (NegHyp_Pointer->BornAt < PosHyp_Pointer->BornAt &&
-               PosHyp_Pointer->Mother != 0);
+              PosHyp.BornAt == NegHyp.BornAt ||
+              (PosHyp.BornAt < NegHyp.BornAt &&
+               NegHyp.Mother != 0) ||
+              (NegHyp.BornAt < PosHyp.BornAt &&
+               PosHyp.Mother != 0);
 
           CommonGens = RelGen_PosHyp;
-          CommonGens &= NegHyp_Pointer->GenInHyp;
+          CommonGens &= NegHyp.GenInHyp;
           size_t nr_CommonGens = CommonGens.count();
           if (nr_RelGen_PosHyp - nr_CommonGens > missing_bound)
             continue;
@@ -746,13 +754,13 @@ template <typename Tint> struct NmzKernel {
           // subfacet now only if a common generator arrived afterwards.
           if (extension_test) {
             size_t both_born =
-                std::max(PosHyp_Pointer->BornAt, NegHyp_Pointer->BornAt);
+                std::max(PosHyp.BornAt, NegHyp.BornAt);
             if (CommonGens.is_subset_of(InsertedUpTo[both_born]))
               continue;
           }
 
           if (subfacet_dim <= 2) {
-            add_hyperplane(new_generator, *PosHyp_Pointer, *NegHyp_Pointer,
+            add_hyperplane(new_generator, PosHyp, NegHyp,
                            NewHypsNonSimp[i], false);
             continue;
           }
@@ -775,8 +783,8 @@ template <typename Tint> struct NmzKernel {
           if (!ranktest) {
             for (auto a = Facets_0_1.begin(); a != Facets_0_1.end(); ++a) {
               if (CommonGens.is_subset_of(*a) &&
-                  (*a != PosHyp_Pointer->GenInHyp) &&
-                  (*a != NegHyp_Pointer->GenInHyp)) {
+                  (*a != PosHyp.GenInHyp) &&
+                  (*a != NegHyp.GenInHyp)) {
                 common_subfacet = false;
                 Facets_0_1.splice(Facets_0_1.begin(), Facets_0_1, a);
                 break;
@@ -784,7 +792,7 @@ template <typename Tint> struct NmzKernel {
             }
           }
           if (common_subfacet)
-            add_hyperplane(new_generator, *PosHyp_Pointer, *NegHyp_Pointer,
+            add_hyperplane(new_generator, PosHyp, NegHyp,
                            NewHypsNonSimp[i], false);
         }
       }
@@ -847,11 +855,12 @@ template <typename Tint> struct NmzKernel {
   // positive facets (more efficient than building the pyramid when the
   // pyramid is large).
   // New hyperplanes go into the caller-owned NewHyps accumulator, NOT into
-  // Facets: the PosHyps pointers into Facets must stay valid across all the
-  // match calls of one evaluate_large_rec_pyramids round.
+  // Facets: the PosHyps references into Facets must stay valid across all
+  // the match calls of one evaluate_large_rec_pyramids round.
   void match_neg_hyp_with_pos_hyps(NmzFacet<Tint> const &Neg,
                                    size_t new_generator,
-                                   std::vector<NmzFacet<Tint> *> const &PosHyps,
+                                   std::vector<NmzFacetRef<Tint>> const
+                                       &PosHyps,
                                    Face const &GenIn_PosHyp,
                                    std::list<Face> &Facets_0_1,
                                    std::vector<NmzFacet<Tint>> &NewHyps) {
@@ -865,29 +874,29 @@ template <typename Tint> struct NmzKernel {
 
     // Word-parallel pair tests, as in find_new_facets.
     Face CommonGens(nr_gen);
-    for (auto const &Pos : PosHyps) {
-      if (Neg.Ident == Pos->Mother || Pos->Ident == Neg.Mother) {
-        add_hyperplane(new_generator, *Pos, Neg, NewHyps, false);
+    for (NmzFacet<Tint> const &Pos : PosHyps) {
+      if (Neg.Ident == Pos.Mother || Pos.Ident == Neg.Mother) {
+        add_hyperplane(new_generator, Pos, Neg, NewHyps, false);
         continue;
       }
       bool extension_test =
-          Neg.BornAt == Pos->BornAt ||
-          (Neg.BornAt < Pos->BornAt && Pos->Mother != 0) ||
-          (Pos->BornAt < Neg.BornAt && Neg.Mother != 0);
+          Neg.BornAt == Pos.BornAt ||
+          (Neg.BornAt < Pos.BornAt && Pos.Mother != 0) ||
+          (Pos.BornAt < Neg.BornAt && Neg.Mother != 0);
 
       CommonGens = RelGens_InNegHyp;
-      CommonGens &= Pos->GenInHyp;
+      CommonGens &= Pos.GenInHyp;
       size_t nr_common_gens = CommonGens.count();
       if (nr_RelGens_InNegHyp - nr_common_gens > missing_bound)
         continue;
       if (extension_test) {
-        size_t both_born = std::max(Neg.BornAt, Pos->BornAt);
+        size_t both_born = std::max(Neg.BornAt, Pos.BornAt);
         if (CommonGens.is_subset_of(InsertedUpTo[both_born]))
           continue;
       }
 
       bool common_subfacet = true;
-      if (!Pos->simplicial) {
+      if (!Pos.simplicial) {
         bool ranktest = true;
         if (cost_factor != 1)
           ranktest = (old_nr_supp_hyps > cost_factor * dim *
@@ -904,7 +913,7 @@ template <typename Tint> struct NmzKernel {
           for (auto hp_t = Facets_0_1.begin(); hp_t != Facets_0_1.end();
                ++hp_t) {
             if (CommonGens.is_subset_of(*hp_t) && (*hp_t != Neg.GenInHyp) &&
-                (*hp_t != Pos->GenInHyp)) {
+                (*hp_t != Pos.GenInHyp)) {
               Facets_0_1.splice(Facets_0_1.begin(), Facets_0_1, hp_t);
               common_subfacet = false;
               break;
@@ -913,7 +922,7 @@ template <typename Tint> struct NmzKernel {
         }
       }
       if (common_subfacet)
-        add_hyperplane(new_generator, *Pos, Neg, NewHyps, false);
+        add_hyperplane(new_generator, Pos, Neg, NewHyps, false);
     }
   }
 
@@ -928,12 +937,12 @@ template <typename Tint> struct NmzKernel {
         continue;
       Facets_0_1.push_back(Facets[i].GenInHyp);
     }
-    std::vector<NmzFacet<Tint> *> PosHyps;
+    std::vector<NmzFacetRef<Tint>> PosHyps;
     Face GenIn_PosHyp(nr_gen);
     for (size_t i = 0; i < old_nr_supp_hyps; ++i)
       if (Facets[i].ValNewGen > 0) {
         GenIn_PosHyp |= Facets[i].GenInHyp;
-        PosHyps.push_back(&Facets[i]);
+        PosHyps.push_back(Facets[i]);
       }
     nrTotalComparisons += PosHyps.size() * nrLargeRecPyrs;
 #ifdef DEBUG_NORMALIZ_DUAL_DESC

@@ -4,19 +4,17 @@
 
 // clang-format off
 #include "PolynomialUtilities.h"
-#include "CheckedArithmetic.h"
 #include "LocalGramOverOK.h"
 #include "ScalarAbelianField.h"
-#include "ClassicalGroupOrders.h"
 #include "ScalarPolynomialModQ.h"
 #include "MAT_MatrixModPrime.h"
 #include "MassCyclotomicHermitian.h"
 #include "MatrixUtilities.h"
-#include <map>
-#include <memory>
+#include "ArithmeticFunctions.h"
+#include "MAT_MatrixPolynomial.h"
+#include <cstdint>
 #include <optional>
 #include <set>
-#include <utility>
 #include <vector>
 // clang-format on
 
@@ -129,7 +127,7 @@ template <typename T>
 inline FieldGram<T>
 AbelianLocalHermitianGram(MyMatrix<T> const &B, LocalGenerator<T> const &lg,
                           PrimeIdealLocal<T> const &P,
-                          std::vector<MyVector<T>> const *basis) {
+                          std::optional<std::vector<MyVector<T>>> const &basis) {
   return basis ? LocalOKGramFromVectors(B, lg, *basis)
                : LocalOKGram(B, lg, P.ell);
 }
@@ -138,9 +136,9 @@ template <typename T>
 inline T AbelianLocalFactorRamified(MyMatrix<T> const &B,
                                     LocalGenerator<T> const &lg,
                                     PrimeIdealLocal<T> &ap,
-                                    std::vector<MyVector<T>> const *basis) {
+                                    std::optional<std::vector<MyVector<T>>> const &basis) {
   using Tint = typename underlying_z_ring<T>::ring_type;
-  FieldGram<T> H = AbelianLocalHermitianGram(B, lg, ap, basis);
+  FieldGram<T> H = AbelianLocalHermitianGram<T>(B, lg, ap, basis);
   NumberField<T> const &K = ap.K;
   T qK = MyPow<T>(UniversalScalarConversion<T, Tint>(ap.ell), ap.f_K);
   // pi = g(theta), and pi pi-bar
@@ -167,8 +165,8 @@ template <typename T>
 inline T AbelianLocalFactorDyadic(MyMatrix<T> const &B,
                                   LocalGenerator<T> const &lg,
                                   PrimeIdealLocal<T> &ap, int d,
-                                  std::vector<MyVector<T>> const *basis) {
-  FieldGram<T> H = AbelianLocalHermitianGram(B, lg, ap, basis);
+                                  std::optional<std::vector<MyVector<T>>> const &basis) {
+  FieldGram<T> H = AbelianLocalHermitianGram<T>(B, lg, ap, basis);
   GenericDyadic<T> C;
   C.K = ap.K;
   C.val = [&ap](ElemE<T> const &x) -> int { return LocalVal(x, ap); };
@@ -208,11 +206,7 @@ inline int DiscriminantValuationCharacters(DirichletGroup const &G,
   int64_t ql = UniversalScalarConversion<int64_t, Tint>(q);
   int res = 0;
   for (auto const &t : X) {
-    int64_t c = PrimitiveCharacter(G, t).conductor;
-    while (c % ql == 0) {
-      c /= ql;
-      res++;
-    }
+    res += IntegerValuation(PrimitiveCharacter(G, t).conductor, ql);
   }
   return res;
 }
@@ -288,7 +282,7 @@ PrimeIdempotentsByRefinement(MyMatrix<T> const &B,
         continue;
       }
       PolyQ fq = PolyReduceSigned(f, q_u);
-      std::vector<std::pair<PolyQ, int>> fac = FactorModQWithMultiplicity(fq);
+      std::vector<PolyQFactor> fac = FactorModQWithMultiplicity(fq);
       if (fac.size() <= 1) {
         continue;
       }
@@ -446,9 +440,9 @@ HermitianMassAbelianLattice(MyMatrix<T> const &B,
         ap.f_K = dK.f;
         if (q == 2) {
           int dexp = dyadic_different_exponent(dE.g, ap.f_K);
-          res *= AbelianLocalFactorDyadic(B, pg.lg, ap, dexp, &pg.basis);
+          res *= AbelianLocalFactorDyadic<T>(B, pg.lg, ap, dexp, pg.basis);
         } else {
-          res *= AbelianLocalFactorRamified(B, pg.lg, ap, &pg.basis);
+          res *= AbelianLocalFactorRamified<T>(B, pg.lg, ap, pg.basis);
         }
       }
       continue;
@@ -468,9 +462,9 @@ HermitianMassAbelianLattice(MyMatrix<T> const &B,
         if (q == 2) {
           int dexp = dyadic_different_exponent(UniversalScalarConversion<int, size_t>(aps.size()),
                                                aps[i].f_K);
-          res *= AbelianLocalFactorDyadic<T>(B, *lg, aps[i], dexp, nullptr);
+          res *= AbelianLocalFactorDyadic<T>(B, *lg, aps[i], dexp, {});
         } else {
-          res *= AbelianLocalFactorRamified<T>(B, *lg, aps[i], nullptr);
+          res *= AbelianLocalFactorRamified<T>(B, *lg, aps[i], {});
         }
       } else {
         res *= HermitianLocalFactorUnramified<T>(

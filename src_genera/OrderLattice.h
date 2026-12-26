@@ -6,6 +6,8 @@
 #include "PrimeIdeal.h"
 #include "RealifiedRing.h"
 #include <algorithm>
+#include <functional>
+#include <utility>
 #include <vector>
 // clang-format on
 
@@ -33,7 +35,7 @@
   Omega = {Id} and h = G (OrderLatticeOfGram).
  */
 template <typename T, typename Tint> struct OrderLattice {
-  NumberFieldOrder<T, Tint> const *ord;
+  std::reference_wrapper<NumberFieldOrder<T, Tint> const> ord;
   MyMatrix<Tint> G;
   std::vector<MyMatrix<Tint>> Omega;
   MyMatrix<T> tr_inv;
@@ -48,7 +50,7 @@ template <typename T, typename Tint> struct OrderLattice {
     return M;
   }
   MyVector<T> form(MyVector<Tint> const &y, MyVector<Tint> const &x) const {
-    int d = ord->deg;
+    int d = ord.get().deg;
     MyVector<Tint> Gx = G * x;
     MyVector<T> t(d);
     for (int a = 0; a < d; a++) {
@@ -82,12 +84,8 @@ OrderLattice<T, Tint>
 OrderLatticeOfForms(NumberFieldOrder<T, Tint> const &ord,
                     MyMatrix<Tint> const &G,
                     std::vector<MyMatrix<Tint>> const &Omega) {
-  OrderLattice<T, Tint> L;
-  L.ord = &ord;
-  L.G = G;
-  L.Omega = Omega;
-  L.tr_inv = OrderTraceFormInverse(ord);
-  return L;
+  return OrderLattice<T, Tint>{std::cref(ord), G, Omega,
+                               OrderTraceFormInverse(ord)};
 }
 
 // The Z-lattice of Gram matrix G over the order Z of ord_Z
@@ -115,10 +113,11 @@ template <typename T, typename Tint>
 OrderLattice<T, Tint> OrderSublatticeOfBasis(OrderLattice<T, Tint> const &L,
                                              MyMatrix<T> const &A) {
   MyMatrix<T> G_T = UniversalMatrixConversion<T, Tint>(L.G);
-  OrderLattice<T, Tint> res;
-  res.ord = L.ord;
-  res.G =
-      UniversalMatrixConversion<Tint, T>(MyMatrix<T>(A * G_T * A.transpose()));
+  OrderLattice<T, Tint> res{
+      L.ord,
+      UniversalMatrixConversion<Tint, T>(MyMatrix<T>(A * G_T * A.transpose())),
+      {},
+      L.tr_inv};
   MyMatrix<T> Ainv = Inverse(A);
   for (auto const &R : L.Omega) {
     MyMatrix<T> O = A * UniversalMatrixConversion<T, Tint>(R) * Ainv;
@@ -130,7 +129,6 @@ OrderLattice<T, Tint> OrderSublatticeOfBasis(OrderLattice<T, Tint> const &L,
 #endif
     res.Omega.push_back(UniversalMatrixConversion<Tint, T>(O));
   }
-  res.tr_inv = L.tr_inv;
   return res;
 }
 
@@ -185,10 +183,10 @@ std::vector<MyMatrix<T>> OrderPairOfBasis(RealifiedRing<T, Tint> const &ring,
  */
 template <typename T, typename Tint>
 bool OrderLatticeIsUnimodularAt(OrderLattice<T, Tint> const &L, Tint const &ell) {
-  int d = L.ord->deg;
+  int d = L.ord.get().deg;
   int m = L.n() / d;
   Tint det = DeterminantMat(L.G);
-  Tint disc = DeterminantMat(L.ord->trace_norm_form());
+  Tint disc = DeterminantMat(L.ord.get().trace_norm_form());
   int v_det = (det == 0) ? 0 : IntegerValuation(det, ell);
   if (v_det != m * IntegerValuation(disc, ell)) {
     return false;
@@ -247,7 +245,7 @@ template <typename T, typename Tint>
 int OrderLatticeNormValOfBasis(OrderLattice<T, Tint> const &L,
                                PrimeIdeal<Tint> const &P,
                                MyMatrix<T> const &B) {
-  NumberFieldOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   T D = MatrixDenominator(B);
   T D2 = D * D;
   MyMatrix<T> C = UniversalMatrixConversion<T, Tint>(ord.conj).transpose();

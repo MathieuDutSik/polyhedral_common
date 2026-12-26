@@ -7,6 +7,7 @@
 #include "POLY_RecursiveDualDesc.h"
 #include "POLY_RecursiveDualDesc_MPI.h"
 #include "Permutation.h"
+#include <memory>
 // clang-format on
 
 int main(int argc, char *argv[]) {
@@ -68,9 +69,9 @@ int main(int argc, char *argv[]) {
     // Now the streams
     //
     std::vector<size_t> List_shift(NprocO - IgnoreLastO, 0);
-    std::vector<FileNumber *> List_FN(NprocO - IgnoreLastO, nullptr);
-    std::vector<FileBool *> List_FB(NprocO - IgnoreLastO, nullptr);
-    std::vector<FileFace *> List_FF(NprocO - IgnoreLastO, nullptr);
+    std::vector<std::unique_ptr<FileNumber>> List_FN(NprocO - IgnoreLastO);
+    std::vector<std::unique_ptr<FileBool>> List_FB(NprocO - IgnoreLastO);
+    std::vector<std::unique_ptr<FileFace>> List_FF(NprocO - IgnoreLastO);
     for (int iProc = 0; iProc < NprocO - IgnoreLastO; iProc++) {
       std::string eDir = DatabaseO;
       if (NprocO > 1)
@@ -81,9 +82,9 @@ int main(int argc, char *argv[]) {
       std::string eFileFF = eDir + dbnameO + ".ff";
       std::string OFileEXT = eDir + dbnameO + ".ext";
       std::string OFileMethod = eDir + dbnameO + ".method";
-      List_FN[iProc] = new FileNumber(eFileFN, true);
-      List_FB[iProc] = new FileBool(eFileFB);
-      List_FF[iProc] = new FileFace(eFileFF, delta);
+      List_FN[iProc] = std::make_unique<FileNumber>(eFileFN, true);
+      List_FB[iProc] = std::make_unique<FileBool>(eFileFB);
+      List_FF[iProc] = std::make_unique<FileFace>(eFileFF, delta);
       WriteMatrixFile(OFileEXT, EXT);
       FILE_CopyOperation(eFileMethod, OFileMethod);
     }
@@ -122,9 +123,9 @@ int main(int argc, char *argv[]) {
     // deleting the object which is critical for writing down all data to file.
     //
     for (int iProc = 0; iProc < NprocO - IgnoreLastO; iProc++) {
-      delete List_FN[iProc];
-      delete List_FB[iProc];
-      delete List_FF[iProc];
+      List_FN[iProc].reset();
+      List_FB[iProc].reset();
+      List_FF[iProc].reset();
     }
     std::cerr << "Normal termination of POLY_DatabaseRestructuration\n";
   } catch (TerminalException const &e) {

@@ -5,7 +5,6 @@
 // clang-format off
 #include "HermitianGenusSymbol.h"
 #include "NumberFieldOrder_parsing.h"
-#include <string>
 #include <vector>
 // clang-format on
 

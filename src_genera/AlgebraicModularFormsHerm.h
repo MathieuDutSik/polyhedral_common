@@ -7,12 +7,12 @@
 #include "ValuationOfZero.h"
 #include "HermitianEnumeration.h"
 #include "HermitianGenusMass.h"
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <map>
 #include <optional>
 #include <string>
-#include <tuple>
-#include <utility>
 #include <vector>
 // clang-format on
 
@@ -94,9 +94,15 @@
     (the classification of Hermitian spaces)
  */
 
-// The pair of OrderPairOfBasis in Tint (both are integral).
+// The pair (G, G Omega^T) of OrderPairOfBasis in Tint (both are integral):
+// the trace form and its product by the transposed multiplication by theta.
+template <typename Tint> struct OrderPairInt {
+  MyMatrix<Tint> gram;
+  MyMatrix<Tint> gram_omega;
+};
+
 template <typename T, typename Tint>
-std::pair<MyMatrix<Tint>, MyMatrix<Tint>>
+OrderPairInt<Tint>
 OrderPairOfBasisInt(RealifiedRing<T, Tint> const &ring, MyMatrix<T> const &A) {
   std::vector<MyMatrix<T>> l_mat = OrderPairOfBasis(ring, A);
   return {UniversalMatrixConversion<Tint, T>(l_mat[0]),
@@ -174,7 +180,7 @@ bool HermLevelIsotropic(OrderLattice<T, Tint> const &L,
       VectorFromStdVector(UniversalStdVectorScalarConversion<Tint, int64_t>(z));
   MyVector<T> hxx = L.form(x, x);
   for (size_t i = 0; i < lev.l_prime.size(); i++) {
-    if (PrimeIdealVal<T, Tint>(*L.ord, lev.l_prime[i], hxx) < lev.l_tau[i]) {
+    if (PrimeIdealVal<T, Tint>(L.ord.get(), lev.l_prime[i], hxx) < lev.l_tau[i]) {
       return false;
     }
   }
@@ -209,7 +215,7 @@ HermLevel<Tint> HermLevelOfLattice(OrderLattice<T, Tint> const &L,
   auto lower = [&](MyVector<T> const &x) -> void {
     for (size_t i = 0; i < res.l_prime.size(); i++) {
       res.l_tau[i] = std::min(res.l_tau[i],
-                              PrimeIdealVal<T, Tint>(*L.ord, res.l_prime[i], x));
+                              PrimeIdealVal<T, Tint>(L.ord.get(), res.l_prime[i], x));
     }
   };
   // Tr h(u, v) = h(u, v) + h(v, u), as elements of E
@@ -321,7 +327,7 @@ HermLevelSpace HermGetLevelSpace(OrderLattice<T, Tint> const &L,
   // a transversal of L / n L from the diagonal of the key of n L, and the
   // free lines: the index of O x + n L is N(n)^{m - 1}
   std::vector<int64_t> H = HnfKeyModM(res.rows_nL, n, M);
-  int d = L.ord->deg;
+  int d = L.ord.get().deg;
   int m = n / d;
   Tint target = MyPow<Tint>(UniversalScalarConversion<Tint, int64_t>(M), m - 1);
   std::vector<int64_t> diag(n);
@@ -456,7 +462,7 @@ AmfLevelData HermAmfLevelOrbits(OrderLattice<T, Tint> const &L,
 template <typename T, typename Tint>
 bool HermLevelBlocksDone(OrderLattice<T, Tint> const &L,
                          HermLevel<Tint> const &lev, std::string &error) {
-  int d = L.ord->deg;
+  int d = L.ord.get().deg;
   if (d != 2) {
     error = "LevelBlocks is done over an imaginary quadratic field only, "
             "not over a field of degree " + std::to_string(d);
@@ -487,7 +493,7 @@ bool HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
                           HermLevelSpace const &ls, HermLevel<Tint> const &lev,
                           AmfLevelData const &data, size_t max_vectors,
                           std::vector<std::array<size_t, 3>> &merges) {
-  NumberFieldOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   int n = L.n();
   int d = ord.deg;
 #ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_HERM
@@ -574,7 +580,12 @@ bool HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
     // the scaling a of s: 1 modulo ell^(M + 1), 0 modulo ell'^(k' + big) at
     // the other level primes, big covering the valuation of theta_0 there
     Tint a(1);
-    std::vector<std::pair<Tint, int>> others;
+    // the other level primes ell2 and their exponents
+    struct LevelPrimeExponent {
+      Tint ell;
+      int exponent;
+    };
+    std::vector<LevelPrimeExponent> others;
     {
       Tint mod_ell = MyPow<Tint>(ell, M + 1);
       Tint mod_oth(1);
@@ -733,7 +744,7 @@ bool HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
 template <typename T, typename Tint>
 bool HermLocalIsotropic(OrderLattice<T, Tint> const &L,
                         PrimeIdeal<Tint> const &P) {
-  NumberFieldOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   int m = L.n() / ord.deg;
   if (m == 1) {
     return false;
@@ -791,7 +802,7 @@ std::optional<std::vector<uint8_t>>
 HermLevelOrbitIsotropic(OrderLattice<T, Tint> const &L,
                         HermLevelSpace const &ls, HermLevel<Tint> const &lev,
                         AmfLevelData const &data, size_t max_vectors) {
-  NumberFieldOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   int n = L.n();
   int d = ord.deg;
   size_t n_orbit = data.orbit_size.size();
@@ -929,11 +940,11 @@ AmfRow<Tint> OrderLatticeAmfComputeRow(NumberFieldOrder<T, Tint> const &ord,
   auto for_each_neighbor = [&](auto f) -> void {
     n_orbit = OrderLatticeAmfNeighbors(
         L, np, l_gen_i, [&](size_t size, MyMatrix<T> const &Bn) {
-          std::pair<MyMatrix<Tint>, MyMatrix<Tint>> GS =
+          OrderPairInt<Tint> GS =
               OrderPairOfBasisInt(ring, MyMatrix<T>(Bn * A_i));
           f(size, Bn,
-            family_invariant_index<Tint, Tgroup>(family, GS.first, os,
-                                                 GS.second));
+            family_invariant_index<Tint, Tgroup>(family, GS.gram, os,
+                                                 GS.gram_omega));
         });
   };
   // An isometry Q: L_j -> M, Q {G_j, S_j} Q^T = {G_M, S_M}

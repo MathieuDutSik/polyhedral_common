@@ -8,6 +8,8 @@
 #include "COMB_Combinatorics.h"
 #include <array>
 #include <cstdint>
+#include <map>
+#include <utility>
 #include <vector>
 // clang-format on
 
@@ -77,10 +79,15 @@ template <typename T> struct QuadUnimodularDyadic {
   int witt;
 };
 
-// The units of the square classes (bit 0 not set), in the order of the
-// classes.
+// A unit square class, its code (bit 0 not set), and a unit u of it.
+template <typename T> struct DyadicUnitClass {
+  uint64_t cls;
+  ElemE<T> u;
+};
+
+// The units of the square classes, in the order of the classes.
 template <typename T>
-std::vector<std::pair<uint64_t, ElemE<T>>>
+std::vector<DyadicUnitClass<T>>
 DyadicUnitClassRepresentatives(DyadicSquareClasses<T> const &C,
                                NumberField<T> const &K) {
   int dim = C.data.dim();
@@ -89,7 +96,7 @@ DyadicUnitClassRepresentatives(DyadicSquareClasses<T> const &C,
               << " unit square classes is not done\n";
     throw TerminalException{1};
   }
-  std::vector<std::pair<uint64_t, ElemE<T>>> res;
+  std::vector<DyadicUnitClass<T>> res;
   for (uint64_t x = 0; x < (uint64_t(1) << dim); x += 2) {
     ElemE<T> u = EOne(K);
     for (int b = 1; b < dim; b++) {
@@ -135,7 +142,7 @@ FieldGram<T> QuadUnimodularGramDyadic(PrimeIdealLocal<T> &P,
   if (m == 1) {
     return QuadRankOneGram(U.d, K);
   }
-  int e = P.e;
+  [[maybe_unused]] int e = P.e;
   ElemE<T> zero(K.deg, T(0));
   ElemE<T> D = C.reps[DyadicTraceBit(C.data.e, C.data.f)];
   ElemE<T> rho = (EOne(K) - D) * (T(1) / T(4));
@@ -205,7 +212,7 @@ QuadUnimodularBlocksDyadic(PrimeIdealLocal<T> &P,
   FiniteField const &F = P.F;
   int e = P.e;
   DyadicSquareClassData const &SD = C.data;
-  std::vector<std::pair<uint64_t, ElemE<T>>> U =
+  std::vector<DyadicUnitClass<T>> U =
       DyadicUnitClassRepresentatives(C, K);
   std::vector<QuadUnimodularDyadic<T>> res;
   if (m % 2 != 0) {
@@ -266,7 +273,13 @@ QuadUnimodularBlocksDyadic(PrimeIdealLocal<T> &P,
         // (a, -a dis) (Hecke.jl: _representatives_for_equivalence_and_witt)
         uint64_t c_cls = DyadicSquareClassOf(-dis, C, P);
         uint64_t pn_cls = (n % 2 != 0) ? uint64_t(1) : uint64_t(0);
-        std::vector<std::pair<uint64_t, int>> kept;
+        // the classes of the norm generators kept, with their Hilbert
+        // symbols
+        struct KeptClass {
+          uint64_t cls;
+          int hilbert;
+        };
+        std::vector<KeptClass> kept;
         std::vector<ElemE<T>> normgens;
         for (auto const &[cls_u, u] : U) {
           uint64_t a_cls = pn_cls ^ cls_u;
@@ -285,7 +298,7 @@ QuadUnimodularBlocksDyadic(PrimeIdealLocal<T> &P,
         }
         for (size_t k = 0; k < normgens.size(); k++) {
           ElemE<T> const &ng = normgens[k];
-          int hi = kept[k].second;
+          int hi = kept[k].hilbert;
           bool odd = (n + w) % 2 != 0;
           if (r == 1 && odd) {
             bool ok = (w == e) || (e > w && !gamma.is_zero() &&

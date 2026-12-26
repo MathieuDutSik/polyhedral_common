@@ -272,6 +272,36 @@ an error when it does not fit, and not with `MyPow<int64_t>` or a loop of
 When a bug of this kind is found, search for all the others of the same kind;
 correcting the one that was seen is not enough.
 
+## No raw pointers
+
+Raw pointers (`T *`, `T const *`, `new`, `delete`, `nullptr` as "absent")
+are not used outside a low-level context (a C library interface such as
+`std::getenv` or `char *` MPI buffers):
+- a value that may be present or not is a `std::optional<T>` (a parameter
+  `std::optional<T> const &`), never a pointer that may be `nullptr`;
+- an object that is referred to without being owned is a reference (a
+  parameter `T const &`, a lambda capture), or, as a struct member, a
+  `std::reference_wrapper<T const>` or a shared `std::shared_ptr`;
+- an owned object is a value or a `std::unique_ptr`, never `new`;
+- the stream chosen by `FILE_PrintStderrStdoutFile` is passed as a
+  `std::ostream &` to the code that is run, not stored in a
+  `std::ostream *os_ptr` read by a lambda defined before.
+
+## Named structs, not tuples, for data with a meaning
+
+A `std::tuple` or a `std::pair` whose entries have a meaning (a map key
+of three counts, a function returning several results) is replaced by a
+struct with named fields (and `auto operator<=>(...) const = default;` when
+it is a key), so that the reader knows what each entry is. A pair stays
+only where the two entries are generic (`std::pair<iterator, bool>`, a
+key-value of a map).
+
+## No unused `#include`
+
+An `#include` whose header nothing in the file uses is removed (for
+example `<tuple>` once the tuples are gone). A header includes what it
+uses itself, rather than relying on what another header pulls in.
+
 ## Reuse existing utilities before writing new ones
 
 The repo has accumulated a substantial library of helpers across `basic_common_cpp/src_basic`, `basic_common_cpp/src_number`, `basic_common_cpp/src_matrix`, `src_basic`, `src_matrix`, `src_number`, `src_poly`, etc. Before writing a new helper, search for an existing one:

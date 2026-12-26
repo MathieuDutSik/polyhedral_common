@@ -10,6 +10,17 @@
 #include "MatrixUtilities.h"
 #include "MassLocalImage.h"
 #include "MassQuaternionic.h"
+#include "NumberTheoryModular.h"
+#include "ResidueModInteger.h"
+#include <algorithm>
+#include <cstdint>
+#include <functional>
+#include <limits>
+#include <optional>
+#include <random>
+#include <set>
+#include <string>
+#include <vector>
 // clang-format on
 
 #ifdef SANITY_CHECK
@@ -187,11 +198,7 @@ PrimaryQuadModule BuildPrimaryQuadModule(IsometryComponent<T> const &comp,
   for (size_t i = 0; i < comp.elem.size(); i++) {
     // s = q^v t, t prime to q
     Tring t = comp.elem[i];
-    int v = 0;
-    while (ResInt(t, q_T) == Tring(0)) {
-      t = QuoInt(t, q_T);
-      v++;
-    }
+    int v = RemovePrimePower(t, q_T);
     if (v == 0) {
       continue;
     }
@@ -581,7 +588,11 @@ GlueOrbitGraph(Tint const &q, std::vector<PrimaryQuadModule> const &mods,
     }
   }
   // the vertices: (module s, index) for the modules, then the glue
-  std::vector<std::pair<int, size_t>> vert;
+  struct ModuleVertex {
+    int s;      // the module
+    size_t idx; // the index of the element in elts[s]
+  };
+  std::vector<ModuleVertex> vert;
   for (size_t s = 0; s < t; s++) {
     for (size_t i = 0; i < elts[s].size(); i++) {
       vert.push_back({UniversalScalarConversion<int, size_t>(s), i});
@@ -596,19 +607,19 @@ GlueOrbitGraph(Tint const &q, std::vector<PrimaryQuadModule> const &mods,
   auto weight = [&](size_t i, size_t j) -> int64_t {
     bool gi = i >= n_mod, gj = j >= n_mod;
     if (!gi && !gj) {
-      int s = vert[i].first, s2 = vert[j].first;
-      ModuleElt const &x = elts[s][vert[i].second];
+      int s = vert[i].s, s2 = vert[j].s;
+      ModuleElt const &x = elts[s][vert[i].idx];
       if (s != s2) {
         return -2;
       }
       if (i == j) {
         return 4 * (s * BIG + ModuleQ(mods[s], x));
       }
-      ModuleElt const &y = elts[s][vert[j].second];
+      ModuleElt const &y = elts[s][vert[j].idx];
       int64_t flag = 0;
       if (!IsScalarAction(mods[s])) {
         for (size_t b = 0; b < sigma_img[s].size(); b++) {
-          if (sigma_img[s][b][vert[i].second] == y) {
+          if (sigma_img[s][b][vert[i].idx] == y) {
             flag |= int64_t(1) << b;
           }
         }
@@ -623,8 +634,8 @@ GlueOrbitGraph(Tint const &q, std::vector<PrimaryQuadModule> const &mods,
     }
     size_t ih = gi ? i - n_mod : j - n_mod;
     size_t im = gi ? j : i;
-    int s = vert[im].first;
-    ModuleElt const &x = elts[s][vert[im].second];
+    int s = vert[im].s;
+    ModuleElt const &x = elts[s][vert[im].idx];
     ModuleElt const &h = H[ih];
     for (size_t k = 0; k < mods[s].rank(); k++) {
       if (h[offset[s] + k] != x[k]) {
@@ -1029,7 +1040,7 @@ LocalImageOnModule(IsometryComponent<T> const &comp, PrimaryQuadModule const &M,
     LocalImageOrder ord;
     std::optional<std::vector<ModRowsI64>> ggens = LocalOrthogonalImageGenerators(
         residues(UniversalMatrixConversion<Tint, T>(comp.gram)), Be, Om, Lam,
-        {}, Lie, q, c, e, mbounds, &ord);
+        {}, Lie, q, c, e, mbounds, ord);
     if (ggens) {
       std::vector<MyVector<T>> mgens = PrimaryModuleGenerators(comp, M);
       std::vector<ModuleAut> gimg;

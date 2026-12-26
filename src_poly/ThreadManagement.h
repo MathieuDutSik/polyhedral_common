@@ -6,6 +6,8 @@
 #include "BasicThreadInclude.h"
 // #include "tbb/tbb.h"
 #include "tbb/concurrent_vector.h"
+#include <fstream>
+#include <memory>
 #include <string>
 // clang-format on
 
@@ -34,10 +36,8 @@ public:
     convert << numberSpannedThread;
     std::string str3 = "log" + convert.str();
     //    os.imbue(LogFacet);
-    std::ofstream *os_ptr = nullptr;
     int pos = LogErr.size();
-    LogErr.push_back(os_ptr);
-    LogErr[pos] = new std::ofstream(str3);
+    LogErr.push_back(std::make_unique<std::ofstream>(str3));
     *(LogErr[pos]) << "First message in the logs\n";
     *(LogErr[pos]) << std::unitbuf;
     ListStatus.push_back(0);
@@ -52,7 +52,6 @@ public:
     for (int iThr = 0; iThr < numberSpannedThread; iThr++) {
       *(LogErr[iThr]) << "Last message in the logs\n";
       LogErr[iThr]->close();
-      delete LogErr[iThr];
     }
   }
   // numberRunningThread is shared by all the methods below, so it is only
@@ -112,7 +111,7 @@ private:
   int numberSpannedThread;
   int MaxNumThread;
   int numberRunningThread;
-  tbb::concurrent_vector<std::ofstream *> LogErr;
+  tbb::concurrent_vector<std::unique_ptr<std::ofstream>> LogErr;
   tbb::concurrent_vector<int> ListStatus;
 };
 

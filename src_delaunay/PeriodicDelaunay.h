@@ -1153,7 +1153,7 @@ BuildPeriodicDelaunayTesselationIneq(
                                  eAdj.x.eBigMat, ListGramRing, os);
       ListAdj.push_back(
           {CompactFace(eAdj.x.eInc),
-           DelaunayBigMat<Tring>(eAdj.x.eBigMat, &lin_table), eAdj.iOrb,
+           DelaunayBigMat<Tring>(eAdj.x.eBigMat, lin_table), eAdj.iOrb,
            table.insert(std::move(eIneq))});
     }
     l_dels[i_del] = {EXT, CompactGroup<Tgroup>(l_ent[i_del].x.GRP),

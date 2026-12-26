@@ -448,7 +448,7 @@ DelaunayPolyhedron<T, Tint>
 erdahl_sub_polyhedron_of_face(ErdahlFunctionSpace<T> const &W,
                               DelaunayPolyhedron<T, Tint> const &D,
                               Face const &eFace,
-                              ErdahlCanonicalHint<Tint> const *hint,
+                              std::optional<ErdahlCanonicalHint<Tint>> const &hint,
                               std::ostream &os) {
   MyMatrix<T> G = erdahl_function_of_face(W, D, eFace);
   DelaunayPolyhedron<T, Tint> Dsub =

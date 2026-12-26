@@ -4,9 +4,9 @@
 
 // clang-format off
 #include "NumberTheory.h"
-#include <algorithm>
 #include <set>
-#include <tuple>
+#include <compare>
+#include <utility>
 #include <vector>
 // clang-format on
 
@@ -31,12 +31,7 @@
 
 template <typename Tint> struct BinaryForm {
   Tint a, b, c;
-  bool operator<(BinaryForm const &o) const {
-    return std::tie(a, b, c) < std::tie(o.a, o.b, o.c);
-  }
-  bool operator==(BinaryForm const &o) const {
-    return a == o.a && b == o.b && c == o.c;
-  }
+  std::weak_ordering operator<=>(BinaryForm const &) const = default;
 };
 
 // The reduced form equivalent to f (positive definite): |b| <= a <= c, and

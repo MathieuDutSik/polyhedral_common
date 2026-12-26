@@ -612,27 +612,31 @@ public:
   Eigen::VectorXd to_vector(SiegelParam<double> const &Q) const {
     Eigen::VectorXd v(g * (g + 1));
     int pos = 0;
-    for (auto *M : {&Q.X, &Q.W}) {
+    auto f_read = [&](MyMatrix<double> const &M) -> void {
       for (int i = 0; i < g; i++) {
         for (int j = i; j < g; j++) {
-          v(pos++) = (*M)(i, j);
+          v(pos++) = M(i, j);
         }
       }
-    }
+    };
+    f_read(Q.X);
+    f_read(Q.W);
     return v;
   }
   SiegelParam<double> from_vector(Eigen::VectorXd const &v) const {
     SiegelParam<double> Q{MyMatrix<double>(g, g), MyMatrix<double>(g, g)};
     int pos = 0;
-    for (auto *M : {&Q.X, &Q.W}) {
+    auto f_write = [&](MyMatrix<double> &M) -> void {
       for (int i = 0; i < g; i++) {
         for (int j = i; j < g; j++) {
-          (*M)(i, j) = v(pos);
-          (*M)(j, i) = v(pos);
+          M(i, j) = v(pos);
+          M(j, i) = v(pos);
           pos++;
         }
       }
-    }
+    };
+    f_write(Q.X);
+    f_write(Q.W);
     return Q;
   }
   // The parameters of a numerical point A of the Siegel space (any scale).
@@ -826,27 +830,31 @@ inline std::optional<MyMatrix<T>> certify_ridge(SiegelParametrization const &sp,
   auto f_vec = [&](SiegelParam<double> const &Q) -> Eigen::VectorXd {
     Eigen::VectorXd v(g * (g + 1));
     int pos = 0;
-    for (auto *M : {&Q.X, &Q.W}) {
+    auto f_read = [&](MyMatrix<double> const &M) -> void {
       for (int i = 0; i < g; i++) {
         for (int j = i; j < g; j++) {
-          v(pos++) = (*M)(i, j);
+          v(pos++) = M(i, j);
         }
       }
-    }
+    };
+    f_read(Q.X);
+    f_read(Q.W);
     return v;
   };
   auto f_param = [&](Eigen::VectorXd const &v) -> SiegelParam<double> {
     SiegelParam<double> Q{MyMatrix<double>(g, g), MyMatrix<double>(g, g)};
     int pos = 0;
-    for (auto *M : {&Q.X, &Q.W}) {
+    auto f_write = [&](MyMatrix<double> &M) -> void {
       for (int i = 0; i < g; i++) {
         for (int j = i; j < g; j++) {
-          (*M)(i, j) = v(pos);
-          (*M)(j, i) = v(pos);
+          M(i, j) = v(pos);
+          M(j, i) = v(pos);
           pos++;
         }
       }
-    }
+    };
+    f_write(Q.X);
+    f_write(Q.W);
     return Q;
   };
   // The direction across F: the gradient of the functional of F on

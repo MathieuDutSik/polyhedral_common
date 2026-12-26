@@ -411,13 +411,13 @@ public:
     //
     EXT_face = GetEXT_face(EXT, idx_drop, PairIncs.second);
   }
-  Face InternalFlipFaceIneq(Face const &sInc, const T *out) {
+  Face InternalFlipFaceIneq(Face const &sInc, MyVector<T> const &out) {
     // We need to compute a vertex in the facet, but not the ridge
     size_t pos_outside = get_pos_outside(sInc);
     int outRow = PairIncs.second[pos_outside];
     T eSum(0);
     for (int iCol = 0; iCol < nbCol - 1; iCol++)
-      AddMul(eSum, EXT_red(outRow, iCol), out[iCol]);
+      AddMul(eSum, EXT_red(outRow, iCol), out(iCol));
     int eSign = 1;
     if (eSum < 0)
       eSign = -1;
@@ -433,7 +433,7 @@ public:
       int iRow = PairIncs.first[pos_row];
       T eSum(0);
       for (int iCol = 0; iCol < nbCol - 1; iCol++)
-        AddMul(eSum, EXT_red(iRow, iCol), out[iCol]);
+        AddMul(eSum, EXT_red(iRow, iCol), out(iCol));
       T beta = eSum * ListInvScal[pos_row];
       auto f_comp = [&]() -> bool {
         if (eSign == 1)
@@ -479,10 +479,10 @@ public:
     };
     MyMatrix<T> NSP =
         NullspaceTrMatTarget_Kernel<T, decltype(f)>(nb, nbCol - 1, 1, f);
-    return InternalFlipFaceIneq(sInc, NSP.data());
+    return InternalFlipFaceIneq(sInc, GetMatrixRow(NSP, 0));
   }
   Face FlipFaceIneq(std::pair<Face, MyVector<T>> const &pair) {
-    return InternalFlipFaceIneq(pair.first, pair.second.data());
+    return InternalFlipFaceIneq(pair.first, pair.second);
   }
 };
 

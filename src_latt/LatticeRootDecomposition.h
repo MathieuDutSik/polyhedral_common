@@ -10,6 +10,7 @@
 #include "LatticeRootSystem.h"
 #include "InvariantVectorFamily.h"
 #include "ClassicLLL.h"
+#include <optional>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -586,7 +587,7 @@ MyMatrix<Tint> WeylChamberCharacteristicFamily(MyMatrix<T> const &GramMat,
     return descent.template operator()<Tint>(z0, GE, CinvNum, Cinv_den,
                                               Cartan, Pcoord, PE);
   };
-  InnerSpanChamber<Tint> chamber =
+  std::optional<InnerSpanChamber<Tint>> chamber =
       [&](MyVector<Tint> const &y, std::vector<MyVector<Tint>> const &reps)
       -> std::vector<MyVector<Tint>> {
     std::vector<MyVector<Tint>> best;
@@ -608,11 +609,13 @@ MyMatrix<Tint> WeylChamberCharacteristicFamily(MyMatrix<T> const &GramMat,
   // The top block of the recursion is the root system, both signs, which rs
   // already holds, and the simple roots are a Z-basis of the lattice it
   // spans.
-  MyMatrix<Tint> roots_pm = matrix_duplication(rs.PositiveRoots);
+  std::optional<MyMatrix<Tint>> roots_pm =
+      matrix_duplication(rs.PositiveRoots);
+  std::optional<MyMatrix<Tint>> simple_roots = rs.SimpleRoots;
   std::vector<MyVector<Tint>> cvL =
       inner_span_iterated_shortest_rec<Tfield, Tint>(
-          GramMat_F, true, GramReduction::AlreadyReduced, os, &chamber,
-          &roots_pm, &rs.SimpleRoots);
+          GramMat_F, true, GramReduction::AlreadyReduced, os, chamber,
+          roots_pm, simple_roots);
   std::vector<MyVector<Tint>> family;
   std::unordered_set<MyVector<Tint>> seen;
   auto insert_pm = [&](MyVector<Tint> const &v) -> void {

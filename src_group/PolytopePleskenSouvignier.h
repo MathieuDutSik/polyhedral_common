@@ -322,12 +322,13 @@ PolytopePleskenSouvignierCanonicOrdering(
       }
     }
     std::vector<int> orb_idx = get_orbit_index(H);
-    std::vector<int> const *chosen = nullptr;
+    // The chosen class, classes.end() until one is seen.
+    auto chosen = classes.end();
     size_t chosen_norb = 0;
     // The classes are visited by increasing key, so a strict improvement
     // keeps the smallest key among the ties.
-    for (auto &kv : classes) {
-      std::vector<int> const &cls = kv.second;
+    for (auto iter = classes.begin(); iter != classes.end(); ++iter) {
+      std::vector<int> const &cls = iter->second;
       std::vector<int> list_orb;
       for (auto &i : cls) {
         list_orb.push_back(orb_idx[i]);
@@ -335,14 +336,14 @@ PolytopePleskenSouvignierCanonicOrdering(
       std::sort(list_orb.begin(), list_orb.end());
       size_t norb = std::unique(list_orb.begin(), list_orb.end()) -
                     list_orb.begin();
-      if (chosen == nullptr || norb < chosen_norb ||
-          (norb == chosen_norb && cls.size() < chosen->size())) {
-        chosen = &cls;
+      if (chosen == classes.end() || norb < chosen_norb ||
+          (norb == chosen_norb && cls.size() < chosen->second.size())) {
+        chosen = iter;
         chosen_norb = norb;
       }
     }
     std::vector<uint8_t> orb_done(m, 0);
-    for (auto &i : *chosen) {
+    for (auto &i : chosen->second) {
       if (orb_done[orb_idx[i]]) {
         continue;
       }

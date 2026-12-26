@@ -11,6 +11,7 @@
 #include "MAT_MatrixModPrime.h"
 #include "Basic_random.h"
 #include <algorithm>
+#include <functional>
 #include <optional>
 #include <random>
 #include <utility>
@@ -187,9 +188,9 @@ int const LINE_ORBIT_RANDOM_PRODUCT_LENGTH = 20;
 
 template <typename Tint>
 ProjectiveLineSelection
-ProjectiveLineOrbitRepresentativesP2(int n,
-                                     std::vector<MyMatrix<Tint>> const &ListGen,
-                                     int n_random, std::mt19937_64 *rng) {
+ProjectiveLineOrbitRepresentativesP2(
+    int n, std::vector<MyMatrix<Tint>> const &ListGen, int n_random,
+    std::optional<std::reference_wrapper<std::mt19937_64>> const &rng) {
   size_t n_line = NumberProjectiveLines(n, 2);
   int n_byte = (n + 7) / 8;
   // the generators as the masks of their rows mod 2, the identity dropped
@@ -209,7 +210,7 @@ ProjectiveLineOrbitRepresentativesP2(int n,
       }
       for (int step = 0; step < LINE_ORBIT_RANDOM_PRODUCT_LENGTH; step++) {
         std::vector<uint32_t> const &g =
-            ListRows[random_index(*rng, ListRows.size())];
+            ListRows[random_index(rng->get(), ListRows.size())];
         for (int i = 0; i < n; i++) {
           prod[i] = RowMaskImage(prod[i], g);
         }
@@ -301,10 +302,10 @@ ProjectiveLineOrbitRepresentativesP2(int n,
 // n_random and rng: see ProjectiveLineOrbitRepresentativesP2 (p = 2 only).
 template <typename Tint>
 ProjectiveLineSelection
-ProjectiveLineOrbitRepresentatives(int n, T_small_prime p,
-                                   std::vector<MyMatrix<Tint>> const &ListGen,
-                                   int n_random = 0,
-                                   std::mt19937_64 *rng = nullptr) {
+ProjectiveLineOrbitRepresentatives(
+    int n, T_small_prime p, std::vector<MyMatrix<Tint>> const &ListGen,
+    int n_random = 0,
+    std::optional<std::reference_wrapper<std::mt19937_64>> const &rng = {}) {
 #ifdef SANITY_CHECK_LINE_SPACE_ORBITS
   CheckProjectiveLineIndexing(n, p);
 #endif

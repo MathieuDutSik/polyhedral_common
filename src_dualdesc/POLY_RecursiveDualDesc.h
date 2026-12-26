@@ -361,13 +361,12 @@ public:
 #endif
 #endif
 #ifdef SUBSET_HASH
+      // n_bit_hash <= 8 * sizeof(size_t): bit i of the subset is bit i of hash
       size_t hash = 0;
-      size_t *ptr1 = &hash;
-      uint8_t *ptr2 = (uint8_t *)ptr1;
       for (size_t i = 0; i < n_bit_hash; i++) {
         size_t idx = pos + size_t(subset_index[i]);
-        bool val = getbit_vector(foc.ListOrbit, idx);
-        setbit_ptr(ptr2, i, val);
+        if (getbit_vector(foc.ListOrbit, idx))
+          hash |= size_t(1) << i;
       }
       return hash;
 #endif
@@ -1705,13 +1704,12 @@ std::vector<size_t> get_subset_index_rev(const size_t &n_act) {
 template <typename Tidx>
 size_t evaluate_subset_hash(const std::vector<Tidx> &subset_index,
                             const Face &f) {
+  // n_bit_hash <= 8 * sizeof(size_t): bit i of the subset is bit i of hash
   size_t hash = 0;
-  size_t *ptr1 = &hash;
-  uint8_t *ptr2 = reinterpret_cast<uint8_t *>(ptr1);
   size_t n_bit_hash = subset_index.size();
   for (size_t i = 0; i < n_bit_hash; i++) {
-    bool val = f[subset_index[i]];
-    setbit_ptr(ptr2, i, val);
+    if (f[subset_index[i]])
+      hash |= size_t(1) << i;
   }
   return hash;
 }

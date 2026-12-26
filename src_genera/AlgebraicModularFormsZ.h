@@ -10,12 +10,8 @@
 #include "FiniteFieldProjective.h"
 #include "ResidueModInteger.h"
 #include "LatticeInvariantFamily.h"
-#include <array>
 #include <cstdint>
-#include <map>
-#include <string>
-#include <tuple>
-#include <utility>
+#include <optional>
 #include <vector>
 // clang-format on
 

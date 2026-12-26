@@ -18,6 +18,7 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -879,7 +880,8 @@ GetOneInteriorVertex(const VinbergTot<T, Tint> &Vtot,
     // Every facet is checked: the kernel does not report the apex.
     auto f = [&]([[maybe_unused]] rev_search::Dictionary<Tint> &dict,
                  [[maybe_unused]] rev_search::Problem &prob,
-                 [[maybe_unused]] int const &col, Tint *out) -> bool {
+                 [[maybe_unused]] int const &col,
+                 std::span<Tint const> out) -> bool {
 #ifdef DEBUG_VINBERG
       n_iter++;
 #endif
@@ -948,7 +950,8 @@ bool is_FundPoly_LRS(const VinbergTot<T, Tint> &Vtot,
     // Every facet is checked: the kernel does not report the apex.
     auto f = [&]([[maybe_unused]] rev_search::Dictionary<Tint> &dict,
                  [[maybe_unused]] rev_search::Problem &prob,
-                 [[maybe_unused]] int const &col, Tint *out) -> bool {
+                 [[maybe_unused]] int const &col,
+                 std::span<Tint const> out) -> bool {
 #ifdef DEBUG_VINBERG
       n_iter++;
 #endif

@@ -239,9 +239,14 @@ inline bool QuadDyadicSymbolEquivalent(LocalSymbol const &a,
   if (a.norms != b.norms || A.weights != B.weights) {
     return false;
   }
-  // the spaces
-  auto hasse_det = [&](QuadDyadicData const &Q,
-                       size_t n_comp) -> std::pair<int, uint64_t> {
+  // the spaces: the Hasse invariant and the determinant class of the sum
+  // of the first n_comp components
+  struct HasseDet {
+    int hasse;
+    uint64_t det_cls;
+    bool operator==(HasseDet const &) const = default;
+  };
+  auto hasse_det = [&](QuadDyadicData const &Q, size_t n_comp) -> HasseDet {
     int h = 1;
     uint64_t d = 0;
     for (size_t i = 0; i < n_comp; i++) {

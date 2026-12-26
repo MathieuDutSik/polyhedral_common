@@ -5,7 +5,7 @@
 #include "Arithmetic_dispatch_types.h"
 #include "HermitianGenusSymbol_parsing.h"
 #include <string>
-#include <utility>
+#include <vector>
 // clang-format on
 
 /*
@@ -56,8 +56,13 @@ void process(std::string const &FileDesc, std::string const &OutFormat,
   }
   // the signature of Tr h is twice that of h
   DiagSymMat<T> dsm = DiagonalizeSymmetricMatrix(G, std::cerr);
-  std::pair<int, int> sig{dsm.nbPlus / 2, dsm.nbMinus / 2};
-  if (sig.first == 0 || sig.second == 0) {
+  // the signature of the hermitian form
+  struct Signature {
+    int n_plus;
+    int n_minus;
+  };
+  Signature sig{dsm.nbPlus / 2, dsm.nbMinus / 2};
+  if (sig.n_plus == 0 || sig.n_minus == 0) {
     std::cerr << "GENUS_HermitianIndefinite: the form is definite "
                  "(GENUS_HermitianEnumerate enumerates the definite "
                  "genera)\n";
@@ -75,8 +80,8 @@ void process(std::string const &FileDesc, std::string const &OutFormat,
               << "\n";
     throw TerminalException{1};
   }
-  std::cerr << "GENUS_HermitianIndefinite: signature (" << sig.first << ","
-            << sig.second << "), " << res.n_class << " classes\n";
+  std::cerr << "GENUS_HermitianIndefinite: signature (" << sig.n_plus << ","
+            << sig.n_minus << "), " << res.n_class << " classes\n";
   auto f = [&](std::ostream &os) -> void {
     std::vector<MyMatrix<T>> l_gram;
     for (auto const &B : res.l_basis) {
@@ -90,7 +95,7 @@ void process(std::string const &FileDesc, std::string const &OutFormat,
       return;
     }
     os << "return rec(n_class:=" << res.n_class << ", signature:=["
-       << sig.first << "," << sig.second << "],\nListGram:=[";
+       << sig.n_plus << "," << sig.n_minus << "],\nListGram:=[";
     for (size_t i = 0; i < l_gram.size(); i++) {
       os << (i > 0 ? ",\n" : "");
       WriteMatrixGAP(os, l_gram[i]);

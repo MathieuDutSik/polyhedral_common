@@ -60,8 +60,8 @@ IsometryFactor<T> MakeFileFactor(std::string const &path,
     f.rank = -1;
     return f;
   }
-  f.rank = f.pieces[0].first.rows();
-  for (auto const &g : f.pieces[0].second) {
+  f.rank = f.pieces[0].gram.rows();
+  for (auto const &g : f.pieces[0].isometries) {
     f.mus.push_back(MinimalPolynomialCoeffs(g));
   }
   for (auto const &[A, gens] : f.pieces) {

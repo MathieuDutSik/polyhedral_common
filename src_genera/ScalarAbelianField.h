@@ -4,7 +4,6 @@
 
 // clang-format off
 #include "ArithmeticFunctions.h"
-#include "ResidueArithmetic.h"
 #include "CyclotomicArithmetic.h"
 #include "PrimeType.h"
 #include "TypeConversion.h"
@@ -15,6 +14,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 // clang-format on
 

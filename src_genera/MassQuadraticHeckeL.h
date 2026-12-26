@@ -6,15 +6,17 @@
 #include "PolynomialUtilities.h"
 #include "MassAbelianQuadraticLocal.h"
 #include "RealFunctions.h"
-#include "PrimeSets.h"
+#include "ArithmeticFunctions.h"
+#include "NumberTheoryModular.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <optional>
 #include <set>
-#include <utility>
 #include <vector>
 // clang-format on
 
@@ -280,8 +282,10 @@ template <typename Tint> struct QuadHeckeGoodPrimes {
   void make_small() {
     Tint lim = UniversalScalarConversion<Tint, int64_t>(int64_t(1) << 62);
     small = true;
-    for (auto const *v : {&phi, &dint, &trZ}) {
-      for (auto const &x : *v) {
+    std::array<std::reference_wrapper<std::vector<Tint> const>, 3> l_vec{
+        std::cref(phi), std::cref(dint), std::cref(trZ)};
+    for (std::vector<Tint> const &v : l_vec) {
+      for (auto const &x : v) {
         if (T_abs(x) >= lim) {
           small = false;
         }
@@ -624,11 +628,7 @@ std::vector<int64_t> QuadHeckeCoefficients(QuadHeckeCharacter<T> const &C,
   for (int64_t k = 2; k <= X; k++) {
     int64_t p = spf[k];
     int64_t y = k;
-    int e = 0;
-    while (y % p == 0) {
-      y /= p;
-      e++;
-    }
+    int e = RemovePrimePower(y, p);
     auto it = local.find(p);
     int64_t cp = (it != local.end() && e < UniversalScalarConversion<int, size_t>(it->second.size()))
                      ? it->second[e]
@@ -1070,6 +1070,12 @@ QuadHeckeInterpCoefficients(QuadHeckeInterp<Tf> const &I) {
   c_1(q) is computed when needed (QuadHeckeGoodPrimes). Everything is of
   size O(sqrt X).
  */
+// A prime p <= S with its local series: series[e] = a_{p^e}.
+struct QuadHeckeSmallPrime {
+  int64_t p;
+  std::vector<int64_t> series;
+};
+
 template <typename T> struct QuadHeckeLData {
   using Tint = typename underlying_z_ring<T>::ring_type;
   MyMatrix<T> B;
@@ -1088,7 +1094,7 @@ template <typename T> struct QuadHeckeLData {
   // machine integers
   int64_t X;
   int64_t S;
-  std::vector<std::pair<int64_t, std::vector<int64_t>>> small;
+  std::vector<QuadHeckeSmallPrime> small;
   std::vector<int64_t> a_small;
   std::map<int64_t, int> c1_bad;
   // log p for the small primes, log j for j <= S
@@ -1230,11 +1236,7 @@ template <typename T> void QuadHeckeLExtend(QuadHeckeLData<T> &Ld, int64_t X) {
   }
   for (auto const &[p, c] : Ld.small) {
     for (int64_t j = p; j <= S; j += p) {
-      int e = 0;
-      while (rem[j] % p == 0) {
-        rem[j] /= p;
-        e++;
-      }
+      int e = RemovePrimePower(rem[j], p);
       Ld.a_small[j] *= (e < UniversalScalarConversion<int, size_t>(c.size())) ? c[e] : 0;
     }
   }
@@ -1243,7 +1245,7 @@ template <typename T> void QuadHeckeLExtend(QuadHeckeLData<T> &Ld, int64_t X) {
     Ld.log_small.clear();
     for (auto const &pc : Ld.small) {
       Ld.log_small.push_back(DoubleDoubleFromMpreal(
-          mpfr::log(mpfr::mpreal(UniversalScalarConversion<unsigned long, int64_t>(pc.first)))));
+          mpfr::log(mpfr::mpreal(UniversalScalarConversion<unsigned long, int64_t>(pc.p)))));
     }
     Ld.log_j.assign(S + 1, DoubleDouble(0.0));
     for (int64_t j = 2; j <= S; j++) {
@@ -1269,11 +1271,11 @@ void QuadHeckeForEachTerm(QuadHeckeLData<T> &Ld, int64_t X, F &&f) {
   std::function<void(size_t, int64_t, int64_t, DoubleDouble)> dfs =
       [&](size_t i0, int64_t k, int64_t ak, DoubleDouble lk) -> void {
     for (size_t i = i0; i < Ld.small.size(); i++) {
-      int64_t p = Ld.small[i].first;
+      int64_t p = Ld.small[i].p;
       if (k > X / p) {
         break;
       }
-      std::vector<int64_t> const &c = Ld.small[i].second;
+      std::vector<int64_t> const &c = Ld.small[i].series;
       int64_t kk = k;
       DoubleDouble lkk = lk;
       for (size_t e = 1; kk <= X / p; e++) {
@@ -1295,7 +1297,7 @@ void QuadHeckeForEachTerm(QuadHeckeLData<T> &Ld, int64_t X, F &&f) {
     int64_t hi = std::min(lo + block, X + 1);
     is_p.assign(hi - lo, 1);
     for (auto const &pc : Ld.small) {
-      int64_t p = pc.first;
+      int64_t p = pc.p;
       if (p * p >= hi) {
         break;
       }
@@ -1636,13 +1638,8 @@ Tint MinkowskiMultiple(AbelianField const &FK, int m) {
     }
     return res;
   };
-  auto ppart = [](Tint x, Tint const &p) -> Tint {
-    Tint res(1);
-    while (x != 0 && ResInt(x, p) == 0) {
-      x = QuoInt(x, p);
-      res *= p;
-    }
-    return res;
+  auto ppart = [](Tint const &x, Tint const &p) -> Tint {
+    return (x == 0) ? Tint(1) : PrimePowerPart(x, p);
   };
   Tint cand = glf(Tint(2)) * ppart(glf(Tint(3)), Tint(2));
   int stab = 0;
@@ -1654,7 +1651,7 @@ Tint MinkowskiMultiple(AbelianField const &FK, int m) {
     if (old == cand) {
       stab++;
     }
-    p = NextPrime(p);
+    p = NextPrimeAfter(p);
   }
   return cand;
 }

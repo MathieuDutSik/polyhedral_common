@@ -12,6 +12,8 @@
 #include "Tspace_General.h"
 #include "SystemNamelist.h"
 #include <format>
+#include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -533,20 +535,30 @@ private:
 
 public:
   DelaunayBigMat() : data(MyMatrix<Tint>()) {}
-  // With a table, the linear part of a matrix other than [[1, t], [0, ±Id]]
-  // is shared through it; with nullptr, such a matrix is kept as it is.
-  explicit DelaunayBigMat(MyMatrix<Tint> const &M,
-                          LinearPartTable<Tint> *table) {
+  // Without a table, a matrix other than [[1, t], [0, ±Id]] is kept as it
+  // is.
+  explicit DelaunayBigMat(MyMatrix<Tint> const &M) {
     int sign = get_sign(M);
     if (sign != 0) {
       data = DelaunayBigMatSigned<Tint>{static_cast<int>(M.rows()), sign,
                                         get_translation(M)};
       return;
     }
-    if (table != nullptr && is_affine(M)) {
+    data = M;
+  }
+  // With a table, the linear part of a matrix other than [[1, t], [0, ±Id]]
+  // is shared through it.
+  DelaunayBigMat(MyMatrix<Tint> const &M, LinearPartTable<Tint> &table) {
+    int sign = get_sign(M);
+    if (sign != 0) {
+      data = DelaunayBigMatSigned<Tint>{static_cast<int>(M.rows()), sign,
+                                        get_translation(M)};
+      return;
+    }
+    if (is_affine(M)) {
       int dim = M.rows();
       MyMatrix<Tint> L = M.block(1, 1, dim - 1, dim - 1);
-      data = DelaunayBigMatLinear<Tint>{table->get(std::move(L)),
+      data = DelaunayBigMatLinear<Tint>{table.get(std::move(L)),
                                         get_translation(M)};
       return;
     }
@@ -756,7 +768,7 @@ inline void serialize(Archive &ar, Delaunay_AdjIneqO<Tint> &eRec,
   }
   ar &make_nvp("eBigMat", eBigMat);
   if constexpr (Archive::is_loading::value) {
-    eRec.eBigMat = DelaunayBigMat<Tint>(eBigMat, nullptr);
+    eRec.eBigMat = DelaunayBigMat<Tint>(eBigMat);
   }
   ar &make_nvp("iOrb", eRec.iOrb);
   ar &make_nvp("i_ineq", eRec.i_ineq);
@@ -963,7 +975,7 @@ DelaunayTesselationIneq<Tint, Tgroup> BuildDelaunayTesselationIneq(
       MyVector<Tint> eIneq = ComputeDelaunayAdjIneq(
           vipc, cont, DT.l_dels[adj.iOrb].EXT, adj.eBigMat, ListGramRing, os);
       ListAdjIneq[i_adj] = {CompactFace(adj.eInc),
-                            DelaunayBigMat<Tint>(adj.eBigMat, &lin_table),
+                            DelaunayBigMat<Tint>(adj.eBigMat, lin_table),
                             adj.iOrb,
                             table.insert(std::move(eIneq))};
     }
@@ -2622,24 +2634,26 @@ FlippingLtype(
     // orbit surviving the flip has the vertex matrix of its old orbit, so its
     // precompute and container are those of the cache, shared by the flips;
     // a new orbit builds its own.
-    VoronoiInequalityPreComput<Tring> const *vipc_ptr = nullptr;
-    ContainerMatrix<Tring> const *cont_ptr = nullptr;
+    std::optional<std::reference_wrapper<VoronoiInequalityPreComput<Tring> const>>
+        vipc_ref;
+    std::optional<std::reference_wrapper<ContainerMatrix<Tring> const>>
+        cont_ref;
     std::optional<VoronoiInequalityPreComput<Tring>> vipc_own;
     std::unique_ptr<ContainerMatrix<Tring>> cont_own;
     auto ensure_vipc_cont = [&]() -> void {
-      if (!vipc_ptr) {
+      if (!vipc_ref) {
 #ifdef TIMINGS_ISO_DELAUNAY_DOMAIN
         MicrosecondTime time_v;
 #endif
         if (ds.Position == Position_old) {
-          vipc_ptr = &cache.get_vipc(ds.iDelaunay);
-          cont_ptr = &cache.get_cont(ds.iDelaunay);
+          vipc_ref = std::cref(cache.get_vipc(ds.iDelaunay));
+          cont_ref = std::cref(cache.get_cont(ds.iDelaunay));
         } else {
           vipc_own.emplace(BuildVoronoiIneqPreComputeChecked<Tring>(
               l_dels[iOrb].EXT, ListGramRing, os));
           cont_own = std::make_unique<ContainerMatrix<Tring>>(l_dels[iOrb].EXT);
-          vipc_ptr = &*vipc_own;
-          cont_ptr = cont_own.get();
+          vipc_ref = std::cref(*vipc_own);
+          cont_ref = std::cref(*cont_own);
         }
 #ifdef TIMINGS_ISO_DELAUNAY_DOMAIN
         time_flt_vipc += time_v.eval_int64();
@@ -2666,7 +2680,7 @@ FlippingLtype(
           {
             ensure_vipc_cont();
             MyVector<Tring> eIneqCheck = ComputeDelaunayAdjIneq(
-                *vipc_ptr, *cont_ptr, l_dels[iOrbAdj].EXT,
+                vipc_ref->get(), cont_ref->get(), l_dels[iOrbAdj].EXT,
                 eAdj.eBigMat.full(),
                 ListGramRing, os);
             if (eIneqCheck != eIneq) {
@@ -2733,14 +2747,14 @@ FlippingLtype(
           MicrosecondTime time_i;
 #endif
           MyVector<Tring> eIneq = ComputeDelaunayAdjIneq(
-              *vipc_ptr, *cont_ptr, l_dels[Pos].EXT, BigMat1, ListGramRing,
+              vipc_ref->get(), cont_ref->get(), l_dels[Pos].EXT, BigMat1, ListGramRing,
               os);
 #ifdef TIMINGS_ISO_DELAUNAY_DOMAIN
           time_flt_ineq += time_i.eval_int64();
 #endif
           Delaunay_AdjIneqO<Tring> NAdj{
               eAdj.eInc,
-              DelaunayBigMat<Tring>(BigMat1, &lin_table), Pos,
+              DelaunayBigMat<Tring>(BigMat1, lin_table), Pos,
               table.insert(std::move(eIneq))};
 #ifdef SANITY_CHECK_ISO_DELAUNAY_DOMAIN
           check_adj(iOrb, NAdj, "Case 2");
@@ -2826,14 +2840,14 @@ FlippingLtype(
           MicrosecondTime time_i;
 #endif
           MyVector<Tring> eIneq = ComputeDelaunayAdjIneq(
-              *vipc_ptr, *cont_ptr, l_dels[Pos].EXT, BigMat2, ListGramRing,
+              vipc_ref->get(), cont_ref->get(), l_dels[Pos].EXT, BigMat2, ListGramRing,
               os);
 #ifdef TIMINGS_ISO_DELAUNAY_DOMAIN
           time_flt_ineq += time_i.eval_int64();
 #endif
           Delaunay_AdjIneqO<Tring> NAdj{
               CompactFace(eAdj.eInc),
-              DelaunayBigMat<Tring>(BigMat2, &lin_table), Pos,
+              DelaunayBigMat<Tring>(BigMat2, lin_table), Pos,
               table.insert(std::move(eIneq))};
 #ifdef SANITY_CHECK_ISO_DELAUNAY_DOMAIN
           check_adj(iOrb, NAdj, "Case 3");
@@ -2862,14 +2876,14 @@ FlippingLtype(
             MicrosecondTime time_i;
 #endif
             MyVector<Tring> eIneq = ComputeDelaunayAdjIneq(
-                *vipc_ptr, *cont_ptr, l_dels[Pos2].EXT, BigMat1, ListGramRing,
+                vipc_ref->get(), cont_ref->get(), l_dels[Pos2].EXT, BigMat1, ListGramRing,
                 os);
 #ifdef TIMINGS_ISO_DELAUNAY_DOMAIN
             time_flt_ineq += time_i.eval_int64();
 #endif
             Delaunay_AdjIneqO<Tring> NAdj{
                 CompactFace(eAdj.eInc),
-                DelaunayBigMat<Tring>(BigMat1, &lin_table), Pos2,
+                DelaunayBigMat<Tring>(BigMat1, lin_table), Pos2,
                 table.insert(std::move(eIneq))};
 #ifdef SANITY_CHECK_ISO_DELAUNAY_DOMAIN
             check_adj(iOrb, NAdj, "Case 4");
@@ -2909,14 +2923,14 @@ FlippingLtype(
             MicrosecondTime time_i;
 #endif
             MyVector<Tring> eIneq = ComputeDelaunayAdjIneq(
-                *vipc_ptr, *cont_ptr, l_dels[Pos].EXT, BigMat1, ListGramRing,
+                vipc_ref->get(), cont_ref->get(), l_dels[Pos].EXT, BigMat1, ListGramRing,
                 os);
 #ifdef TIMINGS_ISO_DELAUNAY_DOMAIN
             time_flt_ineq += time_i.eval_int64();
 #endif
             Delaunay_AdjIneqO<Tring> NAdj{
                 CompactFace(eAdj.eInc),
-                DelaunayBigMat<Tring>(BigMat1, &lin_table), Pos,
+                DelaunayBigMat<Tring>(BigMat1, lin_table), Pos,
                 table.insert(std::move(eIneq))};
 #ifdef SANITY_CHECK_ISO_DELAUNAY_DOMAIN
             check_adj(iOrb, NAdj, "Case 5");
@@ -2933,14 +2947,14 @@ FlippingLtype(
           MicrosecondTime time_i;
 #endif
           MyVector<Tring> eIneq = ComputeDelaunayAdjIneq(
-              *vipc_ptr, *cont_ptr, l_dels[Pos].EXT, eAdj.eBigMat,
+              vipc_ref->get(), cont_ref->get(), l_dels[Pos].EXT, eAdj.eBigMat,
               ListGramRing, os);
 #ifdef TIMINGS_ISO_DELAUNAY_DOMAIN
           time_flt_ineq += time_i.eval_int64();
 #endif
           Delaunay_AdjIneqO<Tring> NAdj{
               CompactFace(eAdj.eInc),
-              DelaunayBigMat<Tring>(eAdj.eBigMat, &lin_table), Pos,
+              DelaunayBigMat<Tring>(eAdj.eBigMat, lin_table), Pos,
               table.insert(std::move(eIneq))};
 #ifdef SANITY_CHECK_ISO_DELAUNAY_DOMAIN
           check_adj(iOrb, NAdj, "Case 6");

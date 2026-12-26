@@ -15,9 +15,12 @@
 #include <algorithm>
 #include <chrono>
 #include <fstream>
+#include <map>
 #include <numeric>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 // clang-format on
 
@@ -227,7 +230,7 @@ QuadFileSymbol<Tint> QuadSymbolOfFile(std::string const &file) {
   if (ord.deg == 1) {
     sym = GenusSymbolOfOrderLattice(L, false);
   } else {
-    std::map<std::vector<std::pair<Tint, size_t>>, QuadGeneraGlobalData<T, Tint>> gd_cache;
+    std::map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> gd_cache;
     sym = QuadGenusSymbolOfOrderLattice(L, gd_cache, std::cerr);
   }
   QuadFileSymbol<Tint> res{ord.field.Phi, sym, {}};
@@ -374,10 +377,10 @@ bool ProcessLocalGenera(std::string const &str_poly, std::string const &str_p,
 
 // The valuations at its primes of n O_K, n a positive integer.
 template <typename T, typename Tint>
-std::map<std::pair<Tint, size_t>, int>
+std::map<QuadGeneraPrimeKey<Tint>, int>
 QuadDetValuationsOfInteger(NumberFieldOrder<T, Tint> const &ord,
                            Tint const &n) {
-  std::map<std::pair<Tint, size_t>, int> dv_of;
+  std::map<QuadGeneraPrimeKey<Tint>, int> dv_of;
   for (auto const &[ell, a] : FactorsIntMap(n)) {
     std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, ell);
     for (size_t k = 0; k < l_prime.size(); k++) {
@@ -390,10 +393,10 @@ QuadDetValuationsOfInteger(NumberFieldOrder<T, Tint> const &ord,
 // The valuations at its primes of the determinant ideal of str_det: an
 // integer n for n O_K, or the factors (ell,k)^v.
 template <typename T, typename Tint>
-std::map<std::pair<Tint, size_t>, int>
+std::map<QuadGeneraPrimeKey<Tint>, int>
 QuadDetValuations(NumberFieldOrder<T, Tint> const &ord,
                   std::string const &str_det, std::string const &name) {
-  std::map<std::pair<Tint, size_t>, int> dv_of;
+  std::map<QuadGeneraPrimeKey<Tint>, int> dv_of;
   if (str_det.find('(') == std::string::npos) {
     Tint n_det = ParseCheckedScalar<Tint>(str_det, name + ": det");
     if (n_det < 1) {
@@ -409,7 +412,7 @@ QuadDetValuations(NumberFieldOrder<T, Tint> const &ord,
       std::cerr << name << ": det: " << error << "\n";
       throw TerminalException{1};
     }
-    std::map<std::pair<Tint, size_t>, int> val;
+    std::map<QuadGeneraPrimeKey<Tint>, int> val;
     for (auto const &f : *opt) {
       if (!IsPrime(f.ell)) {
         std::cerr << name << ": " << f.ell << " in (" << f.ell << "," << f.k
@@ -491,7 +494,7 @@ void ProcessCountField(std::string const &str_poly, int m,
   }
   std::vector<int> negatives = QuadNegatives(ord, m, str_neg, name);
   for (Tint n = nmin; n <= nmax; n += 1) {
-    std::map<std::pair<Tint, size_t>, int> dv_of =
+    std::map<QuadGeneraPrimeKey<Tint>, int> dv_of =
         QuadDetValuationsOfInteger(ord, n);
     QuadGeneraGlobalData<T, Tint> gd =
         QuadGeneraSetup<T, Tint>(ord, dv_of, std::cerr);
@@ -520,7 +523,7 @@ bool ProcessGenera(std::string const &str_poly, int m, std::string const &str_de
     std::cerr << name << ": the rank must be positive\n";
     throw TerminalException{1};
   }
-  std::map<std::pair<Tint, size_t>, int> dv_of =
+  std::map<QuadGeneraPrimeKey<Tint>, int> dv_of =
       QuadDetValuations(ord, str_det, name);
   std::vector<int> negatives = QuadNegatives(ord, m, str_neg, name);
   QuadGeneraGlobalData<T, Tint> gd = QuadGeneraSetup<T, Tint>(ord, dv_of, std::cerr);
@@ -534,7 +537,7 @@ bool ProcessGenera(std::string const &str_poly, int m, std::string const &str_de
   }
   std::cout << l_genus.size() << " genera\n";
   bool all_ok = true;
-  std::map<std::vector<std::pair<Tint, size_t>>, QuadGeneraGlobalData<T, Tint>> gd_cache;
+  std::map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> gd_cache;
   for (size_t i = 0; i < l_genus.size(); i++) {
     QuadGenus<Tint> const &G = l_genus[i];
     std::cout << OrderGenusSymbolString(G.sym) << "\n";

@@ -16,8 +16,10 @@
 #include "LocalGramOverOK.h"
 #include "LocalJordan.h"
 #include "QuadraticDyadicSymbol.h"
+#include <algorithm>
 #include <any>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -360,7 +362,7 @@ std::vector<MyVector<Tint>> HermLocalBasis(OrderLattice<T, Tint> const &L,
                                            Tint const &ell) {
   std::vector<MyMatrix<T>> ListA =
       UniversalStdVectorMatrixConversion<T, Tint>(L.Omega);
-  int m = L.n() / L.ord->deg;
+  int m = L.n() / L.ord.get().deg;
   std::vector<MyVector<Tint>> l_v;
   for (auto const &v : LocalModuleBasis(ListA, m, UniversalScalarConversion<T_small_prime, Tint>(ell))) {
     l_v.push_back(UniversalVectorConversion<Tint, T>(v));
@@ -378,7 +380,7 @@ std::vector<MyVector<Tint>> HermLocalBasis(OrderLattice<T, Tint> const &L,
 template <typename T, typename Tint>
 ElemE<T> OrderLatticeDiscriminant(OrderLattice<T, Tint> const &L,
                                   Tint const &ell) {
-  NumberFieldOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   NumberField<T> const &K = ord.field;
   std::vector<MyVector<Tint>> l_v = HermLocalBasis(L, ell);
   int m = UniversalScalarConversion<int, size_t>(l_v.size());
@@ -448,7 +450,7 @@ QuadDyadicPrimeDataOf(NumberFieldOrder<T, Tint> const &ord,
   for (int i = 0; i < ord.deg; i++) {
     theta(i) = UniversalScalarConversion<Tint, int>(lg.c[i]);
   }
-  std::vector<std::pair<PolyQ, int>> fac =
+  std::vector<PolyQFactor> fac =
       FactorModQWithMultiplicity(PolyReduceSigned(lg.f, T_small_prime(2)));
   for (auto const &[g, e] : fac) {
     // g(theta) on the basis e, e_0 = 1
@@ -493,15 +495,13 @@ template <typename T, typename Tint>
 QuadDyadicLocalData<T> QuadDyadicLocalDataOfOrderLattice(
     OrderLattice<T, Tint> const &L,
     std::vector<PrimeIdeal<Tint>> const &l_prime, size_t i_P) {
-  NumberFieldOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   MyMatrix<T> B = UniversalMatrixConversion<T, Tint>(L.G);
   std::vector<MyMatrix<T>> Omega =
       UniversalStdVectorMatrixConversion<T, Tint>(L.Omega);
   Tint two(2);
   PrimeIdeal<Tint> const &Pq = l_prime[i_P];
-  QuadDyadicPrimeData<T> const *pd =
-      std::any_cast<QuadDyadicPrimeData<T>>(&Pq.quad_dyadic);
-  if (pd == nullptr) {
+  if (!Pq.quad_dyadic.has_value()) {
     std::optional<LocalGenerator<T>> lg = FindLocalGenerator(B, Omega, two);
     if (!lg) {
       std::cerr << "HERMSYM: the local symbol of a quadratic lattice at a "
@@ -510,19 +510,20 @@ QuadDyadicLocalData<T> QuadDyadicLocalDataOfOrderLattice(
       throw TerminalException{1};
     }
     Pq.quad_dyadic = QuadDyadicPrimeDataOf(ord, *lg, Pq);
-    pd = std::any_cast<QuadDyadicPrimeData<T>>(&Pq.quad_dyadic);
   }
+  QuadDyadicPrimeData<T> const &pd =
+      std::any_cast<QuadDyadicPrimeData<T> const &>(Pq.quad_dyadic);
   // theta on L, from its coefficients (the same for every lattice)
   int r = B.rows();
   MyMatrix<T> S = ZeroMatrix<T>(r, r);
   for (int i = 0; i < ord.deg; i++) {
-    if (pd->c[i] != 0) {
-      S += Omega[i] * UniversalScalarConversion<T, int>(pd->c[i]);
+    if (pd.c[i] != 0) {
+      S += Omega[i] * UniversalScalarConversion<T, int>(pd.c[i]);
     }
   }
-  LocalGenerator<T> lg{S, pd->f, pd->conj, pd->c};
+  LocalGenerator<T> lg{S, pd.f, pd.conj, pd.c};
   FieldGram<T> H = LocalOKGram(B, lg, two);
-  return {std::move(H), pd->P, pd->C, pd->e_to_local};
+  return {std::move(H), pd.P, pd.C, pd.e_to_local};
 }
 
 // The local symbol (qdyadic set, LocalSymbol.h) of the quadratic lattice L
@@ -542,7 +543,7 @@ template <typename T, typename Tint>
 LocalSymbol LocalSymbolOfOrderLattice(
     OrderLattice<T, Tint> const &L,
     std::vector<PrimeIdeal<Tint>> const &l_prime, size_t i_P) {
-  NumberFieldOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   NumberField<T> const &K = ord.field;
   PrimeIdeal<Tint> const &P = l_prime[i_P];
   bool dyadic_ram = P.type == PrimeIdealType::Ramified && P.ell == 2;
@@ -611,7 +612,7 @@ LocalSymbol LocalSymbolOfOrderLattice(
   }
   std::vector<LocalJordanComponent<T>> comps = LocalJordanSplitVal<T>(
       H, K, val, P.ell == 2,
-      trivial ? JordanForm::Quadratic : JordanForm::Hermitian, nullptr);
+      trivial ? JordanForm::Quadratic : JordanForm::Hermitian, std::nullopt);
   // the conjugation, on the coordinates on e
   MyMatrix<T> Cj = UniversalMatrixConversion<T, Tint>(ord.conj).transpose();
   // at a dyadic ramified prime, x -> e_a x on the coordinates on e
@@ -680,7 +681,7 @@ LocalSymbol LocalSymbolOfOrderLattice(
 template <typename T, typename Tint>
 OrderGenusSymbol<Tint> GenusSymbolOfOrderLattice(OrderLattice<T, Tint> const &L,
                                                  bool conway_sloane = true) {
-  NumberFieldOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   int m = L.n() / ord.deg;
   if (ord.deg == 1 && conway_sloane) {
     OrderGenusSymbol<Tint> res = OrderGenusSymbolOfGenusSymbol<Tint>(

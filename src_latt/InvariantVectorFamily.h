@@ -10,6 +10,7 @@
 #include <functional>
 #include <optional>
 #include <set>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -935,7 +936,7 @@ MyMatrix<Tint> ivf_z_spanning(MyMatrix<T> const &GramMat,
   The result Z-spans L. With use_roots this is the Z-spanning
   root-iterated-shortest family (Hecke's _reduced_characteristic_vectors).
 
-  The chamber, unless nullptr, restricts the top level to a fundamental Weyl
+  The chamber, when given, restricts the top level to a fundamental Weyl
   chamber (Brandhorst-Hofmann, Remark 7.9): use_roots is set, the block is
   the root system, and chamber(y, reps) returns the vectors of minimal norm of
   y + P1 that lie in the closed chamber, where P1 is the union of the cosets
@@ -944,14 +945,14 @@ MyMatrix<Tint> ivf_z_spanning(MyMatrix<T> const &GramMat,
   the caller supplying the simple roots. The deeper levels are untouched,
   the Weyl group acting trivially on the orthogonal complement of P1.
 
-  The block, unless nullptr, is the base block of the top level, both signs,
+  The block, when given, is the base block of the top level, both signs,
   for a caller that already has it (the chamber variant has the root
   system); it saves its enumeration. It must be what get_shv_block returns,
-  up to order. The block_basis, unless nullptr, is a Z-basis of the lattice
+  up to order. The block_basis, when given, is a Z-basis of the lattice
   the block spans (the simple roots of the root system); it saves the rank
   and the Z-basis computations. Any basis does: the family depends on the
   lattices S1 and P1, not on their bases. A caller with neither passes
-  nullptr for both, as for the chamber.
+  std::nullopt for both, as for the chamber.
  */
 /*
   IntegralSpaceSaturation and ComputeTranslationClasses work through the
@@ -996,24 +997,22 @@ using InnerSpanChamber = std::function<std::vector<MyVector<Tint>>(
     MyVector<Tint> const &, std::vector<MyVector<Tint>> const &)>;
 
 template <typename T, typename Tint>
-std::vector<MyVector<Tint>>
-inner_span_iterated_shortest_rec(MyMatrix<T> const &G, bool use_roots,
-                                 GramReduction reduction, std::ostream &os,
-                                 InnerSpanChamber<Tint> const *chamber,
-                                 MyMatrix<Tint> const *block,
-                                 MyMatrix<Tint> const *block_basis) {
+std::vector<MyVector<Tint>> inner_span_iterated_shortest_rec(
+    MyMatrix<T> const &G, bool use_roots, GramReduction reduction,
+    std::ostream &os, std::optional<InnerSpanChamber<Tint>> const &chamber,
+    std::optional<MyMatrix<Tint>> const &block,
+    std::optional<MyMatrix<Tint>> const &block_basis) {
 #ifdef TIMINGS_INVARIANT_VECTOR_FAMILY
   MicrosecondTime time;
 #endif
   int n = G.rows();
-  MyMatrix<Tint> SHV = block != nullptr
-                           ? *block
-                           : get_shv_block<T, Tint>(G, use_roots, reduction, os);
+  MyMatrix<Tint> SHV =
+      block ? *block : get_shv_block<T, Tint>(G, use_roots, reduction, os);
   // S1 = <SHV>, P1 = saturation of S1 in Z^n, both as row bases in Z^n.
-  MyMatrix<Tint> S1 = block_basis != nullptr ? *block_basis : GetZbasis(SHV);
+  MyMatrix<Tint> S1 = block_basis ? *block_basis : GetZbasis(SHV);
   int r = S1.rows();
 #ifdef SANITY_CHECK_INVARIANT_VECTOR_FAMILY
-  if (block_basis != nullptr) {
+  if (block_basis) {
     // A basis of the lattice spanned by the block: as many vectors as its
     // rank, and every vector of the block an integral combination of them.
     bool spans = r == RankMat(SHV);
@@ -1033,7 +1032,7 @@ inner_span_iterated_shortest_rec(MyMatrix<T> const &G, bool use_roots,
      << " vectors of rank " << r << "|=" << time << "\n";
 #endif
   std::vector<MyVector<Tint>> cvL;
-  if (chamber == nullptr) {
+  if (!chamber) {
     for (int i = 0; i < SHV.rows(); i++) {
       cvL.push_back(GetMatrixRow(SHV, i));
     }
@@ -1088,7 +1087,7 @@ inner_span_iterated_shortest_rec(MyMatrix<T> const &G, bool use_roots,
   // Saturation completion S1 -> P1: only needed when S1 is a proper
   // sublattice of its saturation, which is decided once for both variants.
   bool S1_saturated = T_abs(DeterminantMatBareiss(C)) == Tint(1);
-  if (!S1_saturated && chamber != nullptr) {
+  if (!S1_saturated && chamber) {
     std::vector<MyVector<Tint>> cosets =
         InnerSpanTranslationClasses<T, Tint>(C);
 #ifdef TIMINGS_INVARIANT_VECTOR_FAMILY
@@ -1110,7 +1109,7 @@ inner_span_iterated_shortest_rec(MyMatrix<T> const &G, bool use_roots,
        << cosets.size() << " cosets|=" << time << "\n";
 #endif
   }
-  if (!S1_saturated && chamber == nullptr) {
+  if (!S1_saturated && !chamber) {
     MyMatrix<T> G_S1 = gram_of_rows(S1);
     CVPSolver<T, Tint> solverS1(G_S1, os);
     std::vector<MyVector<Tint>> cosets =
@@ -1335,7 +1334,7 @@ inner_span_iterated_shortest_rec(MyMatrix<T> const &G, bool use_roots,
   // The deeper levels are the plain construction: no chamber, and their
   // block is enumerated.
   std::vector<MyVector<Tint>> rec2 = inner_span_iterated_shortest_rec<T, Tint>(
-      G_L2, use_roots, GramReduction::Reduce, os, nullptr, nullptr, nullptr);
+      G_L2, use_roots, GramReduction::Reduce, os, std::nullopt, std::nullopt, std::nullopt);
   // Built on first use: the chamber variant does not need it.
   std::optional<CVPSolver<T, Tint>> opt_solverP1;
   auto get_solverP1 = [&]() -> CVPSolver<T, Tint> & {
@@ -1373,7 +1372,7 @@ inner_span_iterated_shortest_rec(MyMatrix<T> const &G, bool use_roots,
       throw TerminalException{1};
     }
 #endif
-    if (chamber != nullptr) {
+    if (chamber) {
       for (auto &w : (*chamber)(vL, P1reps)) {
         cvL.push_back(w);
       }
@@ -1430,7 +1429,7 @@ MyMatrix<Tint> inner_span_iterated_shortest_gen(MyMatrix<T> const &GramMat,
   MyMatrix<Tfield> GramMat_F = UniversalMatrixConversion<Tfield, T>(GramMat);
   std::vector<MyVector<Tint>> cvL =
       inner_span_iterated_shortest_rec<Tfield, Tint>(
-          GramMat_F, use_roots, reduction, os, nullptr, nullptr, nullptr);
+          GramMat_F, use_roots, reduction, os, std::nullopt, std::nullopt, std::nullopt);
   std::unordered_set<MyVector<Tint>> seen;
   std::vector<MyVector<Tint>> rows;
   for (auto &v : cvL) {
@@ -2236,7 +2235,8 @@ GetCanonicVectorFamily_kernel(MyMatrix<Tfield> const &GramMat,
         GramMat, solver, SHVmin, false, antipodal_half, budget, os);
   };
   auto f_ret = [&](MyMatrix<Tint> &&SHV,
-                   [[maybe_unused]] const char *who) -> CanonicVectorFamily<Tint> {
+                   [[maybe_unused]] std::string const &who)
+      -> CanonicVectorFamily<Tint> {
 #ifdef DEBUG_INVARIANT_VECTOR_FAMILY
     os << "IVF: keeping " << who << ", " << SHV.rows() << " pairs\n";
 #endif

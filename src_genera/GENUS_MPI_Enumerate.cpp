@@ -6,7 +6,6 @@
 #include "GenusEnumerationMPI.h"
 #include "Arithmetic_dispatch_types.h"
 #include <string>
-#include <vector>
 // clang-format on
 
 /*

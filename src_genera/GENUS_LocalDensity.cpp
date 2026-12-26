@@ -14,6 +14,7 @@
 #include "Arithmetic_dispatch_types.h"
 #include "RootEmbeddings_parsing.h"
 #include <fstream>
+#include <limits>
 #include <map>
 #include <optional>
 #include <sstream>
@@ -201,11 +202,17 @@ void CheckFieldGramAtPrime(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
   }
 }
 
+// A field K and a prime p.
+template <typename T, typename Tint> struct FieldAndPrime {
+  NumberField<T> K;
+  Tint p;
+};
+
 // The field of a record: d c_0 ... c_d, f monic and irreducible over Q,
 // then the prime p.
 template <typename T, typename Tint>
-std::pair<NumberField<T>, Tint> ReadFieldAndPrime(std::istream &is,
-                                                  std::string const &FileIn) {
+FieldAndPrime<T, Tint> ReadFieldAndPrime(std::istream &is,
+                                         std::string const &FileIn) {
   int d;
   is >> d;
   if (d < 1) {
@@ -501,7 +508,7 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
       FieldGram<T> Tg = ReadFieldGram<T>(is, n, K, FileIn);
       is >> m;
       FieldGram<T> S = ReadFieldGram<T>(is, m, K, FileIn);
-      std::vector<std::pair<PolyQ, int>> fac = FieldPrimeFactors(K.Phi, p);
+      std::vector<PolyQFactor> fac = FieldPrimeFactors(K.Phi, p);
       if (i_fac >= fac.size()) {
         std::cerr << "GENUS_LocalDensity: there are " << fac.size()
                   << " primes over " << p << ", not " << i_fac + 1 << "\n";
@@ -534,7 +541,7 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
       FieldGram<T> Tg = ReadFieldGram<T>(is, n, K, FileIn);
       is >> m;
       FieldGram<T> S = ReadFieldGram<T>(is, m, K, FileIn);
-      std::vector<std::pair<PolyQ, int>> fac = FieldPrimeFactors(K.Phi, p);
+      std::vector<PolyQFactor> fac = FieldPrimeFactors(K.Phi, p);
       if (fac.size() == 1) {
         std::optional<PrimeIdealLocal<T>> P = FieldPrime(K, fac, 0, p);
         if (P) {
@@ -576,19 +583,21 @@ int main(int argc, char *argv[]) {
   try {
     std::string task;
     std::string FileIn;
-    std::ostream *os_ptr = nullptr;
-    ArithmeticDispatch dispatch;
-    add_rational_integer_arithmetics_by_library<false>(
-        dispatch, [&]<typename T, typename Tint>() -> void {
-          ProcessTask<T, Tint>(task, FileIn, *os_ptr);
-        });
+    auto make_dispatch = [&](std::ostream &os) -> ArithmeticDispatch {
+      ArithmeticDispatch dispatch;
+      add_rational_integer_arithmetics_by_library<false>(
+          dispatch, [&]<typename T, typename Tint>() -> void {
+            ProcessTask<T, Tint>(task, FileIn, os);
+          });
+      return dispatch;
+    };
     if (argc != 5) {
       std::cerr << "Number of argument is = " << argc << "\n";
       std::cerr << "This program is used as\n";
       std::cerr << "GENUS_LocalDensity [arith] [task] [FileIn] [FileOut]\n";
       std::cerr << "\n";
       std::cerr << "arith values:\n";
-      dispatch.print_descriptions(std::cerr);
+      make_dispatch(std::cerr).print_descriptions(std::cerr);
       std::cerr << "\n";
       std::cerr << "task values (FileIn: a count, then that many records):\n";
       std::cerr << "  bernoulli              records: k\n";
@@ -620,8 +629,7 @@ int main(int argc, char *argv[]) {
     FileIn = argv[3];
     std::string FileOut = argv[4];
     auto f = [&](std::ostream &os) -> void {
-      os_ptr = &os;
-      dispatch.run(arith);
+      make_dispatch(os).run(arith);
     };
     FILE_PrintStderrStdoutFile(FileOut, f);
     std::cerr << "Normal termination of GENUS_LocalDensity\n";

@@ -10,7 +10,6 @@
 #include "parsing.h"
 #include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 // clang-format on
 
@@ -44,7 +43,7 @@ void process(std::string const &FileGram, std::string const &FileIsom,
     throw TerminalException{1};
   }
   size_t k = ListIsom.size() / ListGram.size();
-  std::vector<std::pair<MyMatrix<T>, std::vector<MyMatrix<T>>>> ListSeed;
+  std::vector<GramIsometries<T>> ListSeed;
   for (size_t i = 0; i < ListGram.size(); i++) {
     MyMatrix<T> const &A = ListGram[i];
     if (!IsSymmetricMatrix(A) || !IsPositiveDefinite(A, std::cerr)) {

@@ -38,9 +38,13 @@ inline constexpr std::array<PolytopeField, 6> polytope_all_fields = {
     PolytopeField::groupsize, PolytopeField::incidence, PolytopeField::rank,
     PolytopeField::delta,     PolytopeField::level,     PolytopeField::time};
 
-// Parse a field name into the field enum (tag-dispatched on the enum type).
-inline PolytopeField parse_heuristic_field(std::string const &name,
-                                           PolytopeField *) {
+// Parse a field name into the field enum (one specialization per enum type).
+template <typename TField>
+TField parse_heuristic_field(std::string const &name);
+
+template <>
+inline PolytopeField
+parse_heuristic_field<PolytopeField>(std::string const &name) {
   if (name == "groupsize")
     return PolytopeField::groupsize;
   if (name == "incidence")
@@ -57,8 +61,9 @@ inline PolytopeField parse_heuristic_field(std::string const &name,
   throw TerminalException{1};
 }
 
-inline OrbitSplitField parse_heuristic_field(std::string const &name,
-                                             OrbitSplitField *) {
+template <>
+inline OrbitSplitField
+parse_heuristic_field<OrbitSplitField>(std::string const &name) {
   if (name == "groupsize_big")
     return OrbitSplitField::groupsize_big;
   if (name == "groupsize_sma")
@@ -212,8 +217,7 @@ convert_typed_heuristic(TheHeuristic<TintGroup> const &heu) {
     new_full.result = eFullCond.TheResult;
     for (auto const &eSingCond : eFullCond.TheConditions)
       new_full.conditions.push_back(
-          {parse_heuristic_field(eSingCond.eCond,
-                                 static_cast<TField *>(nullptr)),
+          {parse_heuristic_field<TField>(eSingCond.eCond),
            eSingCond.eType, eSingCond.NumValue});
     result.tests.push_back(std::move(new_full));
   }

@@ -5,7 +5,7 @@
 // clang-format off
 #include "hecke_operators.h"
 #include "ImagQuadRing.h"
-#include "RealifiedRing.h"
+#include "RealifiedRing_parsing.h"
 #include "PolytopeEquiStab.h"
 #include <fstream>
 #include <map>

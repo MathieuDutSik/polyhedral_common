@@ -7,6 +7,8 @@
 #include "Basic_random.h"
 #include "PrimeDecomposition.h"
 #include "FieldGram.h"
+#include <random>
+#include <utility>
 #include <vector>
 // clang-format on
 

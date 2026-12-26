@@ -847,7 +847,7 @@ ErdahlCanonicalHint<Tint> erdahl_canonical_hint(ErdahlLatticeSet<Tint> const &ls
 template <typename T, typename Tint>
 MyMatrix<T> erdahl_canonical_function(ErdahlFunctionSpace<T> const &W,
                                       ErdahlLatticeSet<Tint> const &ls_in,
-                                      ErdahlCanonicalHint<Tint> const *hint,
+                                      std::optional<ErdahlCanonicalHint<Tint>> const &hint,
                                       std::ostream &os) {
 #ifdef TIMINGS_ERDAHL_POLYHEDRON
   MicrosecondTime time;
@@ -1262,7 +1262,7 @@ erdahl_polyhedron_extension(ErdahlFunctionSpace<T> const &W,
                             MyMatrix<T> const &G,
                             DelaunayPolyhedron<T, Tint> const &D3,
                             bool compute_function,
-                            ErdahlCanonicalHint<Tint> const *hint,
+                            std::optional<ErdahlCanonicalHint<Tint>> const &hint,
                             std::ostream &os) {
   ErdahlLatticeSet<Tint> zs =
       erdahl_zero_set_on_set(G, erdahl_lattice_set(D3), os);
@@ -1284,7 +1284,7 @@ void erdahl_ensure_function(ErdahlFunctionSpace<T> const &W,
                             DelaunayPolyhedron<T, Tint> &D, std::ostream &os) {
   if (D.F.rows() == 0) {
     D.F = erdahl_canonical_function<T, Tint>(W, erdahl_lattice_set(D),
-                                             nullptr, os);
+                                             std::nullopt, os);
   }
 }
 

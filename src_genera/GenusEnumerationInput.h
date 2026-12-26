@@ -148,7 +148,7 @@ ReadGenusEnumerationInput(FullNamelist const &eFull, std::ostream &os) {
       Tint const bound = UniversalScalarConversion<Tint, int>(
           GENUS_CONNECTING_PRIME_SEARCH_BOUND);
       for (Tint l(3); l < bound && !connected;
-           l = NextPrime(l)) {
+           l = NextPrimeAfter(l)) {
         if (!divides_det(l) && spinor->neighbor_components(to_mpz(l)) == 1) {
           connected = l;
         }
@@ -189,7 +189,7 @@ ReadGenusEnumerationInput(FullNamelist const &eFull, std::ostream &os) {
       Tint const bound =
           UniversalScalarConversion<Tint, int>(GENUS_JUMP_PRIME_SEARCH_BOUND);
       for (Tint l(3); span.rank() < spinor->A.dim() && l < bound;
-           l = NextPrime(l)) {
+           l = NextPrimeAfter(l)) {
         if (!divides_det(l) &&
             span.insert(SpinorDelta(spinor->A, to_mpz(l)))) {
           jump_primes.push_back(l);
@@ -202,7 +202,7 @@ ReadGenusEnumerationInput(FullNamelist const &eFull, std::ostream &os) {
     if (jump_primes.empty()) {
       Tint l(3);
       while (divides_det(l)) {
-        l = NextPrime(l);
+        l = NextPrimeAfter(l);
       }
       jump_primes.push_back(l);
     }

@@ -10,7 +10,6 @@
 #include "Shvec_exact.h"
 #include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 // clang-format on
 

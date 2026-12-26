@@ -64,12 +64,15 @@ int main(int argc, char *argv[]) {
     std::string opt, FileM;
     std::string OutFormat = "GAP";
     std::string OutFile = "stderr";
-    std::ostream *os_ptr = nullptr;
-    ArithmeticDispatch dispatch;
-    auto f_arith = [&]<typename T>() -> void {
-      process<T>(opt, FileM, OutFormat, *os_ptr);
+    // The dispatch writing its output to os.
+    auto make_dispatch = [&](std::ostream &os) -> ArithmeticDispatch {
+      ArithmeticDispatch dispatch;
+      auto f_arith = [&]<typename T>() -> void {
+        process<T>(opt, FileM, OutFormat, os);
+      };
+      add_rational_arithmetics(dispatch, f_arith);
+      return dispatch;
     };
-    add_rational_arithmetics(dispatch, f_arith);
     if (argc != 4 && argc != 6) {
       std::cerr << "Number of argument is = " << argc << "\n";
       std::cerr << "POLY_TwoLaminations [arith] [opt] [FileM]\n";
@@ -77,7 +80,7 @@ int main(int argc, char *argv[]) {
       std::cerr << "POLY_TwoLaminations [arith] [opt] [FileM] [OutFormat] "
                    "[OutFile]\n";
       std::cerr << "\n";
-      std::cerr << "arith: " << dispatch.choices() << "\n";
+      std::cerr << "arith: " << make_dispatch(std::cerr).choices() << "\n";
       std::cerr << "opt: one or all\n";
       std::cerr << "FileM: File of the matrix\n";
       return -1;
@@ -92,8 +95,7 @@ int main(int argc, char *argv[]) {
     }
     //
     auto f = [&](std::ostream &os) -> void {
-      os_ptr = &os;
-      dispatch.run(arith);
+      make_dispatch(os).run(arith);
     };
     FILE_PrintStderrStdoutFile(OutFile, f);
     //

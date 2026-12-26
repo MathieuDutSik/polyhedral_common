@@ -4,9 +4,12 @@
 
 // clang-format off
 #include "ArithmeticFunctions.h"
-#include "LocalDensity.h"
 #include "MassGenus.h"
 #include "MassGroupComponents.h"
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
 // clang-format on
 
 #ifdef SANITY_CHECK
@@ -145,7 +148,8 @@ template <typename T> struct ComponentMassValue {
 
 template <typename T, typename Tint>
 ComponentMassValue<T> ComponentMass(IsometryComponent<T> const &comp,
-                                    IsometryMassBounds const &bounds) {
+                                    IsometryMassBounds const &bounds,
+                                    std::ostream &os) {
   std::optional<T> base;
   bool needs_factor = true;
   switch (comp.kind) {
@@ -169,7 +173,7 @@ ComponentMassValue<T> ComponentMass(IsometryComponent<T> const &comp,
     break;
   case ComponentKind::AbelianQuadratic:
     base = QuadraticMassAbelianLattice(comp.center_gram, comp.center_omega,
-                                       *comp.center_field, bounds.lvalue);
+                                       *comp.center_field, bounds.lvalue, os);
     break;
   case ComponentKind::Precomputed:
     base = comp.precomputed_mass;
@@ -215,7 +219,7 @@ IsometryGenusMassComponents(MyMatrix<T> const &A, size_t order,
     cm.d = comp.d;
     cm.rank = comp.gram.rows();
     cm.det = DeterminantMat(comp.gram);
-    ComponentMassValue<T> v = ComponentMass<T, Tint>(comp, bounds);
+    ComponentMassValue<T> v = ComponentMass<T, Tint>(comp, bounds, os);
     cm.mass = v.mass;
     if (v.local_factor_missing) {
       cm.local_factor_missing = true;

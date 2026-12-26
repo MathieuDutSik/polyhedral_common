@@ -12,12 +12,15 @@
 #include "MAT_MatrixModPrime.h"
 #include "MatrixUtilities.h"
 #include <algorithm>
-#include <array>
+#include <compare>
 #include <cstdint>
 #include <functional>
 #include <map>
 #include <optional>
+#include <type_traits>
+#include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 // clang-format on
 
@@ -364,7 +367,12 @@ LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, Tint const &p_T, int v_det) {
       T_residue dinv = ResInv(d_red, Mq);
       remove(i);
       remove(j);
-      std::vector<std::pair<T_residue, T_residue>> coef;
+      // x_k <- x_k - on_i x_i - on_j x_j
+      struct ClearCoef {
+        T_residue on_i;
+        T_residue on_j;
+      };
+      std::vector<ClearCoef> coef;
       for (int k : active) {
         int64_t A_ik = ResToSigned(A(i, k)), A_jk = ResToSigned(A(j, k));
         int64_t num_a = c * A_ik - b * A_jk;
@@ -376,8 +384,8 @@ LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, Tint const &p_T, int v_det) {
       for (size_t x = 0; x < active.size(); x++) {
         int kx = active[x];
         for (int l : active) {
-          T_residue sub = ResAdd(ResMul(coef[x].first, A(i, l), M),
-                                 ResMul(coef[x].second, A(j, l), M), M);
+          T_residue sub = ResAdd(ResMul(coef[x].on_i, A(i, l), M),
+                                 ResMul(coef[x].on_j, A(j, l), M), M);
           A(kx, l) = ResSub(A(kx, l), sub, M);
         }
       }
@@ -720,6 +728,13 @@ template <typename T> struct ElementaryOverlatticeClass {
   MyMatrix<T> gram;
 };
 
+// An overlattice of index p^v and local symbol key sym (LocalSymbolKey).
+struct IndexSymbolKey {
+  int v;
+  std::vector<int> sym;
+  auto operator<=>(IndexSymbolKey const &) const = default;
+};
+
 /*
   Whether the sums of m^2 products x_i R_ij y_j, |x_i|, |y_j| <= bound, fit in
   int64_t (with a margin). The two functions below compute with Tval =
@@ -836,7 +851,7 @@ ElementaryOverlatticeClassesKernel(MyMatrix<T> const &R, Tint const &p) {
     }
 #endif
   }
-  std::map<std::pair<int, std::vector<int>>, size_t> index;
+  std::map<IndexSymbolKey, size_t> index;
   std::vector<ElementaryOverlatticeClass<T>> classes;
   int v_det_R = rational_prime_valuation(DeterminantMat(R), p);
   // A basis of R + W: the rows of W lifted to c_r / p replace the basis
@@ -859,8 +874,12 @@ ElementaryOverlatticeClassesKernel(MyMatrix<T> const &R, Tint const &p) {
       }
       replaced[free_col[pivots[r]]] = true;
     }
-    // each basis vector: (is it a lift, index)
-    std::vector<std::pair<bool, int>> vecs;
+    // each basis vector: a lift of a row of W, or a basis vector e_i
+    struct BasisVector {
+      bool lift;
+      int index;
+    };
+    std::vector<BasisVector> vecs;
     for (int i = 0; i < m; i++) {
       if (!replaced[i]) {
         vecs.push_back({false, i});
@@ -874,26 +893,26 @@ ElementaryOverlatticeClassesKernel(MyMatrix<T> const &R, Tint const &p) {
     for (int a = 0; a < m; a++) {
       // R times the vector a (times p for a lift)
       for (int j = 0; j < m; j++) {
-        Rx[j] = vecs[a].first ? Tval(0) : Ri[vecs[a].second][j];
+        Rx[j] = vecs[a].lift ? Tval(0) : Ri[vecs[a].index][j];
       }
-      if (vecs[a].first) {
+      if (vecs[a].lift) {
         for (int j = 0; j < m; j++) {
           for (int i = 0; i < m; i++) {
-            Rx[j] += lifts[vecs[a].second][i] * Ri[i][j];
+            Rx[j] += lifts[vecs[a].index][i] * Ri[i][j];
           }
         }
       }
       for (int b = 0; b < m; b++) {
-        Tval val = vecs[b].first ? Tval(0) : Rx[vecs[b].second];
-        if (vecs[b].first) {
+        Tval val = vecs[b].lift ? Tval(0) : Rx[vecs[b].index];
+        if (vecs[b].lift) {
           for (int j = 0; j < m; j++) {
-            val += lifts[vecs[b].second][j] * Rx[j];
+            val += lifts[vecs[b].index][j] * Rx[j];
           }
         }
-        if (vecs[a].first) {
+        if (vecs[a].lift) {
           val /= p_V;
         }
-        if (vecs[b].first) {
+        if (vecs[b].lift) {
           val /= p_V;
         }
         gram(a, b) = val;
@@ -912,7 +931,7 @@ ElementaryOverlatticeClassesKernel(MyMatrix<T> const &R, Tint const &p) {
       throw TerminalException{1};
     }
 #endif
-    std::pair<int, std::vector<int>> key{k, sym};
+    IndexSymbolKey key{k, sym};
     auto iter = index.find(key);
     if (iter == index.end()) {
       index[key] = classes.size();
@@ -1233,10 +1252,15 @@ std::optional<T> BruteForceDensity(MyMatrix<T> const &S, MyMatrix<T> const &Tgra
 // For every S and p, the number of even overlattices of S of each index p^v
 // and local symbol at p: the enumeration does not depend on the genus.
 template <typename T, typename Tint> struct FullRankOverlatticeCache {
-  using SymbolCount = std::map<std::pair<int, std::vector<int>>, size_t>;
+  using SymbolCount = std::map<IndexSymbolKey, size_t>;
   std::map<Tint, std::unordered_map<MyMatrix<T>, SymbolCount>> counts;
   // the counts at one index p^h, by (p, h), then S
-  std::map<std::pair<Tint, int>,
+  struct PrimeIndex {
+    Tint p;
+    int h;
+    std::weak_ordering operator<=>(PrimeIndex const &) const = default;
+  };
+  std::map<PrimeIndex,
            std::unordered_map<MyMatrix<T>, std::map<std::vector<int>, size_t>>>
       counts_at_index;
 };
@@ -1359,8 +1383,13 @@ OverlatticeClassCountsAtIndexKernel(MyMatrix<T> const &R, Tint const &p, int h) 
     }
     return M;
   };
-  // the products x R y^t of the rows of M, divided by P^2
-  auto gram_of = [&](std::vector<std::vector<Tval>> const &M) {
+  // the products x R y^t of the rows of M, divided by P^2, and the rows of
+  // M R
+  struct GramAndMR {
+    MyMatrix<Tval> G;
+    std::vector<std::vector<Tval>> MR;
+  };
+  auto gram_of = [&](std::vector<std::vector<Tval>> const &M) -> GramAndMR {
     MyMatrix<Tval> G(m, m);
     std::vector<std::vector<Tval>> MR(m, std::vector<Tval>(m, Tval(0)));
     for (int i = 0; i < m; i++) {
@@ -1381,7 +1410,7 @@ OverlatticeClassCountsAtIndexKernel(MyMatrix<T> const &R, Tint const &p, int h) 
         G(i, j) = v / P2;
       }
     }
-    return std::make_pair(G, MR);
+    return {G, MR};
   };
   std::vector<std::vector<Tval>> frontier;
   {
@@ -1454,7 +1483,7 @@ OverlatticeClassCountsAtIndexKernel(MyMatrix<T> const &R, Tint const &p, int h) 
   int v_det = rational_prime_valuation(DeterminantMat(R), p);
   std::map<std::vector<int>, size_t> counts;
   for (auto const &key : frontier) {
-    MyMatrix<Tval> G = gram_of(unpack(key)).first;
+    MyMatrix<Tval> G = gram_of(unpack(key)).G;
     std::optional<std::vector<int>> opt =
         LocalSymbolKeyModular<Tval, Tint>(G, p, v_det - 2 * h);
     std::vector<int> sym =

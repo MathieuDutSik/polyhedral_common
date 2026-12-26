@@ -11,23 +11,20 @@
 #include "LocalGramOverOK.h"
 #include "LocalJordan.h"
 #include "LocalFactorNonDyadic.h"
-#include "ClassicalGroupOrders.h"
 #include "ScalarPolynomialModQ.h"
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
-#include "SiegelSpecialValues.h"
 #include "MAT_Matrix.h"
 #include "MAT_MatrixInt.h"
 #include "factorizations.h"
 #include "NumberTheoryModular.h"
-#include "PolynomialRealRoots.h"
 #include "MAT_MatrixModPrime.h"
 #include "MatrixUtilities.h"
 #include "COMB_Combinatorics.h"
+#include <algorithm>
 #include <functional>
 #include <optional>
 #include <cstdint>
-#include <numeric>
 #include <map>
 #include <set>
 #include <vector>
@@ -132,20 +129,22 @@ inline T StandardHermitianMassAbelian(AbelianField const &F, int m) {
 
 /*
   The finite primes of K ramified in E: over a rational prime q they all
-  ramify when e_q(E) = 2 e_q(K), and there are g_q(K) of them. Returned as
-  the pairs (q, number of primes of K over q ramified in E).
+  ramify when e_q(E) = 2 e_q(K), and there are g_q(K) of them.
  */
-inline std::vector<std::pair<int64_t, int64_t>>
+struct RamifiedPrimeCM {
+  int64_t q;     // the rational prime
+  int64_t n_ram; // the number of primes of K over q ramified in E
+};
+
+inline std::vector<RamifiedPrimeCM>
 RamifiedPrimesCM(AbelianField const &F) {
-  std::vector<std::pair<int64_t, int64_t>> res;
+  std::vector<RamifiedPrimeCM> res;
   int64_t x = F.n;
   for (int64_t q = 2; q <= x; q++) {
     if (x % q != 0) {
       continue;
     }
-    while (x % q == 0) {
-      x /= q;
-    }
+    RemovePrimePower(x, q);
     CMPrimeDecomposition dec = DecomposePrimeCM(F, q);
     if (dec.type == PrimeIdealType::Ramified) {
       res.push_back({q, dec.K.g});
@@ -164,8 +163,8 @@ template <typename T>
 inline T RankOneHermitianMassAbelian(AbelianField const &F) {
   T res = StandardHermitianMassAbelian<T>(F, 1);
   for (auto const &pr : RamifiedPrimesCM(F)) {
-    // pr.second primes of K, at most [K : Q]
-    res /= MyPow<T>(T(2), UniversalScalarConversion<int, int64_t>(pr.second));
+    // pr.n_ram primes of K, at most [K : Q]
+    res /= MyPow<T>(T(2), UniversalScalarConversion<int, int64_t>(pr.n_ram));
   }
   return res;
 }
@@ -239,8 +238,10 @@ inline int ValuationIndexOverlattice(MyMatrix<T> const &M,
   The bound given to JordanFromIdempotent on the number of lengths it
   computes, from v = v_q(det B) (plus v_q(disc f) when the different of a
   generator enters): a safety margin on the steps until Pi^k e_P B^{-1} is
-  integral, not a proven bound; reaching it is an error under
-  SANITY_CHECK_CYCLOTOMIC_HERMITIAN_MASS.
+  integral, not a proven bound, checked under
+  SANITY_CHECK_CYCLOTOMIC_HERMITIAN_MASS. The loop itself ends on its
+  condition: the denominators of B^{-1} are bounded and each step raises
+  the P-valuation by one.
  */
 inline int JordanLengthBound(int v) { return 4 * v + 8; }
 
@@ -255,7 +256,7 @@ JordanFromIdempotent(MyMatrix<T> const &B, MyMatrix<T> const &E,
                      MyMatrix<T> const &Pi, int f_res, int e_ram,
                      int delta, PrimeIdealType type, int f_K,
                      typename underlying_z_ring<T>::ring_type const &q,
-                     int bound) {
+                     [[maybe_unused]] int bound) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   T_small_prime q_u = UniversalScalarConversion<T_small_prime, Tint>(q);
   ModMatrix Emod = ModMatrixOfMatrix(E, q_u);
@@ -271,14 +272,13 @@ JordanFromIdempotent(MyMatrix<T> const &B, MyMatrix<T> const &E,
     if (len.back() == 0) {
       break;
     }
-    if (len.size() > UniversalScalarConversion<size_t, int>(bound)) {
 #ifdef SANITY_CHECK_CYCLOTOMIC_HERMITIAN_MASS
+    if (len.size() > UniversalScalarConversion<size_t, int>(bound)) {
       std::cerr << "CYCLO: the lengths of the Jordan data do not vanish "
                    "within the bound " << bound << "\n";
       throw TerminalException{1};
-#endif
-      break;
     }
+#endif
     Mk *= Pi;
   }
   std::vector<int> c;
@@ -318,16 +318,9 @@ HermitianJordanAtPrime(MyMatrix<T> const &B, MyMatrix<T> const &S,
   // modulo the rest, the factors of Phi modulo q
   T_small_prime q_u = UniversalScalarConversion<T_small_prime, Tint>(q);
   int64_t ql = ResToSigned(q_u);
-  int64_t qa = 1;
   int64_t dp = d;
-  while (dp % ql == 0) {
-    dp /= ql;
-    qa *= ql;
-  }
-  int a = 0;
-  for (int64_t x = qa; x > 1; x /= ql) {
-    a++;
-  }
+  int a = RemovePrimePower(dp, ql);
+  int64_t qa = CheckedPow<int64_t>(ql, a);
   int64_t e_ram = (qa == 1) ? 1 : qa / ql * (ql - 1);
   int64_t delta = (qa == 1) ? 0 : a * e_ram - qa / ql;
   int f = MultiplicativeOrder(ql, dp);
@@ -657,7 +650,7 @@ inline std::vector<GDSymbolEntry<T>>
 GDKirschmerSymbol(FieldGram<T> const &H, GenericDyadic<T> const &C) {
   std::vector<LocalJordanComponent<T>> comps =
       LocalJordanSplitVal<T>(H, C.K, C.val, true, JordanForm::Hermitian,
-                             nullptr);
+                             std::nullopt);
   std::vector<int> scales, nvals, ranks;
   std::vector<ElemE<T>> dets;
   for (auto const &comp : comps) {
@@ -850,7 +843,7 @@ inline T HermitianRamifiedOddFactor(FieldGram<T> const &H,
   std::vector<LocalJordanBlock> blocks;
   for (auto const &comp :
        LocalJordanSplitVal<T>(H, K, val, false, JordanForm::Hermitian,
-                              nullptr)) {
+                              std::nullopt)) {
     int det = 0;
     if (comp.s % 2 == 0) {
       ElemE<T> u = LocalComponentDet(comp, K);

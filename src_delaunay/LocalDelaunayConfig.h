@@ -733,17 +733,16 @@ struct LogDetTerm {
 };
 
 inline std::optional<double>
-BarrierPackCov(std::vector<LogDetTerm> const &ListTerm,
-               MyMatrix<double> const &Lin, MyVector<double> const &y, double s,
-               MyVector<double> *grad, MyMatrix<double> *hess) {
+BarrierPackCovKernel(std::vector<LogDetTerm> const &ListTerm,
+                     MyMatrix<double> const &Lin, MyVector<double> const &y,
+                     double s, bool const &with_derivatives,
+                     MyVector<double> &grad, MyMatrix<double> &hess) {
   int dimy = y.size();
   double val = -s * y(dimy - 1);
-  if (grad) {
-    *grad = ZeroVector<double>(dimy);
-    (*grad)(dimy - 1) = -s;
-  }
-  if (hess) {
-    *hess = ZeroMatrix<double>(dimy, dimy);
+  if (with_derivatives) {
+    grad = ZeroVector<double>(dimy);
+    grad(dimy - 1) = -s;
+    hess = ZeroMatrix<double>(dimy, dimy);
   }
   for (auto &term : ListTerm) {
     MyMatrix<double> M = term.M0;
@@ -764,23 +763,19 @@ BarrierPackCov(std::vector<LogDetTerm> const &ListTerm,
       logdet += 2 * std::log(L(i, i));
     }
     val -= logdet;
-    if (grad || hess) {
+    if (with_derivatives) {
       MyMatrix<double> Minv = llt.solve(IdentityMat<double>(M.rows()));
       std::vector<MyMatrix<double>> ListP(nvar);
       for (int u = 0; u < nvar; u++) {
         ListP[u] = Minv * term.ListM[u];
-        if (grad) {
-          (*grad)(u) -= ListP[u].trace();
-        }
+        grad(u) -= ListP[u].trace();
       }
-      if (hess) {
-        for (int u = 0; u < nvar; u++) {
-          for (int v = u; v < nvar; v++) {
-            double h = (ListP[u] * ListP[v]).trace();
-            (*hess)(u, v) += h;
-            if (u != v) {
-              (*hess)(v, u) += h;
-            }
+      for (int u = 0; u < nvar; u++) {
+        for (int v = u; v < nvar; v++) {
+          double h = (ListP[u] * ListP[v]).trace();
+          hess(u, v) += h;
+          if (u != v) {
+            hess(v, u) += h;
           }
         }
       }
@@ -795,20 +790,34 @@ BarrierPackCov(std::vector<LogDetTerm> const &ListTerm,
       return {};
     }
     val -= std::log(l);
-    if (grad || hess) {
+    if (with_derivatives) {
       for (int u = 0; u < dimy; u++) {
-        if (grad) {
-          (*grad)(u) -= Lin(i, u) / l;
-        }
-        if (hess) {
-          for (int v = 0; v < dimy; v++) {
-            (*hess)(u, v) += Lin(i, u) * Lin(i, v) / (l * l);
-          }
+        grad(u) -= Lin(i, u) / l;
+        for (int v = 0; v < dimy; v++) {
+          hess(u, v) += Lin(i, u) * Lin(i, v) / (l * l);
         }
       }
     }
   }
   return val;
+}
+
+// The value of the barrier, its gradient and its Hessian.
+inline std::optional<double>
+BarrierPackCov(std::vector<LogDetTerm> const &ListTerm,
+               MyMatrix<double> const &Lin, MyVector<double> const &y, double s,
+               MyVector<double> &grad, MyMatrix<double> &hess) {
+  return BarrierPackCovKernel(ListTerm, Lin, y, s, true, grad, hess);
+}
+
+// The value of the barrier only.
+inline std::optional<double>
+BarrierPackCov(std::vector<LogDetTerm> const &ListTerm,
+               MyMatrix<double> const &Lin, MyVector<double> const &y,
+               double s) {
+  MyVector<double> grad;
+  MyMatrix<double> hess;
+  return BarrierPackCovKernel(ListTerm, Lin, y, s, false, grad, hess);
 }
 
 /*
@@ -874,7 +883,7 @@ SolvePackCovData(covering_maxdet::CoveringData<double> const &cd,
     min_norm = std::min(min_norm, l);
   }
   y(dim) = min_norm / 2;
-  if (!BarrierPackCov(ListTerm, Lin, y, 1.0, nullptr, nullptr)) {
+  if (!BarrierPackCov(ListTerm, Lin, y, 1.0)) {
     // The start is not strictly feasible.
     return {false, 0, 0, y};
   }
@@ -890,7 +899,7 @@ SolvePackCovData(covering_maxdet::CoveringData<double> const &cd,
     for (int newton = 0; newton < 200; newton++) {
       MyVector<double> g;
       MyMatrix<double> H;
-      std::optional<double> val = BarrierPackCov(ListTerm, Lin, y, s, &g, &H);
+      std::optional<double> val = BarrierPackCov(ListTerm, Lin, y, s, g, H);
       MyVector<double> dy = -H.ldlt().solve(g);
       double decrement = -g.dot(dy);
       delta = std::sqrt(std::max(decrement, 0.0));
@@ -902,7 +911,7 @@ SolvePackCovData(covering_maxdet::CoveringData<double> const &cd,
       for (int bt = 0; bt < 80; bt++) {
         MyVector<double> ynew = y + step * dy;
         std::optional<double> vnew =
-            BarrierPackCov(ListTerm, Lin, ynew, s, nullptr, nullptr);
+            BarrierPackCov(ListTerm, Lin, ynew, s);
         if (vnew && *vnew <= *val - 0.01 * step * decrement) {
           y = ynew;
           moved = true;
@@ -1504,7 +1513,8 @@ StarSearch(SimplexData<T> const &sd,
     prepare(c);
   }
   StarSearchResult res{0, 0, 0, true, 0, 0};
-  std::vector<StarCandidate<T> const *> chosen(n + 1, nullptr);
+  using TrefCand = std::reference_wrapper<StarCandidate<T> const>;
+  std::vector<std::optional<TrefCand>> chosen(n + 1);
   // The bound of the configuration of the current node.
   double node_bound = 0;
   // The overlap test of NeighborsOverlap, on the floating point betas.
@@ -1529,7 +1539,7 @@ StarSearch(SimplexData<T> const &sd,
       }
     }
     for (int a = 0; a <= n; a++) {
-      if (chosen[a] != nullptr && overlap(*chosen[a], c)) {
+      if (chosen[a] && overlap(chosen[a]->get(), c)) {
         return false;
       }
     }
@@ -1539,11 +1549,11 @@ StarSearch(SimplexData<T> const &sd,
     std::vector<MyMatrix<T>> ListVert{sd.Vert};
     std::vector<MyVector<T>> ListIneq;
     std::vector<MyMatrix<T>> ListDir;
-    std::vector<StarCandidate<T> const *> ListC;
+    std::vector<TrefCand> ListC;
     for (int a = 0; a <= n; a++) {
-      if (chosen[a] != nullptr) {
-        ListC.push_back(chosen[a]);
-        ListVert.push_back(chosen[a]->Vert);
+      if (chosen[a]) {
+        ListC.push_back(*chosen[a]);
+        ListVert.push_back(chosen[a]->get().Vert);
       }
     }
     auto add = [&](MyMatrix<T> const &Vert, MyVector<T> const &w) -> void {
@@ -1553,11 +1563,13 @@ StarSearch(SimplexData<T> const &sd,
         ListDir.push_back(*opt);
       }
     };
-    for (auto *c : ListC) {
-      add(sd.Vert, c->w);
-      for (auto *d : ListC) {
-        if (c != d && !(c->w == d->w)) {
-          add(c->Vert, d->w);
+    for (size_t i_c = 0; i_c < ListC.size(); i_c++) {
+      StarCandidate<T> const &c = ListC[i_c];
+      add(sd.Vert, c.w);
+      for (size_t i_d = 0; i_d < ListC.size(); i_d++) {
+        StarCandidate<T> const &d = ListC[i_d];
+        if (i_c != i_d && !(c.w == d.w)) {
+          add(c.Vert, d.w);
         }
       }
     }
@@ -1605,7 +1617,7 @@ StarSearch(SimplexData<T> const &sd,
         for (int a = 0; a <= n; a++) {
           os_out << " [k=" << a << " w=";
           for (int i = 0; i < n; i++) {
-            os_out << (i > 0 ? "," : "") << chosen[a]->w(i);
+            os_out << (i > 0 ? "," : "") << chosen[a]->get().w(i);
           }
           os_out << "]";
         }
@@ -1615,15 +1627,15 @@ StarSearch(SimplexData<T> const &sd,
     }
     // The unassigned facet with the fewest compatible candidates.
     int best_k = -1;
-    std::vector<StarCandidate<T> const *> best_list;
+    std::vector<TrefCand> best_list;
     for (int k = 0; k <= n; k++) {
-      if (chosen[k] != nullptr) {
+      if (chosen[k]) {
         continue;
       }
-      std::vector<StarCandidate<T> const *> list;
+      std::vector<TrefCand> list;
       for (auto &c : ListCandFacet[k]) {
         if (compatible(c, slot)) {
-          list.push_back(&c);
+          list.push_back(std::cref(c));
         }
       }
       if (list.empty()) {
@@ -1634,18 +1646,18 @@ StarSearch(SimplexData<T> const &sd,
         best_list = list;
       }
     }
-    for (auto *c : best_list) {
-      chosen[best_k] = c;
+    for (StarCandidate<T> const &c : best_list) {
+      chosen[best_k] = std::cref(c);
       double bnd = bound_config();
       if (bnd >= threshold) {
         node_bound = bnd;
         std::vector<int> slot2 = slot;
-        for (auto &pr : c->edges) {
+        for (auto &pr : c.edges) {
           slot2[pr.first] = pr.second;
         }
         f_rec(slot2, depth + 1);
       }
-      chosen[best_k] = nullptr;
+      chosen[best_k] = std::nullopt;
       if (!res.complete) {
         return;
       }
@@ -1656,7 +1668,7 @@ StarSearch(SimplexData<T> const &sd,
     if (!compatible(c, slot0)) {
       continue;
     }
-    chosen[root_facet] = &c;
+    chosen[root_facet] = std::cref(c);
     double bnd = bound_config();
     if (bnd >= threshold) {
       std::vector<int> slot2 = slot0;
@@ -1665,7 +1677,7 @@ StarSearch(SimplexData<T> const &sd,
       }
       f_rec(slot2, 1);
     }
-    chosen[root_facet] = nullptr;
+    chosen[root_facet] = std::nullopt;
     if (!res.complete) {
       break;
     }

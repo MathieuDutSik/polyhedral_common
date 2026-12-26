@@ -128,7 +128,7 @@ erdahl_move_along(ErdahlFunctionSpace<T> const &W,
     return {};
   }
   ErdahlLatticeSet<Tint> can = erdahl_canonical_lattice_set(zs);
-  MyMatrix<T> F = erdahl_canonical_function<T, Tint>(W, can, nullptr, os);
+  MyMatrix<T> F = erdahl_canonical_function<T, Tint>(W, can, std::nullopt, os);
   return DelaunayPolyhedron<T, Tint>{can.EXT, can.L, F};
 }
 
@@ -358,7 +358,7 @@ erdahl_initial_polytope(ErdahlFunctionSpace<T> const &W, std::ostream &os) {
       throw TerminalException{1};
     }
     MyMatrix<T> F = erdahl_canonical_function<T, Tint>(
-        W, erdahl_lattice_set(D), nullptr, os);
+        W, erdahl_lattice_set(D), std::nullopt, os);
     return DelaunayPolyhedron<T, Tint>{D.EXT, D.L, F};
   };
   if (!W.center) {

@@ -6,6 +6,7 @@
 #include "MatrixCommutant.h"
 #include "GroupLattice.h"
 #include "MaximalOrders.h"
+#include "NumberTheoryModular.h"
 #include <optional>
 #include <vector>
 // clang-format on
@@ -176,9 +177,7 @@ GroupLattice<T> UpToMaximalLattice(GroupLattice<T> const &L,
   LL = GroupLatticeOfRows(LL, Gen);
   T scale = MyPow<T>(UniversalScalarConversion<T, Tint>(p), 2 * order.a);
   Tint den_i = UniversalScalarConversion<Tint, T>(MatrixDenominator(LL.gram));
-  while (ResInt(den_i, p) == 0) {
-    den_i /= p;
-  }
+  RemovePrimePower(den_i, p);
   scale *= UniversalScalarConversion<T, Tint>(den_i);
   LL.gram *= scale;
   T_small_prime p_s = UniversalScalarConversion<T_small_prime, Tint>(p);

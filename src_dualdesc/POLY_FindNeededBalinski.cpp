@@ -93,15 +93,15 @@ int main(int argc, char *argv[]) {
       std::string eFileNB = ePrefix + ".nb";
       std::string eFileFB = ePrefix + ".fb";
       std::string eFileFF = ePrefix + ".ff";
-      FileNumber *fn = new FileNumber(eFileNB, false);
-      size_t n_orbit = fn->getval();
-      FileBool *fb = new FileBool(eFileFB, n_orbit);
-      FileFace *ff = new FileFace(eFileFF, delta, n_orbit);
+      FileNumber fn(eFileNB, false);
+      size_t n_orbit = fn.getval();
+      FileBool fb(eFileFB, n_orbit);
+      FileFace ff(eFileFF, delta, n_orbit);
 
       for (size_t i_orbit = 0; i_orbit < n_orbit; i_orbit++) {
-        bool status = fb->getbit(i_orbit);
+        bool status = fb.getbit(i_orbit);
         if (!status) {
-          Face f = ff->getface(i_orbit);
+          Face f = ff.getface(i_orbit);
           Face f_red(n_act);
           for (Tidx i = 0; i < n_act; i++)
             f_red[i] = f[i];
@@ -122,9 +122,6 @@ int main(int argc, char *argv[]) {
           }
         }
       }
-      delete fn;
-      delete fb;
-      delete ff;
     };
     //
     // Now reading process by process and remapping via hash.

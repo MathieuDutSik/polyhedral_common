@@ -2,13 +2,11 @@
 // clang-format off
 #include "NumberTheory.h"
 #include "GenusSpinor.h"
-#include "PrimeSets.h"
 #include "Arithmetic_dispatch_types.h"
 #include "GenusSymbol_parsing.h"
 #include <fstream>
 #include <sstream>
 #include <string>
-#include <vector>
 // clang-format on
 
 /*
@@ -68,7 +66,7 @@ void PrintReport(GenusSymbol<Tint> const &s, MyMatrix<T> const &G) {
   std::cout << "improper spinor genera " << *data.n_improper() << "\n";
   std::cout << "components of the l-neighbour graph, odd l prime to det:";
   int n_shown = 0;
-  for (Tint l(3); n_shown < 12; l = NextPrime(l)) {
+  for (Tint l(3); n_shown < 12; l = NextPrimeAfter(l)) {
     if (ResInt(d, l) == 0) {
       continue;
     }

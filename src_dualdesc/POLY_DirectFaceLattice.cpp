@@ -48,14 +48,17 @@ int main(int argc, char *argv[]) {
     int LevSearch = 0;
     std::string OutFormat = "GAP";
     std::string OutFile = "stderr";
-    std::ostream *os_ptr = nullptr;
-    ArithmeticDispatch dispatch;
-    auto f_arith = [&]<typename T>() -> void {
-      MainFunctionFaceLattice<T, Tgroup>(FACfile, GRPfile, LevSearch,
-                                         OutFormat, *os_ptr);
+    // The dispatch writing its output to os.
+    auto make_dispatch = [&](std::ostream &os) -> ArithmeticDispatch {
+      ArithmeticDispatch dispatch;
+      auto f_arith = [&]<typename T>() -> void {
+        MainFunctionFaceLattice<T, Tgroup>(FACfile, GRPfile, LevSearch,
+                                           OutFormat, os);
+      };
+      add_rational_arithmetics(dispatch, f_arith);
+      add_algebraic_field_arithmetics(dispatch, f_arith);
+      return dispatch;
     };
-    add_rational_arithmetics(dispatch, f_arith);
-    add_algebraic_field_arithmetics(dispatch, f_arith);
     if (argc != 5 && argc != 7) {
       std::cerr << "Number of argument is = " << argc << "\n";
       std::cerr << "This program is used as\n";
@@ -67,7 +70,7 @@ int main(int argc, char *argv[]) {
       std::cerr << "\n";
       std::cerr << "     ------- arith -------\n";
       std::cerr << "\n";
-      dispatch.print_descriptions(std::cerr);
+      make_dispatch(std::cerr).print_descriptions(std::cerr);
       return -1;
     }
     std::string arith = argv[1];
@@ -80,8 +83,7 @@ int main(int argc, char *argv[]) {
       OutFile = argv[6];
     }
     auto f = [&](std::ostream &os_out) -> void {
-      os_ptr = &os_out;
-      dispatch.run(arith);
+      make_dispatch(os_out).run(arith);
     };
     FILE_PrintStderrStdoutFile(OutFile, f);
     //

@@ -318,9 +318,9 @@ struct ProjectiveLineCoder {
       while (i < n) {
         size_t c = work % p_chunk;
         work /= p_chunk;
-        uint8_t const *d = digits.data() + c * k_chunk;
+        size_t d = c * k_chunk;
         for (int t = 0; t < k_chunk && i < n; t++) {
-          v[i++] = d[t];
+          v[i++] = digits[d + t];
         }
       }
       return;
@@ -341,9 +341,8 @@ struct ProjectiveLineCoder {
     size_t index = block_start[ipos];
     size_t mult = 1;
     if (small) {
-      uint8_t const *mul_s = mul.data() + scal;
       for (int i = ipos + 1; i < n; i++) {
-        index += mult * mul_s[w[i] * p];
+        index += mult * mul[scal + w[i] * p];
         mult *= p;
       }
       return index;
@@ -369,9 +368,9 @@ struct ProjectiveLineCoder {
       for (int i = 0; i < n; i++) {
         T_coord v_i = v[i];
         if (v_i != 0) {
-          T_coord const *row = g.data() + i * n;
+          size_t row = i * n;
           for (int j = 0; j < n; j++) {
-            w[j] += v_i * row[j];
+            w[j] += v_i * g[row + j];
           }
         }
       }
@@ -534,10 +533,10 @@ inline void ApplyActionOnHomCodes(FqTables const &tb, int m,
     if (alpha[i] == 0) {
       continue;
     }
-    int const *row = cc.data() + i * m;
-    int const *mul_a = tb.mul.data() + alpha[i] * tb.q;
+    size_t row = i * m;
+    uint64_t mul_a = alpha[i] * tb.q;
     for (int j = 0; j < m; j++) {
-      beta[j] = tb.add[beta[j] * tb.q + mul_a[row[j]]];
+      beta[j] = tb.add[beta[j] * tb.q + tb.mul[mul_a + cc[row + j]]];
     }
   }
 }

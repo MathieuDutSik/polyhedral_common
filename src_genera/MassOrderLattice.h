@@ -14,10 +14,6 @@
 #include <vector>
 // clang-format on
 
-#ifdef SANITY_CHECK
-# define SANITY_CHECK_ORDER_LATTICE_MASS
-#endif
-
 /*
   The mass of the genus of a lattice over an order with involution
   (OrderLattice.h), one entry point for the three kinds of lattices; each is
@@ -37,8 +33,8 @@
   The formulas are tried in this order: the abelian one when the field is
   given as abelian (exact for a Hermitian lattice), the general one, and
   over Z the Conway-Sloane one; the first that gives a mass is used. Under
-  SANITY_CHECK_ORDER_LATTICE_MASS every formula that applies is computed
-  and they must agree. The abelian and the general formulas differ in
+  SANITY_CHECK_ORDER_LATTICE_MASS_EXTENSIVE every formula that applies is
+  computed and they must agree. The abelian and the general formulas differ in
   their special values and share the local factors; over Z the
   Conway-Sloane formula is independent of both, and it detects the dyadic
   factor of odd rank that was wrong in both quadratic paths (I_5 over Z,
@@ -59,7 +55,7 @@ OrderLatticeMass<T>
 MassOfOrderLattice(OrderLattice<T, Tint> const &L,
                    std::optional<AbelianField> const &abelian,
                    QuadLValueMethod method, std::ostream &os) {
-  NumberFieldOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   int d = ord.deg;
   MyMatrix<T> G = UniversalMatrixConversion<T, Tint>(L.G);
   std::vector<MyMatrix<T>> Omega;
@@ -68,12 +64,15 @@ MassOfOrderLattice(OrderLattice<T, Tint> const &L,
   }
   bool quadratic = ord.conj == IdentityMat<Tint>(d);
   // the formulas that apply, in the order of use
-  std::vector<std::pair<std::string, std::function<std::optional<T>()>>>
-      formulas;
+  struct MassFormula {
+    std::string origin;
+    std::function<std::optional<T>()> f;
+  };
+  std::vector<MassFormula> formulas;
   if (abelian) {
     if (quadratic) {
       formulas.push_back({"abelian field", [&]() -> std::optional<T> {
-        return QuadraticMassAbelianLattice(G, Omega, *abelian, method);
+        return QuadraticMassAbelianLattice(G, Omega, *abelian, method, os);
       }});
     } else {
       formulas.push_back({"exact, abelian field", [&]() -> std::optional<T> {
@@ -99,28 +98,29 @@ MassOfOrderLattice(OrderLattice<T, Tint> const &L,
   }
   OrderLatticeMass<T> res;
   for (auto const &[origin, f] : formulas) {
-#ifndef SANITY_CHECK_ORDER_LATTICE_MASS
-    if (res.mass) {
-      break;
-    }
-#endif
     std::optional<T> mass = f();
-    if (!mass) {
-      continue;
-    }
-    if (!res.mass) {
+    if (mass) {
       res.mass = mass;
       res.origin = origin;
+      break;
+    }
+  }
+#ifdef SANITY_CHECK_ORDER_LATTICE_MASS_EXTENSIVE
+  std::cerr << "ORDMASS: SANITY_CHECK_ORDER_LATTICE_MASS_EXTENSIVE, comparing "
+               "the mass formulas\n";
+  for (auto const &[origin, f] : formulas) {
+    if (origin == res.origin) {
       continue;
     }
-#ifdef SANITY_CHECK_ORDER_LATTICE_MASS
-    if (*mass != *res.mass) {
+    std::optional<T> mass = f();
+    if (mass && *mass != *res.mass) {
       std::cerr << "ORDMASS: the mass " << *res.mass << " (" << res.origin
                 << ") differs from " << *mass << " (" << origin << ")\n";
       throw TerminalException{1};
     }
-#endif
   }
+  std::cerr << "ORDMASS: SANITY_CHECK_ORDER_LATTICE_MASS_EXTENSIVE, done\n";
+#endif
   return res;
 }
 

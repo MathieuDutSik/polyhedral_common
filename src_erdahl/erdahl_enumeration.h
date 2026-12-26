@@ -5,6 +5,7 @@
 // clang-format off
 #include "erdahl_flip.h"
 #include "erdahl_group.h"
+#include <optional>
 #include <set>
 #include <unordered_map>
 #include <utility>
@@ -138,7 +139,7 @@ erdahl_initial_sub_polyhedron(ErdahlFunctionSpace<T> const &W,
       throw TerminalException{1};
     }
     Dinit.F = erdahl_canonical_function<T, Tint>(
-        W, erdahl_lattice_set(Dinit), nullptr, os);
+        W, erdahl_lattice_set(Dinit), std::nullopt, os);
     return Dinit;
   };
   for (int bound = 1; bound < 10; bound++) {
@@ -189,9 +190,10 @@ erdahl_sub_delaunay_polytope(ErdahlFunctionSpace<T> const &W,
   std::vector<DelaunayPolyhedron<T, Tint>> l_sub;
   // The pool and the vertices of D, shared by the canonical functions of
   // all its sub-polyhedra.
-  ErdahlCanonicalHint<Tint> hint = erdahl_canonical_hint(erdahl_lattice_set(D));
+  std::optional<ErdahlCanonicalHint<Tint>> hint =
+      erdahl_canonical_hint(erdahl_lattice_set(D));
   for (auto &eFace : sub.l_face) {
-    l_sub.push_back(erdahl_sub_polyhedron_of_face(W, D, eFace, &hint, os));
+    l_sub.push_back(erdahl_sub_polyhedron_of_face(W, D, eFace, hint, os));
   }
   return l_sub;
 }

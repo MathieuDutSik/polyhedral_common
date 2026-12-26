@@ -7,10 +7,12 @@
 #include "HermitianGenusSeed_parsing.h"
 #include "Basic_random.h"
 #include <algorithm>
+#include <compare>
 #include <limits>
 #include <optional>
 #include <random>
 #include <cstdlib>
+#include <functional>
 #include <map>
 #include <set>
 #include <sstream>
@@ -102,12 +104,13 @@ constexpr int HERM_SEED_MAX_SPACE_BOUND = 1000000;
 
 // The primes of O_E above each ell, kept so that their indices stay fixed.
 template <typename T, typename Tint> struct HermPrimeCache {
-  NumberFieldOrder<T, Tint> const *ord;
+  std::reference_wrapper<NumberFieldOrder<T, Tint> const> ord;
   std::map<Tint, std::vector<PrimeIdeal<Tint>>> primes;
+  explicit HermPrimeCache(NumberFieldOrder<T, Tint> const &_ord) : ord(_ord) {}
   std::vector<PrimeIdeal<Tint>> const &at(Tint const &ell) {
     auto iter = primes.find(ell);
     if (iter == primes.end()) {
-      iter = primes.emplace(ell, PrimeIdealsAbove(*ord, ell)).first;
+      iter = primes.emplace(ell, PrimeIdealsAbove(ord.get(), ell)).first;
     }
     return iter->second;
   }
@@ -117,12 +120,7 @@ template <typename T, typename Tint> struct HermPrimeCache {
 template <typename Tint> struct HermK0Ref {
   Tint ell;
   size_t i_P;
-  bool operator<(HermK0Ref const &o) const {
-    return std::make_pair(ell, i_P) < std::make_pair(o.ell, o.i_P);
-  }
-  bool operator==(HermK0Ref const &o) const {
-    return ell == o.ell && i_P == o.i_P;
-  }
+  std::weak_ordering operator<=>(HermK0Ref const &) const = default;
 };
 
 // The representative i_P of the prime of K_0 under the prime j of E.
@@ -142,7 +140,7 @@ template <typename T, typename Tint>
 std::optional<HermK0Ref<Tint>>
 HermResolvePrime(HermPrimeCache<T, Tint> &cache, Tint const &ell,
                  std::vector<T> const &elt, std::string &error) {
-  NumberFieldOrder<T, Tint> const &ord = *cache.ord;
+  NumberFieldOrder<T, Tint> const &ord = cache.ord;
   std::ostringstream os_ell;
   os_ell << ell;
   if (ell < 2 || !IsPrime(ell)) {
@@ -290,7 +288,7 @@ inline int HermLocalSymbolVolume(LocalSymbol const &a) {
 template <typename T, typename Tint>
 bool HermIsNormIntegral(OrderLattice<T, Tint> const &L) {
   int n = L.n();
-  MyMatrix<T> C = UniversalMatrixConversion<T, Tint>(L.ord->conj).transpose();
+  MyMatrix<T> C = UniversalMatrixConversion<T, Tint>(L.ord.get().conj).transpose();
   for (int k = 0; k < n; k++) {
     MyVector<Tint> ek = ZeroVector<Tint>(n);
     ek(k) = 1;
@@ -319,7 +317,7 @@ bool HermIsNormIntegral(OrderLattice<T, Tint> const &L) {
  */
 template <typename T, typename Tint>
 bool OrderSeedIsIntegral(OrderLattice<T, Tint> const &L) {
-  if (L.ord->conj != IdentityMat<Tint>(L.ord->deg)) {
+  if (L.ord.get().conj != IdentityMat<Tint>(L.ord.get().deg)) {
     return HermIsNormIntegral(L);
   }
   int n = L.n();
@@ -343,7 +341,7 @@ template <typename T, typename Tint>
 MyMatrix<T> HermAddIdealTimes(OrderLattice<T, Tint> const &L,
                               MyMatrix<T> const &I, MyVector<Tint> const &x) {
   int n = L.n();
-  int d = L.ord->deg;
+  int d = L.ord.get().deg;
   MyMatrix<T> Gens(n + I.rows(), n);
   Gens.topRows(n) = IdentityMat<T>(n);
   MyVector<T> x_T = UniversalVectorConversion<T, Tint>(x);
@@ -420,19 +418,21 @@ MyMatrix<T> HermHyperplaneSublattice(OrderLattice<T, Tint> const &L,
   above ell.
  */
 template <typename T, typename Tint> struct HermScaledResidue {
-  OrderLattice<T, Tint> const *L;
-  std::vector<PrimeIdeal<Tint>> const *l_prime;
+  std::reference_wrapper<OrderLattice<T, Tint> const> L;
+  std::reference_wrapper<std::vector<PrimeIdeal<Tint>> const> l_prime;
   size_t i_P;
   // y -> y pi^{-1} (s > 0) or y pi (s <= 0), n_mul = |s| times
   MyMatrix<T> Mul;
   int n_mul;
   uint64_t operator()(MyVector<Tint> const &x, MyVector<Tint> const &y) const {
-    MyVector<T> u = L->form(x, y);
+    OrderLattice<T, Tint> const &lat = L;
+    std::vector<PrimeIdeal<Tint>> const &primes = l_prime;
+    MyVector<T> u = lat.form(x, y);
     for (int t = 0; t < n_mul; t++) {
       u = Mul * u;
     }
-    return FqEncode((*l_prime)[i_P].F,
-                    HermResidueAtP(*L->ord, *l_prime, i_P, u));
+    return FqEncode(primes[i_P].F,
+                    HermResidueAtP(lat.ord.get(), primes, i_P, u));
   }
 };
 
@@ -441,18 +441,14 @@ HermScaledResidue<T, Tint>
 MakeHermScaledResidue(OrderLattice<T, Tint> const &L,
                       std::vector<PrimeIdeal<Tint>> const &l_prime,
                       size_t i_P, int scale) {
-  NumberFieldOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   MyVector<Tint> pi = PrimeIdealUniformizer<T, Tint>(l_prime, i_P);
   MyMatrix<T> M_pi = UniversalMatrixConversion<T, Tint>(ord.mult_matrix(pi));
   // y -> y pi (product(pi, y) = mult_matrix(pi)^T y), and its inverse
   MyMatrix<T> M_pi_t = M_pi.transpose();
-  HermScaledResidue<T, Tint> res;
-  res.L = &L;
-  res.l_prime = &l_prime;
-  res.i_P = i_P;
-  res.Mul = (scale <= 0) ? M_pi_t : MyMatrix<T>(Inverse(M_pi_t));
-  res.n_mul = (scale <= 0) ? -scale : scale;
-  return res;
+  return {L, l_prime, i_P,
+          (scale <= 0) ? M_pi_t : MyMatrix<T>(Inverse(M_pi_t)),
+          (scale <= 0) ? -scale : scale};
 }
 
 /*
@@ -1161,12 +1157,17 @@ OrderSeedFromSpace(NumberFieldOrder<T, Tint> const &ord,
         // except at a dyadic prime of a quadratic lattice, where the walk
         // by neighbors goes on from the lattices nearest to the volume of
         // the target first (the distance is the difference of volumes)
-        std::map<std::pair<int, size_t>, MyMatrix<T>> queue;
+        struct QueueKey {
+          int dist;
+          size_t arrival;
+          auto operator<=>(QueueKey const &) const = default;
+        };
+        std::map<QueueKey, MyMatrix<T>> queue;
         size_t n_arrived = 0;
         auto push = [&](LocalSymbol const &sym, MyMatrix<T> const &B) {
           int dist =
               quad_dyadic ? std::abs(HermLocalSymbolVolume(sym) - vol_tgt) : 0;
-          queue.emplace(std::make_pair(dist, n_arrived++), B);
+          queue.emplace(QueueKey{dist, n_arrived++}, B);
         };
         push(sym0, seed.basis);
         std::set<std::string> seen{LocalSymbolString(sym0)};
@@ -1423,8 +1424,7 @@ HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
                    std::string const &str, std::string &error,
                    std::ostream &os) {
   int d = ord.deg;
-  HermPrimeCache<T, Tint> cache;
-  cache.ord = &ord;
+  HermPrimeCache<T, Tint> cache(ord);
   // the symbol, by prime of K_0
   std::optional<HermSymbolTarget<Tint>> opt_sym =
       HermSymbolTargetOf(cache, str, error);
@@ -1542,7 +1542,7 @@ template <typename T, typename Tint>
 bool HermSameLocalSymbolsAbove(OrderLattice<T, Tint> const &L,
                                OrderLattice<T, Tint> const &L2,
                                std::vector<PrimeIdeal<Tint>> const &l_prime) {
-  NumberFieldOrder<T, Tint> const &ord = *L.ord;
+  NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   for (size_t jp = 0; jp < l_prime.size(); jp++) {
     if (HermK0Representative(l_prime, jp) != jp) {
       continue;

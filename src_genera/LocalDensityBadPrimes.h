@@ -10,6 +10,7 @@
 #include "SymmetricOrbitCounting.h"
 #include "hash_functions.h"
 #include <algorithm>
+#include <compare>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -87,19 +88,31 @@ struct ResidueClasses {
   }
 };
 
+// The class of a residue modulo p^k: its valuation v and the key of its
+// unit part.
+struct ResidueClassId {
+  int val;
+  T_character unit_key;
+  bool operator==(ResidueClassId const &) const = default;
+};
+
+struct ResidueClassIdHash {
+  size_t operator()(ResidueClassId const &x) const {
+    size_t seed = 0;
+    hash_utils::hash_combine(seed, std::hash<int>()(x.val));
+    hash_utils::hash_combine(seed, std::hash<T_character>()(x.unit_key));
+    return seed;
+  }
+};
+
 // The class key of a residue c modulo p^k: (v, unit key), v = k for c = 0.
-inline std::pair<int, T_character> ResidueClassKey(T_residue c,
-                                                    T_small_prime p, int k,
-                                                    T_residue modulus) {
+inline ResidueClassId ResidueClassKey(T_residue c, T_small_prime p, int k,
+                                      T_residue modulus) {
   c %= modulus;
   if (c == 0) {
     return {k, 0};
   }
-  int v = 0;
-  while (c % p == 0) {
-    c /= p;
-    v++;
-  }
+  int v = RemovePrimePower(c, p);
   if (p != 2) {
     return {v, ResKronecker(c, p)};
   }
@@ -113,7 +126,7 @@ inline ResidueClasses BuildResidueClasses(T_small_prime p, int k) {
   rc.p = p;
   rc.k = k;
   rc.modulus = CheckedPow<T_residue>(p, k);
-  std::unordered_map<std::pair<int, T_character>, int> index;
+  std::unordered_map<ResidueClassId, int, ResidueClassIdHash> index;
   rc.class_of.resize(rc.modulus);
   for (T_residue c = 0; c < rc.modulus; c++) {
     auto key = ResidueClassKey(c, p, k, rc.modulus);
@@ -153,11 +166,18 @@ inline ResidueClasses BuildResidueClasses(T_small_prime p, int k) {
   The keys of the caches: the values are looked up, never visited in an
   order, so the maps are hash tables.
  */
+// A p-adic class (valuation, unit) as a key.
+template <typename Tint> struct PadicClassKey {
+  int val;
+  Tint unit;
+  bool operator==(PadicClassKey const &) const = default;
+};
+
 template <typename Tint> struct DensityCountingKey {
   Tint p;
   // the p-adic classes (valuation, unit) of Sigma and of the diagonal
-  std::vector<std::pair<int, Tint>> sigma;
-  std::vector<std::pair<int, Tint>> cdiag;
+  std::vector<PadicClassKey<Tint>> sigma;
+  std::vector<PadicClassKey<Tint>> cdiag;
   bool operator==(DensityCountingKey const &) const = default;
 };
 
@@ -188,11 +208,20 @@ struct DensityKeyHash {
     hash_utils::hash_combine(seed, std::hash<X>()(x));
   }
   template <typename Tint>
+  static void add_classes(size_t &seed,
+                          std::vector<PadicClassKey<Tint>> const &v) {
+    add(seed, v.size());
+    for (auto const &c : v) {
+      add(seed, c.val);
+      add(seed, c.unit);
+    }
+  }
+  template <typename Tint>
   size_t operator()(DensityCountingKey<Tint> const &key) const {
     size_t seed = 0;
     add(seed, key.p);
-    add(seed, key.sigma);
-    add(seed, key.cdiag);
+    add_classes(seed, key.sigma);
+    add_classes(seed, key.cdiag);
     return seed;
   }
   size_t operator()(ResidueClassesKey const &key) const {
@@ -485,10 +514,10 @@ std::optional<T> CountingDensity(std::vector<PadicClass<Tint>> const &Sigma,
                                  Tint const &p, BadPrimeDensityCache<T, Tint> &cache,
                                  double budget = COUNTING_DENSITY_BUDGET) {
   auto class_list = [](std::vector<PadicClass<Tint>> const &L)
-      -> std::vector<std::pair<int, Tint>> {
-    std::vector<std::pair<int, Tint>> v;
+      -> std::vector<PadicClassKey<Tint>> {
+    std::vector<PadicClassKey<Tint>> v;
     for (auto const &c : L) {
-      v.emplace_back(c.val, c.unit);
+      v.push_back({c.val, c.unit});
     }
     return v;
   };
@@ -512,7 +541,12 @@ std::optional<T> CountingDensity(std::vector<PadicClass<Tint>> const &Sigma,
   }
   T p_T = UniversalScalarConversion<T, Tint>(p);
   // the coefficients of C up to unit squares: one transition table each
-  std::set<std::pair<int, int>> c_classes;
+  struct CoefClass {
+    int val;
+    int jacobi;
+    auto operator<=>(CoefClass const &) const = default;
+  };
+  std::set<CoefClass> c_classes;
   for (auto const &c : Cdiag) {
     c_classes.insert({c.val, jacobi_symbol(c.unit, p)});
   }

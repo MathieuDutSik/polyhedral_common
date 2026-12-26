@@ -10,6 +10,14 @@
 #include "ResidueArithmeticLegacy.h"
 #include "MassLocalImage.h"
 #include "ArithmeticFunctions.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <set>
+#include <utility>
+#include <vector>
 // clang-format on
 
 #ifdef SANITY_CHECK
@@ -52,8 +60,13 @@ constexpr int QUAD_DISCRIMINANT_MAX_PRIME = 1000;
   K(sqrt d) is determined by its square class. Nothing when no prime up to
   QUAD_DISCRIMINANT_MAX_PRIME has a local generator.
  */
+template <typename T> struct QuadDiscriminantData {
+  NumberField<T> K;
+  ElemE<T> d;
+};
+
 template <typename T>
-inline std::optional<std::pair<NumberField<T>, ElemE<T>>>
+inline std::optional<QuadDiscriminantData<T>>
 QuadDiscriminantK(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   int deg = UniversalScalarConversion<int, size_t>(Omega.size());
@@ -62,7 +75,7 @@ QuadDiscriminantK(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega) {
   Tint q0(2);
   std::optional<LocalGenerator<T>> lg = FindLocalGenerator(B, Omega, q0);
   while (!lg) {
-    q0 = NextPrime(q0);
+    q0 = NextPrimeAfter(q0);
     if (q0 > UniversalScalarConversion<Tint, int>(QUAD_DISCRIMINANT_MAX_PRIME)) {
       return {};
     }
@@ -73,7 +86,7 @@ QuadDiscriminantK(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega) {
   if ((m * (m - 1) / 2) % 2 == 1) {
     d = -d;
   }
-  return std::make_pair(K, d);
+  return QuadDiscriminantData<T>{K, d};
 }
 
 template <typename T>
@@ -81,11 +94,12 @@ std::optional<AbelianField>
 AbelianQuadraticExtensionField(MyMatrix<T> const &B,
                                std::vector<MyMatrix<T>> const &Omega,
                                AbelianField const &FK, ElemE<T> const &d,
-                               NumberField<T> const &K, int m) {
+                               NumberField<T> const &K, int m,
+                               std::ostream &os) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   T Nd = DeterminantMat(EMulMatrix(d, K));
   std::set<Tint> ps = PrimesOfRational<T, Tint>(Nd);
-  return AbelianQuadraticExtensionFieldPrimes(B, Omega, FK, d, K, m, ps);
+  return AbelianQuadraticExtensionFieldPrimes(B, Omega, FK, d, K, m, ps, os);
 }
 
 /*
@@ -101,7 +115,8 @@ template <typename T>
 inline std::optional<T>
 QuadraticMassAbelianLattice(MyMatrix<T> const &B,
                             std::vector<MyMatrix<T>> const &Omega,
-                            AbelianField const &FK, QuadLValueMethod method) {
+                            AbelianField const &FK, QuadLValueMethod method,
+                            std::ostream &os) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   int deg = UniversalScalarConversion<int, size_t>(Omega.size());
   int m = B.rows() / deg;
@@ -119,13 +134,13 @@ QuadraticMassAbelianLattice(MyMatrix<T> const &B,
   if (m % 2 == 1) {
     sm = StandardQuadraticMassAbelian<T>(FK, m, false, {});
   } else {
-    std::optional<std::pair<NumberField<T>, ElemE<T>>> Kd =
+    std::optional<QuadDiscriminantData<T>> Kd =
         QuadDiscriminantK(B, Omega);
     if (!Kd) {
       return {};
     }
-    NumberField<T> const &K = Kd->first;
-    ElemE<T> const &d = Kd->second;
+    NumberField<T> const &K = Kd->K;
+    ElemE<T> const &d = Kd->d;
 #ifdef DEBUG_ABELIAN_QUADRATIC_MASS
     std::cerr << "ABQUAD: disc =";
     for (auto const &x : d) {
@@ -141,51 +156,20 @@ QuadraticMassAbelianLattice(MyMatrix<T> const &B,
       sm = StandardQuadraticMassAbelian<T>(FK, m, true, {});
     } else {
       T Nd = DeterminantMat(EMulMatrix(d, K));
-      std::set<Tint> ps = PrimesOfRational<T, Tint>(Nd);
-      for (Tint const &p :
-           PrimeDivisors(UniversalScalarConversion<Tint, int64_t>(2 * FK.n))) {
-        ps.insert(p);
-      }
-      ps.erase(Tint(2));
-      std::vector<Tint> odd(ps.begin(), ps.end());
-      for (uint64_t sub = 0; sub < (uint64_t(1) << odd.size()) && !sm; sub++) {
-        Tint Dodd(1);
-        for (size_t i = 0; i < odd.size(); i++) {
-          if ((sub >> i) & 1) {
-            Dodd *= (ResInt(odd[i], Tint(4)) == 1) ? odd[i] : Tint(-odd[i]);
-          }
-        }
-        for (int two : {1, -4, 8, -8}) {
-          Tint Dq_T = Dodd * UniversalScalarConversion<Tint, int>(two);
-          if (Dq_T == 1) {
-            continue;
-          }
-          if (!SqrtInK(d * UniversalScalarConversion<T, Tint>(Dq_T), K)) {
-            continue;
-          }
-          // a conductor: the character group modulo N = lcm(n, |Dq|) is listed
+      std::optional<RationalQuadraticTwistResult<Tint>> tw =
+          RationalQuadraticTwist<T, Tint>(FK, d, K,
+                                          PrimesOfRational<T, Tint>(Nd), false);
+      if (tw) {
 #ifdef DEBUG_ABELIAN_QUADRATIC_MASS
-          std::cerr << "ABQUAD: E = K(sqrt " << Dq_T << ")\n";
+        std::cerr << "ABQUAD: E = K(sqrt " << tw->D << ")\n";
 #endif
-          Tint const abs_Dq = T_abs(Dq_T);
-          int64_t N = ConductorAsInt64(
-              LCMpair(UniversalScalarConversion<Tint, int64_t>(FK.n), abs_Dq));
-          AbelianField FK2 = LiftAbelianField(FK, N);
-          std::vector<int64_t> HE;
-          for (int64_t a : FK2.H) {
-            if (kronecker_symbol<Tint>(Dq_T, UniversalScalarConversion<Tint, int64_t>(a)) == 1) {
-              HE.push_back(a);
-            }
-          }
-          sm = StandardQuadraticMassAbelian<T>(FK2, m, false,
-                                            AbelianField{N, HE});
-          break;
-        }
+        sm = StandardQuadraticMassAbelian<T>(LiftAbelianField(FK, tw->FE.n), m,
+                                             false, tw->FE);
       }
       if (!sm) {
         // E abelian but not K(sqrt D)
         std::optional<AbelianField> FE =
-            AbelianQuadraticExtensionField(B, Omega, FK, d, K, m);
+            AbelianQuadraticExtensionField(B, Omega, FK, d, K, m, os);
         if (!FE) {
           // E not abelian: L(1 - r, chi_{E/K}) numerically, rounded
           return QuadraticMassNonAbelianE(B, Omega, FK, d, K, m, local,
@@ -249,7 +233,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
   }
   int deg = UniversalScalarConversion<int, size_t>(lg->f.size()) - 1;
   int r = B.rows();
-  std::vector<std::pair<PolyQ, int>> fac =
+  std::vector<PolyQFactor> fac =
       FactorModQWithMultiplicity(PolyReduceSigned(lg->f, p));
   {
     std::vector<PrimeIdealLocal<T>> aps = PrimeIdealsLocalOverQ(*lg, p_T, 1);

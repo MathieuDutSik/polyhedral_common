@@ -12,8 +12,10 @@
 #include "ResidueArithmetic.h"
 #include "MAT_Matrix.h"
 #include "MAT_MatrixInt.h"
-#include "MAT_MatrixModInt64.h"
+#include "NumberTheoryModular.h"
+#include <cstdint>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -182,64 +184,30 @@ std::optional<T> RankOneHermitianMassOverK(MyMatrix<T> const &BM,
                                            std::set<typename underlying_z_ring<T>::ring_type> const &ram_E,
                                            QuadLValueMethod method,
                                            [[maybe_unused]] std::ostream &os) {
-  std::optional<std::pair<NumberField<T>, ElemE<T>>> Kd =
+  std::optional<QuadDiscriminantData<T>> Kd =
       QuadDiscriminantK(BM, OmegaM);
   if (!Kd) {
     return {};
   }
-  NumberField<T> const &K = Kd->first;
-  ElemE<T> const &d = Kd->second;
+  NumberField<T> const &K = Kd->K;
+  ElemE<T> const &d = Kd->d;
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
   if (SqrtInK(d, K)) {
     std::cerr << "ALB2_MASS: K(mu) is not a field\n";
     throw TerminalException{1};
   }
 #endif
+  // the primes ramified in E: a rational D with K(sqrt d) = K(sqrt D) is a
+  // product of them (and of those of 2 n)
+  using Tint = typename underlying_z_ring<T>::ring_type;
   std::optional<AbelianField> FE;
-  {
-    // the primes ramified in E: a rational D with K(sqrt d) = K(sqrt D)
-    // is a product of them (and of those of 2 n)
-    using Tint = typename underlying_z_ring<T>::ring_type;
-    std::set<Tint> ps = ram_E;
-    for (Tint const &p :
-         PrimeDivisors(UniversalScalarConversion<Tint, int64_t>(2 * FK.n))) {
-      ps.insert(p);
-    }
-    ps.erase(Tint(2));
-    std::vector<Tint> odd(ps.begin(), ps.end());
-    for (uint64_t sub = 0; sub < (uint64_t(1) << odd.size()) && !FE; sub++) {
-      Tint Dodd(1);
-      for (size_t i = 0; i < odd.size(); i++) {
-        if ((sub >> i) & 1) {
-          Dodd *= (ResInt(odd[i], Tint(4)) == 1) ? odd[i] : Tint(-odd[i]);
-        }
-      }
-      for (int two : {1, -4, 8, -8}) {
-        Tint Dq_T = Dodd * UniversalScalarConversion<Tint, int>(two);
-        if (Dq_T >= 0) {
-          continue;
-        }
-        if (!SqrtInK(d * UniversalScalarConversion<T, Tint>(Dq_T), K)) {
-          continue;
-        }
-        // a conductor: the character group modulo N = lcm(n, |Dq|) is listed
-        Tint const abs_Dq = T_abs(Dq_T);
-        int64_t N = ConductorAsInt64(
-            LCMpair(UniversalScalarConversion<Tint, int64_t>(FK.n), abs_Dq));
-        AbelianField FK2 = LiftAbelianField(FK, N);
-        std::vector<int64_t> HE;
-        for (int64_t a : FK2.H) {
-          if (kronecker_symbol<Tint>(Dq_T, UniversalScalarConversion<Tint, int64_t>(a)) == 1) {
-            HE.push_back(a);
-          }
-        }
-        FE = AbelianField{N, HE};
-        break;
-      }
-    }
+  std::optional<RationalQuadraticTwistResult<Tint>> tw =
+      RationalQuadraticTwist<T, Tint>(FK, d, K, ram_E, true);
+  if (tw) {
+    FE = tw->FE;
   }
   if (!FE) {
-    FE = AbelianQuadraticExtensionFieldPrimes(BM, OmegaM, FK, d, K, 2, ram_E);
+    FE = AbelianQuadraticExtensionFieldPrimes(BM, OmegaM, FK, d, K, 2, ram_E, os);
   }
   if (FE) {
 #ifdef DEBUG_ALBERT_TYPE_TWO_MASS
@@ -642,10 +610,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
       }
 #endif
       q /= *bX;
-      while (q > 1 && q % 2 == 0) {
-        q /= 2;
-        a_p++;
-      }
+      a_p = RemovePrimePower(q, Tint(2));
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
       if (q != 1 || a_p > g_good) {
         std::cerr << "ALB2_MASS: at p=" << p << " the stabilizers in N and T "
@@ -884,7 +849,7 @@ ReducedNormsModP(std::vector<MyMatrix<T>> const &O0,
   std::vector<T_residue> res;
   for (auto const &g64 : image_gens) {
     ModMatrix g = ModMatrixOfSignedRowsI64(g64, UniversalScalarConversion<size_t, int>(k), p);
-    std::vector<int64_t> M(w * w);
+    ModMatrix M(w, w);
     for (int i = 0; i < w; i++) {
       ModVector col(k);
       for (int a = 0; a < k; a++) {
@@ -896,11 +861,10 @@ ReducedNormsModP(std::vector<MyMatrix<T>> const &O0,
       }
       ModVector cw = CoordinatesInRowSpaceModP(W, col);
       for (int j = 0; j < w; j++) {
-        M[j * w + i] = ResToSigned(cw[j]);
+        M(j, i) = cw[UniversalScalarConversion<size_t, int>(j)];
       }
     }
-    int64_t det = DeterminantMatModInt64(M, w, ResToSigned(p), true);
-    res.push_back(ResModSigned(det, p));
+    res.push_back(DeterminantModP(M, p));
   }
   return res;
 }
@@ -1046,12 +1010,12 @@ std::optional<T> AlbertTypeTwoOrthogonalMass(MyMatrix<T> const &B,
   };
   auto local = [&](Tint const &p) -> std::optional<LocalResult> {
     int cc = (p == 2) ? 2 : 1;
-    std::vector<ModRowsI64> img;
     std::optional<QuatImageOrders<Tint>> o = QuatLocalImageOrdersGenerators<T, Tint>(
-        B, O0, Lam, Forms, p, cc, bounds.quat.image, &img, os);
+        B, O0, Lam, Forms, p, cc, bounds.quat.image, os);
     if (!o) {
       return {};
     }
+    std::vector<ModRowsI64> const &img = o->image_gens;
     int idx = 1;
     bool in_ram = ram.count(p) == 1;
     if (!in_ram) {

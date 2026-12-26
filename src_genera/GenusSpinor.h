@@ -62,16 +62,6 @@
     https://www.sagemath.org. (automorphous_numbers of genus.py)
  */
 
-// x = p^v u with u prime to p, x != 0: returns v and puts u in x.
-template <typename Tint> int RemovePrimePower(Tint &x, Tint const &p) {
-  int v = 0;
-  while (ResInt(x, p) == 0) {
-    x = QuoInt(x, p);
-    v++;
-  }
-  return v;
-}
-
 // The vector space A: its coordinate primes, 2 first.
 template <typename Tint> struct SpinorSpace {
   std::vector<Tint> primes;

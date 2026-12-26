@@ -8,6 +8,7 @@
 #include "MAT_MatrixInt.h"
 #include "POLY_Fundamental.h"
 #include <limits>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -138,9 +139,13 @@ template <typename T> struct Dictionary {
     C[d] = m + d + 1;
     Col[d] = 0;
   }
-  T *row(int i) { return Adata.data() + static_cast<size_t>(i) * (d + 1); }
-  T const *row(int i) const {
-    return Adata.data() + static_cast<size_t>(i) * (d + 1);
+  std::span<T> row(int i) {
+    return std::span<T>(Adata).subspan(static_cast<size_t>(i) * (d + 1),
+                                       d + 1);
+  }
+  std::span<T const> row(int i) const {
+    return std::span<T const>(Adata).subspan(static_cast<size_t>(i) * (d + 1),
+                                             d + 1);
   }
   T &A(int i, int j) { return Adata[static_cast<size_t>(i) * (d + 1) + j]; }
   T const &A(int i, int j) const {
@@ -173,7 +178,7 @@ template <typename T> struct SavedState {
 
 // Fraction-free Bareiss pivot on basis position bas, cobasis position cob.
 // The invariant hoisting mirrors the old code: the copies Ars / Ais / the
-// row pointer break the aliasing so the compiler keeps them in registers.
+// row span break the aliasing so the compiler keeps them in registers.
 template <typename T> void pivot(Dictionary<T> &dict, int bas, int cob) {
   int const r = dict.Row[bas];
   int const s = dict.Col[cob];
@@ -184,7 +189,7 @@ template <typename T> void pivot(Dictionary<T> &dict, int bas, int cob) {
   // The Bareiss divisor is the previous determinant carrying the sign of
   // the pivot element; the new determinant is |Ars|.
   T const Ndet = (Ars > 0) ? dict.det : -dict.det;
-  T *Ar = dict.row(r);
+  std::span<T> const Ar = dict.row(r);
   if (dict.det == 1) {
     // The division by the previous determinant is exact; when it is one
     // (frequent on small-coordinate input) it is skipped entirely, with
@@ -193,7 +198,7 @@ template <typename T> void pivot(Dictionary<T> &dict, int bas, int cob) {
       for (int i = 0; i <= m; i++) {
         if (i == r)
           continue;
-        T *Ai = dict.row(i);
+        std::span<T> const Ai = dict.row(i);
         T const Ais = Ai[s];
         for (int j = 0; j < s; j++)
           Ai[j] = Ai[j] * Ars - Ais * Ar[j];
@@ -204,7 +209,7 @@ template <typename T> void pivot(Dictionary<T> &dict, int bas, int cob) {
       for (int i = 0; i <= m; i++) {
         if (i == r)
           continue;
-        T *Ai = dict.row(i);
+        std::span<T> const Ai = dict.row(i);
         T const Ais = Ai[s];
         for (int j = 0; j < s; j++)
           Ai[j] = Ais * Ar[j] - Ai[j] * Ars;
@@ -244,7 +249,7 @@ template <typename T> void pivot(Dictionary<T> &dict, int bas, int cob) {
         for (int i = 0; i <= m; i++) {
           if (i == r)
             continue;
-          T *Ai = dict.row(i);
+          std::span<T> const Ai = dict.row(i);
           T const Ais = Ai[s];
           for (int j = 0; j < s; j++)
             Ai[j].get_val() = exact_div(Ai[j] * Ars - Ais * Ar[j]);
@@ -258,7 +263,7 @@ template <typename T> void pivot(Dictionary<T> &dict, int bas, int cob) {
       for (int i = 0; i <= m; i++) {
         if (i == r)
           continue;
-        T *Ai = dict.row(i);
+        std::span<T> const Ai = dict.row(i);
         T const Ais = Ai[s];
         for (int j = 0; j < s; j++)
           Ai[j] = (Ai[j] * Ars - Ais * Ar[j]) / Ndet;
@@ -302,16 +307,16 @@ inline void reorder1(std::vector<int> &a, std::vector<int> &b, int newone,
 
 // Update B/C after the pivot of B[i] with C[j]; on return i and j are the
 // new positions of the entered and left variables.
-template <typename T> void update(Dictionary<T> &dict, int *i, int *j) {
-  int const leave = dict.B[*i];
-  int const enter = dict.C[*j];
-  dict.B[*i] = enter;
-  reorder1(dict.B, dict.Row, *i, dict.m + 1);
-  dict.C[*j] = leave;
-  reorder1(dict.C, dict.Col, *j, dict.d);
-  for (*i = 1; dict.B[*i] != enter; (*i)++) {
+template <typename T> void update(Dictionary<T> &dict, int &i, int &j) {
+  int const leave = dict.B[i];
+  int const enter = dict.C[j];
+  dict.B[i] = enter;
+  reorder1(dict.B, dict.Row, i, dict.m + 1);
+  dict.C[j] = leave;
+  reorder1(dict.C, dict.Col, j, dict.d);
+  for (i = 1; dict.B[i] != enter; i++) {
   }
-  for (*j = 0; dict.C[*j] != leave; (*j)++) {
+  for (j = 0; dict.C[j] != leave; j++) {
   }
 }
 
@@ -393,37 +398,37 @@ template <typename T> int lex_ratio(Dictionary<T> &dict, Problem &prob, int col)
 // Forward pivot selection: smallest cobasic variable with positive cost,
 // leaving variable by the lexicographic ratio test.
 template <typename T>
-bool selectpivot(Dictionary<T> &dict, Problem &prob, int *r, int *s) {
+bool selectpivot(Dictionary<T> &dict, Problem &prob, int &r, int &s) {
   int const d = dict.d;
-  *r = 0;
-  *s = d;
+  r = 0;
+  s = d;
   int j = 0;
   while (j < d && dict.A(0, dict.Col[j]) <= 0)
     j++;
   if (j < d) {
-    *s = j;
-    *r = lex_ratio(dict, prob, dict.Col[j]);
-    if (*r != 0)
+    s = j;
+    r = lex_ratio(dict, prob, dict.Col[j]);
+    if (r != 0)
       return true;
   }
   return false;
 }
 
-// Reverse pivot test: true if pivoting B[*r] with C[s] gives a dictionary
+// Reverse pivot test: true if pivoting B[r] with C[s] gives a dictionary
 // whose forward pivot is exactly that pair, i.e. the current dictionary is
 // the child of that dictionary in the reverse search tree. The cost row of
 // the would-be parent is examined by sign combinations, no pivot is done.
 template <typename T>
-bool reverse(Dictionary<T> &dict, Problem &prob, int *r, int s) {
+bool reverse(Dictionary<T> &dict, Problem &prob, int &r, int s) {
   int const d = dict.d;
   int const col = dict.Col[s];
   if (dict.A(0, col) >= 0)
     return false;
-  *r = lex_ratio(dict, prob, col);
-  if (*r == 0)
+  r = lex_ratio(dict, prob, col);
+  if (r == 0)
     return false;
-  int const row = dict.Row[*r];
-  for (int i = 0; i < d && dict.C[i] < dict.B[*r]; i++) {
+  int const row = dict.Row[r];
+  for (int i = 0; i < d && dict.C[i] < dict.B[r]; i++) {
     if (i != s) {
       int const j = dict.Col[i];
       if (dict.A(0, j) > 0 || dict.A(row, j) < 0) {
@@ -491,7 +496,7 @@ void get_initial_basis(Dictionary<T> &dict, Problem &prob) {
         k++;
       if (dict.C[k] <= d) {
         pivot(dict, i, k);
-        update(dict, &i, &k);
+        update(dict, i, k);
       }
     }
   }
@@ -553,7 +558,7 @@ template <typename T> bool primal_feasible(Dictionary<T> &dict, Problem &prob) {
     if (j >= dict.d)
       return false;
     pivot(dict, i, j);
-    update(dict, &i, &j);
+    update(dict, i, j);
   }
 }
 
@@ -615,7 +620,8 @@ void set_face(Dictionary<T> const &dict, Problem const &prob, int col,
 // Extract the basic solution (col == 0) into output, skipping bases that
 // are not lex-min. Dependent input columns get a zero coordinate.
 template <typename T>
-bool get_vertex(Dictionary<T> const &dict, Problem const &prob, T *output) {
+bool get_vertex(Dictionary<T> const &dict, Problem const &prob,
+                std::span<T> output) {
   if (!dict.lexflag)
     return false;
   output[0] = dict.det;
@@ -636,7 +642,7 @@ bool get_vertex(Dictionary<T> const &dict, Problem const &prob, T *output) {
 // Extract the ray of cobasic column col into output.
 template <typename T>
 bool get_ray(Dictionary<T> const &dict, Problem const &prob, int col,
-             T *output) {
+             std::span<T> output) {
   int i = 1;
   int ired = 0;
   for (int ind = 0; ind < prob.n; ind++) {
@@ -657,7 +663,8 @@ bool get_ray(Dictionary<T> const &dict, Problem const &prob, int col,
 // the basic solution for col == 0, an extreme ray otherwise (negative cost
 // coefficient, nonnegative column on the rows, lex-min basis).
 template <typename T>
-bool get_solution(Dictionary<T> &dict, Problem &prob, T *output, int col) {
+bool get_solution(Dictionary<T> &dict, Problem &prob, std::span<T> output,
+                  int col) {
   if (col == 0)
     return get_vertex(dict, prob, output);
   if (dict.A(0, col) >= 0)
@@ -700,7 +707,7 @@ template <typename T> struct DictStack {
     sp++;
   }
   // Restore the parent; returns false if it must be recomputed by pivot.
-  bool pop(Dictionary<T> &dict, int *i, int *j) {
+  bool pop(Dictionary<T> &dict, int &i, int &j) {
     sp--;
     if (sp >= STACK_CAP)
       return false;
@@ -712,8 +719,8 @@ template <typename T> struct DictStack {
     dict.Col.swap(sl.Col);
     dict.det = sl.det;
     dict.det_sign = sl.det_sign;
-    *i = sl.i;
-    *j = sl.j;
+    i = sl.i;
+    j = sl.j;
     return true;
   }
 };
@@ -733,17 +740,17 @@ bool next_basis(Dictionary<T> &dict, Problem &prob, DictStack<T> &stack,
     if (backtrack) {
       backtrack = false;
       dict.depth--;
-      if (!stack.pop(dict, &i, &j)) {
-        selectpivot(dict, prob, &i, &j);
+      if (!stack.pop(dict, i, j)) {
+        selectpivot(dict, prob, i, j);
         pivot(dict, i, j);
-        update(dict, &i, &j);
+        update(dict, i, j);
         // selectpivot returned the forward pivot to the parent; i, j are
         // now the positions of the variables that moved, which is exactly
         // the reverse pivot position we descended through.
       }
       j++;
     }
-    while (j < d && !reverse(dict, prob, &i, j))
+    while (j < d && !reverse(dict, prob, i, j))
       j++;
     if (j == d) {
       backtrack = true;
@@ -753,7 +760,7 @@ bool next_basis(Dictionary<T> &dict, Problem &prob, DictStack<T> &stack,
       stack.push(dict, i, j);
       dict.depth++;
       pivot(dict, i, j);
-      update(dict, &i, &j);
+      update(dict, i, j);
       dict.lexflag = lexmin(dict, prob, 0);
       return true;
     }
@@ -810,10 +817,11 @@ void run_search(MyMatrix<T> const &EXT, Fnode f_node, Foutput f_output) {
     if constexpr (!std::is_same_v<Foutput, NoOutput>) {
       bool stop = false;
       for (int col = 0; col <= dict.d; col++) {
-        if (get_solution(dict, prob, output.data(), col)) {
+        if (get_solution(dict, prob, std::span<T>(output), col)) {
           if (!is_first) {
             // output[0] is the right-hand side coordinate, zero for a ray.
-            if (!f_output(dict, prob, col, output.data() + 1)) {
+            if (!f_output(dict, prob, col,
+                          std::span<T const>(output).subspan(1))) {
               stop = true;
               break;
             }
@@ -835,7 +843,7 @@ void run_search(MyMatrix<T> const &EXT, Fnode f_node, Foutput f_output) {
 template <typename T, typename F>
 void Kernel_DualDescription(MyMatrix<T> const &EXT, F const &f) {
   auto f_output = [&](Dictionary<T> &dict, Problem &prob, int const &col,
-                      T *out) -> bool {
+                      std::span<T const> out) -> bool {
     f(dict, prob, col, out);
     return true;
   };
@@ -1011,7 +1019,7 @@ GetTriangulationFacet(MyMatrix<T> const &EXT) {
     return true;
   };
   auto f_facet = [&](Dictionary<T> &dict, Problem &prob, int const &col,
-                     [[maybe_unused]] T *out) -> bool {
+                     [[maybe_unused]] std::span<T const> out) -> bool {
     set_face(dict, prob, col, facet);
     vf_facet.push_back(facet);
     return true;
@@ -1042,7 +1050,8 @@ void Kernel_DualDescription_ring(MyMatrix<Tring> const &EXTring,
     try {
       MyMatrix<RsTryInt> EXTtry = ConvertMatrixToTryInt64<RsTryInt>(EXTring);
       auto f_try = [&](Dictionary<RsTryInt> &dict, Problem &prob,
-                       int const &col, RsTryInt *out) -> void {
+                       int const &col,
+                       std::span<RsTryInt const> out) -> void {
         terminate_in_arithmetic_error<RsTryInt>();
         f_facet(dict, prob, col, out);
         n_emitted++;
@@ -1054,7 +1063,7 @@ void Kernel_DualDescription_ring(MyMatrix<Tring> const &EXTring,
     }
     size_t idx = 0;
     auto f_skip = [&](Dictionary<Tring> &dict, Problem &prob, int const &col,
-                      Tring *out) -> void {
+                      std::span<Tring const> out) -> void {
       if (idx >= n_emitted)
         f_facet(dict, prob, col, out);
       idx++;
@@ -1091,7 +1100,7 @@ template <typename T> vectface DualDescription_incd(MyMatrix<T> const &EXT) {
   vectface ListIncd(nbRow);
   Face face(nbRow);
   auto f_facet = [&](auto &dict, Problem &prob, int const &col,
-                     [[maybe_unused]] auto *out) -> void {
+                     [[maybe_unused]] auto const &out) -> void {
     set_face(dict, prob, col, face);
     ListIncd.push_back(face);
   };
@@ -1104,7 +1113,8 @@ template <typename T> MyMatrix<T> DualDescription(MyMatrix<T> const &EXT) {
   std::vector<MyVector<T>> ListVect;
   MyVector<T> V(nbCol);
   auto f_facet = [&]([[maybe_unused]] auto &dict, [[maybe_unused]] Problem &prob,
-                     [[maybe_unused]] int const &col, auto *out) -> void {
+                     [[maybe_unused]] int const &col,
+                     auto const &out) -> void {
     for (int i = 0; i < nbCol; i++)
       V(i) = rs_output_convert<T>(out[i]);
     ListVect.push_back(V);
@@ -1120,7 +1130,7 @@ void DualDescriptionFaceIneq(MyMatrix<T> const &EXT, Fprocess f_process) {
   int const nbCol = EXT.cols();
   std::pair<Face, MyVector<T>> pair{Face(nbRow), MyVector<T>(nbCol)};
   auto f_facet = [&](auto &dict, Problem &prob, int const &col,
-                     auto *out) -> void {
+                     auto const &out) -> void {
     for (int i = 0; i < nbCol; i++)
       pair.second(i) = rs_output_convert<T>(out[i]);
     set_face(dict, prob, col, pair.first);
@@ -1137,7 +1147,7 @@ vectface DualDescription_incd_limited(MyMatrix<T> const &EXT,
   int nbFound = 0;
   Face face(nbRow);
   auto f_facet = [&](Dictionary<T> &dict, Problem &prob, int const &col,
-                     [[maybe_unused]] T *out) -> bool {
+                     [[maybe_unused]] std::span<T const> out) -> bool {
     set_face(dict, prob, col, face);
     ListIncd.push_back(face);
     nbFound++;

@@ -63,11 +63,14 @@ int main(int argc, char *argv[]) {
     std::string FileV2;
     std::string OutFormat = "GAP";
     std::string OutFile = "stderr";
-    std::ostream *os_ptr = nullptr;
-    ArithmeticDispatch dispatch;
-    add_rational_arithmetics_by_library(dispatch, [&]<typename T>() -> void {
-      process<T>(FileM, FileV1, FileV2, OutFormat, *os_ptr);
-    });
+    // The dispatch writing its output to os.
+    auto make_dispatch = [&](std::ostream &os) -> ArithmeticDispatch {
+      ArithmeticDispatch dispatch;
+      add_rational_arithmetics_by_library(dispatch, [&]<typename T>() -> void {
+        process<T>(FileM, FileV1, FileV2, OutFormat, os);
+      });
+      return dispatch;
+    };
     if (argc != 5 && argc != 7) {
       std::cerr << "INDEF_FORM_TestEquivalenceVector [arith] [FileM] [FileV1] "
                    "[FileV2]\n";
@@ -77,7 +80,7 @@ int main(int argc, char *argv[]) {
       std::cerr << "\n";
       std::cerr << "     ------- arith -------\n";
       std::cerr << "\n";
-      dispatch.print_descriptions(std::cerr);
+      make_dispatch(std::cerr).print_descriptions(std::cerr);
       throw TerminalException{1};
     }
     std::string arith = argv[1];
@@ -89,8 +92,7 @@ int main(int argc, char *argv[]) {
       OutFile = argv[6];
     }
     auto f = [&](std::ostream &os) -> void {
-      os_ptr = &os;
-      dispatch.run(arith);
+      make_dispatch(os).run(arith);
     };
     FILE_PrintStderrStdoutFile(OutFile, f);
     //

@@ -3,7 +3,6 @@
 #define SRC_GENERA_GENUSSYMBOL_H_
 
 // clang-format off
-#include "CheckedArithmetic.h"
 #include "MatrixUtilities.h"
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
@@ -22,7 +21,6 @@
 #include <optional>
 #include <sstream>
 #include <string>
-#include <tuple>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -652,6 +650,12 @@ void ApplyBasisChange(SymbolLattice<T> &L, MyMatrix<T> const &E) {
   ConversionError beyond 2^64.
  */
 
+// A term coef e_index of a combination of basis vectors modulo p.
+struct ModTerm {
+  int index;
+  T_residue coef;
+};
+
 // A non-zero isotropic vector of the quadratic form c M c^T over F_p, p
 // odd, M symmetric, by a diagonalization W M W^T = diag(delta).
 inline std::optional<ModVector> IsotropicVectorFp(ModMatrix M,
@@ -705,7 +709,7 @@ inline std::optional<ModVector> IsotropicVectorFp(ModMatrix M,
     delta.push_back(M(k, k));
   }
   auto combine =
-      [&](std::vector<std::pair<int, T_residue>> const &terms) -> ModVector {
+      [&](std::vector<ModTerm> const &terms) -> ModVector {
     ModVector v(m, 0);
     for (auto const &[i, f] : terms) {
       for (int c = 0; c < m; c++) {
@@ -851,9 +855,14 @@ void GoUp(SymbolLattice<T> &L, ModVector y, Tint const &p) {
   (p = 2), by the pivots of FindMinOrderEntry and Schur complements. Also
   the diagonal entries of P S P^T.
  */
+template <typename T> struct PadicAdaptedBasisData {
+  MyMatrix<T> P;
+  std::vector<T> diag;
+};
+
 template <typename T, typename Tint>
-std::pair<MyMatrix<T>, std::vector<T>> PadicAdaptedBasis(MyMatrix<T> const &G,
-                                                         Tint const &p) {
+PadicAdaptedBasisData<T> PadicAdaptedBasis(MyMatrix<T> const &G,
+                                           Tint const &p) {
   int n = G.rows();
   MyMatrix<T> S = (p == 2) ? MyMatrix<T>(G / T(2)) : G;
   MyMatrix<T> P = IdentityMat<T>(n);
@@ -963,7 +972,7 @@ std::vector<ModVector> SublatticeForms(MyMatrix<T> const &G, Tint const &p,
   }
   std::set<ModVector> seen;
   std::vector<ModVector> res;
-  auto push = [&](std::vector<std::pair<int, T_residue>> const &c) -> void {
+  auto push = [&](std::vector<ModTerm> const &c) -> void {
     ModVector f(n, 0);
     for (auto const &[i, l] : c) {
       for (int r = 0; r < n; r++) {
@@ -1618,8 +1627,9 @@ template <typename Tint>
 bool OddSymbolsAddUp(GenusSymbol<Tint> const &g1, GenusSymbol<Tint> const &g2,
                      GenusSymbol<Tint> const &s, std::set<Tint> const &skip) {
   std::set<Tint> primes;
-  for (auto const *g : {&g1, &g2, &s}) {
-    for (auto const &kv : g->sym_odd) {
+  using GRef = std::reference_wrapper<GenusSymbol<Tint> const>;
+  for (GenusSymbol<Tint> const &g : std::array<GRef, 3>{g1, g2, s}) {
+    for (auto const &kv : g.sym_odd) {
       if (skip.count(kv.first) == 0) {
         primes.insert(kv.first);
       }
@@ -1627,8 +1637,8 @@ bool OddSymbolsAddUp(GenusSymbol<Tint> const &g1, GenusSymbol<Tint> const &g2,
   }
   for (Tint const &p : primes) {
     std::map<int, OddLevel> merged;
-    for (auto const *g : {&g1, &g2}) {
-      for (auto const &c : OddLocalComponents<Tint>(*g, p)) {
+    for (GenusSymbol<Tint> const &g : std::array<GRef, 2>{g1, g2}) {
+      for (auto const &c : OddLocalComponents<Tint>(g, p)) {
         OddLevel &lv = merged[c.scale];
         lv.rank += c.rank;
         lv.sign *= c.det;
@@ -1665,8 +1675,9 @@ template <typename Tint>
 bool OddSymbolFitsIn(GenusSymbol<Tint> const &g, GenusSymbol<Tint> const &s,
                      std::set<Tint> const &skip) {
   std::set<Tint> primes;
-  for (auto const *x : {&g, &s}) {
-    for (auto const &kv : x->sym_odd) {
+  using GRef = std::reference_wrapper<GenusSymbol<Tint> const>;
+  for (GenusSymbol<Tint> const &x : std::array<GRef, 2>{g, s}) {
+    for (auto const &kv : x.sym_odd) {
       if (skip.count(kv.first) == 0) {
         primes.insert(kv.first);
       }

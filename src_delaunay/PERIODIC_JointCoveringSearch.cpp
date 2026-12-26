@@ -95,15 +95,15 @@ int main(int argc, char *argv[]) {
       double val;
       VectorXd g;
       MatrixXd H;
-      QStepBarrier(qd, x, 100.0, val, &g, &H);
+      QStepBarrier(qd, x, 100.0, val, g, H);
       double eps = 1e-6, worst = 0;
       for (int u = 0; u < qd.dim; u++) {
         VectorXd xp = x, xm = x;
         xp(u) += eps;
         xm(u) -= eps;
         double vp, vm;
-        QStepBarrier(qd, xp, 100.0, vp, nullptr, nullptr);
-        QStepBarrier(qd, xm, 100.0, vm, nullptr, nullptr);
+        QStepBarrier(qd, xp, 100.0, vp);
+        QStepBarrier(qd, xm, 100.0, vm);
         double fd = (vp - vm) / (2 * eps);
         worst = std::max(worst, std::abs(fd - g(u)) /
                                     std::max(1.0, std::abs(fd)));

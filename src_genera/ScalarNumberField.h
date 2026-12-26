@@ -10,11 +10,11 @@
 #include "ResidueArithmetic.h"
 #include "MAT_Matrix.h"
 #include "MAT_MatrixSolutionMat.h"
+#include <algorithm>
 #include <initializer_list>
 #include <optional>
-#include <string>
-#include <type_traits>
 #include <cstdint>
+#include <utility>
 #include <vector>
 // clang-format on
 

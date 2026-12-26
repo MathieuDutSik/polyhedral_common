@@ -89,11 +89,14 @@ int main(int argc, char *argv[]) {
     std::string FileMat;
     std::string OutFormat = "GAP";
     std::string FileOut = "stderr";
-    std::ostream *os_ptr = nullptr;
-    ArithmeticDispatch dispatch;
-    add_rational_arithmetics(dispatch, [&]<typename T>() -> void {
-      process<T, Tgroup>(FileMat, OutFormat, *os_ptr);
-    });
+    // The dispatch writing its output to os.
+    auto make_dispatch = [&](std::ostream &os) -> ArithmeticDispatch {
+      ArithmeticDispatch dispatch;
+      add_rational_arithmetics(dispatch, [&]<typename T>() -> void {
+        process<T, Tgroup>(FileMat, OutFormat, os);
+      });
+      return dispatch;
+    };
     if (argc != 3 && argc != 5) {
       std::cerr << "Number of argument is = " << argc << "\n";
       std::cerr << "This program is used as\n";
@@ -112,7 +115,7 @@ int main(int argc, char *argv[]) {
       std::cerr << "\n";
       std::cerr << "     ------- arith -------\n";
       std::cerr << "\n";
-      dispatch.print_descriptions(std::cerr);
+      make_dispatch(std::cerr).print_descriptions(std::cerr);
       return -1;
     }
     std::string arith = argv[1];
@@ -122,8 +125,7 @@ int main(int argc, char *argv[]) {
       FileOut = argv[4];
     }
     auto f = [&](std::ostream &os_out) -> void {
-      os_ptr = &os_out;
-      dispatch.run(arith);
+      make_dispatch(os_out).run(arith);
     };
     FILE_PrintStderrStdoutFile(FileOut, f);
     std::cerr << "Normal termination of GRP_DirectMatrix_Stabilizer\n";

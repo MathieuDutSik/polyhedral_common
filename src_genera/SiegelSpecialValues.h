@@ -4,13 +4,9 @@
 
 // clang-format off
 #include "ArithmeticFunctions.h"
-#include "ResidueArithmetic.h"
 #include "NumberTheory.h"
 #include "factorizations.h"
-#include <cstdint>
-#include <map>
 #include <optional>
-#include <utility>
 #include <vector>
 // clang-format on
 

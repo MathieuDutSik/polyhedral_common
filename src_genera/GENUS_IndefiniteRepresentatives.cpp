@@ -5,7 +5,6 @@
 #include "Arithmetic_dispatch_types.h"
 #include <optional>
 #include <string>
-#include <vector>
 // clang-format on
 
 /*
@@ -33,7 +32,7 @@ void process(std::string const &GramFile, std::string const &OutFormat,
     std::cerr << "GENUS_IndefiniteRepresentatives: the form is degenerate\n";
     throw TerminalException{1};
   }
-  GenusSignature sig = GenusIndefiniteSignature(G_T);
+  GenusSignature sig = GenusIndefiniteSignature(G_T, std::cerr);
   if (sig.n_plus == 0 || sig.n_minus == 0) {
     std::cerr << "GENUS_IndefiniteRepresentatives: the form is definite "
                  "(GENUS_Enumerate enumerates the definite genera)\n";

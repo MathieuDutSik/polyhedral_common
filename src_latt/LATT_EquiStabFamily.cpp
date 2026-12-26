@@ -173,11 +173,14 @@ int main(int argc, char *argv[]) {
     std::string ListMatFile;
     std::string OutFormat = "GAP";
     std::string FileOut = "stderr";
-    std::ostream *os_ptr = nullptr;
-    ArithmeticDispatch dispatch;
-    add_rational_arithmetics(dispatch, [&]<typename T>() -> void {
-      process<T>(ListMatFile, OutFormat, *os_ptr);
-    });
+    // The dispatch writing its output to os.
+    auto make_dispatch = [&](std::ostream &os) -> ArithmeticDispatch {
+      ArithmeticDispatch dispatch;
+      add_rational_arithmetics(dispatch, [&]<typename T>() -> void {
+        process<T>(ListMatFile, OutFormat, os);
+      });
+      return dispatch;
+    };
     if (argc != 3 && argc != 5) {
       std::cerr << "LATT_EquiStabFamily [arith] [ListMatFile]\n";
       std::cerr << "or\n";
@@ -186,7 +189,7 @@ int main(int argc, char *argv[]) {
       std::cerr << "\n";
       std::cerr << "     ------- arith -------\n";
       std::cerr << "\n";
-      dispatch.print_descriptions(std::cerr);
+      make_dispatch(std::cerr).print_descriptions(std::cerr);
       throw TerminalException{1};
     }
     std::string arith = argv[1];
@@ -197,8 +200,7 @@ int main(int argc, char *argv[]) {
     }
     //
     auto f = [&](std::ostream &os_out) -> void {
-      os_ptr = &os_out;
-      dispatch.run(arith);
+      make_dispatch(os_out).run(arith);
     };
     FILE_PrintStderrStdoutFile(FileOut, f);
     std::cerr << "Normal termination of LATT_EquiStabFamily\n";

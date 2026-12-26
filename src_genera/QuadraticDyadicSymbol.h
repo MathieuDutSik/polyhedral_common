@@ -553,7 +553,7 @@ DyadicSquareClasses<T> MakeDyadicSquareClasses(PrimeIdealLocal<T> &P) {
 template <typename T>
 LocalSymbol QuadDyadicLocalSymbol(FieldGram<T> const &H, PrimeIdealLocal<T> &P,
                                   DyadicSquareClasses<T> const &C) {
-  NumberField<T> const &K = P.K;
+  [[maybe_unused]] NumberField<T> const &K = P.K;
   QuadKirschmerSymbol<T> S = KirschmerSymbolDyadic(H, P, P.F);
   LocalSymbol sym;
   QuadDyadicData Q;

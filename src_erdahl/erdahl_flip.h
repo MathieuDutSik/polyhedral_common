@@ -363,7 +363,7 @@ erdahl_flip(ErdahlFunctionSpace<T> const &W,
   MyMatrix<T> const &G = *opt_G;
   DelaunayPolyhedron<T, Tint> D2p =
       erdahl_polyhedron_extension<T, Tint>(W, G, D3, compute_function,
-                                           nullptr, os);
+                                           std::nullopt, os);
 #ifdef TIMINGS_ERDAHL_FLIP
   os << "|ERDAHL: flip, zero set and canonical function, d3=" << D3.L.rows()
      << " |EXT(D2')|=" << D2p.EXT.rows() << "|=" << time_total << "\n";

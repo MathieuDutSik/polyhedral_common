@@ -6,6 +6,9 @@
 #include "Shvec_exact.h"
 #include "LatticeDelaunay.h"
 #include <algorithm>
+#include <cstdint>
+#include <span>
+#include <vector>
 // clang-format on
 
 #ifdef DEBUG
@@ -58,16 +61,22 @@ struct GridPointLocator {
   std::vector<int64_t> stride;
   // Index of the point sitting on a cell, -1 when the cell is empty.
   std::vector<int> grid;
+  // The coordinates of the point i_pt.
+  std::span<int64_t const> get_coord(int const &i_pt) const {
+    return std::span<int64_t const>(coord).subspan(
+        static_cast<size_t>(i_pt) * static_cast<size_t>(dim),
+        static_cast<size_t>(dim));
+  }
   Trans get_trans() const { return Trans(dim); }
   void set_trans(int const &i_add, int const &i_sub, Trans &t) const {
-    int64_t const *c_add = coord.data() + static_cast<size_t>(i_add) * dim;
-    int64_t const *c_sub = coord.data() + static_cast<size_t>(i_sub) * dim;
+    std::span<int64_t const> c_add = get_coord(i_add);
+    std::span<int64_t const> c_sub = get_coord(i_sub);
     for (int k = 0; k < dim; k++) {
       t[k] = c_add[k] - c_sub[k];
     }
   }
   int translate(int const &i_pt, Trans const &t) const {
-    int64_t const *c_pt = coord.data() + static_cast<size_t>(i_pt) * dim;
+    std::span<int64_t const> c_pt = get_coord(i_pt);
     int64_t flat = 0;
     for (int k = 0; k < dim; k++) {
       int64_t val = c_pt[k] + t[k];

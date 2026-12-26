@@ -11,11 +11,15 @@
 #include "MPI_functionality.h"
 #include "Arithmetic_dispatch_types.h"
 #include "ScalarNumberField_parsing.h"
+#include <array>
 #include <boost/mpi.hpp>
 #include <algorithm>
 #include <fstream>
+#include <map>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 // clang-format on
 
@@ -191,7 +195,7 @@ void AmfAssembleAndWrite(boost::mpi::communicator &comm,
         UniversalScalarConversion<size_t, int64_t>(n_nb[ip]));
     std::vector<Tint> row_sum(res.n_state, Tint(0));
     for (auto const &[key, val] : res.ListHecke[ip]) {
-      row_sum[key.first] += val;
+      row_sum[key.row] += val;
     }
     Tint n_nb_T = UniversalScalarConversion<Tint, int64_t>(n_nb[ip]);
     for (size_t s = 0; s < res.n_state; s++) {
@@ -231,12 +235,9 @@ void AmfAppendRow(size_t ip, size_t i, AmfRow<Tint> const &row,
     my_entries.insert(my_entries.end(),
                       {UniversalScalarConversion<int64_t, size_t>(ip),
                        UniversalScalarConversion<int64_t, size_t>(i),
-                       UniversalScalarConversion<int64_t, size_t>(
-                           std::get<0>(key)),
-                       UniversalScalarConversion<int64_t, size_t>(
-                           std::get<1>(key)),
-                       UniversalScalarConversion<int64_t, size_t>(
-                           std::get<2>(key))});
+                       UniversalScalarConversion<int64_t, size_t>(key.orbit_i),
+                       UniversalScalarConversion<int64_t, size_t>(key.j),
+                       UniversalScalarConversion<int64_t, size_t>(key.orbit_j)});
     my_values.push_back(val);
   }
   my_neighbor.insert(my_neighbor.end(),
@@ -636,9 +637,9 @@ void RunAmfOrder(boost::mpi::communicator &comm, FullNamelist const &eFull,
   // The classes are separated by the pairs (G, G Omega^T).
   std::vector<MyMatrix<Tint>> ListGram, ListSecond;
   for (auto const &A : cls.l_basis) {
-    std::pair<MyMatrix<Tint>, MyMatrix<Tint>> GS = OrderPairOfBasisInt(ring, A);
-    ListGram.push_back(GS.first);
-    ListSecond.push_back(GS.second);
+    OrderPairInt<Tint> GS = OrderPairOfBasisInt(ring, A);
+    ListGram.push_back(GS.gram);
+    ListSecond.push_back(GS.gram_omega);
   }
   InvariantFamily<Tint> family =
       get_invariant_family<Tint, Tgroup>(ListGram, os,

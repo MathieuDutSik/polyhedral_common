@@ -13,6 +13,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 // clang-format on
 
@@ -88,7 +89,7 @@ void CheckPiecesCase(int64_t d, int b, Tint const &N, std::string const &what) {
 
 template <typename T, typename Tint>
 void WritePieces(int64_t d, int b, Tint const &N, std::string const &out) {
-  std::vector<std::pair<MyMatrix<T>, MyMatrix<T>>> pieces =
+  std::vector<HermPair<T>> pieces =
       HermitianPieces<T, Tint, Tgroup>(d, b, N, std::cerr);
   std::ofstream os(out);
   os << 2 * pieces.size() << "\n";
@@ -149,7 +150,7 @@ void PrintGenera(std::map<int64_t, CyclotomicGeneraData<T, Tint>> &data,
       l_ell.insert(f);
     }
   }
-  std::vector<std::pair<Tint, std::map<size_t, HermGeneraBounds>>> l_bound;
+  std::vector<HermEllBounds<Tint>> l_bound;
   for (Tint const &ell : l_ell) {
     if (cache.count(ell) == 0) {
       cache.emplace(ell, HermGeneraEllCache<Tint>{PrimeIdealsAbove(ord, ell), {}});
@@ -197,7 +198,7 @@ void ComparePieces(std::string const &file, int64_t d, int b,
   std::vector<MyMatrix<T>> lst = ReadListMatrixFile<T>(file);
   std::set<std::string> ours;
   for (auto const &pr : HermitianPieces<T, Tint, Tgroup>(d, b, N, std::cerr)) {
-    ours.insert(HermitianPairInvariant<T, Tint>(pr.first, pr.second, d));
+    ours.insert(HermitianPairInvariant<T, Tint>(pr.G, pr.P, d));
   }
   size_t n_missing = 0, n_file = 0;
   for (size_t i = 0; i + 1 < lst.size(); i += 2) {

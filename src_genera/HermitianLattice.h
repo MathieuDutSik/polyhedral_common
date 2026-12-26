@@ -17,15 +17,14 @@
 #include "MAT_MatrixPolynomial.h"
 #include "ClassicLLL.h"
 #include "Shvec_exact.h"
-#include <cmath>
+#include <algorithm>
 #include <deque>
-#include <functional>
 #include <map>
-#include <numeric>
 #include <optional>
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 // clang-format on
 
@@ -78,6 +77,13 @@
     algebraischen Zahlkörper, Abh. Math. Sem. Univ. Hamburg 11 (1935), 245-248.
     (the norm class of the determinant)
  */
+
+// A pair (L, sigma): the Gram matrix G of L and the matrix P of sigma (on
+// the rows).
+template <typename T> struct HermPair {
+  MyMatrix<T> G;
+  MyMatrix<T> P;
+};
 
 // The matrix of a primitive root of unity of order NormalizeCyclotomicIndex(d)
 // (d / 2 for d = 2 mod 4): sigma, or -sigma for d = 2 mod 4.
@@ -324,12 +330,12 @@ void HermQuotientRepsForEach(MyMatrix<T> const &B, MyMatrix<T> const &S,
 // The pair on the lattice of basis W (rows, in the coordinates of L),
 // LLL reduced.
 template <typename T, typename Tint>
-std::pair<MyMatrix<T>, MyMatrix<T>>
+HermPair<T>
 HermRestrictPair(MyMatrix<T> const &G, MyMatrix<T> const &P,
-                 MyMatrix<T> const &W) {
+                 MyMatrix<T> const &W, std::ostream &os) {
   MyMatrix<T> G1 = W * G * W.transpose();
   MyMatrix<T> P1 = W * P * Inverse(W);
-  LLLreduction<T, Tint> red = LLLreducedBasis<T, Tint>(G1, std::cerr);
+  LLLreduction<T, Tint> red = LLLreducedBasis<T, Tint>(G1, os);
   MyMatrix<T> R = UniversalMatrixConversion<T, Tint>(red.Pmat);
   return {R * G1 * R.transpose(), R * P1 * Inverse(R)};
 }
@@ -359,9 +365,10 @@ std::string HermitianPairInvariant(MyMatrix<T> const &G, MyMatrix<T> const &P,
   L^# + O_E w of L^#, w killed by P modulo L^#.
  */
 template <typename T, typename Tint>
-std::vector<std::pair<MyMatrix<T>, MyMatrix<T>>>
+std::vector<HermPair<T>>
 HermPairNeighbors(MyMatrix<T> const &G, MyMatrix<T> const &P, int64_t d,
-                  Tint const &l, bool over, bool under, bool first_only) {
+                  Tint const &l, bool over, bool under, bool first_only,
+                  std::ostream &os) {
   int n = G.rows();
   int64_t dn = NormalizeCyclotomicIndex(d);
   MyMatrix<T> Z = HermPrimitiveRoot(P, d);
@@ -373,7 +380,7 @@ HermPairNeighbors(MyMatrix<T> const &G, MyMatrix<T> const &P, int64_t d,
   }
   MyMatrix<T> Ginv = Inverse(G);
   MyMatrix<T> Id = IdentityMat<T>(n);
-  std::vector<std::pair<MyMatrix<T>, MyMatrix<T>>> res;
+  std::vector<HermPair<T>> res;
   auto orbit_rows = [&](MyMatrix<T> const &base,
                         MyVector<T> const &v) -> MyMatrix<T> {
     MyMatrix<T> M(base.rows() + phi, n);
@@ -396,7 +403,7 @@ HermPairNeighbors(MyMatrix<T> const &G, MyMatrix<T> const &P, int64_t d,
     MyMatrix<T> G1 = W * G * W.transpose();
     bool ok = IsEvenIntegralGram(G1);
     if (ok) {
-      res.push_back(HermRestrictPair<T, Tint>(G, P, W));
+      res.push_back(HermRestrictPair<T, Tint>(G, P, W, os));
     }
     return ok && first_only;
   };
@@ -495,7 +502,7 @@ HermPairNeighbors(MyMatrix<T> const &G, MyMatrix<T> const &P, int64_t d,
   multiplication by zeta (by -zeta for d = 2 mod 4).
  */
 template <typename T, typename Tint>
-std::pair<MyMatrix<T>, MyMatrix<T>>
+HermPair<T>
 HermStandardPair(int64_t d, int b, PolyZ<Tint> const &a) {
   int64_t dn = NormalizeCyclotomicIndex(d);
   int phi = UniversalScalarConversion<int, int64_t>(EulerPhi(dn));
@@ -570,12 +577,11 @@ HermStandardPair(int64_t d, int b, PolyZ<Tint> const &a) {
     pairs of determinant dividing N, after a greedy descent to it.
  */
 template <typename T, typename Tint, typename Tgroup>
-std::vector<std::pair<MyMatrix<T>, MyMatrix<T>>>
+std::vector<HermPair<T>>
 HermitianPiecesSearch(
     int64_t d, [[maybe_unused]] int b, Tint const &N,
-    std::vector<std::pair<MyMatrix<T>, MyMatrix<T>>> const &starts,
+    std::vector<HermPair<T>> const &starts,
     std::ostream &os) {
-  using Tpair = std::pair<MyMatrix<T>, MyMatrix<T>>;
   auto det_of = [](MyMatrix<T> const &G) -> Tint {
     return UniversalScalarConversion<Tint, T>(T_abs(DeterminantMat(G)));
   };
@@ -586,9 +592,9 @@ HermitianPiecesSearch(
   // the greedy descent: one overlattice neighbor at a time at a prime l of
   // the determinant, while l does not divide N or the power of l in det
   // exceeds that in N
-  auto descend = [&](Tpair pr) -> std::optional<Tpair> {
+  auto descend = [&](HermPair<T> pr) -> std::optional<HermPair<T>> {
     while (true) {
-      Tint det = det_of(pr.first);
+      Tint det = det_of(pr.G);
       if (ResInt(N, det) == 0) {
         return pr;
       }
@@ -597,8 +603,8 @@ HermitianPiecesSearch(
         if (mult <= prime_valuation(N, l)) {
           continue;
         }
-        std::vector<Tpair> nbs = HermPairNeighbors<T, Tint>(
-            pr.first, pr.second, d, l, true, false, true);
+        std::vector<HermPair<T>> nbs = HermPairNeighbors<T, Tint>(
+            pr.G, pr.P, d, l, true, false, true, os);
         if (!nbs.empty()) {
           pr = nbs[0];
           moved = true;
@@ -613,17 +619,17 @@ HermitianPiecesSearch(
   // the classes, by the canonical form of the pair (the Gram matrix and
   // the form of sigma)
   LatticeMethodChoice choice = DefaultPairMethods().canonical;
-  auto class_key = [&](Tpair const &pr) -> std::vector<MyMatrix<T>> {
+  auto class_key = [&](HermPair<T> const &pr) -> std::vector<MyMatrix<T>> {
     return PairCanonicalForms<T, Tint, Tgroup>(
-        pr.first, std::vector<MyMatrix<T>>{pr.second}, choice, os);
+        pr.G, std::vector<MyMatrix<T>>{pr.P}, choice, os);
   };
-  std::map<std::vector<MyMatrix<T>>, Tpair> visited;
-  std::deque<Tpair> queue;
+  std::map<std::vector<MyMatrix<T>>, HermPair<T>> visited;
+  std::deque<HermPair<T>> queue;
 #ifdef DEBUG_HERMITIAN_LATTICE
   size_t n_dropped = 0;
 #endif
   for (auto const &start : starts) {
-    std::optional<Tpair> opt = descend(start);
+    std::optional<HermPair<T>> opt = descend(start);
     if (!opt) {
 #ifdef DEBUG_HERMITIAN_LATTICE
       n_dropped++;
@@ -640,12 +646,12 @@ HermitianPiecesSearch(
      << visited.size() << " classes after the descent\n";
 #endif
   while (!queue.empty()) {
-    Tpair pr = queue.front();
+    HermPair<T> pr = queue.front();
     queue.pop_front();
     for (Tint const &l : primes) {
       for (auto const &nb : HermPairNeighbors<T, Tint>(
-               pr.first, pr.second, d, l, true, true, false)) {
-        if (ResInt(N, det_of(nb.first)) != 0) {
+               pr.G, pr.P, d, l, true, true, false, os)) {
+        if (ResInt(N, det_of(nb.G)) != 0) {
           continue;
         }
         if (visited.emplace(class_key(nb), nb).second) {
@@ -654,7 +660,7 @@ HermitianPiecesSearch(
       }
     }
   }
-  std::vector<Tpair> res;
+  std::vector<HermPair<T>> res;
   for (auto const &[key, pr] : visited) {
     res.push_back(pr);
   }
@@ -664,7 +670,7 @@ HermitianPiecesSearch(
   // cuts)
   std::set<std::string> invariants;
   for (auto const &pr : res) {
-    invariants.insert(HermitianPairInvariant<T, Tint>(pr.first, pr.second, d));
+    invariants.insert(HermitianPairInvariant<T, Tint>(pr.G, pr.P, d));
   }
   os << "HERM_PIECES: " << res.size() << " classes, " << invariants.size()
      << " invariants\n";
@@ -696,14 +702,13 @@ HermitianPiecesSearch(
   dividing N. No unit or class group of K_0 enters.
  */
 template <typename T, typename Tint, typename Tgroup>
-std::vector<std::pair<MyMatrix<T>, MyMatrix<T>>>
+std::vector<HermPair<T>>
 HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
-  using Tpair = std::pair<MyMatrix<T>, MyMatrix<T>>;
   int64_t dn = NormalizeCyclotomicIndex(d);
   int phi = UniversalScalarConversion<int, int64_t>(EulerPhi(dn));
-  Tpair unit = HermStandardPair<T>(d, 1, PolyZ<Tint>{Tint(1)});
-  MyMatrix<T> const &A = unit.first;
-  MyMatrix<T> const &Z = unit.second;
+  HermPair<T> unit = HermStandardPair<T>(d, 1, PolyZ<Tint>{Tint(1)});
+  MyMatrix<T> const &A = unit.G;
+  MyMatrix<T> const &Z = unit.P;
   // E in the basis zeta^k (row coordinates): the multiplication by zeta,
   // the traces Tr_{E/Q}(zeta^j)
   PolyZ<Tint> cyc = CyclotomicPolynomial<Tint>(UniversalScalarConversion<int, int64_t>(dn));
@@ -825,14 +830,14 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
     return UniversalScalarConversion<Tint, T>(T_abs(DeterminantMat(G)));
   };
   // up to a maximal even lattice, by steps up
-  auto ascend = [&](Tpair pr) -> Tpair {
+  auto ascend = [&](HermPair<T> pr) -> HermPair<T> {
     while (true) {
-      Tint det = det_of(pr.first);
+      Tint det = det_of(pr.G);
       bool moved = false;
       if (det > 1) {
         for (Tint const &l : PrimeDivisors(det)) {
-          std::vector<Tpair> nbs = HermPairNeighbors<T, Tint>(
-              pr.first, pr.second, d, l, true, false, true);
+          std::vector<HermPair<T>> nbs = HermPairNeighbors<T, Tint>(
+              pr.G, pr.P, d, l, true, false, true, os);
           if (!nbs.empty()) {
             pr = nbs[0];
             moved = true;
@@ -846,11 +851,11 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
     }
   };
   LatticeMethodChoice choice = DefaultPairMethods().canonical;
-  auto class_key = [&](Tpair const &pr) -> std::vector<MyMatrix<T>> {
+  auto class_key = [&](HermPair<T> const &pr) -> std::vector<MyMatrix<T>> {
     return PairCanonicalForms<T, Tint, Tgroup>(
-        pr.first, std::vector<MyMatrix<T>>{pr.second}, choice, os);
+        pr.G, std::vector<MyMatrix<T>>{pr.P}, choice, os);
   };
-  std::map<std::vector<MyMatrix<T>>, Tpair> rank_one;
+  std::map<std::vector<MyMatrix<T>>, HermPair<T>> rank_one;
   std::set<std::vector<MyMatrix<T>>> seen_twists;
 #ifdef DEBUG_HERMITIAN_LATTICE
   size_t n_delta = 0;
@@ -870,28 +875,28 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
     }
     // totally positive if and only if the twist is positive definite
     MyMatrix<T> G = twist_of(c);
-    if (!IsPositiveDefinite(G, std::cerr)) {
+    if (!IsPositiveDefinite(G, os)) {
       return;
     }
 #ifdef DEBUG_HERMITIAN_LATTICE
     n_delta++;
 #endif
     // the twists of delta and delta u u-bar, u a unit, are isometric
-    if (seen_twists.insert(class_key(Tpair{G, Z})).second) {
-      Tpair top = ascend(Tpair{G, Z});
+    if (seen_twists.insert(class_key(HermPair<T>{G, Z})).second) {
+      HermPair<T> top = ascend(HermPair<T>{G, Z});
       rank_one.emplace(class_key(top), top);
     }
   };
   computeLevel_GramMat_f<T, Tint>(Q, bound2, f_delta, os);
   // the starts: b - 1 copies of O_E, and the rank one lattice
-  std::vector<Tpair> starts;
+  std::vector<HermPair<T>> starts;
   int n = b * phi;
   for (auto const &[key, top] : rank_one) {
     MyMatrix<T> G = ZeroMatrix<T>(n, n);
     MyMatrix<T> P = ZeroMatrix<T>(n, n);
     for (int u = 0; u < b; u++) {
-      MyMatrix<T> const &Gu = (u + 1 < b) ? A : top.first;
-      MyMatrix<T> const &Pu = (u + 1 < b) ? Z : top.second;
+      MyMatrix<T> const &Gu = (u + 1 < b) ? A : top.G;
+      MyMatrix<T> const &Pu = (u + 1 < b) ? Z : top.P;
       for (int r = 0; r < phi; r++) {
         for (int c = 0; c < phi; c++) {
           G(u * phi + r, u * phi + c) = Gu(r, c);
@@ -914,7 +919,7 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
   determinant dividing N: the search from the Hermite starts, complete.
  */
 template <typename T, typename Tint, typename Tgroup>
-std::vector<std::pair<MyMatrix<T>, MyMatrix<T>>>
+std::vector<HermPair<T>>
 HermitianPieces(int64_t d, int b, Tint const &N, std::ostream &os) {
   return HermitianPiecesSearch<T, Tint, Tgroup>(
       d, b, N, HermHermiteStarts<T, Tint, Tgroup>(d, b, N, os), os);

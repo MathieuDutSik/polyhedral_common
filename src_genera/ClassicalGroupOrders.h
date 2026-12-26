@@ -4,9 +4,7 @@
 
 // clang-format off
 #include "ArithmeticFunctions.h"
-#include "ResidueArithmetic.h"
 #include "PrimeType.h"
-#include <vector>
 // clang-format on
 
 /*

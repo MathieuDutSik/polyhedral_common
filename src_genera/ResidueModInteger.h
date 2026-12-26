@@ -6,9 +6,11 @@
 #include "ResidueArithmetic.h"
 #include "MAT_MatrixMod.h"
 #include "MAT_MatrixModInt64.h"
+#include <cstdint>
 #include <cstdlib>
 #include <numeric>
 #include <type_traits>
+#include <utility>
 #include <vector>
 // clang-format on
 

@@ -796,8 +796,10 @@ inline QStepData BuildQStepData(std::vector<CellClass> const &cells,
 // value / gradient / Hessian of the weighted barrier
 //   phi_t(x) = -(1 + 1/t) log det Q - (1/t) sum_i log det BR_i(Q)
 // returns false when x is not strictly feasible.
-inline bool QStepBarrier(QStepData const &qd, VectorXd const &x, double t,
-                         double &val, VectorXd *grad, MatrixXd *hess) {
+inline bool QStepBarrierKernel(QStepData const &qd, VectorXd const &x,
+                               double t, double &val,
+                               bool const &with_derivatives, VectorXd &grad,
+                               MatrixXd &hess) {
   int n = qd.n, d = qd.dim;
   double wbar = 1.0 / t;
   MatrixXd Q = QFromX(n, qd.basis, x);
@@ -808,14 +810,10 @@ inline bool QStepBarrier(QStepData const &qd, VectorXd const &x, double t,
   double logdetQ = 2.0 * lltQ.matrixLLT().diagonal().array().abs().log().sum();
   MatrixXd Qinv = lltQ.solve(MatrixXd::Identity(n, n));
   val = -(1.0 + wbar) * logdetQ;
-  if (grad) {
-    grad->setZero(d);
-  }
-  if (hess) {
-    hess->setZero(d, d);
-  }
-  // objective term
-  if (grad || hess) {
+  if (with_derivatives) {
+    grad.setZero(d);
+    hess.setZero(d, d);
+    // objective term
     std::vector<MatrixXd> WQ(d);
     for (int u = 0; u < d; u++) {
       int k = qd.basis[u].first, l = qd.basis[u].second;
@@ -828,16 +826,12 @@ inline bool QStepBarrier(QStepData const &qd, VectorXd const &x, double t,
     }
     double w = 1.0 + wbar;
     for (int u = 0; u < d; u++) {
-      if (grad) {
-        (*grad)(u) -= w * WQ[u].trace();
-      }
-      if (hess) {
-        for (int v = u; v < d; v++) {
-          double val2 = w * (WQ[u].array() * WQ[v].transpose().array()).sum();
-          (*hess)(u, v) += val2;
-          if (v > u) {
-            (*hess)(v, u) += val2;
-          }
+      grad(u) -= w * WQ[u].trace();
+      for (int v = u; v < d; v++) {
+        double val2 = w * (WQ[u].array() * WQ[v].transpose().array()).sum();
+        hess(u, v) += val2;
+        if (v > u) {
+          hess(v, u) += val2;
         }
       }
     }
@@ -853,30 +847,40 @@ inline bool QStepBarrier(QStepData const &qd, VectorXd const &x, double t,
     }
     double logdetF = 2.0 * lltF.matrixLLT().diagonal().array().abs().log().sum();
     val -= wbar * logdetF;
-    if (grad || hess) {
+    if (with_derivatives) {
       MatrixXd Finv = lltF.solve(MatrixXd::Identity(n + 1, n + 1));
       std::vector<MatrixXd> WF(d);
       for (int u = 0; u < d; u++) {
         WF[u] = Finv * EmbedBR(qd.Muc[i][u], 0.0);
       }
       for (int u = 0; u < d; u++) {
-        if (grad) {
-          (*grad)(u) -= wbar * WF[u].trace();
-        }
-        if (hess) {
-          for (int v = u; v < d; v++) {
-            double val2 =
-                wbar * (WF[u].array() * WF[v].transpose().array()).sum();
-            (*hess)(u, v) += val2;
-            if (v > u) {
-              (*hess)(v, u) += val2;
-            }
+        grad(u) -= wbar * WF[u].trace();
+        for (int v = u; v < d; v++) {
+          double val2 =
+              wbar * (WF[u].array() * WF[v].transpose().array()).sum();
+          hess(u, v) += val2;
+          if (v > u) {
+            hess(v, u) += val2;
           }
         }
       }
     }
   }
   return true;
+}
+
+// The value, the gradient and the Hessian of the barrier.
+inline bool QStepBarrier(QStepData const &qd, VectorXd const &x, double t,
+                         double &val, VectorXd &grad, MatrixXd &hess) {
+  return QStepBarrierKernel(qd, x, t, val, true, grad, hess);
+}
+
+// The value of the barrier only.
+inline bool QStepBarrier(QStepData const &qd, VectorXd const &x, double t,
+                         double &val) {
+  VectorXd grad;
+  MatrixXd hess;
+  return QStepBarrierKernel(qd, x, t, val, false, grad, hess);
 }
 
 // Solve the Q-step SDP: returns the optimizer Q (normalized so that the
@@ -905,7 +909,7 @@ inline MatrixXd QStep(std::vector<CellClass> const &cells, MatrixXd const &C,
       break;
     }
     for (int nit = 0; nit < 100; nit++) {
-      if (!QStepBarrier(qd, x, t, val, &grad, &hess)) {
+      if (!QStepBarrier(qd, x, t, val, grad, hess)) {
         break;
       }
       Eigen::LDLT<MatrixXd> ldlt(hess);
@@ -918,7 +922,7 @@ inline MatrixXd QStep(std::vector<CellClass> const &cells, MatrixXd const &C,
       bool ok = false;
       for (int bt = 0; bt < 60; bt++) {
         double vnew;
-        if (QStepBarrier(qd, x + s * step, t, vnew, nullptr, nullptr) &&
+        if (QStepBarrier(qd, x + s * step, t, vnew) &&
             vnew <= val + 0.01 * s * grad.dot(step)) {
           x += s * step;
           ok = true;
