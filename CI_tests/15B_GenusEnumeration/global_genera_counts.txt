@@ -1,8 +1,10 @@
 # The numbers of genera of quadratic lattices over a totally real field
 # K = Q(theta) (GENUS_GenusSymbols genera, integral lattices) for genera_case
 # of RunQuadraticEnumeration.sh: a line NAME c_0,...,c_d m det n_1,...,n_d N,
-# det the integer n for n O_K, n_i the number of negative entries at the
-# i-th real place, N the number of genera, and an optional MODE. The case
+# det the integer n for n O_K or a product of prime ideals (ell,k)^v (the
+# last line: (2,0)^2 = 2 O_K over Q(sqrt 2), the count of det 2), n_i the
+# number of negative entries at the i-th real place, N the number of
+# genera, and an optional MODE. The case
 # runs genera_reps (a lattice of each genus is built and its symbol
 # checked), or genera (the count alone) if MODE is "count": the cases whose
 # representatives take beyond a minute, in rank 4 over the fields where 2
@@ -492,3 +494,4 @@ s34 -34,0,1 4 1 0,0 10
 s34 -34,0,1 4 1 1,1 6
 s34 -34,0,1 4 1 2,2 10
 s34 -34,0,1 4 1 1,0 2
+s2 -2,0,1 2 (2,0)^2 0,0 3

@@ -251,6 +251,7 @@ template <typename T, typename Tint>
 std::vector<IsometryComponent<T>>
 FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &ListP,
                       std::vector<MyMatrix<T>> const &elts,
+                      MultiplicityFactorBounds const &mbounds,
                       [[maybe_unused]] std::ostream &os) {
   int n = A.rows();
   /*
@@ -760,7 +761,6 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
             for (auto const &W2 : MatrixSpanIntegralPoints(DspanX, dimF)) {
               OmegaQ.push_back(W2.transpose());
             }
-            MultiplicityFactorBounds mbounds;
             if (!type2_split) {
               comp.multiplicity_factor = MultiplicityLocalFactor<T, Tint>(
                   A, Xb, blk.E, elts, ListP, OmegaQ, ClassSum, true, mbounds,
@@ -829,7 +829,6 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
       if (found) {
         comp.kind = ComponentKind::Multiplicity;
         comp.multiplicity_gram = found;
-        MultiplicityFactorBounds mbounds;
         comp.multiplicity_factor = MultiplicityLocalFactor<T, Tint>(
             A, found_basis, blk.E, elts, ListP, {}, {}, false, mbounds, os);
       }
@@ -991,7 +990,6 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
           comp.center_field = Fk;
           comp.center_gram = Xb * A * Xb.transpose();
           comp.center_omega = Omega;
-          MultiplicityFactorBounds mbounds;
           comp.multiplicity_factor = MultiplicityLocalFactor<T, Tint>(
               A, Xb, blk.E, elts, ListP, Omega, ClassSum, false, mbounds, os);
         } else if (UniversalScalarConversion<int, size_t>(Omega.size()) == c) {
@@ -1180,7 +1178,6 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
             }
             comp.precomputed_mass = mass_X;
             if (mass_X) {
-              MultiplicityFactorBounds mbounds;
               comp.multiplicity_factor = MultiplicityLocalFactor<T, Tint>(
                   A, Xb, blk.E, elts, ListP, Omega, ClassSum, true, mbounds, os);
             }

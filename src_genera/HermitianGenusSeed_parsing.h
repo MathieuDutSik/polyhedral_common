@@ -102,7 +102,20 @@ std::optional<HermSymbolInput<T, Tint>> ParseHermSymbol(std::string const &str,
     }
     LocalSymbol sym;
     size_t pos = 0;
-    while ((pos = blocks.find('(', pos)) != std::string::npos) {
+    while (true) {
+      // between the blocks and after the last one, only spaces and commas
+      size_t open = blocks.find('(', pos);
+      size_t stop = (open == std::string::npos) ? blocks.size() : open;
+      if (blocks.substr(pos, stop - pos).find_first_not_of(" \t,") !=
+          std::string::npos) {
+        error = "the blocks " + blocks + " of the prime " + name +
+                " have a text outside the blocks (s,r,+)";
+        return {};
+      }
+      if (open == std::string::npos) {
+        break;
+      }
+      pos = open;
       size_t end = blocks.find(')', pos);
       if (end == std::string::npos) {
         error = "a block of " + blocks + " is not closed";
@@ -139,6 +152,10 @@ std::optional<HermSymbolInput<T, Tint>> ParseHermSymbol(std::string const &str,
         sym.norms.push_back(*opt_n);
       }
       pos = end + 1;
+    }
+    if (sym.blocks.empty()) {
+      error = "the prime " + name + " has no block (s,r,+)";
+      return {};
     }
     // the norm valuations are given for every block or for none
     if (!sym.norms.empty() && sym.norms.size() != sym.blocks.size()) {

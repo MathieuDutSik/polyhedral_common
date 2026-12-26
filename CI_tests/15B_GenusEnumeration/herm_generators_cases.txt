@@ -1,0 +1,10 @@
+# Hermitian lattices over Z[i] given by generators (read_herm_lattice_basis,
+# HermitianGenusSymbol_parsing.h), for GENUS_HermitianGenusOfLattice: the
+# file, a tab, the genus symbol, or "refused" and a part of the message. O^2
+# with the unit form (cm_gI2.txt) by its identity generators and by three
+# generators, 2 O^2, and two wrong inputs.
+herm_gens_id.txt	m=2; 2: (0,2,+,0)
+herm_gens_three.txt	m=2; 2: (0,2,+,0)
+herm_gens_2I.txt	m=2; 2: (4,2,+,2)
+herm_gens_badsize.txt	refused the generator matrices must be 3 x 2
+herm_gens_rank1.txt	refused the generators span a lattice of rank 1, not 2

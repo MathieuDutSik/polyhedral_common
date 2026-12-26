@@ -205,6 +205,63 @@ if ! ci_skip glue_gap; then
     done
 fi
 
+# The list modes of GENUS_GenusSymbols. Over Z with the Gram matrices
+# (list n d build gram): each Gram matrix has the symbol it is printed
+# under (GENUS_GetGenusFromLattice).
+list_gram_case() {
+    ci_skip list_gram "$@" && return 0
+    rm -f $TMPD/lg_*.txt
+    $SRC/GENUS_GenusSymbols $1 $2 $3 build gram 2>/dev/null | awk -v dir="$TMPD" '
+        $2 == "built" { k++; sym[k] = $1; next }
+        NF == 2 && k > 0 && !(k in head) { head[k] = 1; f = sprintf("%s/lg_%03d.txt", dir, k);
+            print sym[k] > (f ".sym"); close(f ".sym") }
+        k > 0 && NF > 0 { print > sprintf("%s/lg_%03d.txt", dir, k) }'
+    n=0
+    for f in $TMPD/lg_*.txt; do
+        [ -e "$f" ] || continue
+        got=$($SRC/GENUS_GetGenusFromLattice $f 2>/dev/null)
+        [ "$got" = "$(cat $f.sym)" ] || fail "$1 $2 $3: a Gram matrix of $(cat $f.sym) has the symbol $got"
+        n=$((n + 1))
+    done
+    echo "--- $1 $2 $3 build gram: $n Gram matrices of their symbol ---"
+    [ $n -gt 0 ] || fail "$1 $2 $3 build gram: no Gram matrix"
+}
+list_gram_case list 4 12
+list_gram_case listodd 3 12
+# Over a field: the even and the odd genera are all the genera, and the
+# even representatives are checked (parity_genera_cases.txt).
+while read -r poly m det sig; do
+    case "$poly" in \#*|"") continue ;; esac
+    ci_skip list_parity $poly $m $det $sig && continue
+    count() { $SRC/GENUS_GenusSymbols "$@" 2>/dev/null | grep -c '^m=' || true; }
+    e=$(count list $poly $m $det $sig)
+    o=$(count listodd $poly $m $det $sig)
+    a=$(count genera $poly $m $det $sig)
+    echo "--- $poly m=$m det=$det $sig: $e even + $o odd = $a genera ---"
+    [ $((e + o)) = "$a" ] || fail "$poly m=$m det=$det: $e even and $o odd genera, $a in all"
+    out=$($SRC/GENUS_GenusSymbols list $poly $m $det $sig build 2>/dev/null)
+    [ "$(echo "$out" | sed -n 's/^\([0-9]*\) representatives checked$/\1/p')" = "$e" ] \
+        || fail "$poly m=$m det=$det: the $e even representatives are not checked"
+done < parity_genera_cases.txt
+
+# The GAP output of the enumeration of the pairs against its Summary: the
+# masses and the completeness, ListIsom for one isometry and ListListIsom
+# for a group.
+eiso_gap_case() {
+    ci_skip eiso_gap "$@" && return 0
+    args="eiso_$1.txt eiso_$2.txt eiso_mass_$2.txt"
+    $SRC/GENUS_EnumerateIsometry $args GAP $TMPD/eiso.g 2>/dev/null
+    sum=$($SRC/GENUS_EnumerateIsometry $args Summary stdout 2>/dev/null)
+    want="$(echo "$sum" | sed -n 's/^accumulated mass = //p') $(echo "$sum" | sed -n 's/^target mass = //p') $(echo "$sum" | sed -n 's/^complete = //p')"
+    got="$(tr -d ' \n' < $TMPD/eiso.g | sed -n 's/.*accumulated_mass:=\([^,]*\),target_mass:=\([^,]*\),complete:=\([a-z]*\),.*/\1 \2 \3/p')"
+    echo "--- ($1, $2), GAP: $got ---"
+    [ -n "$got" ] && [ "$got" = "$want" ] \
+        || fail "($1, $2): the GAP output has $got, the summary $want"
+    grep -q "$3:=" $TMPD/eiso.g || fail "($1, $2): no $3 in the GAP output"
+}
+eiso_gap_case d25 mI8 ListIsom
+eiso_gap_case d25 klein8 ListListIsom
+
 # The Hecke character chi_{E/K} of a quadratic lattice of rank 2 over K:
 # the first coefficients of L(s, chi) = zeta_E(s) / zeta_K(s) and L(0, chi),
 # by PARI/GP (hecke_characters_pari.txt, written by sage/HeckeCharacters.gp).
@@ -232,18 +289,87 @@ refused() {
     shift
     status=0
     out=$("$@" 2>&1) || status=$?
-    { [ $status = 1 ] || [ $status = 255 ]; } && echo "$out" | grep -q -- "$msg" \
+    { [ $status = 1 ] || [ $status = 255 ]; } && echo "$out" | grep -q -F -- "$msg" \
         || fail "$* is not refused with \"$msg\", status $status: $out"
-    echo "--- $(basename $1) ${2:-}: refused ---"
+    echo "--- $(basename $1) ${*:2}: refused ---"
 }
+# The namelists of bad_hermitian_genera.txt: one or two lines of a valid
+# namelist replaced (or added to their block), refused with the message.
+if ! ci_skip refused_options bad_hermitian_genera; then
+    while IFS=$'\t' read -r lines msg; do
+        printf '&DATA\n FieldPolynomial = 15, 0, 1\n FieldConjugate = "0", "-1"\n Rank = 1\n Determinant = "1"\n Signatures = 0\n/\n\n&METHOD\n CheckSeed = F\n/\n\n&SYSTEM\n OutFormat = "GAP"\n OutFile = "stdout"\n/\n' \
+            > $TMPD/bad_hg.nml
+        IFS='|' read -r -a kvs <<< "$lines"
+        for kv in "${kvs[@]}"; do
+            k=${kv%% =*}
+            if grep -q "^ $k =" $TMPD/bad_hg.nml; then
+                sed -i.bak "s|^ $k = .*| $kv|" $TMPD/bad_hg.nml
+            else
+                case $k in
+                    CheckSeed|CompareFile) block=METHOD ;;
+                    OutFormat|OutFile) block=SYSTEM ;;
+                    *) block=DATA ;;
+                esac
+                sed -i.bak "s|^&$block\$|\&$block\\
+ $kv|" $TMPD/bad_hg.nml
+            fi
+        done
+        refused "$msg" $SRC/GENUS_HermitianGenera $TMPD/bad_hg.nml
+    done < <(grep -v '^#' bad_hermitian_genera.txt)
+fi
+
+# The Hermitian lattices given by generators of herm_generators_cases.txt:
+# their genus symbol, or refused with the message.
+if ! ci_skip herm_generators; then
+    while IFS=$'\t' read -r file want; do
+        case "$want" in
+            "refused "*)
+                refused "${want#refused }" $SRC/GENUS_HermitianGenusOfLattice $file stdout ;;
+            *)
+                got=$($SRC/GENUS_HermitianGenusOfLattice $file stdout 2>/dev/null | head -1)
+                echo "--- $file: $got ---"
+                [ "$got" = "$want" ] || fail "$file has the symbol $got, expected $want" ;;
+        esac
+    done < <(grep -v '^#' herm_generators_cases.txt)
+fi
+
 if ! ci_skip refused_options usage; then
-    refused "GENUS_GenusSymbols count|countodd" $SRC/GENUS_GenusSymbols
+    # every program built, without its arguments: its usage, naming it
+    for prog in $SRC/GENUS_*; do
+        case $(basename $prog) in *.*) continue ;; esac
+        [ -x "$prog" ] || continue
+        refused "$(basename $prog)" $prog < /dev/null
+    done
+    # and an unknown mode
     refused "GENUS_GenusSymbols count|countodd" $SRC/GENUS_GenusSymbols nomode 1 2
-    refused "GENUS_HermitianPieces primes" $SRC/GENUS_HermitianPieces
     refused "GENUS_HermitianPieces primes" $SRC/GENUS_HermitianPieces nomode x
-    refused "GENUS_SpinorGenera symbol" $SRC/GENUS_SpinorGenera
     refused "GENUS_SpinorGenera symbol" $SRC/GENUS_SpinorGenera nomode x
-    refused "GENUS_GetGenusFromLattice \[FileGram\]" $SRC/GENUS_GetGenusFromLattice
+fi
+# the genus symbols of bad_genus_symbols.txt, one message each
+if ! ci_skip refused_options bad_genus_symbols; then
+    while IFS=$'\t' read -r sym msg; do
+        refused "$msg" $SRC/GENUS_SpinorGenera symbol "$sym"
+    done < <(grep -v '^#' bad_genus_symbols.txt)
+fi
+# the spec files of bad_glue_factors.txt (lines separated by |), and a spec
+# file that does not exist
+if ! ci_skip refused_options bad_glue_factors; then
+    while IFS=$'\t' read -r spec msg; do
+        echo "$spec" | tr '|' '\n' > $TMPD/bad.spec
+        refused "$msg" $SRC/GENUS_GlueIsometry factors charpoly/A2I2.txt \
+            $TMPD/bad.spec Summary stdout
+    done < <(grep -v '^#' bad_glue_factors.txt)
+    refused "cannot open" $SRC/GENUS_GlueIsometry factors charpoly/A2I2.txt \
+        $TMPD/none.spec Summary stdout
+fi
+# the Hermitian symbols of bad_hermitian_symbols.txt in a CompareFile
+if ! ci_skip refused_options bad_hermitian_symbols; then
+    printf '&DATA\n FieldPolynomial = 15, 0, 1\n FieldConjugate = "0", "-1"\n Rank = 1\n Determinant = "1"\n/\n\n&METHOD\n CheckSeed = F\n CompareFile = "%s"\n/\n\n&SYSTEM\n OutFormat = "GAP"\n OutFile = "stdout"\n/\n' \
+        $TMPD/cmp.txt > $TMPD/hg.nml
+    while IFS=$'\t' read -r sym msg; do
+        echo "$sym" > $TMPD/cmp.txt
+        refused "$msg" $SRC/GENUS_HermitianGenera $TMPD/hg.nml
+    done < <(grep -v '^#' bad_hermitian_symbols.txt)
 fi
 bad_option() {
     ci_skip refused_options "$2" && return 0

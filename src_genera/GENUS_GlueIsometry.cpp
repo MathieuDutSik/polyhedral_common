@@ -10,6 +10,7 @@
 #include "GenusSymbol.h"
 #include "IsometryGlueFactors_parsing.h"
 #include "MassAbelianQuadraticLocal_parsing.h"
+#include "MassLocalImage_parsing.h"
 #include "parsing.h"
 #include <optional>
 #include <set>
@@ -169,6 +170,7 @@ void process(std::string const &mode, std::string const &FileGram1,
              std::string const &FileIsom1, std::string const &FileGram2,
              std::string const &FileIsom2, std::string const &det_arg,
              std::string const &OutFormat, QuadLValueMethod lvalue,
+             LocalImageMethod local_image,
              std::optional<std::string> const &target, std::ostream &os) {
   std::vector<GluedPair<T>> ListGlued;
   // an odd lattice (factors): the pairs of its even sublattice, then the
@@ -308,6 +310,7 @@ void process(std::string const &mode, std::string const &FileGram1,
     }
     IsometryMassBounds mass_bounds;
     mass_bounds.lvalue = lvalue;
+    mass_bounds.image.method = local_image;
     IsometryMassResult<T> mres =
         GroupGenusMass<T, Tint>(gp.gram, gens, mass_bounds, std::cerr);
     if (!mres.mass) {
@@ -469,6 +472,7 @@ int main(int argc, char *argv[]) {
     std::string arith = ExtractArithmeticOption(argc, argv, "");
     ArithmeticDispatch dispatch;
     QuadLValueMethod lvalue = ExtractQuadLValueOption(argc, argv);
+    LocalImageMethod local_image = ExtractLocalImageOption(argc, argv);
     std::optional<std::string> target = ExtractTargetOption(argc, argv);
     // involutions and factors: [Gram] [r or FileSpec] [OutFormat] [OutFile]
     bool short_args = (argc >= 2 && (std::string(argv[1]) == "involutions" ||
@@ -527,6 +531,10 @@ int main(int argc, char *argv[]) {
       std::cerr << "        with E not abelian, in double precision (when\n";
       std::cerr << "        it suffices), MPFR (default) or certified with\n";
       std::cerr << "        Arb (needs flint, about twice the time)\n";
+      std::cerr << "local_image=generators / listing / bounds (anywhere,\n";
+      std::cerr << "        optional): the images of the local orthogonal\n";
+      std::cerr << "        groups by their generators (default), listed,\n";
+      std::cerr << "        or by the bounds first: the same masses\n";
       std::cerr << "arithmetic=NAME (anywhere, optional, default gmp, or\n";
       std::cerr << "        flint in a build without gmp): the arithmetic of\n";
       std::cerr << "        the computation, among\n";
@@ -559,7 +567,8 @@ int main(int argc, char *argv[]) {
         dispatch, [&]<typename T, typename Tint>() -> void {
           auto f = [&](std::ostream &os) -> void {
             process<T, Tint, Tgroup>(mode, FileGram1, FileIsom1, FileGram2, FileIsom2,
-                                     det_arg, OutFormat, lvalue, target, os);
+                                     det_arg, OutFormat, lvalue, local_image, target,
+                                     os);
           };
           FILE_PrintStderrStdoutFile(OutFile, f);
         });

@@ -70,7 +70,25 @@
     (1986), 67-77. (the Howell normal form)
  */
 
+/*
+  The method of the images of the local orthogonal groups (and of the local
+  centralizers on the glue modules):
+  - Generators: the pi-adic listing over a center K, then the certified
+    generators (LocalOrthogonalImageGenerators), then the bounds of
+    MultiplicityLocalFactor, and the listings only when these fail;
+  - Listing: the image listed (LocalOrthogonalImage, LocalStabilizerImage,
+    the listing of LocalImagePiAdic) within the bounds below, the
+    generators and the pi-adic chain skipped;
+  - Bounds: the bounds of MultiplicityLocalFactor first (LocalReflections,
+    ModuleSubgroupOrbitSize), then the listing.
+  The three give the same mass when they complete; Generators is the
+  fastest, the other two are the fallbacks of the large cases, which the CI
+  runs on small ones.
+ */
+enum class LocalImageMethod { Generators, Listing, Bounds };
+
 struct MultiplicityFactorBounds {
+  LocalImageMethod method = LocalImageMethod::Generators;
   size_t max_solution = 2000000;
   // the order of the p-part of N^# / N, which only enters an encoding of
   // its elements (the orbits are of the subgroup L / N, spanned)

@@ -21,7 +21,7 @@ hecke_character z7pm2	10sec	a	0.8
 hecke_character s5abm2	10sec	a	0.7
 hecke_character s13nabm2	10sec	a	1.3
 refused_rings	10sec	a	0.1
-refused_options usage	10sec	a	0.3
+refused_options usage	10sec	a	1.2
 refused_options prime = 4	10sec	a	0.1
 refused_options strategy = "nonsense"	10sec	a	0.1
 refused_options jump_draws = 0	10sec	a	0.1
@@ -31,3 +31,17 @@ refused_options order = "nonsense"	10sec	a	0.1
 refused_options orbit_random_generators = -1	10sec	a	0.1
 refused_options mixed_aut = -1	10sec	a	0.1
 refused_options seed = -1	10sec	a	0.1
+refused_options bad_genus_symbols	10sec	a	0.9
+refused_options bad_glue_factors	10sec	a	0.6
+refused_options bad_hermitian_symbols	10sec	a	0.8
+list_gram list 4 12	10sec	a	0.1
+list_gram listodd 3 12	10sec	a	0.3
+list_parity -2,0,1 2 2	10sec	a	0.3
+list_parity -2,0,1 3 2	10sec	a	1.1
+list_parity -1,-1,1 2 4	10sec	a	0.3
+list_parity -3,0,1 2 6	10sec	a	0.4
+list_parity -3,0,1 2 1 1,1	10sec	a	0.2
+eiso_gap d25 mI8 ListIsom	10sec	a	0.2
+eiso_gap d25 klein8 ListListIsom	10sec	a	1.3
+refused_options bad_hermitian_genera	10sec	a	0.7
+herm_generators	10sec	a	0.2

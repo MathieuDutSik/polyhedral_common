@@ -360,7 +360,10 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
     // p, pi-adically, first: it is exact and the fastest
     std::optional<std::vector<ModRowsI64>> opt;
     bool rows_convention = !OmegaX.empty() && !quaternionic;
-    if (!OmegaX.empty() && !quaternionic) {
+    bool const search = bounds.method == LocalImageMethod::Generators;
+    // the pi-adic image: by its stabilizer chain, or listed (Listing)
+    if (bounds.method != LocalImageMethod::Bounds && !OmegaX.empty() &&
+        !quaternionic) {
       opt = LocalImagePiAdic(GramX, OmegaX, p, c, bounds);
 #ifdef DEBUG_MULTIPLICITY_LOCAL_FACTOR
       os << "MULT_FACTOR: p=" << p << " pi-adic image "
@@ -437,7 +440,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
     (void)gens_over_K;
     // End_G = Q: generators of the image, complete by construction, with
     // p^e A^{-1} modulo p^W for the Newton steps
-    if (!opt && OmegaX.empty()) {
+    if (search && !opt && OmegaX.empty()) {
       NewtonData nd = newton_data();
       LocalImageOrder order;
       std::vector<ModRowsI64> Lie = ResidueMatrices(
@@ -453,7 +456,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
     }
     // a center K beyond the pi-adic search: the same generators within the
     // integral commutant of O_K (K-linear maps), on the columns
-    if (!opt && !OmegaX.empty()) {
+    if (search && !opt && !OmegaX.empty()) {
       NewtonData nd = newton_data();
       T_residue pW_r = nd.pW_r;
       KLinearData kd = k_linear_data(pW_r);
@@ -484,7 +487,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
          << LocalImageOrderValue<Tint>(order, p) << "\n";
 #endif
     }
-    if (!opt) {
+    if (!opt && bounds.method != LocalImageMethod::Listing) {
       if (std::optional<size_t> fb =
               bounds_factor(MULT_FACTOR_BOUNDS_MAX_DN_FIRST,
                             MULT_FACTOR_BOUNDS_MAX_GROUP_FIRST)) {

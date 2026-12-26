@@ -1,0 +1,27 @@
+# Genus symbols that GENUS_SpinorGenera symbol must refuse (ParseGenusSymbol,
+# GenusSymbol_parsing.h): the symbol, a tab, a part of the message.
+x.8.25.25.II{1}^{8}_{II}{25}^{-1}	cannot read the prefix
+a.b	is neither a symbol nor
+II{1}^{8	an unclosed brace
+9.9.25.5.II{1}^{8}_{II}{25}^{-1}	have rank 8, not 9
+8.7.25.5.II{1}^{8}_{II}{25}^{-1}	is not positive definite
+8.8.24.5.II{1}^{8}_{II}{25}^{-1}	have determinant 25, not 24
+I{1}^{8}_{II}{25}^{-1}	the prefix I / II does not match
+II{1}^{-8}_{II}{25}^{-1}	the 2-adic signs of
+II{1}^{4}_{II}	the oddity formula fails
+I{1}^{2}_{4}	no 2-adic lattice has
+II{1}^{7}_{II}{25}^{-1}	an even 2-adic component of odd rank
+II{1}^{8}_{II}{25}^{-1}{25}^{1}	two components of the same scale
+II{1}^{-2}_{II}{3}^{-1}{9}^{1}	the signs at 3 of
+II{1}^{2}_{II}{5}^{1}{3}^{-3}	have a rank above 2
+II{1}^{2}_{II}{1}^{1}{3}^{1}	a 2-adic component without its type
+II{1}{8}_{II}	a missing ^
+II{1}^{8}_{III}	not an integer
+II{a}^{8}_{II}	not a scale
+II[{1}^{1}{4}^{1}]_{2}	whose scales are not consecutive
+II[{1}^{1}{2}^{1}]	a compartment without its oddity
+II{1}^{2}_{II}[{3}^{1}]_{1}	an odd prime in a compartment
+II{1}^{2}_{II}{3}^{}	an empty item
+II{1}^{8}_{II}{25}^{-1}_{1}	a subscript on an odd prime
+Z{1}^{8}_{II}	no I or II prefix
+II{1}^{8}_{II}{6}^{1}	a scale that is not a prime power

@@ -124,6 +124,8 @@ struct IsometryMassBounds {
   // image_assumed. A wrong assumption gives a wrong mass, which can stop
   // an enumeration before it is complete, so it is not done by default.
   bool allow_image_assumption = false;
+  // the bounds and the method of the local images (MassLocalImage.h)
+  MultiplicityFactorBounds image;
 };
 
 /*
@@ -325,7 +327,7 @@ IsometryGenusMassComponents(MyMatrix<T> const &A, size_t order,
             EquivariantModuleIsometries(mods[s], bounds.max_module,
                                         bounds.max_group);
         std::optional<std::vector<ModuleAut>> img_c =
-            LocalImageOnModule<T, Tint>(comp, mods[s], os);
+            LocalImageOnModule<T, Tint>(comp, mods[s], bounds.image, os);
         if (all_eq && img_c && all_eq->size() != img_c->size()) {
           std::cerr << "ISOM_MASS: SANITY: the image on a cyclic component "
                        "has " << img_c->size() << " elements, not all the "
@@ -375,7 +377,7 @@ IsometryGenusMassComponents(MyMatrix<T> const &A, size_t order,
         }
       }
       std::optional<std::vector<ModuleAut>> img =
-          LocalImageOnModule<T, Tint>(comp, mods[s], os);
+          LocalImageOnModule<T, Tint>(comp, mods[s], bounds.image, os);
       if (!img) {
         if (!bounds.allow_image_assumption) {
           std::cerr << "ISOM_MASS: the image of the local centralizer on the "
@@ -503,7 +505,7 @@ IsometryMassResult<T> GroupGenusMass(MyMatrix<T> const &A,
   }
   std::vector<IsometryComponent<T>> components =
       commuting ? AbelianGroupComponents<T, Tint>(A, *elts)
-                : FiniteGroupComponents<T, Tint>(A, ListP, *elts, os);
+                : FiniteGroupComponents<T, Tint>(A, ListP, *elts, bounds.image, os);
   return IsometryGenusMassComponents<T, Tint>(
       A, elts->size(), components, bounds, os);
 }

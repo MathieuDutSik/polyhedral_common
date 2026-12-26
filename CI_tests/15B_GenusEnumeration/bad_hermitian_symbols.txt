@@ -1,0 +1,24 @@
+# Hermitian genus symbols that GENUS_HermitianGenera must refuse in its
+# CompareFile (ParseHermSymbol, HermitianGenusSeed_parsing.h, and
+# HermSymbolTargetOf), over Q(sqrt -15) in rank 1: the symbol, a tab, a
+# part of the message.
+m=x; 2: (0,1,+)	the rank of the symbol
+xm=1	must start with m=<rank>
+m=1; 2 (0,1,+)	is not <prime>: <blocks>
+m=1; : (0,1,+)	has no prime
+m=1; (2,1): (0,1,+)	is not (ell,[c_0,...,c_{d-1}])
+m=1; (2,[a]): (0,1,+)	is not a rational
+m=1; x: (0,1,+)	does not start with an integer
+m=1; 2: (0,1,+	is not closed
+m=1; 2: (0,1)	a block is (s,r,+) or (s,r,-)
+m=1; 2: (0,1,x)	the class of a block is + or -
+m=1; 2: (0,1,+,x)	is not an integer
+m=1; 2: (x,1,+)	has not an integer scale and a positive rank
+m=1; 2: (0,1,+) x	have a text outside the blocks
+m=1; 2: x	have a text outside the blocks
+m=1; 2:	has no block
+m=1; 2: (0,1,+,0)(1,1,+)	the norm valuation for some blocks only
+m=2; 2: (0,2,+)	is not of rank 1
+m=1; 4: (0,1,+)	is not a
+m=1; 2: (0,2,+)	is not of rank 1
+m=1; 2: (0,1,+); 2: (0,1,+)	the symbol m=1; 2: (0,1

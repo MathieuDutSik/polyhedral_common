@@ -1,0 +1,16 @@
+# Spec files of glue factors that GENUS_GlueIsometry factors must refuse
+# (IsometryGlueFactors_parsing.h), on charpoly/A2I2.txt: the lines of the
+# spec separated by |, a tab, a part of the message.
+orth 2 1	a sign must be 1 or -1
+orth 1	bad line
+orth 1 0	the rank of an orth factor must be positive
+herm 3	bad line
+herm 3 1 -1	the powers must be non negative
+herm 2 1 1	herm needs d >= 3 and b > 0
+irrep	bad line
+nonsense 1	unknown kind
+file	bad line
+group 0	bad group line
+orth 1 1|group 2	bad group line
+group 2|file charpoly/herm_d3_b1_N108_E18.txt 1	bad line
+file charpoly/herm_d3_b1_N108_E18.txt -1	the powers must be non negative

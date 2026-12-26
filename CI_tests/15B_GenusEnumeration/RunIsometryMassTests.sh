@@ -704,5 +704,43 @@ order_mass_case gI2 mass 'return rec(mass:=1/32, origin:="exact, abelian field")
 order_mass_case gI2 mass 'return rec(mass:=1/32, origin:="standard mass from numerical L-values");'
 
 echo "All isometry mass tests passed"
+# The fallbacks of the image of O(X_p) (local_image, MassLocalImage.h),
+# forced on small cases that the default method computes from the
+# generators: the image listed (LocalOrthogonalImage, LocalStabilizerImage),
+# the listing of the pi-adic image (LocalImagePiAdic), or the bounds of the
+# multiplicity factor first (LocalReflections, ModuleSubgroupOrbitSize).
+# The same mass, or, beyond the bounds of the listing ("open"),
+# local_correction_open with the mass without the local factors. The cases
+# are the calls that add the most lines to the coverage of the default ones.
+image_method_case() {
+    ci_skip image_method_case "$@" && return 0
+    method=$1
+    lat=$2
+    gens=$3
+    expected=$4
+    kind=${5:-proved}
+    echo "--- mass of ($lat, <$gens>) with local_image=$method, expecting $expected ($kind) ---"
+    out=$(isometry_mass GramFile=isom_${lat}.txt GeneratorsFile=isom_${lat}_${gens}.txt \
+              local_image=$method 2>/dev/null)
+    if [ "$kind" = open ]; then
+        mass=$(echo "$out" | sed -n 's/^  mass_without_local_factors:=\(.*\));$/\1/p')
+        echo "$out" | grep -q "local_correction_open:=true" \
+            || { echo "ERROR: ($lat, <$gens>) with $method is not open" >&2; exit 1; }
+    else
+        mass=$(echo "$out" | sed -n 's/^  mass:=\(.*\));$/\1/p')
+    fi
+    echo "mass = $mass"
+    if [ "$mass" != "$expected" ]; then
+        echo "ERROR: ($lat, <$gens>) with local_image=$method gave the mass $mass, expected $expected" >&2
+        exit 1
+    fi
+}
+image_method_case bounds E8E8_16 S3diag2 143/1203948748800
+image_method_case bounds E6diag A2diag 1/12
+image_method_case listing E6diag A2diag 1/12
+image_method_case listing qD4Ideal QS 1/6
+image_method_case listing A10x2 F55 5/24
+image_method_case listing A6x3 F21 1/42 open
+
 ci_tier_end
 touch CI_CONCLUSION

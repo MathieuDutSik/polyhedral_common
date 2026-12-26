@@ -33,9 +33,21 @@ non-isometric).
 The modes and options of the programs that the other scripts do not use
 (RunProgramModesTests.sh): the symbol of a lattice, the report of the spinor
 genera, the enumeration over MPI, by isomorphism and by random walks, the
-files of Hermitian pieces, the GAP output of the gluing, and the Hecke
-characters of quadratic lattices against PARI/GP (hecke_characters_pari.txt,
-written by sage/HeckeCharacters.gp).
+files of Hermitian pieces, the GAP output of the gluing and of the
+enumeration of pairs, the list modes of GENUS_GenusSymbols (the even and
+the odd genera, parity_genera_cases.txt), the Hermitian lattices given by
+generators (herm_generators_cases.txt), and the Hecke characters of
+quadratic lattices against PARI/GP (hecke_characters_pari.txt, written by
+sage/HeckeCharacters.gp). It also checks that the programs refuse a bad
+input with its message: the usage of every program, the bad options of
+GENUS_Enumerate, and the files bad_genus_symbols.txt,
+bad_glue_factors.txt, bad_hermitian_symbols.txt and bad_hermitian_genera.txt.
+
+The fallbacks of the local image search (the option local_image of
+GENUS_IsometryMass and GENUS_GlueIsometry, generators by default, listing
+or bounds) are forced on a few cases of RunIsometryMassTests.sh; setting
+MASS_LOCAL_IMAGE runs the whole isometry and gluing suites with one of
+them.
 
 The scheduled workflow also runs four of the suites with every
 SANITY_CHECK_*_EXTENSIVE of src_genera, a second method compared with the

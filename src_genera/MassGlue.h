@@ -952,6 +952,7 @@ inline constexpr size_t LOCAL_IMAGE_MAX_CLOSURE = 1000000;
 template <typename T, typename Tint>
 std::optional<std::vector<ModuleAut>>
 LocalImageOnModule(IsometryComponent<T> const &comp, PrimaryQuadModule const &M,
+                   MultiplicityFactorBounds const &mbounds,
                    [[maybe_unused]] std::ostream &os) {
   int k = comp.gram.rows();
   std::vector<MyMatrix<Tint>> ListComm = IntegralCommutant<T, Tint>(comp);
@@ -1000,15 +1001,15 @@ LocalImageOnModule(IsometryComponent<T> const &comp, PrimaryQuadModule const &M,
     basis.push_back(exact(Y));
   }
   ModRowsI64 A_mod = exact(UniversalMatrixConversion<Tint, T>(comp.gram));
-  MultiplicityFactorBounds mbounds;
   /*
     First the certified generators of the image modulo q^c
     (LocalOrthogonalImageGenerators, on the columns, commuting with the
     group and within its integral commutant), and the closure of their
     actions on M: the image is not listed. The listing of the image
-    (LocalStabilizerImage) when they are beyond the bounds.
+    (LocalStabilizerImage) when they are beyond the bounds, or at once
+    when mbounds.method is not Generators.
    */
-  {
+  if (mbounds.method == LocalImageMethod::Generators) {
     T pe = MyPow<T>(UniversalScalarConversion<T, Tint>(q), e);
     ModRowsI64 Be =
         ResidueRowsOfRational<T, Tint>(MyMatrix<T>(Ainv * pe), qW_r, false);

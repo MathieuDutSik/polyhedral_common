@@ -176,8 +176,8 @@ zsymbol_case "2 0 0 0 6 0 0 0 30" "m=3; 2: (1,3,-,1,o3); 3: (0,1,-)(1,2,-); 5: (
 # O'Meara 93:28): the case CASE of same_genus_cases.txt, the partition
 # expected on its line "expect CASE", and over Z the partition by the
 # Conway-Sloane symbols equal to it.
-samegenus_case() {
-    ci_skip samegenus_case "$@" && return 0
+# the lattices of the case $1 of same_genus_cases.txt in $TMPD/sg_*.txt
+write_sg_files() {
     name=$1
     rm -f $TMPD/sg_*.txt
     awk -v name="$name" -v dir="$TMPD" '
@@ -196,6 +196,11 @@ samegenus_case() {
             k_lat++
             printf "%s\n", line > sprintf("%s/sg_%03d.txt", dir, k_lat)
         }' same_genus_cases.txt
+}
+samegenus_case() {
+    ci_skip samegenus_case "$@" && return 0
+    name=$1
+    write_sg_files "$name"
     expected=$(awk -v name="$name" '$1 == "expect" && $2 == name {
         $1 = ""; $2 = ""; sub(/^ +/, ""); print }' same_genus_cases.txt)
     out=$(../../src_genera/GENUS_GenusSymbols same_genus $TMPD/sg_*.txt 2>/dev/null)
@@ -211,9 +216,44 @@ samegenus_case() {
              "\"$got_cs\", by the general code \"$got\"" >&2
         exit 1
     fi
+
 }
 for name in $(awk '$1 == "expect" { print $2 }' same_genus_cases.txt); do
     samegenus_case "$name"
+done
+
+# The local genera at 2 (GENUS_GenusSymbols local_genera with lattice
+# files): the local symbols of the lattices of a case of
+# same_genus_cases.txt are in the lists.
+localgen_files_case() {
+    ci_skip localgen_files_case "$@" && return 0
+    name=$1
+    write_sg_files "$name"
+    # the local symbols at the primes over 2 of the lattices are in the lists
+    # of local_genera (determinant valuation dv, scales up to dv), and some
+    # of them are of these valuations (dv up to 2: over a cubic field the
+    # lattice files take most of the time, and dv = 4 a minute more)
+    read -r poly m < <(awk -v name="$name" '$1 == name { print $2, $3; exit }' same_genus_cases.txt)
+    n_lat=0
+    for dv in 0 1 2; do
+        status=0
+        out=$(../../src_genera/GENUS_GenusSymbols local_genera "$poly" 2 "$m" $dv $dv \
+                  $TMPD/sg_*.txt 2>/dev/null) || status=$?
+        if [ $status != 0 ] || echo "$out" | grep -q "not listed"; then
+            echo "ERROR: local_genera of $name at 2, dv=$dv: status $status" \
+                 "$(echo "$out" | grep "not listed")" >&2
+            exit 1
+        fi
+        n_lat=$((n_lat + $(echo "$out" | awk '$3 == "lattices," { s += $2 } END { print s + 0 }')))
+    done
+    echo "$name: $n_lat local symbols at 2 in the lists of local_genera"
+    if [ $n_lat = 0 ]; then
+        echo "ERROR: no lattice of $name of determinant valuation at most 2 at 2" >&2
+        exit 1
+    fi
+}
+for name in $(awk '$1 == "expect" { print $2 }' same_genus_cases.txt); do
+    localgen_files_case "$name"
 done
 # The numbers of local genera at the primes over p (GENUS_GenusSymbols
 # local_genera): the lines of local_genera_counts.txt.

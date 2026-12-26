@@ -9,6 +9,7 @@
 #include "LatticeMethods.h"
 #include "Namelist.h"
 #include "MassAbelianQuadraticLocal_parsing.h"
+#include "MassLocalImage_parsing.h"
 #include <fstream>
 #include <map>
 #include <optional>
@@ -69,6 +70,11 @@ centralizer: the groups <g, tau>, tau in C_{O(L)}(g)";
     ListStringValues_doc["lvalue"] = "Default: mpfr\n\
 The L-values of the quadratic masses with E not abelian: double (when it\n\
 suffices), mpfr, or arb (certified, needs flint, about twice the time)";
+    ListStringValues_doc["local_image"] = "Default: generators\n\
+The images of the local orthogonal groups (MassLocalImage.h): generators\n\
+(their certified generators, the fastest), listing (the images listed)\n\
+or bounds (the bounds of the multiplicity factors first): the same mass,\n\
+the last two being the fallbacks of the large cases";
     ListBlock["METHOD"].setListStringValues_doc(ListStringValues_doc);
   }
   // SYSTEM
@@ -292,6 +298,8 @@ void ProcessIsometryMass(FullNamelist const &eFull) {
   std::string check_kind = BlockMETHOD.get_string("check_kind");
   IsometryMassBounds bounds;
   bounds.lvalue = ParseQuadLValueMethod(BlockMETHOD.get_string("lvalue"));
+  bounds.image.method =
+      ParseLocalImageMethod(BlockMETHOD.get_string("local_image"));
   MyMatrix<T> A = ReadMatrixFile<T>(GramFile);
   std::vector<MyMatrix<T>> gens = ReadGeneratorsFile<T>(GeneratorsFile);
   if (gens.empty()) {

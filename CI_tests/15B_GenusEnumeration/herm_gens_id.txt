@@ -1,0 +1,4 @@
+ring NumberField 2 1 0 1 conj 0 -1
+dimension 2
+form 2 2 1 0 0 1 2 2 0 0 0 0
+generators 2 2 2 1 0 0 1 2 2 0 0 0 0

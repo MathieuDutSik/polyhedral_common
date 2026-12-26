@@ -17,7 +17,9 @@
 set -e
 . ./Tiers.sh
 ci_tier_begin glue
-BIN=../../src_genera/GENUS_GlueIsometry
+# MASS_LOCAL_IMAGE (listing or bounds), when set, is the local_image of
+# the masses (MassPrograms.sh)
+BIN="../../src_genera/GENUS_GlueIsometry${MASS_LOCAL_IMAGE:+ local_image=$MASS_LOCAL_IMAGE}"
 
 glue_case() {
     ci_skip glue_case "$@" && return 0

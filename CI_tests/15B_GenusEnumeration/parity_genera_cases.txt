@@ -1,0 +1,10 @@
+# Genera of quadratic lattices over a totally real field for the list modes
+# of GENUS_GenusSymbols (RunProgramModesTests.sh): a line c_0,...,c_d m det
+# [n_1,...,n_d], whose even genera (list) and odd ones (listodd) must be all
+# the genera (genera), and whose even representatives (list ... build) are
+# all checked.
+-2,0,1 2 2
+-2,0,1 3 2
+-1,-1,1 2 4
+-3,0,1 2 6
+-3,0,1 2 1 1,1

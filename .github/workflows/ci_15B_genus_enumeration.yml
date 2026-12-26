@@ -86,6 +86,8 @@ jobs:
       - name: The modes and options of the programs
         env:
           CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
+          # GENUS_MPI_Enumerate over two MPI processes (mpirun)
+          GENUS_MODES_MPI: "2"
         run: CI_tests/15B_GenusEnumeration/RunSuite.sh RunProgramModesTests
 
       - name: The genera of pairs by characteristic polynomial

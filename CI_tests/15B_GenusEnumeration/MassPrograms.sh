@@ -24,7 +24,7 @@ run_mass_program() {
             *) val="\"$v\"" ;;
         esac
         case $k in
-            mode|check_kind|lvalue|output|hecke_X|hecke_prec_bits)
+            mode|check_kind|lvalue|local_image|output|hecke_X|hecke_prec_bits)
                 method="$method $k = $val\n" ;;
             OutFile) system=" OutFile = $val\n" ;;
             *) data="$data $k = $val\n" ;;
@@ -43,8 +43,15 @@ run_mass_program() {
     return $status
 }
 
+# MASS_LOCAL_IMAGE (listing or bounds), when set, is the local_image of
+# every call that does not give one: the fallbacks of the image search run
+# on all the cases of a script
 isometry_mass() {
-    run_mass_program GENUS_IsometryMass "$@"
+    case " $* " in
+        *" local_image="*) run_mass_program GENUS_IsometryMass "$@" ;;
+        *) run_mass_program GENUS_IsometryMass "$@" \
+               ${MASS_LOCAL_IMAGE:+local_image=$MASS_LOCAL_IMAGE} ;;
+    esac
 }
 
 component_mass() {

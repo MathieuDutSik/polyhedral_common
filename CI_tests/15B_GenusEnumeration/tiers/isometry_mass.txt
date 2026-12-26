@@ -201,3 +201,9 @@ order_mass_case s5d1113 mass return rec(mass:=1/40, origin:="totally real field"
 order_mass_case d3d1112 local_factors return rec(mass:=661/48, origin:="totally real field", local_mass:=1/4, factors:=[[2, 1/4], [229, 1]]);	10sec	a	9.2
 order_mass_case gI2 mass return rec(mass:=1/32, origin:="exact, abelian field"); n=4 H=1	10sec	a	0.1
 order_mass_case gI2 mass return rec(mass:=1/32, origin:="standard mass from numerical L-values");	10sec	a	0.1
+image_method_case bounds E8E8_16 S3diag2 143/1203948748800	10sec	a	1.2
+image_method_case bounds E6diag A2diag 1/12	10sec	a	0.2
+image_method_case listing E6diag A2diag 1/12	10sec	a	0.2
+image_method_case listing qD4Ideal QS 1/6	10sec	a	0.3
+image_method_case listing A10x2 F55 5/24	5min	a	31.0
+image_method_case listing A6x3 F21 1/42 open	30sec	a	13.0

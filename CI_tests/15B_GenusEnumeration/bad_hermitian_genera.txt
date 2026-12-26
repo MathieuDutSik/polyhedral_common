@@ -1,0 +1,16 @@
+# Namelists that GENUS_HermitianGenera must refuse: the lines that replace
+# those of the namelist of Q(sqrt -15), rank 1, determinant 1 (a key not in
+# it goes into its block), separated by |, a tab, a part of the message.
+FieldConjugate = "0", "1"	the field is not CM with its complex conjugation
+FieldPolynomial = 1, 0	the field is given by AbelianConductor or by FieldPolynomial
+Rank = 0	the rank must be positive
+Determinant = "0"	the determinant n must be positive
+Determinant = "(2,0"	Determinant: the factor (2,0 is not of the form
+MinScale = "(2,0"	MinScale: the factor (2,0 is not of the form
+MaxScale = "(2,0"	MaxScale: the factor (2,0 is not of the form
+Signatures = 0, 0	Signatures needs 1 entries
+Signatures = 3	a signature is not in [0, 1]
+Determinant = "(3,0)^1"	the determinant has an odd valuation at the ramified prime (3,0)
+Signatures = 1|CheckSeed = T	the Signatures have an odd number of odd entries
+CompareFile = "/nonexistent"	cannot read /nonexistent
+OutFormat = "XYZ"	OutFormat is GAP or TXT
