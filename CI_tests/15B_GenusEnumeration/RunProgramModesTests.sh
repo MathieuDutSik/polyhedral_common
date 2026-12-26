@@ -115,7 +115,7 @@ write_nml() {
     local block=METHOD kv
     for kv in "$@"; do
         case "$kv" in
-            walk_prime_*|seed=*)
+            walk_prime_*|seed*|failed_draws_factor*)
                 if [ $block = METHOD ]; then
                     block=RANDOM_WALK
                     printf '/\n\n&RANDOM_WALK\n'
@@ -223,6 +223,42 @@ while IFS='|' read -r tag n H coeffs lval; do
         'BEGIN { d = a - b; exit !(a != "" && d < 1e-12 && d > -1e-12) }' \
         || fail "$tag: L(0, chi) = $L, PARI has $lval"
 done < hecke_characters_pari.txt
+
+# The wrong command lines and the wrong values of the options are refused:
+# status 1 (a TerminalException) or 255 (main returning -1 after the usage)
+# and a message containing the given text, not a crash or a computation.
+refused() {
+    msg=$1
+    shift
+    status=0
+    out=$("$@" 2>&1) || status=$?
+    { [ $status = 1 ] || [ $status = 255 ]; } && echo "$out" | grep -q -- "$msg" \
+        || fail "$* is not refused with \"$msg\", status $status: $out"
+    echo "--- $(basename $1) ${2:-}: refused ---"
+}
+if ! ci_skip refused_options usage; then
+    refused "GENUS_GenusSymbols count|countodd" $SRC/GENUS_GenusSymbols
+    refused "GENUS_GenusSymbols count|countodd" $SRC/GENUS_GenusSymbols nomode 1 2
+    refused "GENUS_HermitianPieces primes" $SRC/GENUS_HermitianPieces
+    refused "GENUS_HermitianPieces primes" $SRC/GENUS_HermitianPieces nomode x
+    refused "GENUS_SpinorGenera symbol" $SRC/GENUS_SpinorGenera
+    refused "GENUS_SpinorGenera symbol" $SRC/GENUS_SpinorGenera nomode x
+    refused "GENUS_GetGenusFromLattice \[FileGram\]" $SRC/GENUS_GetGenusFromLattice
+fi
+bad_option() {
+    ci_skip refused_options "$2" && return 0
+    write_nml rank8_det25 "$2" > $TMPD/bad.nml
+    refused "$1" $SRC/GENUS_Enumerate $TMPD/bad.nml
+}
+bad_option "neither 0 nor a prime" 'prime = 4'
+bad_option "unrecognized strategy" 'strategy = "nonsense"'
+bad_option "jump_draws must be positive" 'jump_draws = 0'
+bad_option "unrecognized recognition" 'recognition = "nonsense"'
+bad_option "unrecognized isomorphism_bucket" 'isomorphism_bucket = "nonsense"'
+bad_option "unrecognized order" 'order = "nonsense"'
+bad_option "orbit_random_generators must be nonnegative" 'orbit_random_generators = -1'
+bad_option "mixed_deficit and mixed_aut must be nonnegative" 'mixed_aut = -1'
+bad_option "seed and failed_draws_factor must be nonnegative" 'seed = -1'
 
 # The lattices over Z and over a quadratic ring given without a number field
 # are read and refused with a message, not a crash.

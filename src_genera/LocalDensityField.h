@@ -144,27 +144,12 @@ struct FieldResidueRing {
   int dP;
   std::vector<int64_t> F;
   int64_t n_elt;
-  std::vector<int64_t> decode(int64_t idx) const {
-    std::vector<int64_t> x(dP);
-    for (int a = 0; a < dP; a++) {
-      x[a] = idx % mod;
-      idx /= mod;
-    }
-    return x;
-  }
   int64_t encode(std::vector<int64_t> const &x) const {
     int64_t idx = 0;
     for (int a = dP; a-- > 0;) {
       idx = idx * mod + x[a];
     }
     return idx;
-  }
-  std::vector<int64_t> add(std::vector<int64_t> x,
-                           std::vector<int64_t> const &y) const {
-    for (int a = 0; a < dP; a++) {
-      x[a] = (x[a] + y[a]) % mod;
-    }
-    return x;
   }
   // the arithmetic on the codes, d_P at most MAX_DP
   static constexpr int MAX_DP = 32;
@@ -242,24 +227,6 @@ struct FieldResidueRing {
       res = res * mod + z[a];
     }
     return res;
-  }
-  std::vector<int64_t> mul(std::vector<int64_t> const &x,
-                           std::vector<int64_t> const &y) const {
-    std::vector<int64_t> z(2 * dP - 1, 0);
-    for (int a = 0; a < dP; a++) {
-      for (int b = 0; b < dP; b++) {
-        z[a + b] = (z[a + b] + x[a] * y[b]) % mod;
-      }
-    }
-    for (int c = 2 * dP - 2; c >= dP; c--) {
-      int64_t t = z[c];
-      z[c] = 0;
-      for (int a = 0; a < dP; a++) {
-        z[c - dP + a] = ((z[c - dP + a] - t * F[a]) % mod + mod) % mod;
-      }
-    }
-    z.resize(dP);
-    return z;
   }
 };
 

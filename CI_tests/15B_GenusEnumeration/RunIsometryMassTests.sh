@@ -598,11 +598,10 @@ done
 # A complex character of Schur index 2: SmallGroup(48, 1) by chi_19 (End_G
 # a quaternion division algebra over a quartic CM center), U(D, tau) an
 # inner form of U_2 over K^+, by the Tamagawa number, on a G-sublattice of
-# index 2 of a minimal left ideal of Z[G] (mass 1/16; 1/48 on the ideal
-# itself, isom_G48_1, left out: 5 minutes in the image search). Each genus
-# is one class, closed by GENUS_EnumerateIsometry, nothing more at six
-# primes.
-for c in "G48_1_s2 G48_1_s2_G 1/16"; do
+# index 2 of a minimal left ideal of Z[G] (mass 1/16), and on the ideal
+# itself (mass 1/48). Each genus is one class, closed by
+# GENUS_EnumerateIsometry, nothing more at six primes.
+for c in "G48_1_s2 G48_1_s2_G 1/16" "G48_1 G48_1_G 1/48"; do
     set -- $c
     ci_skip G48_1_loop "$@" && continue
     echo "--- mass of ($1, <G>), Schur index 2 over a CM center, expecting $3 ---"

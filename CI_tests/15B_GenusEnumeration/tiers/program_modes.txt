@@ -21,3 +21,13 @@ hecke_character z7pm2	10sec	a	0.8
 hecke_character s5abm2	10sec	a	0.7
 hecke_character s13nabm2	10sec	a	1.3
 refused_rings	10sec	a	0.1
+refused_options usage	10sec	a	0.3
+refused_options prime = 4	10sec	a	0.1
+refused_options strategy = "nonsense"	10sec	a	0.1
+refused_options jump_draws = 0	10sec	a	0.1
+refused_options recognition = "nonsense"	10sec	a	0.1
+refused_options isomorphism_bucket = "nonsense"	10sec	a	0.1
+refused_options order = "nonsense"	10sec	a	0.1
+refused_options orbit_random_generators = -1	10sec	a	0.1
+refused_options mixed_aut = -1	10sec	a	0.1
+refused_options seed = -1	10sec	a	0.1

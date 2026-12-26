@@ -1544,22 +1544,6 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
 #endif
     return h;
   };
-  // f(x) for the x of the affine space with B(x, x) = q, until f is true
-  auto for_each_vector =
-      [&](AffineSpaceModP const &sp, int64_t q,
-          std::function<bool(std::vector<int64_t> const &)> const &f) -> void {
-    ModVector coef(AffineSpaceDimModP(sp), 0);
-    while (!over) {
-      std::vector<int64_t> x =
-          SignedOfModVector(AffineSpacePointModP(sp, coef, pu));
-      if (bil(x, x) == q && f(x)) {
-        return;
-      }
-      if (!NextCoefficientsModP(coef, pu)) {
-        return;
-      }
-    }
-  };
   // an element of G_1 with the given first columns, lifted: the further
   // columns searched one at a time
   std::vector<std::vector<int64_t>> cols(m);
@@ -1805,6 +1789,153 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
     }
     return RankModPrimeI64(g, p) == m;
   };
+  // f(x) for the x of the affine space with Q(x) = Q(e_j) for the quadratic
+  // forms Q of the conditions on the image of e_j: B(x, x), B(w x, x) for w
+  // in Om and x^T N x for N in Bil (those of om_ok), until f is true, in the
+  // order of NextCoefficientsModP. Going from one point to the next adds
+  // the kernel vector k_i of each digit i that changes (a digit that wraps
+  // from p - 1 to 0 adds k_i once more, p k_i being 0), and Q(x + k_i) =
+  // Q(x) + x^T S k_i + Q(k_i), S = M + M^T for Q(x) = x^T M x, so that the
+  // values are updated in O(m) per form and vector instead of being
+  // computed again in O(m^2). The plain products stay below 2^63 for p <
+  // 2^24 and m < 2^14 (sums of m products below p^2); otherwise the point
+  // is computed again for every vector.
+  bool const incremental = p < (int64_t(1) << 24) && m < (size_t(1) << 14);
+  // the matrices M of the forms: A, then Om_w^T A, then the N of Bil
+  std::vector<ModRowsI64> quad_forms{Ap};
+  for (size_t w = 0; w < n_om; w++) {
+    ModRowsI64 Mw(m, std::vector<int64_t>(m, 0));
+    for (size_t a = 0; a < m; a++) {
+      for (size_t b = 0; b < m; b++) {
+        int64_t sacc = 0;
+        for (size_t u = 0; u < m; u++) {
+          sacc = ResModI64(sacc + ResMulI64(Omc[w][u][a], Ap[u][b], p), p);
+        }
+        Mw[a][b] = sacc;
+      }
+    }
+    quad_forms.push_back(Mw);
+  }
+  for (auto const &N : Bilp) {
+    quad_forms.push_back(N);
+  }
+  size_t const n_form = quad_forms.size();
+  // S = M + M^T modulo p
+  std::vector<ModRowsI64> sym_forms(n_form, ModRowsI64(m, std::vector<int64_t>(m)));
+  for (size_t f2 = 0; f2 < n_form; f2++) {
+    for (size_t a = 0; a < m; a++) {
+      for (size_t b = 0; b < m; b++) {
+        sym_forms[f2][a][b] = (quad_forms[f2][a][b] + quad_forms[f2][b][a]) % p;
+      }
+    }
+  }
+  auto for_each_vector =
+      [&](AffineSpaceModP const &sp, size_t j,
+          std::function<bool(std::vector<int64_t> const &)> const &f) -> void {
+    size_t const dim = AffineSpaceDimModP(sp);
+    ModVector coef(dim, 0);
+    if (!incremental) {
+      while (!over) {
+        std::vector<int64_t> x =
+            SignedOfModVector(AffineSpacePointModP(sp, coef, pu));
+        if (bil(x, x) == Ap[j][j] && f(x)) {
+          return;
+        }
+        if (!NextCoefficientsModP(coef, pu)) {
+          return;
+        }
+      }
+      return;
+    }
+    auto value = [&](ModRowsI64 const &M, std::vector<int64_t> const &v) -> int64_t {
+      int64_t res = 0;
+      for (size_t a = 0; a < m; a++) {
+        if (v[a] != 0) {
+          int64_t sacc = 0;
+          for (size_t b = 0; b < m; b++) {
+            sacc += M[a][b] * v[b];
+          }
+          res = (res + (sacc % p) * v[a]) % p;
+        }
+      }
+      return res;
+    };
+    auto times = [&](ModRowsI64 const &M, std::vector<int64_t> const &v) -> std::vector<int64_t> {
+      std::vector<int64_t> w(m, 0);
+      for (size_t a = 0; a < m; a++) {
+        int64_t sacc = 0;
+        for (size_t b = 0; b < m; b++) {
+          sacc += M[a][b] * v[b];
+        }
+        w[a] = sacc % p;
+      }
+      return w;
+    };
+    std::vector<std::vector<int64_t>> ker(dim);
+    // Sk[i][f2] = S_f2 k_i, qk[i][f2] = Q_f2(k_i)
+    std::vector<std::vector<std::vector<int64_t>>> Sk(dim);
+    std::vector<std::vector<int64_t>> qk(dim, std::vector<int64_t>(n_form));
+    for (size_t i = 0; i < dim; i++) {
+      ker[i].resize(m);
+      for (size_t a = 0; a < m; a++) {
+        ker[i][a] = ResToSigned(sp.ker(UniversalScalarConversion<int, size_t>(i),
+                                       UniversalScalarConversion<int, size_t>(a)) % pu);
+      }
+      for (size_t f2 = 0; f2 < n_form; f2++) {
+        Sk[i].push_back(times(sym_forms[f2], ker[i]));
+        qk[i][f2] = value(quad_forms[f2], ker[i]);
+      }
+    }
+    std::vector<int64_t> target(n_form), qx(n_form);
+    std::vector<int64_t> x = SignedOfModVector(sp.part);
+    for (size_t f2 = 0; f2 < n_form; f2++) {
+      target[f2] = quad_forms[f2][j][j];
+      qx[f2] = value(quad_forms[f2], x);
+    }
+    auto add_kernel = [&](size_t i) -> void {
+      for (size_t f2 = 0; f2 < n_form; f2++) {
+        int64_t sacc = 0;
+        for (size_t a = 0; a < m; a++) {
+          sacc += x[a] * Sk[i][f2][a];
+        }
+        qx[f2] = (qx[f2] + sacc % p + qk[i][f2]) % p;
+      }
+      for (size_t a = 0; a < m; a++) {
+        x[a] += ker[i][a];
+        if (x[a] >= p) {
+          x[a] -= p;
+        }
+      }
+    };
+    while (!over) {
+      if (qx == target) {
+#ifdef SANITY_CHECK_MULTIPLICITY_LOCAL_FACTOR
+        if (bil(x, x) != Ap[j][j] || !om_ok(x, j)) {
+          std::cerr << "MULT_FACTOR: the forms updated along the enumeration "
+                       "are not those of the point\n";
+          throw TerminalException{1};
+        }
+#endif
+        if (f(x)) {
+          return;
+        }
+      }
+      // the odometer of NextCoefficientsModP
+      size_t i = 0;
+      while (i < dim) {
+        add_kernel(i);
+        if (coef[i] + 1 < pu) {
+          coef[i]++;
+          break;
+        }
+        coef[i] = 0;
+        i++;
+      }
+      if (i == dim) {
+        return;
+      }
+    }
+  };
   // the affine conditions on the image of e_j given the columns k < j
   auto conditions = [&](size_t j, std::vector<std::vector<int64_t>> &fixed,
                         std::vector<int64_t> &rhs) -> void {
@@ -2036,7 +2167,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
       return {};
     }
     std::optional<ModRowsI64> res;
-    for_each_vector(*sp, Ap[j][j], [&](std::vector<int64_t> const &x) -> bool {
+    for_each_vector(*sp, j, [&](std::vector<int64_t> const &x) -> bool {
       if (++n_node > bounds.max_node) {
         over = true;
         return true;
@@ -2156,7 +2287,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
     size_t n_cand = 0, n_fail = 0;
     size_t node0 = n_node;
 #endif
-    for_each_vector(*sp, Ap[i][i], [&](std::vector<int64_t> const &y) -> bool {
+    for_each_vector(*sp, i, [&](std::vector<int64_t> const &y) -> bool {
       if (!radical_ok(y, i) || !diag4_ok(y, i) || !om_ok(y, i)) {
         return false;
       }

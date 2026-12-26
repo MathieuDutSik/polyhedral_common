@@ -85,11 +85,6 @@ inline int64_t ResAddI64(int64_t a, int64_t b, int64_t m) {
   return ResToSigned(ResAdd(ResOfSignedI64(a, m), ResOfSignedI64(b, m), mu));
 }
 
-inline int64_t ResSubI64(int64_t a, int64_t b, int64_t m) {
-  T_residue const mu = ResModulusI64(m);
-  return ResToSigned(ResSub(ResOfSignedI64(a, m), ResOfSignedI64(b, m), mu));
-}
-
 inline int64_t ResMulI64(int64_t a, int64_t b, int64_t m) {
   T_residue const mu = ResModulusI64(m);
   return ResToSigned(ResMul(ResOfSignedI64(a, m), ResOfSignedI64(b, m), mu));
@@ -114,20 +109,6 @@ inline ModMatrix ModMatrixOfSignedRowsI64(ModRowsI64 const &R, size_t n_col,
     for (size_t j = 0; j < n_col; j++) {
       X(UniversalScalarConversion<int, size_t>(i),
         UniversalScalarConversion<int, size_t>(j)) = ResModSigned(R[i][j], mod);
-    }
-  }
-  return X;
-}
-
-// The conversion to a ModMatrix of rows already of residues (nonnegative,
-// checked).
-inline ModMatrix ModMatrixOfModRowsI64(ModRowsI64 const &R, int n_col) {
-  ModMatrix X(UniversalScalarConversion<int, size_t>(R.size()), n_col);
-  for (size_t i = 0; i < R.size(); i++) {
-    int const i_r = UniversalScalarConversion<int, size_t>(i);
-    for (int j = 0; j < n_col; j++) {
-      X(i_r, j) = UniversalScalarConversion<T_residue, int64_t>(
-          R[i][UniversalScalarConversion<size_t, int>(j)]);
     }
   }
   return X;

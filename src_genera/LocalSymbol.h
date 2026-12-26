@@ -147,7 +147,6 @@ struct LocalSymbol {
     }
     return res;
   }
-  int rank() const { return TotalRank(blocks); }
   // the valuation of the determinant, sum of scale * rank over the blocks
   int det_valuation() const {
     int res = 0;

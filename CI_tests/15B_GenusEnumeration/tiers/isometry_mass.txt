@@ -174,7 +174,8 @@ G48_15_loop A2x4s13 7/2	10sec	a	0.6
 G48_15_loop A2x4s2 1/2	10sec	a	0.4
 G80_loop G80_15 G80_15_G 1/2	30sec	a	13.6
 G80_loop G80_15_s3 G80_15_s3_G 5/2	5min	a	37.1
-G48_1_loop G48_1_s2 G48_1_s2_G 1/16	long	a	483.2
+G48_1_loop G48_1_s2 G48_1_s2_G 1/16	30sec	a	21.0
+G48_1_loop G48_1 G48_1_G 1/48	30sec	a	18.0
 G48_15_rank2_loop G 1/48	10sec	a	2.0
 G48_15_rank2_loop R2w3w6_G 1/12	30sec	a	11.9
 G48_15_rank2_loop R2w6w6_G 1/4	10sec	a	4.2

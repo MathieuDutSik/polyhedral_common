@@ -178,14 +178,6 @@ struct F2Echelon {
   std::vector<F2Vector> rows;
   std::vector<F2Vector> combs;
   std::vector<size_t> pivots;
-  // reduces x
-  void reduce(F2Vector &x) const {
-    for (size_t k = 0; k < rows.size(); k++) {
-      if (x.get(pivots[k])) {
-        x.add(rows[k]);
-      }
-    }
-  }
   // reduces x, and adds to c the combinations of the rows used
   void reduce(F2Vector &x, F2Vector &c) const {
     for (size_t k = 0; k < rows.size(); k++) {

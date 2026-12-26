@@ -1,8 +1,13 @@
-name: CI of the benchmark of the genus enumeration
+name: CI(20B) of the benchmark of the genus enumeration
 
 on:
-  # Manually triggered only (no calendar day), when working on performance,
-  # with the tiers of the cases (Tiers.sh) to run
+  # One time every two months, alternating with ci_20A: the cases of the
+  # tiers beyond 10sec_a, some of them the only ones that reach parts of
+  # the code (MassUnitaryInnerForm.h)
+  schedule:
+    - cron: "0 0 20 2,4,6,8,10,12 *"
+  # Manually triggered, when working on performance, with the tiers of the
+  # cases (Tiers.sh) to run
   workflow_dispatch:
     inputs:
       tier:

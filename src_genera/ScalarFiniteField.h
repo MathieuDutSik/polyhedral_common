@@ -84,11 +84,6 @@ inline FiniteField MakeFiniteField(T_small_prime p, PolyQ const &mu_in) {
   return {p, f, std::move(mu), q};
 }
 
-// F_p as F_p[x] / (x)
-inline FiniteField MakePrimeField(T_small_prime p) {
-  return MakeFiniteField(p, PolyQ::X(p));
-}
-
 // the class of a modulo mu
 inline FqElt FqFromPoly(FiniteField const &F, PolyQ const &a) {
 #ifdef SANITY_CHECK_FINITE_FIELD
@@ -141,10 +136,6 @@ inline FqElt FqAdd(FiniteField const &F, FqElt const &a, FqElt const &b) {
 
 inline FqElt FqNeg(FiniteField const &F, FqElt const &a) {
   return FqFromPoly(F, -FqToPoly(F, a));
-}
-
-inline FqElt FqSub(FiniteField const &F, FqElt const &a, FqElt const &b) {
-  return FqFromPoly(F, FqToPoly(F, a) - FqToPoly(F, b));
 }
 
 inline FqElt FqMul(FiniteField const &F, FqElt const &a, FqElt const &b) {
