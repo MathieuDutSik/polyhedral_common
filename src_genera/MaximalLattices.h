@@ -90,11 +90,11 @@ std::vector<MyMatrix<T>> GroupElementsOnLattice(GroupLattice<T> const &M) {
 }
 
 // A maximal order at p containing the order Z rho(G) spanned by the
-// elements of G on M (MaximalOrderOfSpanAt, max_elt its bound).
+// elements of G on M (MaximalOrderOfSpanRadicalAt).
 template <typename T, typename Tint>
-std::optional<MaximalOrderData<T, Tint>>
-MaximalOrderAt(GroupLattice<T> const &M, Tint const &p, size_t max_elt) {
-  return MaximalOrderOfSpanAt<T, Tint>(GroupElementsOnLattice(M), p, max_elt);
+MaximalOrderData<T, Tint> MaximalOrderAt(GroupLattice<T> const &M,
+                                         Tint const &p) {
+  return MaximalOrderOfSpanRadicalAt<T, Tint>(GroupElementsOnLattice(M), p);
 }
 
 /*

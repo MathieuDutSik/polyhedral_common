@@ -166,14 +166,11 @@ IsotypicPiecesQuadraticTransfer(GroupLattice<T> const &M_in, int c,
       }
     }
   }
-  std::optional<PieceModuleData<T, Tint>> opt_md =
+  PieceModuleData<T, Tint> md =
       PieceModuleOverMaximalOrders<T, Tint>(M_in, C, dets);
-  if (!opt_md) {
-    return {};
-  }
-  GroupLattice<T> const &M = opt_md->M;
-  std::vector<Tint> const &gp = opt_md->gp;
-  std::vector<int> const &hi = opt_md->hi;
+  GroupLattice<T> const &M = md.M;
+  std::vector<Tint> const &gp = md.gp;
+  std::vector<int> const &hi = md.hi;
   int n = M.gram.rows();
   int m = n / d;
   MyMatrix<T> const &A = M.gram;
@@ -181,12 +178,12 @@ IsotypicPiecesQuadraticTransfer(GroupLattice<T> const &M_in, int c,
   // = N_p), and Lambda' on c copies of M''
   std::vector<Tint> gp_s;
   for (size_t ip = 0; ip < gp.size(); ip++) {
-    if (opt_md->orders[ip].a > 0) {
+    if (md.orders[ip].a > 0) {
       gp_s.push_back(gp[ip]);
     }
   }
   std::vector<MyMatrix<T>> lambda_c;
-  for (auto const &o : opt_md->orders) {
+  for (auto const &o : md.orders) {
     for (auto const &lam : o.basis) {
       lambda_c.push_back(TransferBlockDiagonal(lam, c));
     }
@@ -205,9 +202,9 @@ IsotypicPiecesQuadraticTransfer(GroupLattice<T> const &M_in, int c,
     MyMatrix<T> Ainv = Inverse(A);
     for (size_t ip = 0; ip < gp.size(); ip++) {
       int e = 0;
-      for (auto const &lam : opt_md->orders[ip].basis) {
+      for (auto const &lam : md.orders[ip].basis) {
         MyMatrix<T> lam_adj = Ainv * lam.transpose() * A;
-        for (auto const &mu : opt_md->orders[ip].basis) {
+        for (auto const &mu : md.orders[ip].basis) {
           MyMatrix<T> Y = lam_adj * mu;
           std::optional<MyVector<T>> opt =
               SolutionMat(Lb, GetMatrixRow(FlattenMatrices<T>({Y}), 0));
