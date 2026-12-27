@@ -45,8 +45,8 @@
   sum_{p in S} Q[p], are linear in Q, so a tiling stays the lower hull of
   the lifted set on a polyhedral cone of forms, exactly as for the
   Delaunay subdivisions (k = 1). The cone of a generic tiling is given by
-  two families of linear inequalities, one per tile (P_-, P_0) with
-  circumcenter v and radius r:
+  linear inequalities, one per tile (P_-, P_0) with circumcenter v and
+  radius r and per adjacent tile:
 
   (a) For each tile adjacent across a facet, the lifted vertices of the
       adjacent tile are above the hyperplane carrying the lift of the tile.
@@ -61,16 +61,14 @@
 
   (b) For each p in P_-, the point stays inside the sphere: phi(p) <= 0.
 
-  The walls of the cone are the forms where the tiling changes. A change
-  where some tile grows by the merging of adjacent tiles is caught by (a).
-  The remaining changes are those where the sphere of a tile acquires a
-  new point without the tile growing: an outside point cannot do it (the
-  hypersimplex would have to contain the sum of that point with j-1 points
-  of P_0 for every choice of the j-1 points, impossible for a point on the
-  sphere), but a point of P_- can, when j = n and the point lies in the
-  simplex P_0 (the stellar subdivision of the tile appears on the other
-  side of the wall). Those are caught by (b). For k = 1 the family (b) is
-  empty and the cone is the usual L-type domain.
+  The walls of the cone are the forms where the tiling changes. When a
+  point reaches the sphere of a tile, from outside or from P_-, the tile
+  grows by the merging of adjacent tiles (the hypersimplex cannot contain
+  all the required sums of that point with points of P_0, which are
+  extreme for a linear functional), so every wall is caught by (a). The
+  family (b) is thus implied by (a): it is kept, being cheap, and the
+  redundant inequalities are removed with the others. For k = 1 the family
+  (b) is empty and the cone is the usual L-type domain.
 
   The enumeration mirrors the one of the iso-Delaunay domains: a generic
   form of the space seeds the enumeration, the facets of the cone are
