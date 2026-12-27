@@ -20,6 +20,10 @@
 # define DEBUG_ISOTYPIC_PIECES
 #endif
 
+#ifdef SANITY_CHECK
+# define SANITY_CHECK_ISOTYPIC_PIECES
+#endif
+
 /*
   The isotypic pieces of a finite group G, abelian or not: the even
   positive definite G-lattices P whose rational G-module is rho^c, rho an
@@ -629,11 +633,43 @@ IsotypicPiecesTwisted(GroupLattice<T> const &M_in, int c,
     if (!opt) {
       return {};
     }
-    M = saturate(M, opt->basis);
+    // M'' = Lambda'_p M, in a new basis: the operators of the orders,
+    // those of p and those found before, are carried to it as the gens
+    GroupLattice<T> Mx = M;
+    for (auto const &o : orders) {
+      Mx.gens.insert(Mx.gens.end(), o.basis.begin(), o.basis.end());
+    }
+    Mx.gens.insert(Mx.gens.end(), opt->basis.begin(), opt->basis.end());
+    Mx = saturate(Mx, opt->basis);
+    size_t pos = M.gens.size();
+    M.gram = Mx.gram;
+    for (size_t i = 0; i < pos; i++) {
+      M.gens[i] = Mx.gens[i];
+    }
+    for (auto &o : orders) {
+      for (auto &lam : o.basis) {
+        lam = Mx.gens[pos++];
+      }
+    }
+    for (auto &lam : opt->basis) {
+      lam = Mx.gens[pos++];
+    }
     orders.push_back(*opt);
     s0 *= MyPow<T>(UniversalScalarConversion<T, Tint>(p), 2 * opt->a);
     hi.push_back(MaxValuationOfDets<T, Tint>(dets, p));
   }
+#ifdef SANITY_CHECK_ISOTYPIC_PIECES
+  // the operators of the maximal orders preserve M'', in its coordinates
+  for (auto const &o : orders) {
+    for (auto const &lam : o.basis) {
+      if (!IsIntegralMatrix(lam)) {
+        std::cerr << "ISOM_PIECES: twists, an operator of a maximal order is "
+                     "not integral on M''\n";
+        throw TerminalException{1};
+      }
+    }
+  }
+#endif
   std::vector<MyMatrix<T>> S = SelfAdjointCommutantBasis<T, Tint>(M);
   MyMatrix<T> const &A = M.gram;
   MyMatrix<T> Ainv = Inverse(A);
@@ -716,9 +752,12 @@ IsotypicPiecesTwisted(GroupLattice<T> const &M_in, int c,
       if (detG <= 0 || detG > det_max || !IsPositiveDefinite(G, os)) {
         return;
       }
-      auto [key, Lc] = PieceCanonicalKey<T, Tint, Tgroup>(GroupLattice<T>{G, M.gens}, os);
-      if (seen_tw.insert(key).second) {
-        twists.push_back(Lc);
+      // the twist is kept in the coordinates of M'', those of the operators
+      // of the maximal orders (up_to_maximal), not in its canonical basis
+      GroupLattice<T> tw{G, M.gens};
+      if (seen_tw.insert(PieceCanonicalKey<T, Tint, Tgroup>(tw, os).key)
+              .second) {
+        twists.push_back(tw);
       }
       return;
     }
