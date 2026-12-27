@@ -38,14 +38,8 @@ void compute_i_minimum_certified(int const &i, std::string const &FileGram,
   IminimumResult<T, Tint> result =
       ComputeIminimumCertified<T, Tint, Tgroup>(GramMat, i, os);
   if (OutFormat == "GAP") {
-    os_out << "return rec(n:=" << n << ", i:=" << result.i;
-    if (result.certified) {
-      os_out << ", certified:=true";
-    } else {
-      os_out << ", certified:=false, failure:=\"" << result.failure_reason
-             << "\"";
-    }
-    os_out << ", IminimumSqr:=" << result.IminimumSqr
+    os_out << "return rec(n:=" << n << ", i:=" << result.i
+           << ", IminimumSqr:=" << result.IminimumSqr
            << ", MaxDetEnumerated:=" << result.MaxDetEnumerated
            << ",\nAttainingLattice:="
            << StringMatrixGAP_line(result.attaining)
@@ -73,13 +67,8 @@ void compute_i_minimum_certified(int const &i, std::string const &FileGram,
     return;
   }
   if (OutFormat == "TXT") {
-    if (result.certified) {
-      os_out << "mu_" << result.i << "^2 = " << result.IminimumSqr
-             << " (certified)\n";
-    } else {
-      os_out << "mu_" << result.i << "^2 >= " << result.IminimumSqr
-             << " (NOT certified: " << result.failure_reason << ")\n";
-    }
+    os_out << "mu_" << result.i << "^2 = " << result.IminimumSqr
+           << " (certified)\n";
     os_out << "enumerated up to determinant " << result.MaxDetEnumerated
            << "\n";
     os_out << "attained by the sublattice " << StringMatrixGAP_line(result.attaining)
