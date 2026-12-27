@@ -1,0 +1,12 @@
+orth 1 1 1
+orth 1 1 -1
+herm 3 1 0 0
+herm 6 2 0 3
+conj 3
+conj 4
+irrep group/irrep_C3D10_7.txt 1
+irrep group/irrep_C3D10_8.txt 1
+conj 8
+conj 7
+conj 8
+conj 8

@@ -5,6 +5,7 @@
 // clang-format off
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
+#include "MatrixAlgebraModP.h"
 #include "MatrixCommutant.h"
 #include "MAT_Matrix.h"
 #include "MAT_MatrixInt.h"
@@ -483,24 +484,16 @@ CommutativeMaximalOrder(std::vector<MyMatrix<T>> const &O0) {
 
 /*
   An order Lambda of alg (rows Bo, coordinates on the basis of alg) modulo
-  p: the structure constants on Bo, integral, as residues (Cp) and as
-  integers (L[i], the matrix of the left multiplication by the i-th
-  basis element, L[i](l, k) = C[i][k](l)), and the unit.
+  p, as an algebra of MatrixAlgebraModP.h: the structure constants on Bo,
+  integral, as residues (Cp), the regular representation (L[i] the matrix
+  of the left multiplication by the i-th basis element, L[i](l, k) =
+  Cp[i][k](l)), and the unit.
  */
-// The row r of a matrix of residues, as a vector.
-inline ModVector ModRow(ModMatrix const &X, int r) {
-  ModVector v(X.cols());
-  for (int l = 0; l < X.cols(); l++) {
-    v[l] = X(r, l);
-  }
-  return v;
-}
-
-template <typename Tint> struct OrderModP {
+struct OrderModP {
   int dim;
   T_small_prime p;
   std::vector<std::vector<ModVector>> Cp;
-  std::vector<MyMatrix<Tint>> L;
+  std::vector<ModMatrix> L;
   ModVector one;
   ModVector mult(ModVector const &a, ModVector const &b) const {
     ModVector c(dim, 0);
@@ -518,31 +511,29 @@ template <typename Tint> struct OrderModP {
     }
     return c;
   }
-  ModVector power(ModVector const &a, uint64_t e) const {
-    ModVector res = one;
-    ModVector base = a;
-    for (; e > 0; e >>= 1) {
-      if (e & 1) {
-        res = mult(res, base);
-      }
-      if (e > 1) {
-        base = mult(base, base);
+  ModMatrix rep(ModVector const &a) const {
+    ModMatrix X = ZeroMatrix<T_residue>(dim, dim);
+    for (int i = 0; i < dim; i++) {
+      if (a[i] != 0) {
+        for (int u = 0; u < dim; u++) {
+          for (int v = 0; v < dim; v++) {
+            X(u, v) = ResAdd(X(u, v), ResMul(a[i], L[i](u, v), p), p);
+          }
+        }
       }
     }
-    return res;
+    return X;
   }
 };
 
-template <typename T, typename Tint>
-OrderModP<Tint> OrderModPOf(AlgebraOnBasis<T> const &alg,
-                            MyMatrix<T> const &Bo, MyVector<T> const &one0,
-                            T_small_prime pu) {
+template <typename T>
+OrderModP OrderModPOf(AlgebraOnBasis<T> const &alg, MyMatrix<T> const &Bo,
+                      MyVector<T> const &one0, T_small_prime pu) {
   int n = alg.dim;
   MyMatrix<T> BoinvT = MyMatrix<T>(Inverse(Bo).transpose());
-  OrderModP<Tint> om{n, pu, std::vector<std::vector<ModVector>>(
-                                n, std::vector<ModVector>(n)),
-                     std::vector<MyMatrix<Tint>>(n, MyMatrix<Tint>(n, n)),
-                     ModVector(n, 0)};
+  OrderModP om{n, pu,
+               std::vector<std::vector<ModVector>>(n, std::vector<ModVector>(n)),
+               std::vector<ModMatrix>(n, ModMatrix(n, n)), ModVector(n, 0)};
   for (int i = 0; i < n; i++) {
     for (int k = 0; k < n; k++) {
       MyVector<T> c =
@@ -555,9 +546,9 @@ OrderModP<Tint> OrderModPOf(AlgebraOnBasis<T> const &alg,
           throw TerminalException{1};
         }
 #endif
-        Tint v = GetNumerator_z(c(l));
+        T_residue v = ResModOf(GetNumerator_z(c(l)), pu);
         om.L[i](l, k) = v;
-        om.Cp[i][k][l] = ResModOf(v, pu);
+        om.Cp[i][k][l] = v;
       }
     }
   }
@@ -569,186 +560,20 @@ OrderModP<Tint> OrderModPOf(AlgebraOnBasis<T> const &alg,
 }
 
 /*
-  The radical of A = Lambda / p Lambda, the rows of the result (F_p
-  coordinates on the basis of Lambda), by Cohen, Ivanyos and Wales, in the
-  regular representation of A (faithful, of dimension n): I_{-1} = A and
-  I_j = {x in I_{j-1} : g_j(x y) = 0 for all y in A}, with
-  g_j(x) = Tr(L(x~)^{p^j}) / p^j mod p for an integral lift x~ of x, a
-  linear form on I_{j-1}; then rad A = I_l, p^l <= n < p^{l+1}.
- */
-template <typename Tint>
-ModMatrix RadicalOfOrderModP(OrderModP<Tint> const &om) {
-  int n = om.dim;
-  T_small_prime pu = om.p;
-  Tint p_T = UniversalScalarConversion<Tint, T_small_prime>(pu);
-  ModMatrix K = ModMatrixIdentity(n);
-  Tint pj(1);
-  // pj = p^j for the j = 0, ..., l
-  while (pj <= UniversalScalarConversion<Tint, int>(n)) {
-    Tint q = pj * p_T;
-    auto reduce = [&](MyMatrix<Tint> &X) -> void {
-      for (int u = 0; u < n; u++) {
-        for (int v = 0; v < n; v++) {
-          X(u, v) = ResInt(X(u, v), q);
-        }
-      }
-    };
-    // the trace of the p^j-th power modulo q = p^{j+1}, divided by p^j
-    auto g = [&](ModVector const &w) -> T_residue {
-      MyMatrix<Tint> X = ZeroMatrix<Tint>(n, n);
-      for (int i = 0; i < n; i++) {
-        if (w[i] != 0) {
-          X += UniversalScalarConversion<Tint, T_residue>(w[i]) * om.L[i];
-        }
-      }
-      reduce(X);
-      for (Tint e(1); e < pj; e *= p_T) {
-        // X^p, p - 1 products
-        MyMatrix<Tint> Y = X;
-        for (T_small_prime k = 1; k < pu; k++) {
-          Y = Y * X;
-          reduce(Y);
-        }
-        X = Y;
-      }
-      Tint tr(0);
-      for (int u = 0; u < n; u++) {
-        tr += X(u, u);
-      }
-      tr = ResInt(tr, q);
-#ifdef SANITY_CHECK_MAXIMAL_ORDERS
-      if (ResInt(tr, pj) != 0) {
-        std::cerr << "MAX_ORDER: the trace of a p^j-th power is not "
-                     "divisible by p^j\n";
-        throw TerminalException{1};
-      }
-#endif
-      return ResModOf(Tint(tr / pj), pu);
-    };
-    ModMatrix G(K.rows(), n);
-    for (int r = 0; r < K.rows(); r++) {
-      ModVector x = ModRow(K, r);
-      for (int m = 0; m < n; m++) {
-        ModVector e(n, 0);
-        e[m] = 1;
-        G(r, m) = g(om.mult(x, e));
-      }
-    }
-    ModMatrix ker = LeftNullspaceModP(G, pu);
-    K = ModMatrixProduct(ker, K, pu);
-    pj *= p_T;
-  }
-  return K;
-}
-
-/*
   The maximal two-sided ideals of A = Lambda / p Lambda (rows of F_p
   coordinates on the basis of Lambda), given its radical J, when A / J is
   not simple: the kernels of the projections of A / J onto its simple
   components, M_i = J + (1 - e_i) A for the primitive central idempotents
-  e_i of A / J. They are those of the center Z of A / J, a product of
-  finite fields: in the subalgebra {z : z^p = z} of Z, F_p^r for r
-  components, an element z splits an idempotent e into the
-  e (1 - (z - c)^{p-1}), c in F_p. Empty when A / J is simple.
+  e_i of A / J (CentralIdempotentsModP). Empty when A / J is simple.
  */
-template <typename Tint>
-std::vector<ModMatrix> MaximalIdealsModP(OrderModP<Tint> const &om,
-                                         ModMatrix const &J) {
+inline std::vector<ModMatrix> MaximalIdealsModP(OrderModP const &om,
+                                                ModMatrix const &J) {
   int n = om.dim;
   T_small_prime pu = om.p;
-  // x in J iff x NJ^T = 0
-  ModMatrix NJ = LeftNullspaceModP(MyMatrix<T_residue>(J.transpose()), pu);
-  int c = NJ.rows();
-  auto modJ = [&](ModVector const &x) -> ModVector {
-    ModVector y(c, 0);
-    for (int t = 0; t < c; t++) {
-      for (int l = 0; l < n; l++) {
-        y[t] = ResAdd(y[t], ResMul(x[l], NJ(t, l), pu), pu);
-      }
-    }
-    return y;
-  };
-  auto in_J = [&](ModVector const &x) -> bool {
-    for (T_residue v : modJ(x)) {
-      if (v != 0) {
-        return false;
-      }
-    }
-    return true;
-  };
-  auto unit = [&](int m) -> ModVector {
-    ModVector e(n, 0);
-    e[m] = 1;
-    return e;
-  };
-  // the center of A / J: x b - b x in J for the basis b
-  ModMatrix Cc(n, n * c);
-  for (int i = 0; i < n; i++) {
-    for (int m = 0; m < n; m++) {
-      ModVector xb = om.mult(unit(i), unit(m));
-      ModVector bx = om.mult(unit(m), unit(i));
-      ModVector d(n);
-      for (int l = 0; l < n; l++) {
-        d[l] = ResSub(xb[l], bx[l], pu);
-      }
-      ModVector y = modJ(d);
-      for (int t = 0; t < c; t++) {
-        Cc(i, m * c + t) = y[t];
-      }
-    }
-  }
-  ModMatrix Z = LeftNullspaceModP(Cc, pu);
-  // the z of Z with z^p - z in J, the Frobenius being additive on Z mod J
-  ModMatrix Fr(Z.rows(), c);
-  for (int r = 0; r < Z.rows(); r++) {
-    ModVector z = ModRow(Z, r);
-    ModVector zp = om.power(z, pu);
-    ModVector d(n);
-    for (int l = 0; l < n; l++) {
-      d[l] = ResSub(zp[l], z[l], pu);
-    }
-    ModVector y = modJ(d);
-    for (int t = 0; t < c; t++) {
-      Fr(r, t) = y[t];
-    }
-  }
-  ModMatrix Fix = ModMatrixProduct(LeftNullspaceModP(Fr, pu), Z, pu);
-  int r_comp = UniversalScalarConversion<int, size_t>(
-                   RankModPrime(Concatenate(Fix, J), pu)) -
-               UniversalScalarConversion<int, size_t>(RankModPrime(J, pu));
-  if (r_comp <= 1) {
+  std::vector<ModVector> idem = CentralIdempotentsModP(om, J);
+  if (idem.size() <= 1) {
     return {};
   }
-  std::vector<ModVector> idem{om.one};
-  for (int r = 0; r < Fix.rows(); r++) {
-    ModVector z = ModRow(Fix, r);
-    std::vector<ModVector> next;
-    for (auto const &e : idem) {
-      for (T_residue cst = 0; cst < pu; cst++) {
-        ModVector d(n);
-        for (int l = 0; l < n; l++) {
-          d[l] = ResSub(z[l], ResMul(cst, om.one[l], pu), pu);
-        }
-        ModVector pw = om.power(d, pu - 1);
-        ModVector f1(n);
-        for (int l = 0; l < n; l++) {
-          f1[l] = ResSub(om.one[l], pw[l], pu);
-        }
-        ModVector f = om.mult(e, f1);
-        if (!in_J(f)) {
-          next.push_back(f);
-        }
-      }
-    }
-    idem = next;
-  }
-#ifdef SANITY_CHECK_MAXIMAL_ORDERS
-  if (UniversalScalarConversion<int, size_t>(idem.size()) != r_comp) {
-    std::cerr << "MAX_ORDER: " << idem.size() << " idempotents for "
-              << r_comp << " simple components\n";
-    throw TerminalException{1};
-  }
-#endif
   std::vector<ModMatrix> res;
   for (auto const &e : idem) {
     ModVector f(n);
@@ -757,7 +582,7 @@ std::vector<ModMatrix> MaximalIdealsModP(OrderModP<Tint> const &om,
     }
     ModMatrix Mi = J;
     for (int m = 0; m < n; m++) {
-      AppendModRow(Mi, om.mult(f, unit(m)));
+      AppendModRow(Mi, om.mult(f, ModUnitVector(n, m)));
     }
     res.push_back(ComputeRowSpaceModP(Mi, pu).basis);
   }
@@ -805,8 +630,8 @@ MaximalOrderOfSpanRadicalAt(std::vector<MyMatrix<T>> const &mats,
     return T_abs(DeterminantMat(B)) < T_abs(DeterminantMat(Bo));
   };
   while (true) {
-    OrderModP<Tint> om = OrderModPOf<T, Tint>(alg, Bo, one0, pu);
-    ModMatrix J = RadicalOfOrderModP(om);
+    OrderModP om = OrderModPOf(alg, Bo, one0, pu);
+    ModMatrix J = RadicalModP(om);
     MyMatrix<T> B = IdealizerAt(alg, Bo, lift(J), pu, true);
     if (larger(B)) {
       Bo = B;

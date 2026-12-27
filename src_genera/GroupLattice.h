@@ -9,9 +9,16 @@
 #include "GenusEnumerationGroup.h"
 #include "GroupNeighborModP.h"
 #include "MAT_MatrixModPrime.h"
+#include "MatrixAlgebraModP.h"
 #include <map>
+#include <random>
+#include <set>
 #include <vector>
 // clang-format on
+
+#ifdef SANITY_CHECK
+# define SANITY_CHECK_GROUP_LATTICE
+#endif
 
 /*
   The lattices with an action of a finite group G (G-lattices), and their
@@ -68,12 +75,15 @@ std::vector<Tint> GroupLatticePrimes(GroupLattice<T> const &M) {
 
 /*
   The irreducible G-submodules of the G-submodule W of F_p^n (rows, G
-  acting on the right by the gens): the minimal ones among the spans of
-  the orbits of the vectors of W, up to scalars.
+  acting on the right by the gens), by spinning: the minimal ones among
+  the spans of the orbits of the vectors of W, up to scalars. The p^dim W
+  vectors are visited: the check of IrreducibleSubmodulesOf under
+  SANITY_CHECK_GROUP_LATTICE_EXTENSIVE.
  */
 inline std::vector<RowSpaceModP>
-IrreducibleSubmodulesOf(RowSpaceModP const &W,
-                        std::vector<ModMatrix> const &gens, T_small_prime p) {
+IrreducibleSubmodulesBySpinning(RowSpaceModP const &W,
+                                std::vector<ModMatrix> const &gens,
+                                T_small_prime p) {
   int k = W.basis.rows();
   int n = W.basis.cols();
   // keyed by the dimension, then the entries of the echelon basis (the
@@ -127,6 +137,164 @@ IrreducibleSubmodulesOf(RowSpaceModP const &W,
       res.push_back(rs);
     }
   }
+  return res;
+}
+
+/*
+  The seed of the random vectors of IrreducibleSubmodule in
+  IrreducibleSubmodulesOf: they only choose the first irreducible
+  submodule of an isotypic part, not the result, which is the set of all
+  of them.
+ */
+constexpr uint64_t IRREDUCIBLE_SUBMODULES_SEED = 1;
+
+/*
+  The bound of the comparison of IrreducibleSubmodulesOf with the
+  spinning of the p^dim W vectors under SANITY_CHECK_GROUP_LATTICE_EXTENSIVE:
+  a check only, the larger modules are not compared.
+ */
+constexpr size_t IRREDUCIBLE_SUBMODULES_CHECK_MAX_VECTORS = 1000000;
+
+/*
+  The largest subspace of W stable under the gens (rows, acting on the
+  right): W_0 = W, W_{i+1} = {w in W_i : w g in W_i for the gens g},
+  until it stops decreasing.
+ */
+inline RowSpaceModP LargestStableSubspaceModP(RowSpaceModP W,
+                                              std::vector<ModMatrix> const &gens,
+                                              T_small_prime p) {
+  while (W.basis.rows() > 0) {
+    // the coordinates c on W with c W g in W for every g: c W g N^T = 0,
+    // the rows of N spanning the annihilator of W
+    ModMatrix N = LeftNullspaceModP(MyMatrix<T_residue>(W.basis.transpose()), p);
+    int r = W.basis.rows();
+    int c = N.rows();
+    if (c == 0) {
+      return W;
+    }
+    ModMatrix NT(N.transpose());
+    ModMatrix Cond(r, c * UniversalScalarConversion<int, size_t>(gens.size()));
+    for (size_t ig = 0; ig < gens.size(); ig++) {
+      ModMatrix B = ModMatrixProduct(ModMatrixProduct(W.basis, gens[ig], p), NT, p);
+      Cond.block(0, UniversalScalarConversion<int, size_t>(ig) * c, r, c) = B;
+    }
+    ModMatrix ker = LeftNullspaceModP(Cond, p);
+    if (ker.rows() == r) {
+      return W;
+    }
+    W = ComputeRowSpaceModP(ModMatrixProduct(ker, W.basis, p), p);
+  }
+  return W;
+}
+
+/*
+  The irreducible G-submodules contained in the subspace W of F_p^n (rows,
+  G acting on the right by the gens), those of its largest G-stable
+  subspace (LargestStableSubspaceModP), in time polynomial in dim W and
+  linear in their number. They lie in the socle of W, the kernel of the
+  radical J of the algebra A spanned by G on W (RadicalModP), which is
+  semisimple: it is the sum of its isotypic parts soc e, e the primitive
+  central idempotents of A / J (CentralIdempotentsModP). In an isotypic
+  part tau (x)_{F_q} U, U = Hom_G(tau, soc e) of dimension m over
+  F_q = End_G(tau), the irreducible submodules are the images of the
+  points of P^{m-1}(F_q) (IrreducibleTypeInModule, HomOfPoint, as in
+  IrreducibleTypes).
+ */
+inline std::vector<RowSpaceModP>
+IrreducibleSubmodulesOf(RowSpaceModP const &W_in,
+                        std::vector<ModMatrix> const &gens, T_small_prime p) {
+  RowSpaceModP W = LargestStableSubspaceModP(W_in, gens, p);
+  int k = W.basis.rows();
+  if (k == 0) {
+    return {};
+  }
+  GroupSubmodule Wm = MakeGroupSubmodule(W, gens, p);
+  MatrixAlgebraModP alg = MatrixAlgebraGeneratedModP(Wm.act, k, p);
+  ModMatrix J = RadicalModP(alg);
+  // the socle, coordinates on W: w x = 0 for the x of J
+  ModMatrix soc = ModMatrixIdentity(k);
+  if (J.rows() > 0) {
+    ModMatrix Jcat(k, k * J.rows());
+    for (int t = 0; t < J.rows(); t++) {
+      Jcat.block(0, t * k, k, k) = alg.rep(ModRow(J, t));
+    }
+    soc = LeftNullspaceModP(Jcat, p);
+  }
+  std::mt19937_64 rng(IRREDUCIBLE_SUBMODULES_SEED);
+  std::vector<RowSpaceModP> res;
+  for (auto const &e : CentralIdempotentsModP(alg, J)) {
+    // the isotypic part soc e, in the ambient coordinates
+    RowSpaceModP C = ComputeRowSpaceModP(
+        ModMatrixProduct(ModMatrixProduct(soc, alg.rep(e), p), W.basis, p),
+        p);
+    if (C.basis.rows() == 0) {
+      continue;
+    }
+    GroupSubmodule Cm = MakeGroupSubmodule(C, gens, p);
+    IrreducibleType tp = IrreducibleTypeInModule(
+        IrreducibleSubmodule(C, gens, p, rng), Cm, p);
+    int mdim = UniversalScalarConversion<int, size_t>(tp.Phi.size());
+#ifdef SANITY_CHECK_GROUP_LATTICE
+    if (C.basis.rows() != tp.S0.space.basis.rows() * mdim) {
+      std::cerr << "GROUP_LATTICE: an isotypic part of the socle has "
+                   "dimension "
+                << C.basis.rows() << " instead of "
+                << tp.S0.space.basis.rows() * mdim << "\n";
+      throw TerminalException{1};
+    }
+#endif
+    std::vector<ModMatrix> theta_pow = ThetaPowers(tp, p);
+    FiniteField F = MakeFiniteField(p, tp.mu);
+    size_t n_point = NumberProjectivePointsFq(mdim, F.q);
+    for (size_t idx = 0; idx < n_point; idx++) {
+      ModMatrix S_rows =
+          HomOfPoint(tp, theta_pow, ProjectivePointFqOfIndex(F, mdim, idx), p);
+      res.push_back(
+          ComputeRowSpaceModP(ModMatrixProduct(S_rows, C.basis, p), p));
+    }
+  }
+#ifdef SANITY_CHECK_GROUP_LATTICE_EXTENSIVE
+  {
+    // p^k against the bound, without overflow
+    size_t total = 1;
+    bool small = true;
+    for (int i = 0; i < k && small; i++) {
+      if (total > IRREDUCIBLE_SUBMODULES_CHECK_MAX_VECTORS / p) {
+        small = false;
+      } else {
+        total *= p;
+      }
+    }
+    if (small) {
+      std::cerr << "GROUP_LATTICE: SANITY_CHECK_GROUP_LATTICE_EXTENSIVE, the "
+                   "socle against the spinning\n";
+      auto keys = [](std::vector<RowSpaceModP> const &l)
+          -> std::set<ModVector> {
+        std::set<ModVector> ks;
+        for (auto const &rs : l) {
+          ModVector key{UniversalScalarConversion<T_residue, Eigen::Index>(
+              rs.basis.rows())};
+          for (T_residue x : FlattenModMatrix(rs.basis)) {
+            key.push_back(x);
+          }
+          ks.insert(key);
+        }
+        return ks;
+      };
+      std::set<ModVector> k_soc = keys(res);
+      std::set<ModVector> k_spin =
+          keys(IrreducibleSubmodulesBySpinning(W, gens, p));
+      if (k_soc != k_spin || k_soc.size() != res.size()) {
+        std::cerr << "GROUP_LATTICE: the socle gives " << res.size()
+                  << " irreducible submodules (" << k_soc.size()
+                  << " distinct), the spinning " << k_spin.size() << "\n";
+        throw TerminalException{1};
+      }
+      std::cerr << "GROUP_LATTICE: SANITY_CHECK_GROUP_LATTICE_EXTENSIVE, "
+                   "done\n";
+    }
+  }
+#endif
   return res;
 }
 

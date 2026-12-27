@@ -406,6 +406,42 @@ inline std::vector<ModMatrix> ThetaPowers(IrreducibleType const &tp,
 }
 
 /*
+  The irreducible type of the certified irreducible submodule irr in the
+  G-module Target: Phi an F_q-basis of Hom_G(S0, Target), each a
+  k x dim Target matrix in the coordinates of Target (isotypic_isotropic
+  left false).
+ */
+inline IrreducibleType
+IrreducibleTypeInModule(CertifiedIrreducibleSubmodule irr,
+                        GroupSubmodule const &Target, T_small_prime p) {
+  IrreducibleType tp;
+  tp.S0 = std::move(irr.S);
+  tp.theta = std::move(irr.theta);
+  tp.mu = std::move(irr.mu);
+  tp.f = UniversalScalarConversion<int, size_t>(tp.mu.size()) - 1;
+  tp.isotypic_isotropic = false;
+  int k = tp.S0.space.basis.rows();
+  int n = Target.space.basis.rows();
+  std::vector<ModMatrix> HomMat = HomGroupModules(tp.S0, Target, p);
+  std::vector<ModMatrix> theta_pow = ThetaPowers(tp, p);
+  ModMatrix span(0, k * n);
+  for (auto const &X : HomMat) {
+    ModMatrix test = span;
+    AppendModRow(test, FlattenModMatrix(X));
+    if (RankModPrime(test, p) ==
+        UniversalScalarConversion<size_t, Eigen::Index>(span.rows())) {
+      continue;
+    }
+    tp.Phi.push_back(X);
+    for (auto const &tp_a : theta_pow) {
+      AppendModRow(span, FlattenModMatrix(ModMatrixProduct(tp_a, X, p)));
+    }
+    span = ComputeRowSpaceModP(span, p).basis;
+  }
+  return tp;
+}
+
+/*
   The decomposition of F_p^n into isotypic parts: the irreducible types,
   with the F_q-bases of the Hom spaces. A = Gram matrix modulo p, for the
   test of total isotropy of an isotypic part.
@@ -421,33 +457,12 @@ IrreducibleTypes(int n, std::vector<ModMatrix> const &gens,
   ModMatrix found(0, n);
   RowSpaceModP Rest = Full;
   while (Rest.basis.rows() > 0) {
-    CertifiedIrreducibleSubmodule irr =
-        IrreducibleSubmodule(Rest, gens, p, rng);
-    IrreducibleType tp;
-    tp.S0 = std::move(irr.S);
-    tp.theta = std::move(irr.theta);
-    tp.mu = std::move(irr.mu);
-    tp.f = UniversalScalarConversion<int, size_t>(tp.mu.size()) - 1;
-    int k = tp.S0.space.basis.rows();
     // the k x n matrices of the maps (the full module has the standard
     // basis)
-    std::vector<ModMatrix> HomMat = HomGroupModules(tp.S0, FullMod, p);
-    // an F_q-basis
+    IrreducibleType tp = IrreducibleTypeInModule(
+        IrreducibleSubmodule(Rest, gens, p, rng), FullMod, p);
+    int k = tp.S0.space.basis.rows();
     std::vector<ModMatrix> theta_pow = ThetaPowers(tp, p);
-    ModMatrix span(0, k * n);
-    for (auto const &X : HomMat) {
-      ModMatrix test = span;
-      AppendModRow(test, FlattenModMatrix(X));
-      if (RankModPrime(test, p) ==
-          UniversalScalarConversion<size_t, Eigen::Index>(span.rows())) {
-        continue;
-      }
-      tp.Phi.push_back(X);
-      for (auto const &tp_a : theta_pow) {
-        AppendModRow(span, FlattenModMatrix(ModMatrixProduct(tp_a, X, p)));
-      }
-      span = ComputeRowSpaceModP(span, p).basis;
-    }
     // the isotypic part
     ModMatrix iso_rows(0, n);
     for (auto const &X : tp.Phi) {
