@@ -39,10 +39,10 @@
 #define SRC_DELAUNAY_QUANTIZERLTYPEEXPORT_H_
 
 #include "IsoDelaunayDomains.h"
+#include "TspaceStabilizerAction.h"
 #include "POLY_DirectTriangulation.h"
 #include <fstream>
 #include <map>
-#include <queue>
 #include <set>
 #include <string>
 #include <vector>
@@ -108,63 +108,6 @@ std::vector<std::vector<T>> CanonicalKey(MyMatrix<T> const &EXT) {
   return rows;
 }
 
-// Canonicalize a Delaunay-vertex matrix modulo Z^n translation: translate so
-// the lex-smallest non-homogeneous row becomes the origin, then sort the rows.
-template <typename T>
-std::vector<std::vector<T>> CanonicalKeyModZn(MyMatrix<T> const &EXT) {
-  int nv = EXT.rows();
-  int nc = EXT.cols();
-  // Find lex-min row by lattice coords (columns 1..).
-  int min_row = 0;
-  for (int j = 1; j < nv; j++) {
-    bool smaller = false;
-    for (int k = 1; k < nc; k++) {
-      if (EXT(j, k) < EXT(min_row, k)) {
-        smaller = true;
-        break;
-      }
-      if (EXT(j, k) > EXT(min_row, k)) {
-        break;
-      }
-    }
-    if (smaller) {
-      min_row = j;
-    }
-  }
-  std::vector<std::vector<T>> rows;
-  rows.reserve(nv);
-  for (int j = 0; j < nv; j++) {
-    std::vector<T> v(nc - 1);
-    for (int k = 1; k < nc; k++) {
-      v[k - 1] = EXT(j, k) - EXT(min_row, k);
-    }
-    rows.push_back(std::move(v));
-  }
-  std::sort(rows.begin(), rows.end());
-  return rows;
-}
-
-// Lift an n×n matrix g (acting on lattice rows by right multiplication) to an
-// (n+1)×(n+1) matrix that fixes the homogeneous column. Result is a block
-// matrix [[1, 0], [0, g]] when rows are (1, v).
-template <typename T>
-MyMatrix<T> LiftToHomog(MyMatrix<T> const &g) {
-  int n = g.rows();
-  MyMatrix<T> out(n + 1, n + 1);
-  for (int i = 0; i < n + 1; i++) {
-    for (int j = 0; j < n + 1; j++) {
-      out(i, j) = T(0);
-    }
-  }
-  out(0, 0) = T(1);
-  for (int i = 0; i < n; i++) {
-    for (int j = 0; j < n; j++) {
-      out(i + 1, j + 1) = g(i, j);
-    }
-  }
-  return out;
-}
-
 // Enumerate Delaunay simplices containing the origin. Implementation follows
 // the orbit-of-shapes approach:
 //   1. Compute the lattice automorphism group Aut(L) via LINSPA_ComputeStabilizer.
@@ -177,49 +120,15 @@ MyMatrix<T> LiftToHomog(MyMatrix<T> const &g) {
 template <typename T, typename Tint, typename Tgroup>
 std::vector<MyMatrix<T>>
 EnumerateStarOf0(DelaunayTesselationIneq<Tint, Tgroup> const &DT,
-                 LinSpaceMatrix<T> const &LinSpa,
-                 MyMatrix<T> const &Q0, std::ostream &os) {
-  std::optional<MyMatrix<T>> CommonGramMat;
-  std::vector<MyMatrix<T>> autL_gens =
-      LINSPA_ComputeStabilizer<T, Tint, Tgroup>(LinSpa, Q0, CommonGramMat, os);
-  os << "QuantExport: Aut(L) has " << autL_gens.size() << " generator(s)\n";
-
-  std::vector<MyMatrix<T>> autL_homog;
-  autL_homog.reserve(autL_gens.size());
-  for (MyMatrix<T> const &g : autL_gens) {
-    autL_homog.push_back(LiftToHomog(g));
-  }
-
-  // BFS the orbit of each Delaunay orbit rep under Aut(L), modulo Z^n.
-  std::set<std::vector<std::vector<T>>> seen_shapes;
-  std::vector<MyMatrix<T>> shape_reps;
+                 TspaceStabilizerAction<T> const &action, std::ostream &os) {
   // The tessellation stores its vertices over the ring, the shapes below
   // being handled over the field.
+  std::vector<MyMatrix<T>> ListEXT;
   for (auto const &entry : DT.l_dels) {
-    MyMatrix<T> EXT_T = UniversalMatrixConversion<T, Tint>(entry.EXT);
-    auto k0 = CanonicalKeyModZn(EXT_T);
-    if (seen_shapes.insert(k0).second) {
-      shape_reps.push_back(std::move(EXT_T));
-    }
+    ListEXT.push_back(UniversalMatrixConversion<T, Tint>(entry.EXT));
   }
-  {
-    std::queue<MyMatrix<T>> q;
-    for (MyMatrix<T> const &S : shape_reps) {
-      q.push(S);
-    }
-    while (!q.empty()) {
-      MyMatrix<T> X = q.front();
-      q.pop();
-      for (MyMatrix<T> const &g_h : autL_homog) {
-        MyMatrix<T> gX = X * g_h;
-        auto key = CanonicalKeyModZn(gX);
-        if (seen_shapes.insert(key).second) {
-          q.push(gX);
-          shape_reps.push_back(gX);
-        }
-      }
-    }
-  }
+  std::vector<MyMatrix<T>> shape_reps =
+      OrbitClosurePointSetsModZn<T>(ListEXT, action);
   os << "QuantExport: |distinct shapes mod Z^n| = " << shape_reps.size() << "\n";
 
   // For each shape, translate so each vertex becomes the origin.
@@ -237,87 +146,6 @@ EnumerateStarOf0(DelaunayTesselationIneq<Tint, Tgroup> const &DT,
   }
   os << "QuantExport: enumerated |star(0,D)| = " << star.size() << "\n";
   return star;
-}
-
-// ---------------------------------------------------------------------------
-// Cone-facet inequality orbit expansion under Aut(L)
-// ---------------------------------------------------------------------------
-//
-// The classic-T-space basis (TSPACE_canonical_get_list_matrices) is:
-//   M_{aa} = E_{aa}                       (diagonal entries)
-//   M_{ab} = E_{ab} + E_{ba}              (off-diagonal entries, a < b)
-//
-// A linear inequality V · a > 0 on T-space coords corresponds to the symmetric
-// "dual" matrix X (with V[idx(a,a)] = X[a,a] and V[idx(a,b)] = 2·X[a,b] for
-// a < b). Aut(L) acts on Q ∈ S^n by Q → g^T Q g; the dual action on X is
-// X → g X g^T.
-
-template <typename T>
-MyVector<T> InequalityFromSymMatClassic(MyMatrix<T> const &X) {
-  int n = X.rows();
-  int d = n * (n + 1) / 2;
-  MyVector<T> V(d);
-  int idx = 0;
-  for (int i = 0; i < n; i++) {
-    for (int j = i; j < n; j++) {
-      T mult = (i == j) ? T(1) : T(2);
-      V(idx) = mult * X(i, j);
-      idx++;
-    }
-  }
-  return V;
-}
-
-template <typename T>
-MyMatrix<T> SymMatFromInequalityClassic(MyVector<T> const &V, int n) {
-  MyMatrix<T> X(n, n);
-  int idx = 0;
-  for (int i = 0; i < n; i++) {
-    for (int j = i; j < n; j++) {
-      T mult = (i == j) ? T(1) : T(2);
-      X(i, j) = V(idx) / mult;
-      X(j, i) = X(i, j);
-      idx++;
-    }
-  }
-  return X;
-}
-
-template <typename T>
-std::vector<MyVector<T>> OrbitInequalityUnderAutL(
-    MyVector<T> const &V_start,
-    std::vector<MyMatrix<T>> const &autL_gens,
-    int n) {
-  auto to_key = [](MyVector<T> const &v) -> std::vector<T> {
-    std::vector<T> out(v.size());
-    for (int i = 0; i < v.size(); i++) {
-      out[i] = v(i);
-    }
-    return out;
-  };
-  std::set<std::vector<T>> seen;
-  std::vector<MyVector<T>> result;
-  std::queue<MyVector<T>> q;
-  MyVector<T> V0 = ScalarCanonicalizationVector(V_start);
-  if (seen.insert(to_key(V0)).second) {
-    q.push(V0);
-    result.push_back(V0);
-  }
-  while (!q.empty()) {
-    MyVector<T> V = q.front();
-    q.pop();
-    MyMatrix<T> X = SymMatFromInequalityClassic(V, n);
-    for (MyMatrix<T> const &g : autL_gens) {
-      MyMatrix<T> X_new = g * X * g.transpose();
-      MyVector<T> V_new = InequalityFromSymMatClassic(X_new);
-      V_new = ScalarCanonicalizationVector(V_new);
-      if (seen.insert(to_key(V_new)).second) {
-        q.push(V_new);
-        result.push_back(V_new);
-      }
-    }
-  }
-  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -472,48 +300,18 @@ void WriteQuantizerLtypeJSON(IsoDelaunayDomain<T, Tint, Tgroup> const &IDD,
   os << "QuantExport: ComputeDefiningIneq returned " << facets_raw.size()
      << " orbit rep(s) of inequalities\n";
 
-  // Orbit-expand inequalities under Aut(L) using matrix_in_t_space (which
-  // accounts for the two transposes — Q-space action vs functional action,
-  // row vs column action). Then dedup and filter redundant.
-  std::optional<MyMatrix<T>> CommonGramMat;
-  std::vector<MyMatrix<T>> autL_gens_for_ineq =
-      LINSPA_ComputeStabilizer<T, Tint, Tgroup>(LinSpa, Q0, CommonGramMat, os);
-  os << "QuantExport: Aut(L) has " << autL_gens_for_ineq.size()
-     << " generator(s) for inequality expansion\n";
-  std::vector<MyMatrix<T>> tspace_action;
-  tspace_action.reserve(autL_gens_for_ineq.size());
-  for (MyMatrix<T> const &g : autL_gens_for_ineq) {
-    tspace_action.push_back(matrix_in_t_space(g, LinSpa));
-  }
-  auto to_key = [](MyVector<T> const &v) -> std::vector<T> {
-    std::vector<T> out(v.size());
-    for (int i = 0; i < v.size(); i++) {
-      out[i] = v(i);
-    }
-    return out;
-  };
-  std::set<std::vector<T>> facet_seen;
-  std::vector<MyVector<T>> facets_all;
-  std::queue<MyVector<T>> ineq_bfs;
+  // The inequalities and the Delaunay polytopes of the domain are completed
+  // by the orbit closure under the stabilizer of Q0 (TspaceStabilizerAction.h).
+  TspaceStabilizerAction<T> action =
+      GetTspaceStabilizerAction<T, Tint, Tgroup>(LinSpa, Q0, os);
+  os << "QuantExport: Aut(L) has " << action.ListGen.size()
+     << " generator(s)\n";
+  std::vector<MyVector<T>> facets_raw_T;
   for (FullAdjInfo<Tint> const &fai : facets_raw) {
-    MyVector<T> v0 = UniversalVectorConversion<T, Tint>(fai.eIneq);
-    if (facet_seen.insert(to_key(v0)).second) {
-      ineq_bfs.push(v0);
-      facets_all.push_back(v0);
-    }
+    facets_raw_T.push_back(UniversalVectorConversion<T, Tint>(fai.eIneq));
   }
-  while (!ineq_bfs.empty()) {
-    MyVector<T> v = ineq_bfs.front();
-    ineq_bfs.pop();
-    for (MyMatrix<T> const &MatSpace : tspace_action) {
-      MyVector<T> v_img = MatSpace * v;
-      MyVector<T> v_img_red = RemoveFractionVector(v_img);
-      if (facet_seen.insert(to_key(v_img_red)).second) {
-        ineq_bfs.push(v_img_red);
-        facets_all.push_back(v_img_red);
-      }
-    }
-  }
+  std::vector<MyVector<T>> facets_all =
+      OrbitClosureInequalities<T>(facets_raw_T, action);
   os << "QuantExport: after Aut(L) orbit-expansion, |all inequalities| = "
      << facets_all.size() << "\n";
 
@@ -534,7 +332,7 @@ void WriteQuantizerLtypeJSON(IsoDelaunayDomain<T, Tint, Tgroup> const &IDD,
   os << "QuantExport: irredundant cone facets = " << facets.size() << "\n";
 
   std::vector<MyMatrix<T>> star =
-      EnumerateStarOf0<T, Tint, Tgroup>(IDD.DT, LinSpa, Q0, os);
+      EnumerateStarOf0<T, Tint, Tgroup>(IDD.DT, action, os);
   int N = static_cast<int>(star.size());
 
   MyMatrix<T> EXT_DV(N, n + 1);
@@ -593,8 +391,8 @@ void WriteQuantizerLtypeJSON(IsoDelaunayDomain<T, Tint, Tgroup> const &IDD,
   out << "  ],\n";
 
   out << "  \"autL_generators\": [\n";
-  for (size_t i = 0; i < autL_gens_for_ineq.size(); i++) {
-    MyMatrix<T> const &g = autL_gens_for_ineq[i];
+  for (size_t i = 0; i < action.ListGen.size(); i++) {
+    MyMatrix<T> const &g = action.ListGen[i];
     out << "    [";
     for (int r = 0; r < g.rows(); r++) {
       if (r > 0) out << ", ";
@@ -606,7 +404,7 @@ void WriteQuantizerLtypeJSON(IsoDelaunayDomain<T, Tint, Tgroup> const &IDD,
       out << "]";
     }
     out << "]";
-    if (i + 1 < autL_gens_for_ineq.size()) out << ",";
+    if (i + 1 < action.ListGen.size()) out << ",";
     out << "\n";
   }
   out << "  ],\n";

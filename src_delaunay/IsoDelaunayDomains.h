@@ -11,6 +11,7 @@
 #include "LatticeDelaunay.h"
 #include "Tspace_General.h"
 #include "SystemNamelist.h"
+#include <boost/serialization/version.hpp>
 #include <format>
 #include <functional>
 #include <optional>
@@ -3019,12 +3020,28 @@ void WriteEntryPYTHON(std::ostream &os_out,
   os_out << ", \"GramMat\":" << StringMatrixPYTHON(ent.GramMat) << "}";
 }
 
+/*
+  The SHV family is part of the serialized domain since version 1: the hash
+  and the equivalence test of the domains read it, so a domain sent to
+  another MPI process or reloaded from the storage needs it. An archive of
+  version 0, written before, has no SHV and loads with an empty one.
+ */
 namespace boost::serialization {
+template <typename T, typename Tint, typename Tgroup>
+struct version<IsoDelaunayDomain<T, Tint, Tgroup>> {
+  typedef mpl::int_<1> type;
+  typedef mpl::integral_c_tag tag;
+  BOOST_STATIC_CONSTANT(int, value = version::type::value);
+};
+
 template <class Archive, typename T, typename Tint, typename Tgroup>
 inline void serialize(Archive &ar, IsoDelaunayDomain<T, Tint, Tgroup> &eRec,
-                      [[maybe_unused]] const unsigned int version) {
+                      const unsigned int version) {
   ar &make_nvp("DT", eRec.DT);
   ar &make_nvp("GramMat", eRec.GramMat);
+  if (version >= 1) {
+    ar &make_nvp("SHV", eRec.SHV);
+  }
 }
 } // namespace boost::serialization
 

@@ -10,6 +10,7 @@
 #include "PeriodicStructures.h"
 #include "LocalDelaunayConfig.h"
 #include "QuantizerLtypeExport.h"
+#include "TspaceStabilizerAction.h"
 #include "Permutation.h"
 #include "Group.h"
 #include <boost/archive/text_iarchive.hpp>
@@ -134,44 +135,34 @@ void process(FullNamelist const &eFull, std::ostream &os_out) {
     throw TerminalException{1};
   }
   //
-  // The tessellation stores one Delaunay polytope per orbit of the stabilizer
-  // of x.GramMat, so ListIneq holds only the walls of these representatives.
-  // The walls of the other polytopes are their images under the stabilizer,
-  // which acts on the T-space nontrivially as soon as it is larger than {±1}.
-  // They are added here by an orbit closure, as in WriteQuantizerLtypeJSON,
-  // since otherwise the cone, its facets and its extreme rays are wrong.
+  // The tessellation of a domain written for a fixed lattice stores one
+  // Delaunay polytope per orbit of the stabilizer of x.GramMat, which acts on
+  // the T-space nontrivially as soon as it is larger than {+-1}. The walls
+  // and the polytopes of the other orbits are added by the orbit closure of
+  // TspaceStabilizerAction.h, since otherwise the cone, its facets, its
+  // extreme rays and the covering problems are wrong. On a domain of an
+  // enumeration, listed up to the pointwise stabilizer of the T-space, the
+  // closure only adds images that are already there.
   HumanTime t_orb;
   int n_ineq_rep = n_ineq;
-  std::vector<MyMatrix<T>> tspace_action;
-  {
-    MyMatrix<T> GramMat_T = UniversalMatrixConversion<T, Tint>(x.GramMat);
-    std::optional<MyMatrix<T>> CommonGramMat;
-    for (MyMatrix<T> const &g : LINSPA_ComputeStabilizer<T, Tint, Tgroup>(
-             LinSpa, GramMat_T, CommonGramMat, os)) {
-      tspace_action.push_back(matrix_in_t_space(g, LinSpa));
-    }
-  }
-  std::unordered_set<MyVector<T>> ineq_seen;
-  std::vector<MyVector<T>> ineq_all;
+  TspaceStabilizerAction<T> action = GetTspaceStabilizerAction<T, Tint, Tgroup>(
+      LinSpa, UniversalMatrixConversion<T, Tint>(x.GramMat), os);
+  std::vector<MyVector<T>> ineq_rep;
   for (FullAdjInfo<Tint> const &fai : ListIneq) {
-    MyVector<T> v = RemoveFractionVector(
-        UniversalVectorConversion<T, Tint>(fai.eIneq));
-    if (ineq_seen.insert(v).second) {
-      ineq_all.push_back(v);
-    }
+    ineq_rep.push_back(UniversalVectorConversion<T, Tint>(fai.eIneq));
   }
-  for (size_t pos = 0; pos < ineq_all.size(); pos++) {
-    for (MyMatrix<T> const &MatSpace : tspace_action) {
-      MyVector<T> v_img =
-          RemoveFractionVector(MyVector<T>(MatSpace * ineq_all[pos]));
-      if (ineq_seen.insert(v_img).second) {
-        ineq_all.push_back(v_img);
-      }
-    }
+  std::vector<MyVector<T>> ineq_all =
+      OrbitClosureInequalities<T>(ineq_rep, action);
+  std::vector<MyMatrix<T>> ListDelRep;
+  for (auto &eDel : x.DT.l_dels) {
+    ListDelRep.push_back(UniversalMatrixConversion<T, Tint>(eDel.EXT));
   }
+  std::vector<MyMatrix<T>> ListDelAll =
+      OrbitClosurePointSetsModZn<T>(ListDelRep, action);
   n_ineq = ineq_all.size();
-  os << "ANA: orbit closure under the |gens|=" << tspace_action.size()
+  os << "ANA: orbit closure under the |gens|=" << action.ListGen.size()
      << " stabilizer generators: n_ineq " << n_ineq_rep << " -> " << n_ineq
+     << ", n_del " << ListDelRep.size() << " -> " << ListDelAll.size()
      << " |elapsed|=" << t_orb << "\n";
   //
   HumanTime t2;
@@ -295,8 +286,9 @@ void process(FullNamelist const &eFull, std::ostream &os_out) {
       os << "ANA: periodic point set, n_coset=" << pps.cosets_num.rows()
          << " N=" << pps.N << " point_density=" << point_density << "\n";
     }
-    covering_maxdet::CoveringData<T> cd = covering_maxdet::BuildCoveringData(
-        x, LinSpa, FACred, point_density, os);
+    covering_maxdet::CoveringData<T> cd =
+        covering_maxdet::BuildCoveringDataFromPolytopes<T, T>(
+            LinSpa, FACred, ListDelAll, point_density, os);
     covering_maxdet::CoveringData<Tfloat> cd_f =
         covering_maxdet::ConvertCoveringData<Tfloat, T>(cd);
     std::optional<MyVector<Tfloat>> opt_start =
@@ -336,17 +328,17 @@ void process(FullNamelist const &eFull, std::ostream &os_out) {
   // lattice.
   if (FilePackingCoveringOptimum != "null") {
     HumanTime t5;
-    covering_maxdet::CoveringData<T> cd = covering_maxdet::BuildCoveringData(
-        x, LinSpa, FACred, T(1), os);
+    covering_maxdet::CoveringData<T> cd =
+        covering_maxdet::BuildCoveringDataFromPolytopes<T, T>(
+            LinSpa, FACred, ListDelAll, T(1), os);
     std::vector<MyVector<T>> ListW0;
-    for (auto &eDel : x.DT.l_dels) {
-      int nbVert = eDel.EXT.rows();
+    for (MyMatrix<T> const &EXT : ListDelAll) {
+      int nbVert = EXT.rows();
       for (int i = 0; i < nbVert; i++) {
         for (int j = i + 1; j < nbVert; j++) {
           MyVector<T> w(n);
           for (int k = 0; k < n; k++) {
-            w(k) = UniversalScalarConversion<T, Tint>(eDel.EXT(j, k + 1) -
-                                                      eDel.EXT(i, k + 1));
+            w(k) = EXT(j, k + 1) - EXT(i, k + 1);
           }
           ListW0.push_back(w);
         }

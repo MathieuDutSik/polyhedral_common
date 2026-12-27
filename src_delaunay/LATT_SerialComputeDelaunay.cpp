@@ -245,6 +245,10 @@ void process_A(FullNamelist const &eFull, std::ostream &os) {
     // Compute SHV (full-rank invariant family), then bundle DT + GramMat
     // + SHV as an IsoDelaunayDomain and write it via boost::serialization
     // (text_oarchive — same format used by SerializeMatrix and friends).
+    // DT holds one Delaunay polytope per orbit of Aut(GramMat), not of the
+    // pointwise stabilizer {+-1} of the space: the readers of the file
+    // (LATT_AnalysisIsoDelaunay, the quantizer export) complete the walls
+    // and the polytopes by the orbit closure of TspaceStabilizerAction.h.
     MyMatrix<Tint> SHV =
         ExtractInvariantVectorFamilyZbasis<T, Tint>(GramMat, os);
     MyMatrix<Tint> GramMat_ring =

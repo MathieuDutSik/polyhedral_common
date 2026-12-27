@@ -199,30 +199,34 @@ MyMatrix<T> GetSimplexFromDelaunay(MyMatrix<Tint> const &EXT) {
 }
 
 /*
-  Assemble the covering optimization problem of an iso-Delaunay domain. FAC
-  holds the defining inequalities of its L-type cone in T-space coordinates
-  (redundant ones are harmless, they only add 1 x 1 barrier blocks).
+  Assemble the covering optimization problem of a cone of forms. FAC holds
+  its defining inequalities in T-space coordinates (redundant ones are
+  harmless, they only add 1 x 1 barrier blocks) and ListEXT the vertex sets,
+  homogeneous rows (1, v), of the polytopes whose circumradius is at most
+  the covering radius: the Delaunay polytopes for k = 1, the sets P_0 of
+  the tiles for k >= 2, one per orbit under G_T x Z^n with G_T the
+  pointwise stabilizer of the T-space (see TspaceStabilizerAction.h; a list
+  of orbits under a larger group misses circumradius conditions).
  */
-template <typename T, typename Tint, typename Tgroup>
-CoveringData<T> BuildCoveringData(IsoDelaunayDomain<T, Tint, Tgroup> const &x,
-                                  LinSpaceMatrix<T> const &LinSpa,
-                                  MyMatrix<T> const &FAC,
-                                  T const &point_density,
-                                  [[maybe_unused]] std::ostream &os) {
+template <typename T, typename Tint>
+CoveringData<T> BuildCoveringDataFromPolytopes(
+    LinSpaceMatrix<T> const &LinSpa, MyMatrix<T> const &FAC,
+    std::vector<MyMatrix<Tint>> const &ListEXT, T const &point_density,
+    [[maybe_unused]] std::ostream &os) {
   int n = LinSpa.n;
   int dim = LinSpa.ListMat.size();
   if (FAC.cols() != dim) {
     std::cerr << "COVERING_MAXDET: BuildCoveringData: the inequalities have "
               << FAC.cols() << " columns while the T-space has dimension "
               << dim
-              << ". The T-space used here has to be the one the iso-Delaunay "
-                 "domain was computed with\n";
+              << ". The T-space used here has to be the one the domain was "
+                 "computed with\n";
     throw TerminalException{1};
   }
   std::vector<MyMatrix<T>> ListSimplex;
-  ListSimplex.reserve(x.DT.l_dels.size());
-  for (auto &eDel : x.DT.l_dels) {
-    ListSimplex.push_back(GetSimplexFromDelaunay<T, Tint>(eDel.EXT));
+  ListSimplex.reserve(ListEXT.size());
+  for (auto &EXT : ListEXT) {
+    ListSimplex.push_back(GetSimplexFromDelaunay<T, Tint>(EXT));
   }
 #ifdef DEBUG_COVERING_MAXDET
   os << "COVERING_MAXDET: BuildCoveringData n=" << n << " dim=" << dim
@@ -230,6 +234,27 @@ CoveringData<T> BuildCoveringData(IsoDelaunayDomain<T, Tint, Tgroup> const &x,
      << "\n";
 #endif
   return {n, dim, LinSpa.ListMat, FAC, std::move(ListSimplex), point_density};
+}
+
+/*
+  The covering problem of an iso-Delaunay domain whose Delaunay polytopes
+  are listed up to G_T x Z^n, as for the domains of the enumerations. A
+  domain listed up to the automorphism group of a form with symmetries
+  acting on the T-space has to be completed first by
+  OrbitClosurePointSetsModZn.
+ */
+template <typename T, typename Tint, typename Tgroup>
+CoveringData<T> BuildCoveringData(IsoDelaunayDomain<T, Tint, Tgroup> const &x,
+                                  LinSpaceMatrix<T> const &LinSpa,
+                                  MyMatrix<T> const &FAC,
+                                  T const &point_density, std::ostream &os) {
+  std::vector<MyMatrix<Tint>> ListEXT;
+  ListEXT.reserve(x.DT.l_dels.size());
+  for (auto &eDel : x.DT.l_dels) {
+    ListEXT.push_back(eDel.EXT);
+  }
+  return BuildCoveringDataFromPolytopes<T, Tint>(LinSpa, FAC, ListEXT,
+                                                 point_density, os);
 }
 
 // ---------------------------------------------------------------------------

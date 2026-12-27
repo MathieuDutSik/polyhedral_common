@@ -6,6 +6,7 @@
 #include "LatticeKDelaunay.h"
 #include "IsoDelaunayDomains.h"
 #include "CoveringMaxdet.h"
+#include "TspaceStabilizerAction.h"
 #include <algorithm>
 #include <iomanip>
 #include <map>
@@ -360,7 +361,10 @@ ComputeGenericKDelaunayTesselation(
 }
 
 // The domain of a generic tiling: its inequalities, its canonical interior
-// form and the invariant vector family of that form.
+// form and the invariant vector family of that form. The tiles of DT are
+// one per orbit under G_T x Z^n, G_T the pointwise stabilizer of the T-space
+// (the tilings of the enumeration), unless the action of the stabilizer of
+// GramMat is given, for a tiling listed up to the automorphisms of GramMat.
 template <typename T, typename Tint, typename Tgroup>
 IsoKDelaunayDomain<T, Tint, Tgroup>
 BuildIsoKDelaunayDomain(KDelaunayTesselation<Tint, Tgroup> DT,
@@ -368,12 +372,19 @@ BuildIsoKDelaunayDomain(KDelaunayTesselation<Tint, Tgroup> DT,
                         LinSpaceMatrix<T> const &LinSpa,
                         std::vector<std::vector<Tint>> const &ListGramRing,
                         std::ostream &os,
-                        [[maybe_unused]] bool const &check_generating = true) {
+                        [[maybe_unused]] bool const &check_generating = true,
+                        std::optional<TspaceStabilizerAction<T>> const &action = {}) {
 #ifdef TIMINGS_ISO_K_DELAUNAY
   MicrosecondTime time_build;
 #endif
   MyMatrix<Tint> ListIneq =
       FillKDelaunayInequalities<T, Tint, Tgroup>(DT, ListGramRing, os);
+  // A tiling listed up to the automorphism group of GramMat (a fixed
+  // lattice) carries the inequalities of one tile per orbit only: the
+  // others are their images (TspaceStabilizerAction.h).
+  if (action) {
+    ListIneq = OrbitClosureInequalitiesRing<T, Tint>(ListIneq, *action);
+  }
 #ifdef TIMINGS_ISO_K_DELAUNAY
   os << "|ISO_K_DELAUNAY: build, inequalities|=" << time_build << "\n";
 #endif
@@ -500,9 +511,12 @@ GetInitialIsoKDelaunayDomain(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data) {
   domain found does not contain TestPt, its violated inequalities V tell
   where the segment from TestPt to the trial point left the adjacent
   domain: the crossing parameter t = V.TestPt / (V.TestPt - V.trial) is in
-  (0, 1] and the next step is half the smallest crossing. No symmetry test
-  is done on the trial form: the tiling of any generic form of the adjacent
-  domain gives its inequalities, whatever the automorphisms of the form.
+  (0, 1] and the next step is half the smallest crossing. The trial form
+  must have no automorphism acting non-trivially on the T-space: its tiling
+  is listed up to its automorphism group, and one tile per orbit of a larger
+  group would miss inequalities (see TspaceStabilizerAction.h). A trial form
+  failing that test is replaced by another random one with half the step,
+  the random directions at a given step being finitely many.
  */
 template <typename T, typename Tint, typename Tgroup>
 IsoKDelaunayDomain<T, Tint, Tgroup>
@@ -539,6 +553,14 @@ FlipIsoKDelaunayDomain(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
     if (!IsPositiveDefinite(GramMat, os)) {
 #ifdef DEBUG_ISO_K_DELAUNAY
       os << "ISO_K_DELAUNAY: FlipIsoKDelaunayDomain: not positive definite, halving\n";
+#endif
+      eps /= 2;
+      continue;
+    }
+    if (!IsSymmetryGroupCorrect<T, Tint, Tgroup>(GramMat, LinSpa, os)) {
+#ifdef DEBUG_ISO_K_DELAUNAY
+      os << "ISO_K_DELAUNAY: FlipIsoKDelaunayDomain: symmetry acting on the "
+            "T-space, halving\n";
 #endif
       eps /= 2;
       continue;
@@ -2019,41 +2041,32 @@ void WriteFullRankRaysGAP(std::ostream &os_out,
   maximization as for the sphere covering (CoveringMaxdet.h), with the
   circumradius constraint imposed on the simplex of P_0 of every tile,
   since the k-covering radius is the largest sphere radius of the tiles.
+  As for BuildIsoKDelaunayDomain, the action of the stabilizer of the form
+  is given when the tiles are listed up to its automorphisms, and the sets
+  P_0 are then completed by their orbit closure.
  */
-template <typename T, typename Tint, typename Tgroup>
-covering_maxdet::CoveringData<T>
-BuildKCoveringData(IsoKDelaunayDomain<T, Tint, Tgroup> const &x,
-                   LinSpaceMatrix<T> const &LinSpa, MyMatrix<T> const &FAC,
-                   [[maybe_unused]] std::ostream &os) {
-  int n = LinSpa.n;
-  int dim = LinSpa.ListMat.size();
-  if (FAC.cols() != dim) {
-    std::cerr << "ISO_K_DELAUNAY: BuildKCoveringData: the inequalities have "
-              << FAC.cols() << " columns while the T-space has dimension "
-              << dim << "\n";
-    throw TerminalException{1};
-  }
-  std::vector<MyMatrix<T>> ListSimplex;
-  for (auto &eEnt : x.DT.l_tiles) {
-    ListSimplex.push_back(
-        covering_maxdet::GetSimplexFromDelaunay<T, Tint>(eEnt.tile.EXT));
-  }
-  T point_density(1);
-  return {n, dim, LinSpa.ListMat, FAC, std::move(ListSimplex), point_density};
-}
-
 template <typename T, typename Tint, typename Tgroup>
 covering_maxdet::MaxdetResult<double>
 OptimizeKCovering(IsoKDelaunayDomain<T, Tint, Tgroup> const &x,
-                  LinSpaceMatrix<T> const &LinSpa, std::ostream &os) {
+                  LinSpaceMatrix<T> const &LinSpa, std::ostream &os,
+                  std::optional<TspaceStabilizerAction<T>> const &action = {}) {
   using Tfloat = double;
   MyMatrix<T> FAC_T = UniversalMatrixConversion<T, Tint>(x.ListIneq);
   std::vector<int> ListIrred = get_non_redundant_indices(FAC_T, os);
   MyMatrix<T> FACred = SelectRow(FAC_T, ListIrred);
   // (a slimmed domain already carries only its irredundant inequalities,
   // in which case the elimination above is a no-op)
+  std::vector<MyMatrix<T>> ListEXT;
+  for (auto &eEnt : x.DT.l_tiles) {
+    ListEXT.push_back(UniversalMatrixConversion<T, Tint>(eEnt.tile.EXT));
+  }
+  if (action) {
+    ListEXT = OrbitClosurePointSetsModZn<T>(ListEXT, *action);
+  }
+  T point_density(1);
   covering_maxdet::CoveringData<T> cd =
-      BuildKCoveringData<T, Tint, Tgroup>(x, LinSpa, FACred, os);
+      covering_maxdet::BuildCoveringDataFromPolytopes<T, T>(
+          LinSpa, FACred, ListEXT, point_density, os);
   covering_maxdet::CoveringData<Tfloat> cd_f =
       covering_maxdet::ConvertCoveringData<Tfloat, T>(cd);
   std::optional<MyVector<Tfloat>> opt_start =

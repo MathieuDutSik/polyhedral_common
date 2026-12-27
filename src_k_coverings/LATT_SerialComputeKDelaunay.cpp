@@ -131,9 +131,17 @@ void process_A(FullNamelist const &eFull, std::ostream &os) {
                    "wall and its (L,k)-domain is not full dimensional\n";
       throw TerminalException{1};
     }
+    // DT is listed up to Aut(GramMat), while the domain needs the tiles up
+    // to the pointwise stabilizer of the space ({+-I} here): the inequalities
+    // and the sets P_0 are completed by their orbit closure under
+    // Aut(GramMat) (TspaceStabilizerAction.h).
+    TspaceStabilizerAction<T> action =
+        GetTspaceStabilizerAction<T, Tint, Tgroup>(LinSpa, GramMat, os);
+    bool check_generating = true;
     IsoKDelaunayDomain<T, Tint, Tgroup> dom =
         BuildIsoKDelaunayDomain<T, Tint, Tgroup>(DT, GramMat, LinSpa,
-                                                 ListGramRing, os);
+                                                 ListGramRing, os,
+                                                 check_generating, action);
     if (FileIsoKDelaunayDomain != "null") {
       std::ofstream ofs(FileIsoKDelaunayDomain);
       boost::archive::text_oarchive oa(ofs);
@@ -141,7 +149,7 @@ void process_A(FullNamelist const &eFull, std::ostream &os) {
     }
     if (FileCoveringOptimum != "null") {
       covering_maxdet::MaxdetResult<double> res =
-          OptimizeKCovering<T, Tint, Tgroup>(dom, LinSpa, os);
+          OptimizeKCovering<T, Tint, Tgroup>(dom, LinSpa, os, action);
       std::ofstream os_out(FileCoveringOptimum);
       os_out << "return ";
       WriteKCoveringOptimumRecordGAP(os_out, k, res);
