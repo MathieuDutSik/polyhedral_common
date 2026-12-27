@@ -590,6 +590,93 @@ template <typename T, typename Tint> Tint IntegerRootCeil(T const &y, int k) {
   return hi;
 }
 
+/*
+  The G-lattice M'' = Lambda'_p O_K M at the primes p of G, M a G-lattice
+  in rho whose commutant C (IntegralCommutantBasis) is a field K: O_K M by
+  the maximal order of C (Round 2), then Lambda'_p M at each prime of G, a
+  maximal order Lambda'_p containing Z rho(G) (MaximalOrderAt). The
+  operators of the maximal orders are on the coordinates of M'': those of
+  the earlier primes are carried through each change of basis as gens.
+  With them s0 = prod p^{2 a_p}, p^{a_p} Lambda'_p in Z rho(G), and hi the
+  largest valuations at the primes of G of the determinants dets. Nothing
+  when a maximal order is beyond MAXIMAL_ORDER_MAX_COSETS.
+ */
+template <typename T, typename Tint> struct PieceModuleData {
+  GroupLattice<T> M;
+  std::vector<Tint> gp;
+  std::vector<MaximalOrderData<T, Tint>> orders;
+  T s0;
+  std::vector<int> hi;
+};
+
+// The lattice spanned by the images of L by the operators (on the columns,
+// in the coordinates of L).
+template <typename T>
+GroupLattice<T> SaturateByOperators(GroupLattice<T> const &L,
+                                    std::vector<MyMatrix<T>> const &ops) {
+  MyMatrix<T> Gen = IdentityMat<T>(L.gram.rows());
+  for (auto const &u : ops) {
+    Gen = Concatenate(Gen, MyMatrix<T>(u.transpose()));
+  }
+  return GroupLatticeOfRows(L, Gen);
+}
+
+template <typename T, typename Tint>
+std::optional<PieceModuleData<T, Tint>>
+PieceModuleOverMaximalOrders(GroupLattice<T> const &M_in,
+                             std::vector<MyMatrix<T>> const &C,
+                             std::vector<Tint> const &dets) {
+  PieceModuleData<T, Tint> md;
+  md.M = SaturateByOperators(M_in, CommutativeMaximalOrder<T, Tint>(C));
+  md.gp = GroupLatticePrimes<T, Tint>(M_in);
+  md.s0 = T(1);
+  GroupLattice<T> &M = md.M;
+  for (auto const &p : md.gp) {
+    std::optional<MaximalOrderData<T, Tint>> opt =
+        MaximalOrderAt<T, Tint>(M, p, MAXIMAL_ORDER_MAX_COSETS);
+    if (!opt) {
+      return {};
+    }
+    // M'' = Lambda'_p M, in a new basis: the operators of the orders,
+    // those of p and those found before, are carried to it as the gens
+    GroupLattice<T> Mx = M;
+    for (auto const &o : md.orders) {
+      Mx.gens.insert(Mx.gens.end(), o.basis.begin(), o.basis.end());
+    }
+    Mx.gens.insert(Mx.gens.end(), opt->basis.begin(), opt->basis.end());
+    Mx = SaturateByOperators(Mx, opt->basis);
+    size_t pos = M.gens.size();
+    M.gram = Mx.gram;
+    for (size_t i = 0; i < pos; i++) {
+      M.gens[i] = Mx.gens[i];
+    }
+    for (auto &o : md.orders) {
+      for (auto &lam : o.basis) {
+        lam = Mx.gens[pos++];
+      }
+    }
+    for (auto &lam : opt->basis) {
+      lam = Mx.gens[pos++];
+    }
+    md.orders.push_back(*opt);
+    md.s0 *= MyPow<T>(UniversalScalarConversion<T, Tint>(p), 2 * opt->a);
+    md.hi.push_back(MaxValuationOfDets<T, Tint>(dets, p));
+  }
+#ifdef SANITY_CHECK_ISOTYPIC_PIECES
+  // the operators of the maximal orders preserve M'', in its coordinates
+  for (auto const &o : md.orders) {
+    for (auto const &lam : o.basis) {
+      if (!IsIntegralMatrix(lam)) {
+        std::cerr << "ISOM_PIECES: an operator of a maximal order is not "
+                     "integral on M''\n";
+        throw TerminalException{1};
+      }
+    }
+  }
+#endif
+  return md;
+}
+
 template <typename T, typename Tint, typename Tgroup>
 std::optional<std::vector<GroupLattice<T>>>
 IsotypicPiecesTwisted(GroupLattice<T> const &M_in, int c,
@@ -614,68 +701,16 @@ IsotypicPiecesTwisted(GroupLattice<T> const &M_in, int c,
   auto trace_form = [&](std::vector<MyMatrix<T>> const &B) -> MyMatrix<T> {
     return TraceGramMatrix(B, nd);
   };
-  // the lattice spanned by the images of L by the operators (on the
-  // columns, in the coordinates of L)
-  auto saturate = [&](GroupLattice<T> const &L,
-                      std::vector<MyMatrix<T>> const &ops) -> GroupLattice<T> {
-    MyMatrix<T> Gen = IdentityMat<T>(L.gram.rows());
-    for (auto const &u : ops) {
-      Gen = Concatenate(Gen, MyMatrix<T>(u.transpose()));
-    }
-    return GroupLatticeOfRows(L, Gen);
-  };
-  // O_K (Round 2), then M' = O_K M
-  std::vector<MyMatrix<T>> OK = CommutativeMaximalOrder<T, Tint>(C);
-  GroupLattice<T> M = saturate(M_in, OK);
-  // then M'' = Lambda'_p M' at the primes of G, with the a_p
-  std::vector<Tint> gp = GroupLatticePrimes<T, Tint>(M_in);
-  T s0(1);
-  std::vector<int> hi;
-  // the maximal orders Lambda'_p, on M''
-  std::vector<MaximalOrderData<T, Tint>> orders;
-  for (auto const &p : gp) {
-    std::optional<MaximalOrderData<T, Tint>> opt =
-        MaximalOrderAt<T, Tint>(M, p, MAXIMAL_ORDER_MAX_COSETS);
-    if (!opt) {
-      return {};
-    }
-    // M'' = Lambda'_p M, in a new basis: the operators of the orders,
-    // those of p and those found before, are carried to it as the gens
-    GroupLattice<T> Mx = M;
-    for (auto const &o : orders) {
-      Mx.gens.insert(Mx.gens.end(), o.basis.begin(), o.basis.end());
-    }
-    Mx.gens.insert(Mx.gens.end(), opt->basis.begin(), opt->basis.end());
-    Mx = saturate(Mx, opt->basis);
-    size_t pos = M.gens.size();
-    M.gram = Mx.gram;
-    for (size_t i = 0; i < pos; i++) {
-      M.gens[i] = Mx.gens[i];
-    }
-    for (auto &o : orders) {
-      for (auto &lam : o.basis) {
-        lam = Mx.gens[pos++];
-      }
-    }
-    for (auto &lam : opt->basis) {
-      lam = Mx.gens[pos++];
-    }
-    orders.push_back(*opt);
-    s0 *= MyPow<T>(UniversalScalarConversion<T, Tint>(p), 2 * opt->a);
-    hi.push_back(MaxValuationOfDets<T, Tint>(dets, p));
+  std::optional<PieceModuleData<T, Tint>> opt_md =
+      PieceModuleOverMaximalOrders<T, Tint>(M_in, C, dets);
+  if (!opt_md) {
+    return {};
   }
-#ifdef SANITY_CHECK_ISOTYPIC_PIECES
-  // the operators of the maximal orders preserve M'', in its coordinates
-  for (auto const &o : orders) {
-    for (auto const &lam : o.basis) {
-      if (!IsIntegralMatrix(lam)) {
-        std::cerr << "ISOM_PIECES: twists, an operator of a maximal order is "
-                     "not integral on M''\n";
-        throw TerminalException{1};
-      }
-    }
-  }
-#endif
+  GroupLattice<T> const &M = opt_md->M;
+  std::vector<Tint> const &gp = opt_md->gp;
+  std::vector<MaximalOrderData<T, Tint>> const &orders = opt_md->orders;
+  T const &s0 = opt_md->s0;
+  std::vector<int> const &hi = opt_md->hi;
   std::vector<MyMatrix<T>> S = SelfAdjointCommutantBasis<T, Tint>(M);
   MyMatrix<T> const &A = M.gram;
   MyMatrix<T> Ainv = Inverse(A);

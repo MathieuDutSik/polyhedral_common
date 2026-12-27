@@ -130,6 +130,32 @@ IrreducibleSubmodulesOf(RowSpaceModP const &W,
   return res;
 }
 
+// The bases (rows, in the coordinates of L) of the steps down of
+// FlipNeighbors at p: {x in L : x mod p in U}, U = S^perp for the standard
+// pairing, S an irreducible submodule for the transposed action.
+template <typename T>
+std::vector<MyMatrix<T>> DownNeighborBases(GroupLattice<T> const &L,
+                                           T_small_prime p) {
+  int n = L.gram.rows();
+  std::vector<ModMatrix> gens_tr;
+  for (auto const &g : L.gens) {
+    gens_tr.push_back(ModMatrixOfMatrix(g, p));
+  }
+  RowSpaceModP full = ComputeRowSpaceModP(ModMatrixIdentity(n), p);
+  T p_T = UniversalScalarConversion<T, T_small_prime>(p);
+  std::vector<MyMatrix<T>> res;
+  for (auto const &S : IrreducibleSubmodulesOf(full, gens_tr, p)) {
+    ModMatrix U = LeftNullspaceModP(MyMatrix<T_residue>(S.basis.transpose()),
+                                    p);
+    // the lifts of U and p L
+    MyMatrix<T> Gen(U.rows() + n, n);
+    Gen.topRows(U.rows()) = UniversalMatrixConversion<T, T_residue>(U);
+    Gen.bottomRows(n) = p_T * IdentityMat<T>(n);
+    res.push_back(GetZbasis(Gen));
+  }
+  return res;
+}
+
 /*
   The G-stable neighbors of L at the prime p by one step, down to a maximal
   G-stable sublattice containing pL or up to a G-stable integral
@@ -141,28 +167,17 @@ std::vector<GroupLattice<T>> FlipNeighbors(GroupLattice<T> const &L,
                                            T_small_prime p, size_t &n_down,
                                            bool with_down, bool with_up) {
   int n = L.gram.rows();
-  std::vector<ModMatrix> gens_row, gens_tr;
+  std::vector<ModMatrix> gens_row;
   for (auto const &g : L.gens) {
-    // rows: x -> x g^T; the contragredient: y -> y g
+    // rows: x -> x g^T
     gens_row.push_back(ModMatrixOfMatrix(MyMatrix<T>(g.transpose()), p));
-    gens_tr.push_back(ModMatrixOfMatrix(g, p));
   }
   std::vector<GroupLattice<T>> res;
-  RowSpaceModP full = ComputeRowSpaceModP(ModMatrixIdentity(n), p);
   T p_T = UniversalScalarConversion<T, T_small_prime>(p);
-  // down: U = S^perp for the standard pairing, S irreducible for gens_tr
-  std::vector<RowSpaceModP> list_S;
   if (with_down) {
-    list_S = IrreducibleSubmodulesOf(full, gens_tr, p);
-  }
-  for (auto const &S : list_S) {
-    ModMatrix U = LeftNullspaceModP(MyMatrix<T_residue>(S.basis.transpose()),
-                                    p);
-    // the lifts of U and p L
-    MyMatrix<T> Gen(U.rows() + n, n);
-    Gen.topRows(U.rows()) = UniversalMatrixConversion<T, T_residue>(U);
-    Gen.bottomRows(n) = p_T * IdentityMat<T>(n);
-    res.push_back(GroupLatticeOfRows(L, Gen));
+    for (auto const &B : DownNeighborBases(L, p)) {
+      res.push_back(GroupLatticeInBasis(L, B));
+    }
   }
   n_down = res.size();
   if (!with_up) {

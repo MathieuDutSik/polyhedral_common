@@ -5,7 +5,7 @@
 // clang-format off
 #include "IsometryGlue.h"
 #include "MatrixUtilities.h"
-#include "IsotypicPieces.h"
+#include "IsotypicPiecesTransfer.h"
 #include "HermitianLattice.h"
 #include "CyclotomicArithmetic.h"
 #include "MAT_MatrixModPrime.h"
@@ -765,15 +765,20 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
         }
       }
     } else if (f.irrep) {
-      // the complete searches: the twists when End_G(M) is a field with a
-      // self-adjoint part larger than Q, End(M) for Schur index 1, the
-      // maximal orders otherwise; none applies (a maximal order beyond the
+      // the complete searches: the quadratic O_K-lattices when End_G(M)
+      // is a totally real field K != Q, the twists when it is a field with
+      // a self-adjoint part larger than Q (or the first one fails), End(M)
+      // for Schur index 1, the maximal orders otherwise; none applies (a maximal order beyond the
       // bounds, a quaternion algebra over K^+ != Q) is an error, as a
       // search that may miss pieces would miss genera without notice
       std::vector<Tint> gp = GroupLatticePrimes<T, Tint>(*f.irrep);
       std::optional<std::vector<GroupLattice<T>>> cert =
-          IsotypicPiecesTwisted<T, Tint, Tgroup>(*f.irrep, f.multiplicity,
-                                                 dets, os);
+          IsotypicPiecesQuadraticTransfer<T, Tint, Tgroup>(
+              *f.irrep, f.multiplicity, dets, os);
+      if (!cert) {
+        cert = IsotypicPiecesTwisted<T, Tint, Tgroup>(*f.irrep, f.multiplicity,
+                                                      dets, os);
+      }
       if (!cert) {
         cert = IsotypicPiecesCertified<T, Tint, Tgroup>(
             *f.irrep, f.multiplicity, dets, gp, os);
@@ -783,7 +788,7 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
             *f.irrep, f.multiplicity, dets, gp, os);
       }
       if (!cert) {
-        // a case not done: none of the three complete searches applies
+        // a case not done: none of the complete searches applies
         // (maximal lattices not unique at a prime of G, a maximal order
         // beyond the bounds, a commutant that is not a field)
         std::cerr << "ISOM_FACTORS: " << f.desc

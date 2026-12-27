@@ -74,11 +74,10 @@ std::vector<MyMatrix<T>> SelfAdjointCommutantBasis(GroupLattice<T> const &M) {
   return UnflattenMatrices(IntegralSpaceSaturation(Sol), n);
 }
 
-// A maximal order at p containing the order Z rho(G) spanned by the
-// elements of G on M (MaximalOrderOfSpanAt, max_elt its bound).
-template <typename T, typename Tint>
-std::optional<MaximalOrderData<T, Tint>>
-MaximalOrderAt(GroupLattice<T> const &M, Tint const &p, size_t max_elt) {
+// The elements of G acting on M (on the columns, as the gens), which span
+// the order Z rho(G).
+template <typename T>
+std::vector<MyMatrix<T>> GroupElementsOnLattice(GroupLattice<T> const &M) {
   std::vector<MyMatrix<T>> ListP;
   for (auto const &g : M.gens) {
     ListP.push_back(g.transpose());
@@ -87,7 +86,15 @@ MaximalOrderAt(GroupLattice<T> const &M, Tint const &p, size_t max_elt) {
   for (auto const &x : GroupElementsAndInverses(ListP).elements) {
     elts.push_back(x.transpose());
   }
-  return MaximalOrderOfSpanAt<T, Tint>(elts, p, max_elt);
+  return elts;
+}
+
+// A maximal order at p containing the order Z rho(G) spanned by the
+// elements of G on M (MaximalOrderOfSpanAt, max_elt its bound).
+template <typename T, typename Tint>
+std::optional<MaximalOrderData<T, Tint>>
+MaximalOrderAt(GroupLattice<T> const &M, Tint const &p, size_t max_elt) {
+  return MaximalOrderOfSpanAt<T, Tint>(GroupElementsOnLattice(M), p, max_elt);
 }
 
 /*

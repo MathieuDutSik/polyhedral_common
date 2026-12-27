@@ -1,5 +1,5 @@
 # LAT sig mass: the cases of group_tests.txt run by the CI, in the tiers
-# of tiers/group.txt (the twisted pieces of D10 on E6 and E7 in 5min)
+# of tiers/group.txt
 E8 gS3_0_2_3 1/72
 E8 gS3_0_4_2 1/288
 E8 gS3_0_6_1 1/103680
@@ -247,3 +247,9 @@ E7 gD10_0_3_1_1 1/12
 E7 gD10_1_2_1_1 1/4
 E7 gD10_2_1_1_1 1/4
 E7 gD10_3_0_1_1 1/12
+E8 gD10_0_0_2_2 1/4
+E8 gD10_0_4_1_1 1/240
+E8 gD10_1_3_1_1 1/24
+E8 gD10_2_2_1_1 1/8
+E8 gD10_3_1_1_1 1/24
+E8 gD10_4_0_1_1 1/240
