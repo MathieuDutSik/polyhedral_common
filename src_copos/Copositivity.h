@@ -1632,6 +1632,14 @@ template <typename T, typename Tint>
 CopositivityTestResult<Tint>
 TestStrictCopositivity(MyMatrix<T> const &eSymmMat,
                        MyMatrix<Tint> const &InitialBasis, std::ostream &os) {
+  // A positive definite matrix is strictly positive on every non-zero
+  // vector, so in particular on the cone spanned by InitialBasis. This is the
+  // case of the starting matrix A_n/2 of the CP walk and of the matrices near
+  // it.
+  if (IsPositiveDefinite(eSymmMat, os)) {
+    CopositivityTestResult<Tint> result{true, "positive definite", {}};
+    return result;
+  }
   auto f_single = [](auto const &M, MyMatrix<Tint> const &TheBasis,
                      auto const &eSymmMatB) -> CopositivityTestResult<Tint> {
     return SingleTestStrictCopositivity<

@@ -6,6 +6,7 @@
 #include "Copositivity.h"
 #include "shortest_flipping.h"
 #include "Tspace_Canonical.h"
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -17,6 +18,10 @@
 
 #ifdef DISABLE_DEBUG_STRICT_POSITIVITY
 #undef DEBUG_STRICT_POSITIVITY
+#endif
+
+#ifdef SANITY_CHECK
+#define SANITY_CHECK_STRICT_POSITIVITY
 #endif
 
 template <typename T, typename Tint> struct NakedPerfect {
@@ -86,8 +91,14 @@ template <typename T, typename Tint> struct TestStrictPositivity {
   MyMatrix<T> CertificateNonStrictlyPositive;
 };
 
+/*
+  The flip of the CP walk. It returns the new matrix together with its
+  copositive minimum and minimal vectors, which Kernel_Flipping_Perfect has
+  computed anyway, so that the walk does not compute them a second time.
+ */
 template <typename T, typename Tint>
-MyMatrix<T> copos_flipping(MyMatrix<Tint> const &InitialBasis,
+std::pair<MyMatrix<T>, Tshortest<T, Tint>>
+copos_flipping(MyMatrix<Tint> const &InitialBasis,
                            MyMatrix<T> const& mat,
                            MyMatrix<T> const& mat_dir,
                            std::ostream &os) {
@@ -117,7 +128,7 @@ MyMatrix<T> copos_flipping(MyMatrix<Tint> const &InitialBasis,
   os << "STR: NewMat=\n";
   WriteMatrix(os, ePair.first);
 #endif
-  return ePair.first;
+  return ePair;
 }
 
 
@@ -161,6 +172,8 @@ TestingAttemptStrictPositivity(MyMatrix<T> const &eMat,
 #endif
   //
   MyMatrix<T> SearchMatrix = AnLattice<T>(n) / T(2);
+  Tshortest<T, Tint> rec_shv =
+      CopositiveShortestVector<T, Tint>(SearchMatrix, InitialBasis, os);
 #ifdef DEBUG_STRICT_POSITIVITY
   int nbIter = 0;
 #endif
@@ -168,8 +181,24 @@ TestingAttemptStrictPositivity(MyMatrix<T> const &eMat,
 #ifdef DEBUG_STRICT_POSITIVITY
     nbIter++;
 #endif
-    Tshortest<T, Tint> rec_shv =
-        CopositiveShortestVector<T, Tint>(SearchMatrix, InitialBasis, os);
+#ifdef SANITY_CHECK_STRICT_POSITIVITY
+    {
+      Tshortest<T, Tint> rec_shv_chk =
+          CopositiveShortestVector<T, Tint>(SearchMatrix, InitialBasis, os);
+      auto get_set = [](MyMatrix<Tint> const &SHV) -> std::set<MyVector<Tint>> {
+        std::set<MyVector<Tint>> eSet;
+        for (int i = 0; i < SHV.rows(); i++)
+          eSet.insert(GetMatrixRow(SHV, i));
+        return eSet;
+      };
+      if (rec_shv_chk.min != rec_shv.min ||
+          get_set(rec_shv_chk.SHV) != get_set(rec_shv.SHV)) {
+        std::cerr << "STR: the minimum returned by the flipping is not the "
+                     "one of the new matrix\n";
+        throw TerminalException{1};
+      }
+    }
+#endif
     NakedPerfect<T, Tint> eNaked =
         GetNakedPerfectCone(ListMat, SearchMatrix, rec_shv, os);
     int nbBlock = eNaked.ListBlock.size();
@@ -271,7 +300,10 @@ TestingAttemptStrictPositivity(MyMatrix<T> const &eMat,
 #ifdef DEBUG_STRICT_POSITIVITY
     os << "STR: Before KernelFlipping nbIter=" << nbIter << "\n";
 #endif
-    SearchMatrix = copos_flipping(InitialBasis, SearchMatrix, eMatDir, os);
+    std::pair<MyMatrix<T>, Tshortest<T, Tint>> ePair =
+        copos_flipping(InitialBasis, SearchMatrix, eMatDir, os);
+    SearchMatrix = std::move(ePair.first);
+    rec_shv = std::move(ePair.second);
   }
 }
 
