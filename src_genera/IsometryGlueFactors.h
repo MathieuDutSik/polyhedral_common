@@ -843,10 +843,14 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
     the sums of two parts.
     - A group: the parts are separated by a generator g_j (the factors of
       one minimal polynomial of g_j against the others), so that the glue
-      between them is bounded by the resultant for g_j; the most balanced
-      split by rank is taken. The large factors then do not meet every
-      intermediate pair (a case of Z/2 x Z/2 on A2^4 was beyond 10 minutes
-      as a chain).
+      between them is bounded by the resultant for g_j. A part of several
+      factors is filtered by the admissible determinants of its sum, a
+      part of one factor is not: the split taken has the fewest pieces in
+      its parts of one factor, then is the most balanced by rank. The large
+      factors then do not meet every intermediate pair (a case of Z/2 x
+      Z/2 on A2^4 was beyond 10 minutes as a chain; D8 on E8, with a
+      factor of 255 pieces, beyond 10 minutes when that factor was a part
+      alone, 255 x 50 pairs at the top).
     - A single isometry: a chain by increasing number of pieces, except
       that the whole lattice glues last the factor with the fewest pieces:
       the last step, with the target determinant and genus, meets every
@@ -871,8 +875,13 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
   auto split = [&](std::vector<size_t> const &idx, bool top) -> FactorSplit {
     if (n_gen > 1) {
       std::optional<FactorSplit> best;
+      size_t best_alone = 0;
       int best_gap = 0;
       int rank_all = rank_of(idx);
+      // the pieces of a part of one factor, 0 for several
+      auto alone = [&](std::vector<size_t> const &part) -> size_t {
+        return part.size() == 1 ? factors[part[0]].pieces.size() : 0;
+      };
       for (size_t j = 0; j < n_gen; j++) {
         std::map<std::vector<T>, std::vector<size_t>> classes;
         for (size_t i : idx) {
@@ -889,8 +898,11 @@ FactorSeeds(MyMatrix<T> const &A, std::vector<IsometryFactor<T>> factors,
             }
           }
           int gap = std::abs(rank_all - 2 * rank_of(part));
-          if (!best || gap < best_gap) {
+          size_t n_alone = std::max(alone(part), alone(other));
+          if (!best || n_alone < best_alone ||
+              (n_alone == best_alone && gap < best_gap)) {
             best = FactorSplit{part, other};
+            best_alone = n_alone;
             best_gap = gap;
           }
         }

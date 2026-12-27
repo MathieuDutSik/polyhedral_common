@@ -211,22 +211,23 @@ GlueSubgroups(PrimaryQuadModule const &M, size_t r1, int max_val,
   // the bound on the orders, q^max_val capped above n_elt (0: none); the
   // orders are powers of q, so dividing it is being at most it
   size_t max_order = (max_val < 0) ? 0 : QPowerCapped(M.q, max_val, n_elt);
+  // the index of an element in int64_t, the conversion to size_t done
+  // once: it is below n_elt, the product of the sub_ord
   auto elt_of_index = [&](size_t idx) -> ModuleElt {
     ModuleElt x(r);
+    int64_t rest = UniversalScalarConversion<int64_t, size_t>(idx);
     for (size_t i = 0; i < r; i++) {
-      size_t o = UniversalScalarConversion<size_t, int64_t>(sub_ord[i]);
-      x[i] = UniversalScalarConversion<int64_t, size_t>(idx % o) * mult[i];
-      idx /= o;
+      x[i] = (rest % sub_ord[i]) * mult[i];
+      rest /= sub_ord[i];
     }
     return x;
   };
   auto index_of_elt = [&](ModuleElt const &x) -> size_t {
-    size_t idx = 0;
+    int64_t idx = 0;
     for (size_t i = r; i-- > 0;) {
-      idx = idx * UniversalScalarConversion<size_t, int64_t>(sub_ord[i]) +
-            UniversalScalarConversion<size_t, int64_t>(x[i] / mult[i]);
+      idx = idx * sub_ord[i] + x[i] / mult[i];
     }
-    return idx;
+    return UniversalScalarConversion<size_t, int64_t>(idx);
   };
   std::vector<ModuleElt> elts(n_elt);
   std::vector<int64_t> qval(n_elt);
@@ -300,29 +301,61 @@ GlueSubgroups(PrimaryQuadModule const &M, size_t r1, int max_val,
     }
     return trans;
   };
-  // the span of the sigma-orbits of gens, or nothing if not admissible
-  auto span = [&](std::vector<ModuleElt> const &gens)
+  // The span of H and the sigma-orbit trans_u of a candidate, H a
+  // subgroup of res (elements sorted, orbit_gens its generating orbits),
+  // or nothing if not admissible. It is H + <trans_u>, the closure of H
+  // under the addition of the elements of trans_u. The bilinear form is
+  // checked first: it vanishes on an isotropic subgroup, so on trans_u
+  // against the generators of H and against itself.
+  std::vector<uint8_t> in_span(n_elt, 0);
+  auto extend = [&](GlueSubgroup const &H, std::vector<ModuleElt> const &trans_u)
       -> std::optional<std::vector<size_t>> {
-    std::vector<ModuleElt> trans = orbits(gens);
-    std::set<size_t> seen{0};
-    std::vector<size_t> queue{0};
-    while (!queue.empty()) {
+    for (size_t a = 0; a < trans_u.size(); a++) {
+      if (!admissible[index_of_elt(trans_u[a])]) {
+        return {};
+      }
+      for (auto const &h : H.orbit_gens) {
+        if (ModuleB(M, trans_u[a], h) != 0) {
+          return {};
+        }
+      }
+      for (size_t b = a + 1; b < trans_u.size(); b++) {
+        if (ModuleB(M, trans_u[a], trans_u[b]) != 0) {
+          return {};
+        }
+      }
+    }
+    std::vector<size_t> found = H.elements;
+    for (size_t u : found) {
+      in_span[u] = 1;
+    }
+    std::vector<size_t> queue = found;
+    bool ok = true;
+    while (ok && !queue.empty()) {
       size_t u = queue.back();
       queue.pop_back();
-      for (auto const &h : trans) {
+      for (auto const &h : trans_u) {
         size_t v = index_of_elt(ModuleSum(M, elts[u], h));
-        if (seen.insert(v).second) {
-          if (!admissible[v]) {
-            return {};
-          }
-          if (max_order != 0 && seen.size() > max_order) {
-            return {};
+        if (!in_span[v]) {
+          in_span[v] = 1;
+          found.push_back(v);
+          if (!admissible[v] ||
+              (max_order != 0 && found.size() > max_order)) {
+            ok = false;
+            break;
           }
           queue.push_back(v);
         }
       }
     }
-    return std::vector<size_t>(seen.begin(), seen.end());
+    for (size_t u : found) {
+      in_span[u] = 0;
+    }
+    if (!ok) {
+      return {};
+    }
+    std::sort(found.begin(), found.end());
+    return found;
   };
   auto image = [&](std::vector<size_t> const &elements,
                    ModuleAut const &phi) -> std::vector<size_t> {
@@ -354,20 +387,21 @@ GlueSubgroups(PrimaryQuadModule const &M, size_t r1, int max_val,
     return true;
   };
   for (size_t pos = 0; pos < res.size(); pos++) {
-    std::vector<size_t> const elements = res[pos].elements;
-    std::vector<ModuleElt> const gens = res[pos].gens;
+    // a copy: res grows in the loop
+    GlueSubgroup const H = res[pos];
     for (size_t u : candidates) {
-      if (std::binary_search(elements.begin(), elements.end(), u)) {
+      if (std::binary_search(H.elements.begin(), H.elements.end(), u)) {
         continue;
       }
-      std::vector<ModuleElt> gens_new = gens;
-      gens_new.push_back(elts[u]);
-      // span checks the admissibility and the order
-      std::optional<std::vector<size_t>> opt = span(gens_new);
+      // extend checks the admissibility and the order
+      std::optional<std::vector<size_t>> opt =
+          extend(H, orbits({elts[u]}));
       if (!opt) {
         continue;
       }
       if (insert_orbit(*opt)) {
+        std::vector<ModuleElt> gens_new = H.gens;
+        gens_new.push_back(elts[u]);
         res.push_back({*opt, gens_new, orbits(gens_new)});
         if (res.size() > bounds.max_subgroup) {
           return {};
