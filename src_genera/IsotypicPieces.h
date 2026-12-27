@@ -538,9 +538,15 @@ IsotypicPiecesMaximalOrder(GroupLattice<T> const &M, int c,
   progenerator), so Y contains p^{2a} N, thus p^{2a} P. Hence det_Q(X) <=
   (D f^2 |d_K|^{c n/d} / det(M')^c)^{d/n}, and by Hermite some x != 0 has
   Q(x) <= gamma_R det_Q(X)^{1/R}: x(M') is the twist M'(phi), phi = h(x, x),
-  with Tr(phi) = (n / d) Q(x) as a matrix. P contains x(M') (+) (P cap
-  x(M')^perp) with an index at most det x(M') <= det(M') (Tr phi / n)^n,
-  the complement a piece of c - 1 copies of determinant at most D det x(M').
+  with Tr(phi) = (n / d) Q(x) as a matrix, det x(M') <= det(M') (Tr phi /
+  n)^n. The twist is in N, not always in P: with s = prod p^{a_p}, s N is
+  in P, so Y_P = P cap Q x(M') contains s Y_N, Y_N = N cap Q x(M'') the
+  saturation of x(M'') (M'' = Lambda' M', of determinant det x(M'') or
+  less), and det Y_P <= s^{2n} det x(M''). Y_P is primitive in the
+  integral lattice P, so the complement P_2 = P cap x(M'')^perp has
+  det P_2 <= det P det Y_P <= D det x(M'') s^{2n}: a piece of c - 1
+  copies, Lambda' P_2 in N orthogonal to x(M''). (The complement in N,
+  only p^{-2a}-integral, costs s^{4n}.)
   By induction P is an integral G-overlattice of an orthogonal sum of c
   twists under the bound, reached by steps up at the primes of its
   determinant. The starts, the sums of twists of integral Gram matrices
@@ -677,8 +683,8 @@ IsotypicPiecesTwisted(GroupLattice<T> const &M_in, int c,
       T_abs(DeterminantMat(trace_form(IntegralCommutantBasis<T, Tint>(M))));
   T detM = DeterminantMat(A);
   // the bounds along the induction, exact upper bounds (the roots rounded
-  // up): det(N) <= D, N = Lambda' P, then det of the complement <= det(N)
-  // det(x M'') s0^{2n}
+  // up): det(N) <= det(P) <= D, N = Lambda' P, then the complement P_2 in
+  // P has det(P_2) <= D det(x M'') s^{2n}, s0 = s^2 (see above)
   T D_cur(0);
   for (auto const &dd : dets) {
     D_cur = std::max(D_cur, UniversalScalarConversion<T, Tint>(dd));
@@ -698,7 +704,7 @@ IsotypicPiecesTwisted(GroupLattice<T> const &M_in, int c,
     bound_tr = std::max(bound_tr, tr);
     T det_x = detM * MyPow<T>(tr / UniversalScalarConversion<T, int>(n), n);
     bound_det = std::max(bound_det, det_x);
-    D_cur *= det_x * MyPow<T>(s0, 2 * n);
+    D_cur *= det_x * MyPow<T>(s0, n);
   }
 #ifdef DEBUG_ISOTYPIC_PIECES
   os << "ISOM_PIECES: twists, [K:Q] = " << d << ", |d_K| = " << dK

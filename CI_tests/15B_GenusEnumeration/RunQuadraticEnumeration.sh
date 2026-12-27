@@ -73,6 +73,7 @@ quadenum_case s3m2 "-3, 0, 1" 12 11 73 36
 # mixed order, which must give the same classes.
 quadenum_case s5abm4 "-1, -1, 1" 5 1 34 205/32 ' order = "deficit"'
 quadenum_case s3m2 "-3, 0, 1" 12 11 73 36 ' strategy = "random_walk"'
+quadenum_case s5m2 "-1, -1, 1" 5 1 3 1 ' strategy = "random_walk"'
 quadenum_case s3m2 "-3, 0, 1" 12 11 73 36 ' strategy = "random_walk"
  order = "mixed"
  seed = 7'
