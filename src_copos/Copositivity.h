@@ -11,6 +11,7 @@
 #include "SPN_Decomposition.h"
 #include "SignatureSymmetric.h"
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_set>
 #include <utility>
@@ -371,6 +372,127 @@ std::vector<MyVector<Tint>> EnumerateShortVectorInCone_UnderPositivityCond(
   EnumerateShortVectorInCone_UnderPositivityCond_F(eSymmMat, TheBasis, MaxNorm,
                                                    f, os);
   return ListVectRet;
+}
+
+/*
+  The enumeration of the vectors of norm at most MaxNorm in a cone whose
+  basis TheBasis spans the same lattice Z^n as the identity, that is with
+  |det(TheBasis)| = 1. This is the case of every cone of the tree with the
+  unimodular split started from a unimodular basis.
+
+  The integral points of the cone are then exactly the x = sum_i lambda_i v_i
+  with lambda in Z_{>=0}^n, and no change of basis is needed, unlike in
+  EnumerateShortVectorInCone_UnderPositivityCond_F. With G = eSymmMatB =
+  TheBasis * eSymmMat * TheBasis^T entrywise non-negative, the norm
+    G[lambda] = sum_{i,j} G_ij lambda_i lambda_j
+  is non-decreasing in each lambda_i, so a coordinate is increased until the
+  partial norm exceeds MaxNorm, and the search goes back up. The diagonal of
+  G has to be positive for this to end, which the strict copositivity test
+  run on each cone before its enumeration guarantees.
+
+  The vectors are the same as the ones of the general function, including
+  the zero vector, but not necessarily in the same order.
+ */
+template <typename T, typename Tint, typename F>
+void EnumerateShortVectorInUnimodularCone_F(MyMatrix<T> const &eSymmMatB,
+                                            MyMatrix<Tint> const &TheBasis,
+                                            T const &MaxNorm, F f) {
+  int n = eSymmMatB.rows();
+#ifdef SANITY_CHECK_COPOSITIVITY
+  if (!TestCopositivityByPositivityCoeff(eSymmMatB)) {
+    std::cerr << "COP: EnumerateShortVectorInUnimodularCone_F needs a "
+                 "positive diagonal and non-negative entries\n";
+    throw TerminalException{1};
+  }
+  T eDet = T_abs(DeterminantMat(UniversalMatrixConversion<T, Tint>(TheBasis)));
+  if (eDet != 1) {
+    std::cerr << "COP: EnumerateShortVectorInUnimodularCone_F needs a "
+                 "unimodular basis, |det|=" << eDet << "\n";
+    throw TerminalException{1};
+  }
+#endif
+  // lambda[i] the coefficient of v_i, PartNorm[i] the norm of
+  // sum_{j>=i} lambda_j v_j, PartNorm[n] = 0, and
+  // LinTerm[i] = sum_{j>i} G_ij lambda_j.
+  std::vector<Tint> lambda(n, 0);
+  std::vector<T> PartNorm(n + 1, T(0));
+  std::vector<T> LinTerm(n, T(0));
+  MyVector<Tint> X(n);
+  auto set_level = [&](int const &i) -> void {
+    T eSum(0);
+    for (int j = i + 1; j < n; j++) {
+      if (lambda[j] != 0) {
+        eSum += eSymmMatB(i, j) * UniversalScalarConversion<T, Tint>(lambda[j]);
+      }
+    }
+    LinTerm[i] = eSum;
+    lambda[i] = 0;
+    PartNorm[i] = PartNorm[i + 1];
+  };
+  auto increment = [&](int const &i) -> void {
+    lambda[i] += 1;
+    T l = UniversalScalarConversion<T, Tint>(lambda[i]);
+    PartNorm[i] = PartNorm[i + 1] + l * (eSymmMatB(i, i) * l + 2 * LinTerm[i]);
+  };
+  int i = n - 1;
+  set_level(i);
+  while (true) {
+    if (PartNorm[i] <= MaxNorm) {
+      if (i == 0) {
+        for (int k = 0; k < n; k++) {
+          Tint eSum(0);
+          for (int u = 0; u < n; u++) {
+            if (lambda[u] != 0) {
+              eSum += lambda[u] * TheBasis(u, k);
+            }
+          }
+          X(k) = eSum;
+        }
+        f(X, PartNorm[0]);
+        increment(0);
+      } else {
+        i--;
+        set_level(i);
+      }
+    } else {
+      // Every larger lambda[i] gives a larger norm: go up one level.
+      i++;
+      if (i == n) {
+        break;
+      }
+      increment(i);
+    }
+  }
+}
+
+/*
+  The enumeration in a cone of the tree of the unimodular split. When the root
+  basis is unimodular, so is every cone of the tree, and the direct
+  enumeration EnumerateShortVectorInUnimodularCone_F is used: it does not need
+  the reduction of the basis, the inverse and the change of the Gram matrix
+  that EnumerateShortVectorInCone_UnderPositivityCond_F does on each cone, and
+  which are most of the time of CopositiveShortestVector.
+ */
+template <typename T, typename Tint, typename F>
+void EnumerateShortVectorInTreeCone_F(MyMatrix<T> const &eSymmMat,
+                                      MyMatrix<T> const &eSymmMatB,
+                                      MyMatrix<Tint> const &TheBasis,
+                                      T const &MaxNorm,
+                                      bool const &unimodular_tree, F f,
+                                      std::ostream &os) {
+  if (unimodular_tree) {
+    EnumerateShortVectorInUnimodularCone_F(eSymmMatB, TheBasis, MaxNorm, f);
+  } else {
+    EnumerateShortVectorInCone_UnderPositivityCond_F(eSymmMat, TheBasis,
+                                                     MaxNorm, f, os);
+  }
+}
+
+// Whether the lattice spanned by the basis is Z^n.
+template <typename T, typename Tint>
+bool IsUnimodularBasis(MyMatrix<Tint> const &TheBasis) {
+  T eDet = DeterminantMat(UniversalMatrixConversion<T, Tint>(TheBasis));
+  return T_abs(eDet) == 1;
 }
 
 template <typename Tint> struct CopositivityTestResult {
@@ -1201,19 +1323,14 @@ CopositivityTestResult<Tint> EnumerateCopositiveShortVector_Race(
   }
 }
 
+// unimodular_tree is whether the direct enumeration of
+// EnumerateShortVectorInTreeCone_F may be used, which needs a unimodular
+// InitialBasis.
 template <typename T, typename Tint>
-Tshortest<T, Tint> CopositiveShortestVector(MyMatrix<T> const &eSymmMat,
-                                            MyMatrix<Tint> const &InitialBasis,
-                                            std::ostream &os) {
-#ifdef SANITY_CHECK_COPOSITIVITY
-  CopositivityTestResult<Tint> kerResult =
-      SearchByZeroInKernel<T, Tint>(eSymmMat, os);
-  if (!kerResult.test) {
-    std::cerr << "COP: The matrix should not have any non-trivial kernel. "
-                 "Inconsistency in the run. A bug to be solved\n";
-    throw TerminalException{1};
-  }
-#endif
+Tshortest<T, Tint>
+CopositiveShortestVector_Kernel(MyMatrix<T> const &eSymmMat,
+                                MyMatrix<Tint> const &InitialBasis,
+                                bool const &unimodular_tree, std::ostream &os) {
   int n = eSymmMat.rows();
   T MinNorm = MinimumDiagonal(eSymmMat);
 #ifdef DEBUG_COPOSITIVITY
@@ -1239,8 +1356,8 @@ Tshortest<T, Tint> CopositiveShortestVector(MyMatrix<T> const &eSymmMat,
         }
       }
     };
-    EnumerateShortVectorInCone_UnderPositivityCond_F(eSymmMat, TheBasis,
-                                                     MinNorm, f, os);
+    EnumerateShortVectorInTreeCone_F(eSymmMat, eSymmMatB, TheBasis, MinNorm,
+                                     unimodular_tree, f, os);
 #ifdef DEBUG_COPOSITIVITY
     nbCone += 1;
 #endif
@@ -1274,6 +1391,45 @@ Tshortest<T, Tint> CopositiveShortestVector(MyMatrix<T> const &eSymmMat,
 }
 
 template <typename T, typename Tint>
+Tshortest<T, Tint> CopositiveShortestVector(MyMatrix<T> const &eSymmMat,
+                                            MyMatrix<Tint> const &InitialBasis,
+                                            std::ostream &os) {
+#ifdef SANITY_CHECK_COPOSITIVITY
+  CopositivityTestResult<Tint> kerResult =
+      SearchByZeroInKernel<T, Tint>(eSymmMat, os);
+  if (!kerResult.test) {
+    std::cerr << "COP: The matrix should not have any non-trivial kernel. "
+                 "Inconsistency in the run. A bug to be solved\n";
+    throw TerminalException{1};
+  }
+#endif
+  bool unimodular_tree = IsUnimodularBasis<T, Tint>(InitialBasis);
+  Tshortest<T, Tint> result = CopositiveShortestVector_Kernel(
+      eSymmMat, InitialBasis, unimodular_tree, os);
+#ifdef SANITY_CHECK_COPOSITIVITY_EXTENSIVE
+  std::cerr << "COP: SANITY_CHECK_COPOSITIVITY_EXTENSIVE, comparing the "
+               "direct and the general enumeration in the cones\n";
+  Tshortest<T, Tint> result_gen =
+      CopositiveShortestVector_Kernel(eSymmMat, InitialBasis, false, os);
+  auto get_set = [](MyMatrix<Tint> const &SHV) -> std::set<MyVector<Tint>> {
+    std::set<MyVector<Tint>> eSet;
+    for (int i = 0; i < SHV.rows(); i++)
+      eSet.insert(GetMatrixRow(SHV, i));
+    return eSet;
+  };
+  if (result.min != result_gen.min ||
+      get_set(result.SHV) != get_set(result_gen.SHV)) {
+    std::cerr << "COP: the two enumerations disagree, min=" << result.min
+              << " / " << result_gen.min << " |SHV|=" << result.SHV.rows()
+              << " / " << result_gen.SHV.rows() << "\n";
+    throw TerminalException{1};
+  }
+  std::cerr << "COP: SANITY_CHECK_COPOSITIVITY_EXTENSIVE, done\n";
+#endif
+  return result;
+}
+
+template <typename T, typename Tint>
 CopositivityEnumResult<Tint>
 EnumerateCopositiveShortVector_V2(MyMatrix<T> const &eSymmMat,
                                   MyMatrix<Tint> const &InitialBasis,
@@ -1283,6 +1439,7 @@ EnumerateCopositiveShortVector_V2(MyMatrix<T> const &eSymmMat,
   if (!kerResult.test) {
     return {false, {}, kerResult};
   }
+  bool unimodular_tree = IsUnimodularBasis<T, Tint>(InitialBasis);
   std::unordered_set<MyVector<Tint>> TotalListVect_set;
   auto f_insert = [&](MyMatrix<Tint> const &TheBasis,
                       MyMatrix<T> const &eSymmMatB) -> bool {
@@ -1293,8 +1450,8 @@ EnumerateCopositiveShortVector_V2(MyMatrix<T> const &eSymmMat,
                  [[maybe_unused]] T const &norm) -> void {
       TotalListVect_set.insert(V);
     };
-    EnumerateShortVectorInCone_UnderPositivityCond_F(eSymmMat, TheBasis,
-                                                     MaxNorm, f, os);
+    EnumerateShortVectorInTreeCone_F(eSymmMat, eSymmMatB, TheBasis, MaxNorm,
+                                     unimodular_tree, f, os);
     return true;
   };
   auto f_test =
