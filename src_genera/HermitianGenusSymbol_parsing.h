@@ -5,6 +5,7 @@
 // clang-format off
 #include "HermitianGenusSymbol.h"
 #include "NumberFieldOrder_parsing.h"
+#include <string>
 #include <vector>
 // clang-format on
 
@@ -85,6 +86,58 @@ MyMatrix<T> read_herm_lattice_basis(DescriptionTokenReader<Tint> &tr,
     }
   }
   return A;
+}
+
+/*
+  The generators of the lattice of Z-basis A (rows, realified coordinates)
+  in the format read by read_herm_lattice_basis: the matrices g_0, ...,
+  g_{deg-1}, n x m for the n rows of A, of the coefficients on the powers
+  of theta.
+ */
+template <typename T, typename Tint>
+std::vector<MyMatrix<T>> herm_lattice_generators(NumberFieldOrder<T, Tint> const &ord,
+                                                 RealifiedRing<T, Tint> const &ring,
+                                                 MyMatrix<T> const &A) {
+  int d = ord.deg;
+  int m = ring.m;
+  std::vector<MyMatrix<T>> l_g(d, MyMatrix<T>(A.rows(), m));
+  for (int i = 0; i < A.rows(); i++) {
+    for (int j = 0; j < m; j++) {
+      MyVector<T> x(d);
+      for (int a = 0; a < d; a++) {
+        x(a) = A(i, a * m + j);
+      }
+      ElemE<T> c = ord.to_theta(x);
+      for (int k = 0; k < d; k++) {
+        l_g[k](i, j) = c[k];
+      }
+    }
+  }
+  return l_g;
+}
+
+/*
+  The quadratic lattice (the involution being the identity) of the
+  description file, passed to f: the ring, then the lattice as read by
+  read_herm_lattice_basis. prog names the program in the messages.
+ */
+template <typename T, typename Tint, typename F>
+void with_quad_lattice_of_file(std::string const &file, std::string const &prog, F f) {
+  DescriptionTokenReader<Tint> tr{read_description_tokens(file)};
+  auto [ring, opt_ord] = read_number_field_realified_ring<T, Tint>(tr, std::cerr);
+  if (!opt_ord) {
+    std::cerr << prog << ": the ring of " << file
+              << " must be given as a NumberField\n";
+    throw TerminalException{1};
+  }
+  NumberFieldOrder<T, Tint> const &ord = *opt_ord;
+  if (!EAutIsIdentity(ord.conj, ord)) {
+    std::cerr << prog << ": the involution of " << file
+              << " is not the identity\n";
+    throw TerminalException{1};
+  }
+  MyMatrix<T> A = read_herm_lattice_basis<T, Tint>(tr, ord, ring);
+  f(ring, A, OrderLatticeOfBasis(ord, ring, A));
 }
 
 // clang-format off

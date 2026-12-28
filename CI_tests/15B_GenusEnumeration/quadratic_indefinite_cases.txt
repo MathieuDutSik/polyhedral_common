@@ -1,0 +1,80 @@
+# The indefinite genera of quadratic lattices of rank >= 3, for the
+# representatives of GENUS_QuadraticIndefinite (QuadraticIndefinite.h), for
+# TestQuadraticEnumeration.g; for every case, the representatives (written
+# back as description files from their generators) are all in the genus:
+# - "z NAME m g_11 g_12 ... g_mm": a Gram matrix over Z (all its entries, by
+#   rows), the number of classes compared with GENUS_IndefiniteRepresentatives
+#   (GenusIndefinite.h). Indefinite variants (one entry negated) of the
+#   definite genera with several spinor genera of spinor_cases.txt,
+#   diag(1, p^2, -p^4)-like forms with 2 and 4 classes, and sums of
+#   hyperbolic planes, whose basis vectors are all isotropic.
+# - "k NAME c_0,...,c_d m N h_0 ... h_{d-1}": the lattice O_K^m over K =
+#   Q(theta), theta a root of c_0 + ... + c_d x^d, with the form sum_k
+#   theta^k h_k (all the entries of each m x m matrix, by rows), with N
+#   isometry classes, the value of GENUS_QuadraticIndefinite when it was
+#   added (a regression value: over Q the counts agree with those of
+#   GenusIndefinite.h and over K the spinor genera with the enumeration of
+#   spinor_cases.txt), or "definite" for a form definite at every real
+#   place, which the program must refuse. The forms diag(1, a^2, -a^4)
+#   (indefinite at both real places) and diag(1, a^2, theta a^4) (at one),
+#   and the indefinite variants of the diagonal forms of spinor_cases.txt,
+#   over Q(sqrt 2), Q(sqrt 3), Q(sqrt 5) and Q(sqrt 17).
+z z0 3 81 0 0 0 -270 0 0 0 14400
+z z1 3 7 0 0 0 -4032 0 0 0 453600
+z z2 3 7 0 0 0 4032 0 0 0 -453600
+z z3 3 -1 0 0 0 64800 0 0 0 907200
+z z4 3 -42 0 0 0 4725 0 0 0 302400
+z z5 3 42 0 0 0 -4725 0 0 0 302400
+z z6 3 525 0 0 0 12096 0 0 0 -28350
+z z7 3 -525 0 0 0 3780 0 0 0 12096
+z z8 3 525 0 0 0 -3780 0 0 0 12096
+z z9 3 525 0 0 0 3780 0 0 0 -12096
+z z10 3 672 0 0 0 -1400 0 0 0 9450
+z z11 3 9 0 0 0 -5184 0 0 0 64800
+z z12 3 9 0 0 0 5184 0 0 0 -64800
+z z13 3 1575 0 0 0 100800 0 0 0 -113400
+z z14 3 1 0 0 0 16900 0 0 0 -285610000
+z z15 3 1 0 0 0 1600 0 0 0 -2560000
+z z16 3 1 0 0 0 100 0 0 0 -10000
+z z17 3 -1 0 0 0 4225 0 0 0 17850625
+z z18 4 0 16 0 0 16 0 0 0 0 0 0 16 0 0 16 0
+z z19 4 0 1 0 0 1 0 0 0 0 0 0 -8 0 0 -8 0
+z z20 4 2 1 0 0 1 2 0 0 0 0 -4 0 0 0 0 9
+z z21 5 1 0 0 0 0 0 -1 0 0 0 0 0 4 0 0 0 0 0 -25 0 0 0 0 0 49
+k s2_dk0n -2,0,1 3 4 1 0 0 0 4225 0 0 0 -17850625 0 0 0 0 0 0 0 0 0
+k s3_dk1n -3,0,1 3 4 1 0 0 0 676 0 0 0 -456976 0 0 0 0 0 0 0 0 0
+k s3_dk2n -3,0,1 3 4 1 0 0 0 1225 0 0 0 -1500625 0 0 0 0 0 0 0 0 0
+k s3_dk3n -3,0,1 3 4 1 0 0 0 4225 0 0 0 -17850625 0 0 0 0 0 0 0 0 0
+k s3_dk4n -3,0,1 3 4 1 0 0 0 676 0 0 0 -799708 0 0 0 0 338 0 0 0 -456976
+k s3_dk5n -3,0,1 3 4 1 0 0 0 2028 0 0 0 -7197372 0 0 0 0 1014 0 0 0 -4112784
+k s3_dk6n -3,0,1 3 4 1 0 0 0 8281 0 0 0 -68574961 0 0 0 0 0 0 0 0 0
+k s17_dk7t -4,-1,1 3 4 1 0 0 0 100 0 0 0 0 0 0 0 0 0 0 0 0 10000
+k s17_dk8t -4,-1,1 3 4 1 0 0 0 16 0 0 0 576 0 0 0 0 4 0 0 0 464
+k s17_dk9t -4,-1,1 3 4 1 0 0 0 68 0 0 0 0 0 0 0 0 0 0 0 0 4624
+k s2_dk10n -2,0,1 3 2 1 0 0 0 25 0 0 0 -625 0 0 0 0 0 0 0 0 0
+k s3_dk11n -3,0,1 3 2 1 0 0 0 25 0 0 0 -625 0 0 0 0 0 0 0 0 0
+k s3_dk12n -3,0,1 3 2 1 0 0 0 300 0 0 0 -157500 0 0 0 0 150 0 0 0 -90000
+k s3_dk13n -3,0,1 3 2 1 0 0 0 2197 0 0 0 -6197737 0 0 0 0 -676 0 0 0 2970344
+k s3_dk14n -3,0,1 3 2 1 0 0 0 147 0 0 0 -21609 0 0 0 0 0 0 0 0 0
+k s17_dk15t -4,-1,1 3 2 1 0 0 0 32 0 0 0 6720 0 0 0 0 20 0 0 0 4304
+k s17_dk16t -4,-1,1 3 2 1 0 0 0 32 0 0 0 6720 0 0 0 0 20 0 0 0 4304
+k s5_dk17t -1,-1,1 3 2 1 0 0 0 169 0 0 0 0 0 0 0 0 0 0 0 0 28561
+k s17_dk18t -4,-1,1 3 2 1 0 0 0 68 0 0 0 21504 0 0 0 0 32 0 0 0 14096
+k s5_dk19t -1,-1,1 3 1 1 0 0 0 225 0 0 0 0 0 0 0 0 0 0 0 0 50625
+k s5_dk20n -1,-1,1 3 1 1 0 0 0 20 0 0 0 -1424 0 0 0 0 32 0 0 0 -2304
+k s3_dk21t -3,0,1 3 1 1 0 0 0 13 0 0 0 -312 0 0 0 0 -4 0 0 0 217
+k s5_dk22t -1,-1,1 3 1 1 0 0 0 225 0 0 0 0 0 0 0 0 0 0 0 0 50625
+k s3_dk23t -3,0,1 3 1 1 0 0 0 13 0 0 0 -312 0 0 0 0 -4 0 0 0 217
+k s3_dk24t -3,0,1 3 1 1 0 0 0 100 0 0 0 30000 0 0 0 0 50 0 0 0 17500
+k s3_d24_2n -3,0,1 3 2 4 0 0 0 32 0 0 0 -54 2 0 0 0 16 0 0 0 -27
+k s5_d38_2t -1,-1,1 3 2 16 0 0 0 2 0 0 0 75 0 0 0 0 3 0 0 0 125
+k s5_d41_2n -1,-1,1 3 2 16 0 0 0 9 0 0 0 -27 16 0 0 0 9 0 0 0 0
+k s5_d12_1t -1,-1,1 3 2 16 0 0 0 21 0 0 0 10 16 0 0 0 34 0 0 0 15
+k s5_d49_1t -1,-1,1 3 2 16 0 0 0 0 0 0 0 1 0 0 0 0 81 0 0 0 1
+k s5_d1_1t -1,-1,1 3 1 16 0 0 0 9 0 0 0 15 0 0 0 0 18 0 0 0 20
+k s17_d20_2n -4,-1,1 3 1 27 0 0 0 81 0 0 0 -625 0 0 0 0 0 0 0 0 0
+k s3_d35_2t -3,0,1 3 1 4 0 0 0 16 0 0 0 375 0 0 0 0 0 0 0 0 250
+k s2_d15def -2,0,1 3 definite 8 0 0 0 3 0 0 0 9 0 0 0 0 0 0 0 0 0
+k s5_def -1,-1,1 3 definite 1 0 0 0 2 0 0 0 3 0 0 0 0 1 0 0 0 0
+k s2_r4a -2,0,1 4 1 1 0 0 0 0 3 0 0 0 0 -5 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1
+k s2_r4b -2,0,1 4 1 4 0 0 0 0 9 0 0 0 0 -25 0 0 0 0 49 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0

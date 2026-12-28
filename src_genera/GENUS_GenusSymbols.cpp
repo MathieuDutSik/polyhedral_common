@@ -228,29 +228,10 @@ template <typename Tint> struct QuadFileSymbol {
 
 // The quadratic lattice of a description file, given to f (it refers to
 // the order read with it).
-template <typename T, typename Tint, typename F>
-void WithQuadLatticeOfFile(std::string const &file, F f) {
-  DescriptionTokenReader<Tint> tr{read_description_tokens(file)};
-  auto [ring, opt_ord] = read_number_field_realified_ring<T, Tint>(tr, std::cerr);
-  if (!opt_ord) {
-    std::cerr << "GENUS_GenusSymbols: the ring of " << file
-              << " must be given as a NumberField\n";
-    throw TerminalException{1};
-  }
-  NumberFieldOrder<T, Tint> const &ord = *opt_ord;
-  if (!EAutIsIdentity(ord.conj, ord)) {
-    std::cerr << "GENUS_GenusSymbols: the involution of " << file
-              << " is not the identity\n";
-    throw TerminalException{1};
-  }
-  MyMatrix<T> A = read_herm_lattice_basis<T, Tint>(tr, ord, ring);
-  f(OrderLatticeOfBasis(ord, ring, A));
-}
-
 template <typename T, typename Tint>
 QuadFileSymbol<Tint> QuadSymbolOfFile(std::string const &file) {
   QuadFileSymbol<Tint> res;
-  WithQuadLatticeOfFile<T, Tint>(file, [&](OrderLattice<T, Tint> const &L) -> void {
+  with_quad_lattice_of_file<T, Tint>(file, "GENUS_GenusSymbols", [&](RealifiedRing<T, Tint> const &, MyMatrix<T> const &, OrderLattice<T, Tint> const &L) -> void {
     NumberFieldOrder<T, Tint> const &ord = L.ord.get();
     // over Z the symbol of the general code, to compare it with the
     // Conway-Sloane one; over K the complete one (with the test primes)
@@ -279,7 +260,7 @@ QuadFileSymbol<Tint> QuadSymbolOfFile(std::string const &file) {
 template <typename T, typename Tint>
 void ProcessSpinor(std::vector<std::string> const &files) {
   for (auto const &file : files) {
-    WithQuadLatticeOfFile<T, Tint>(file, [&](OrderLattice<T, Tint> const &L) -> void {
+    with_quad_lattice_of_file<T, Tint>(file, "GENUS_GenusSymbols", [&](RealifiedRing<T, Tint> const &, MyMatrix<T> const &, OrderLattice<T, Tint> const &L) -> void {
       NumberFieldOrder<T, Tint> const &ord = L.ord.get();
       if (L.n() / ord.deg < 3) {
         std::cerr << "GENUS_GenusSymbols spinor: the lattice of " << file

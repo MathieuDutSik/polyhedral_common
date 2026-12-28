@@ -812,6 +812,9 @@ template <typename Tint> struct QuadSpinorGenera {
   std::vector<QuadGeneraPrimeKey<Tint>> key_S;
   std::vector<F2Vector> Y;
   std::vector<bool> h;
+  // the number of negative entries of a diagonal form of V at each real
+  // place, of the order of gd.signs
+  std::vector<int> n_neg;
   // the numbers of proper and improper spinor genera are 2^dim
   size_t dim_proper() const { return Y.size(); }
   size_t dim_improper() const {
@@ -935,7 +938,7 @@ QuadSpinorGenera<Tint> QuadSpinorGeneraOfOrderLattice(
     }
     return res;
   };
-  QuadSpinorGenera<Tint> res{ps.key_S, {}, {}};
+  QuadSpinorGenera<Tint> res{ps.key_S, {}, {}, n_neg};
   // the combinations of the rows of W with no condition violated
   F2Echelon E;
   for (size_t r = 0; r < gd.W.rows.size(); r++) {
@@ -950,19 +953,33 @@ QuadSpinorGenera<Tint> QuadSpinorGeneraOfOrderLattice(
   for (auto const &z : gd.ker) {
     res.Y.push_back(z);
   }
-  // the improper shift: v a vector of L of nonzero norm q
+  // the improper shift: v a vector of L of nonzero norm q, a basis vector
+  // or a sum of two (q(e_i + e_j) = 2 B(e_i, e_j) when the q(e_i) vanish,
+  // nonzero for some i, j as the form is nondegenerate)
   MyVector<Tint> q_e;
   {
     int N = L.n();
-    for (int i = 0; i < N; i++) {
-      MyVector<Tint> b = ZeroVector<Tint>(N);
-      b(i) = 1;
-      MyVector<T> q = L.form(b, b);
-      if (!IsZeroVector(q)) {
-        q_e = UniversalVectorConversion<Tint, T>(q);
-        break;
+    std::optional<MyVector<T>> opt_q;
+    for (int i = 0; i < N && !opt_q; i++) {
+      for (int j = i; j < N && !opt_q; j++) {
+        MyVector<Tint> b = ZeroVector<Tint>(N);
+        b(i) += 1;
+        if (j > i) {
+          b(j) += 1;
+        }
+        MyVector<T> q = L.form(b, b);
+        if (!IsZeroVector(q)) {
+          opt_q = q;
+        }
       }
     }
+#ifdef SANITY_CHECK_QUADRATIC_SPINOR
+    if (!opt_q) {
+      std::cerr << "QSPIN: no vector of nonzero norm, the form is degenerate\n";
+      throw TerminalException{1};
+    }
+#endif
+    q_e = UniversalVectorConversion<Tint, T>(*opt_q);
   }
   MyVector<T> q_T = UniversalVectorConversion<T, Tint>(q_e);
   std::vector<uint64_t> q_bits;

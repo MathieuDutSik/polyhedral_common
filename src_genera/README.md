@@ -240,6 +240,23 @@ is a square s^2), and those with the genus symbol of G are kept. The counts
 agree with `Genus(G).representatives()` of SageMath on 242 lattices (the
 cases of `indefinite_cases.g` are a sample of them).
 
+## Indefinite lattices over a totally real field
+
+`GENUS_QuadraticIndefinite` (`QuadraticIndefinite.h`) gives the classes of
+the genus of a quadratic lattice of rank >= 3 over a totally real field K,
+indefinite at some real place, given by a description file as for
+`GENUS_GenusSymbols`. By strong approximation its isometry classes are its
+improper spinor genera (`QuadraticSpinor.h`). A P-neighbour moves the
+spinor genus by the quadratic characters at P, so the representatives come
+from a search on the group of the spinor genera, as over Z. The output has
+the trace forms of the representatives and their generators, in the format
+of the description files. The CI (`quadratic_indefinite_cases.txt`) checks
+two things. Over Q, the counts must be those of
+`GENUS_IndefiniteRepresentatives`. Over K and over Q, the representatives
+must be in the genus (`GENUS_GenusSymbols same_genus`). The counts over K
+are regression values. Over Q, sampled genera with 2 classes have
+representatives that `INDEF_FORM_TestEquivalence` finds not isometric.
+
 ## Discriminant forms, overlattices, primitive embeddings
 
 `GENUS_DiscriminantForm` (`DiscriminantForm.h`) gives, for an integral

@@ -38,7 +38,11 @@ Print("Beginning of TestQuadraticEnumeration\n");
 # - spinor: the spinor genera (GENUS_GenusSymbols spinor), the lines of
 #   spinor_cases.txt: over Z against GENUS_SpinorGenera (two independent
 #   codes), over K the components of the neighbour graph at one prime
-#   against the mass reached by the enumeration at that prime (see there).
+#   against the mass reached by the enumeration at that prime (see there);
+# - indefinite: the representatives of the indefinite genera
+#   (GENUS_QuadraticIndefinite), the lines of quadratic_indefinite_cases.txt:
+#   over Z their number against GENUS_IndefiniteRepresentatives, over K
+#   against the expected one, and in both cases all in the genus.
 # The name of a case of a data file is its kind and the words of its line.
 
 QuadTmpDir:=DirectoryTemporary();
@@ -332,9 +336,7 @@ SpinorZTest:=function(eCase)
         Append(str, Concatenation(JoinStringsWithSeparator(entries{[(i - 1) * m + 1..i * m]}, " "), "\n"));
     od;
     QuadWriteFile(FileG, str);
-    QuadWriteFile(FileD, Concatenation("ring NumberField 1 0 1 conj 0\ndimension ", String(m),
-                                       "\nform ", String(m), " ", String(m), " ",
-                                       JoinStringsWithSeparator(entries, " "), "\n"));
+    QuadWriteFile(FileD, QuadKDescription(["0", "1"], m, entries));
     R:=SpinorOfDescription(FileD);
     lines:=get_program_output_lines("GENUS_SpinorGenera", ["gram", FileG]);
     if R = fail or is_error(lines) then
@@ -362,26 +364,39 @@ SpinorLabelPrime:=function(lab)
     return lab;
 end;
 
-SpinorKTest:=function(eCase)
-    local w, c, d, m, ell, conj, str, str_f, k, i, p, FileD, FileF, FileN, R, counts, x, RE, txt, line, found, total;
-    w:=eCase.words;
-    c:=SplitString(w[3], ",");
+# The description of the lattice O_K^m over K = Q(theta), theta a root of
+# c_0 + ... + c_d x^d (c the list of the strings of the c_i), with the form
+# sum_k theta^k h_k, entries the strings of all the entries of the h_k (by
+# rows, h_0 first).
+QuadKDescription:=function(c, m, entries)
+    local d, conj, str, k, i;
     d:=Length(c) - 1;
-    m:=Int(w[4]);
-    ell:=w[5];
     conj:="0";
     if d > 1 then
         conj:=JoinStringsWithSeparator(Concatenation(["0", "1"], ListWithIdenticalEntries(d - 2, "0")), " ");
     fi;
     str:=Concatenation("ring NumberField ", String(d), " ", JoinStringsWithSeparator(c, " "),
                        " conj ", conj, "\ndimension ", String(m), "\nform");
+    for k in [1..d] do
+        Append(str, Concatenation(" ", String(m), " ", String(m), " ",
+                                  JoinStringsWithSeparator(entries{[(k - 1) * m * m + 1..k * m * m]}, " ")));
+    od;
+    return Concatenation(str, "\n");
+end;
+
+SpinorKTest:=function(eCase)
+    local w, c, d, m, ell, str, str_f, k, i, p, FileD, FileF, FileN, R, counts, x, RE, txt, line, found, total;
+    w:=eCase.words;
+    c:=SplitString(w[3], ",");
+    d:=Length(c) - 1;
+    m:=Int(w[4]);
+    ell:=w[5];
+    str:=QuadKDescription(c, m, w{[6..5 + d * m * m]});
     str_f:="";
     p:=6;
     for k in [1..d] do
-        Append(str, Concatenation(" ", String(m), " ", String(m)));
         Append(str_f, Concatenation(String(m), " ", String(m), "\n"));
         for i in [1..m * m] do
-            Append(str, Concatenation(" ", w[p]));
             Append(str_f, w[p]);
             if i mod m = 0 then
                 Append(str_f, "\n");
@@ -394,7 +409,7 @@ SpinorKTest:=function(eCase)
     FileD:=QuadTmpFile("spink.desc");
     FileF:=QuadTmpFile("spink.form");
     FileN:=QuadTmpFile("spink.nml");
-    QuadWriteFile(FileD, Concatenation(str, "\n"));
+    QuadWriteFile(FileD, str);
     QuadWriteFile(FileF, str_f);
     R:=SpinorOfDescription(FileD);
     if R = fail then
@@ -426,6 +441,119 @@ SpinorKTest:=function(eCase)
     total:=EvalString(ReplacedString(QuadWords(line)[7], ",", ""));
     Print("  ", w[2], ": ", counts[1], " components at the primes over ", ell, ", ", line, "\n");
     return total / found = counts[1];
+end;
+
+# GENUS_QuadraticIndefinite on the description desc: the record of its GAP
+# output, or the string of its standard error for a failure.
+QuadIndefiniteRun:=function(desc)
+    local FileO, RE;
+    FileO:=QuadTmpFile("qindef.gap");
+    RemoveFileIfExist(FileO);
+    RE:=run_program_output(GetBinaryFilename("GENUS_QuadraticIndefinite"), [desc, "GAP", FileO]);
+    if RE.status <> 0 or not IsExistingFile(FileO) then
+        return RE.err;
+    fi;
+    return ReadAsFunction(FileO)();
+end;
+
+# The representatives of R (QuadIndefiniteRun on the lattice of the
+# description desc0, over the field of the list c of the coefficients of
+# its polynomial, of rank m with the form entries) are as many as the
+# classes and all in the genus of desc0: each one written as a description
+# file from its generators, then GENUS_GenusSymbols same_genus on all.
+QuadIndefiniteInGenus:=function(R, desc0, c, m, entries)
+    local d, files, i, l_g, str, k, FileD, lines, line;
+    d:=Length(c) - 1;
+    if Length(R.ListGram) <> R.n_class or Length(R.ListGenerators) <> R.n_class then
+        Print("  ", R.n_class, " classes but ", Length(R.ListGram), " representatives\n");
+        return false;
+    fi;
+    files:=[desc0];
+    for i in [1..R.n_class] do
+        l_g:=R.ListGenerators[i];
+        str:=QuadKDescription(c, m, entries);
+        Append(str, Concatenation("generators ", String(Length(l_g[1]))));
+        for k in [1..d] do
+            Append(str, Concatenation(" ", String(Length(l_g[k])), " ", String(m), " ",
+                                      JoinStringsWithSeparator(List(Concatenation(l_g[k]), String), " ")));
+        od;
+        FileD:=QuadTmpFile(Concatenation("qindef_rep", String(i), ".desc"));
+        QuadWriteFile(FileD, Concatenation(str, "\n"));
+        Add(files, FileD);
+    od;
+    lines:=GenusSymbolsLines(Concatenation(["same_genus"], files));
+    if lines = fail then
+        return false;
+    fi;
+    line:=First(lines, x -> StartsWith(x, "genus "));
+    if line = fail or Set(QuadWords(line){[2..Length(QuadWords(line))]}) <> ["1"] then
+        Print("  the representatives are not all in the genus: ", line, "\n");
+        return false;
+    fi;
+    return true;
+end;
+
+IndefZTest:=function(eCase)
+    local w, m, entries, FileG, FileD, str, i, R, RZ, FileZ;
+    w:=eCase.words;
+    m:=Int(w[3]);
+    entries:=w{[4..3 + m * m]};
+    FileG:=QuadTmpFile("indefz.gram");
+    FileD:=QuadTmpFile("indefz.desc");
+    str:=Concatenation(String(m), " ", String(m), "\n");
+    for i in [1..m] do
+        Append(str, Concatenation(JoinStringsWithSeparator(entries{[(i - 1) * m + 1..i * m]}, " "), "\n"));
+    od;
+    QuadWriteFile(FileG, str);
+    QuadWriteFile(FileD, QuadKDescription(["0", "1"], m, entries));
+    R:=QuadIndefiniteRun(FileD);
+    if IsString(R) then
+        Print("  GENUS_QuadraticIndefinite failed: ", R, "\n");
+        return false;
+    fi;
+    FileZ:=QuadTmpFile("indefz.out");
+    RemoveFileIfExist(FileZ);
+    if run_program_output(GetBinaryFilename("GENUS_IndefiniteRepresentatives"),
+                          [FileG, "GAP", FileZ]).status <> 0 then
+        return false;
+    fi;
+    RZ:=ReadAsFunction(FileZ)();
+    Print("  ", w[2], ": ", R.n_class, " classes, ", RZ.n_class, " over Z\n");
+    if R.n_class <> RZ.n_class then
+        return false;
+    fi;
+    return QuadIndefiniteInGenus(R, FileD, ["0", "1"], m, entries);
+end;
+
+IndefKTest:=function(eCase)
+    local w, c, d, m, entries, FileD, R;
+    w:=eCase.words;
+    c:=SplitString(w[3], ",");
+    d:=Length(c) - 1;
+    m:=Int(w[4]);
+    entries:=w{[6..5 + d * m * m]};
+    FileD:=QuadTmpFile("indefk.desc");
+    QuadWriteFile(FileD, QuadKDescription(c, m, entries));
+    R:=QuadIndefiniteRun(FileD);
+    if w[5] = "definite" then
+        # the program must refuse a form definite at every real place
+        if IsString(R) and PositionSublist(R, "definite at every real place") <> fail then
+            Print("  ", w[2], ": refused, correct\n");
+            return true;
+        fi;
+        Print("  ", w[2], ": the program should refuse a definite form\n");
+        return false;
+    fi;
+    if IsString(R) then
+        Print("  GENUS_QuadraticIndefinite failed: ", R, "\n");
+        return false;
+    fi;
+    Print("  ", w[2], ": ", R.n_class, " classes, n_neg ", R.n_neg, ", primes ", R.ListPrime, "\n");
+    if String(R.n_class) <> w[5] then
+        Print("  ", R.n_class, " classes instead of ", w[5], "\n");
+        return false;
+    fi;
+    return QuadIndefiniteInGenus(R, FileD, c, m, entries);
 end;
 
 QuadraticCases:=function()
@@ -465,6 +593,14 @@ QuadraticCases:=function()
             Add(ListCase, rec(name:=Concatenation("spinor_z_case ", w[2]), words:=w, test:=SpinorZTest));
         else
             Add(ListCase, rec(name:=Concatenation("spinor_k_case ", w[2]), words:=w, test:=SpinorKTest));
+        fi;
+    od;
+    for line in CI_DataLines("quadratic_indefinite_cases.txt") do
+        w:=QuadWords(line);
+        if w[1] = "z" then
+            Add(ListCase, rec(name:=Concatenation("indef_z_case ", w[2]), words:=w, test:=IndefZTest));
+        else
+            Add(ListCase, rec(name:=Concatenation("indef_k_case ", w[2]), words:=w, test:=IndefKTest));
         fi;
     od;
     for n in [1..5] do
