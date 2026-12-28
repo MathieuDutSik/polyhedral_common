@@ -10,6 +10,8 @@
 #include "Positivity.h"
 #include "SPN_Decomposition.h"
 #include "SignatureSymmetric.h"
+#include <algorithm>
+#include <cstdint>
 #include <optional>
 #include <set>
 #include <string>
@@ -1608,10 +1610,10 @@ TestCopositivity_SPN(MyMatrix<T> const &eSymmMat, size_t const &max_iter,
   return result;
 }
 
+// The sufficient criteria that are cheap compared to the tree.
 template <typename T, typename Tint>
-CopositivityTestResult<Tint>
-TestCopositivity(MyMatrix<T> const &eSymmMat,
-                 MyMatrix<Tint> const &InitialBasis, std::ostream &os) {
+std::optional<CopositivityTestResult<Tint>>
+QuickCopositivityCertificate(MyMatrix<T> const &eSymmMat, std::ostream &os) {
   if (TestCopositivityByPositivityCoeff(eSymmMat)) {
     CopositivityTestResult<Tint> result{true, "positive coeff", {}};
     return result;
@@ -1620,6 +1622,32 @@ TestCopositivity(MyMatrix<T> const &eSymmMat,
     CopositivityTestResult<Tint> result{true, "positive semidefinite", {}};
     return result;
   }
+  return {};
+}
+
+template <typename T, typename Tint>
+std::optional<CopositivityTestResult<Tint>>
+QuickStrictCopositivityCertificate(MyMatrix<T> const &eSymmMat,
+                                   std::ostream &os) {
+  // A positive definite matrix is strictly positive on every non-zero
+  // vector, so in particular on the cone spanned by InitialBasis. This is the
+  // case of the starting matrix A_n/2 of the CP walk and of the matrices near
+  // it.
+  if (IsPositiveDefinite(eSymmMat, os)) {
+    CopositivityTestResult<Tint> result{true, "positive definite", {}};
+    return result;
+  }
+  return {};
+}
+
+template <typename T, typename Tint>
+CopositivityTestResult<Tint>
+TestCopositivity_Tree(MyMatrix<T> const &eSymmMat,
+                      MyMatrix<Tint> const &InitialBasis, std::ostream &os) {
+  std::optional<CopositivityTestResult<Tint>> opt =
+      QuickCopositivityCertificate<T, Tint>(eSymmMat, os);
+  if (opt)
+    return *opt;
   auto f_single = [](auto const &M, MyMatrix<Tint> const &TheBasis,
                      auto const &eSymmMatB) -> CopositivityTestResult<Tint> {
     return SingleTestCopositivity<typename std::decay_t<decltype(M)>::Scalar,
@@ -1630,16 +1658,13 @@ TestCopositivity(MyMatrix<T> const &eSymmMat,
 
 template <typename T, typename Tint>
 CopositivityTestResult<Tint>
-TestStrictCopositivity(MyMatrix<T> const &eSymmMat,
-                       MyMatrix<Tint> const &InitialBasis, std::ostream &os) {
-  // A positive definite matrix is strictly positive on every non-zero
-  // vector, so in particular on the cone spanned by InitialBasis. This is the
-  // case of the starting matrix A_n/2 of the CP walk and of the matrices near
-  // it.
-  if (IsPositiveDefinite(eSymmMat, os)) {
-    CopositivityTestResult<Tint> result{true, "positive definite", {}};
-    return result;
-  }
+TestStrictCopositivity_Tree(MyMatrix<T> const &eSymmMat,
+                            MyMatrix<Tint> const &InitialBasis,
+                            std::ostream &os) {
+  std::optional<CopositivityTestResult<Tint>> opt =
+      QuickStrictCopositivityCertificate<T, Tint>(eSymmMat, os);
+  if (opt)
+    return *opt;
   auto f_single = [](auto const &M, MyMatrix<Tint> const &TheBasis,
                      auto const &eSymmMatB) -> CopositivityTestResult<Tint> {
     return SingleTestStrictCopositivity<
@@ -1647,6 +1672,229 @@ TestStrictCopositivity(MyMatrix<T> const &eSymmMat,
                                                           eSymmMatB);
   };
   return RunCopositivityTree(eSymmMat, InitialBasis, f_single, os);
+}
+
+/*
+  The reduction by the flat pairs.
+
+  Let G = B A B^T, with B the basis whose rows span the cone, so that the
+  copositivity of A on that cone is the copositivity of G on the non-negative
+  orthant. A pair {i, j} is flat if G(i,j) > 0 and G(i,j)^2 >= G(i,i) G(j,j).
+  Let x >= 0 and {i, j} be a flat pair. When the diagonal is non-negative,
+  there are a, b > 0 with a^2 G(i,i) + b^2 G(j,j) <= 2 a b G(i,j) (the
+  inequality of the arithmetic and geometric means), so the function
+  s -> G[x + s (a e_i - b e_j)] is concave. On the segment where
+  x + s (a e_i - b e_j) >= 0 it takes its minimum at an end point, where
+  x_i = 0 or x_j = 0, and that end point is non-zero when x is. Repeating,
+  every x >= 0, x != 0 can be replaced by a non-zero vector y >= 0 with
+  G[y] <= G[x] whose support contains no flat pair. Hence, with H the graph of
+  the flat pairs:
+
+    G is copositive if and only if G[S] is copositive for every maximal
+    stable set S of H,
+
+  and the same holds for the strict copositivity. The maximal stable sets of
+  H are the maximal cliques of its complement, enumerated by the algorithm of
+  Bron and Kerbosch with the pivot of Tomita, Tanaka and Takahashi; there are
+  at most 3^(n/3) of them (Moon and Moser). The enumeration stops at the first
+  S for which G[S] is not copositive, and the vector found there, padded with
+  zeros and expressed in the rows of B, is returned.
+
+  The matrices of the stability number, t (I + A_Gamma) - J for a graph Gamma
+  with alpha(Gamma) <= t, are the extreme case: the flat pairs are the edges
+  of Gamma, and on a stable set S of Gamma the matrix is t I - J, which is
+  copositive if and only if t >= |S|. The tree alone needs 4 seconds for the
+  Paley graph on 13 vertices and more than 10 minutes for the cycle C13.
+
+  f_leaf runs the test on G[S] with the identity as basis. When H has no
+  edge, f_leaf is called on the input directly.
+ */
+template <typename T, typename Tint, typename Fleaf>
+CopositivityTestResult<Tint>
+FlatPairReduction(MyMatrix<T> const &eSymmMat,
+                  MyMatrix<Tint> const &InitialBasis, bool const &strict,
+                  Fleaf f_leaf, [[maybe_unused]] std::ostream &os) {
+  int n = eSymmMat.rows();
+  MyMatrix<T> B = UniversalMatrixConversion<T, Tint>(InitialBasis);
+  MyMatrix<T> G = B * eSymmMat * B.transpose();
+  // A negative diagonal entry (or a zero one for the strict copositivity)
+  // concludes at once. Afterwards the diagonal is non-negative, as the
+  // concavity argument requires.
+  for (int i = 0; i < n; i++) {
+    if (G(i, i) < 0 || (strict && G(i, i) == 0)) {
+      CopositivityTestResult<Tint> result{false, "Not Positive diag",
+                                          InitialBasis.row(i)};
+      return result;
+    }
+  }
+  // compat[i][j] = 1 if i != j and {i, j} is not a flat pair: the adjacency
+  // of the complement of H.
+  std::vector<std::vector<uint8_t>> compat(n, std::vector<uint8_t>(n, 0));
+  size_t n_flat = 0;
+  for (int i = 0; i < n; i++) {
+    for (int j = i + 1; j < n; j++) {
+      T const &b = G(i, j);
+      if (b > 0 && b * b >= G(i, i) * G(j, j)) {
+        n_flat++;
+      } else {
+        compat[i][j] = 1;
+        compat[j][i] = 1;
+      }
+    }
+  }
+#ifdef DEBUG_COPOSITIVITY
+  os << "COP: FlatPairReduction, n=" << n << " n_flat=" << n_flat << "\n";
+#endif
+  if (n_flat == 0)
+    return f_leaf(eSymmMat, InitialBasis);
+  std::optional<CopositivityTestResult<Tint>> violation;
+#ifdef DEBUG_COPOSITIVITY
+  size_t n_leaf = 0;
+#endif
+  // Returns false when G[S] is not copositive, after setting violation.
+  auto test_leaf = [&](std::vector<int> const &S) -> bool {
+#ifdef DEBUG_COPOSITIVITY
+    n_leaf++;
+#endif
+    int k = S.size();
+    MyMatrix<T> Gsub(k, k);
+    for (int a = 0; a < k; a++)
+      for (int c = 0; c < k; c++)
+        Gsub(a, c) = G(S[a], S[c]);
+    CopositivityTestResult<Tint> res = f_leaf(Gsub, IdentityMat<Tint>(k));
+    if (res.test)
+      return true;
+    MyVector<Tint> V = ZeroVector<Tint>(n);
+    for (int a = 0; a < k; a++)
+      for (int c = 0; c < n; c++)
+        V(c) += res.eVectResult1(a) * InitialBasis(S[a], c);
+    violation = CopositivityTestResult<Tint>{false, res.strNature, V};
+    return false;
+  };
+  // Bron-Kerbosch on the complement of H. R is the current stable set of H,
+  // P the vertices that can extend it, X those that can extend it but were
+  // already treated. Returns false when the enumeration has to stop.
+  auto bron_kerbosch = [&](auto &self, std::vector<int> &R,
+                           std::vector<int> P, std::vector<int> X) -> bool {
+    if (P.empty()) {
+      if (X.empty())
+        return test_leaf(R);
+      return true;
+    }
+    // The pivot u maximizes the number of its neighbors in P: those are
+    // not branched on.
+    int u = -1;
+    size_t best = 0;
+    auto consider = [&](int w) -> void {
+      size_t cnt = 0;
+      for (auto &v : P)
+        cnt += compat[w][v];
+      if (u == -1 || cnt > best) {
+        u = w;
+        best = cnt;
+      }
+    };
+    for (auto &w : P)
+      consider(w);
+    for (auto &w : X)
+      consider(w);
+    std::vector<int> l_branch;
+    for (auto &v : P)
+      if (compat[u][v] == 0)
+        l_branch.push_back(v);
+    for (auto &v : l_branch) {
+      std::vector<int> Pn, Xn;
+      for (auto &w : P)
+        if (compat[v][w] == 1)
+          Pn.push_back(w);
+      for (auto &w : X)
+        if (compat[v][w] == 1)
+          Xn.push_back(w);
+      R.push_back(v);
+      if (!self(self, R, std::move(Pn), std::move(Xn)))
+        return false;
+      R.pop_back();
+      P.erase(std::find(P.begin(), P.end(), v));
+      X.push_back(v);
+    }
+    return true;
+  };
+  std::vector<int> R, P;
+  for (int i = 0; i < n; i++)
+    P.push_back(i);
+  bool is_ok = bron_kerbosch(bron_kerbosch, R, std::move(P), {});
+#ifdef DEBUG_COPOSITIVITY
+  os << "COP: FlatPairReduction, n_leaf=" << n_leaf << " is_ok=" << is_ok
+     << "\n";
+#endif
+  if (!is_ok) {
+#ifdef SANITY_CHECK_COPOSITIVITY
+    T val = EvaluationQuadForm<T, Tint>(eSymmMat, violation->eVectResult1);
+    if (val > 0 || (!strict && val == 0)) {
+      std::cerr << "COP: FlatPairReduction, the violation vector has value "
+                << val << " strict=" << strict << "\n";
+      throw TerminalException{1};
+    }
+#endif
+    return *violation;
+  }
+  CopositivityTestResult<Tint> result{true, "flat pair reduction", {}};
+  return result;
+}
+
+template <typename T, typename Tint>
+CopositivityTestResult<Tint>
+TestCopositivity(MyMatrix<T> const &eSymmMat,
+                 MyMatrix<Tint> const &InitialBasis, std::ostream &os) {
+  std::optional<CopositivityTestResult<Tint>> opt =
+      QuickCopositivityCertificate<T, Tint>(eSymmMat, os);
+  if (opt)
+    return *opt;
+  auto f_leaf = [&](MyMatrix<T> const &M,
+                    MyMatrix<Tint> const &Basis) -> CopositivityTestResult<Tint> {
+    return TestCopositivity_Tree(M, Basis, os);
+  };
+#ifdef METHOD_COMPARISON_COPOSITIVITY
+  MicrosecondTime time;
+  CopositivityTestResult<Tint> res_tree =
+      TestCopositivity_Tree(eSymmMat, InitialBasis, os);
+  os << "|COP: TestCopositivity_Tree|=" << time << " test=" << res_tree.test
+     << "\n";
+#endif
+  CopositivityTestResult<Tint> res =
+      FlatPairReduction(eSymmMat, InitialBasis, false, f_leaf, os);
+#ifdef METHOD_COMPARISON_COPOSITIVITY
+  os << "|COP: FlatPairReduction|=" << time << " test=" << res.test << "\n";
+#endif
+  return res;
+}
+
+template <typename T, typename Tint>
+CopositivityTestResult<Tint>
+TestStrictCopositivity(MyMatrix<T> const &eSymmMat,
+                       MyMatrix<Tint> const &InitialBasis, std::ostream &os) {
+  std::optional<CopositivityTestResult<Tint>> opt =
+      QuickStrictCopositivityCertificate<T, Tint>(eSymmMat, os);
+  if (opt)
+    return *opt;
+  auto f_leaf = [&](MyMatrix<T> const &M,
+                    MyMatrix<Tint> const &Basis) -> CopositivityTestResult<Tint> {
+    return TestStrictCopositivity_Tree(M, Basis, os);
+  };
+#ifdef METHOD_COMPARISON_COPOSITIVITY
+  MicrosecondTime time;
+  CopositivityTestResult<Tint> res_tree =
+      TestStrictCopositivity_Tree(eSymmMat, InitialBasis, os);
+  os << "|COP: TestStrictCopositivity_Tree|=" << time
+     << " test=" << res_tree.test << "\n";
+#endif
+  CopositivityTestResult<Tint> res =
+      FlatPairReduction(eSymmMat, InitialBasis, true, f_leaf, os);
+#ifdef METHOD_COMPARISON_COPOSITIVITY
+  os << "|COP: FlatPairReduction strict|=" << time << " test=" << res.test
+     << "\n";
+#endif
+  return res;
 }
 
 template <typename T, typename Tint>
