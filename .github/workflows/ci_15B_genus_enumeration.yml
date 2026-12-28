@@ -136,7 +136,7 @@ jobs:
           CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
         run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestIndefiniteRepresentatives
 
-      - name: The discriminant forms, overlattices and unimodular embeddings
+      - name: The discriminant forms, overlattices and primitive embeddings
         env:
           CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
         run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestDiscriminantForm

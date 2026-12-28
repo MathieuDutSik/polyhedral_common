@@ -36,6 +36,10 @@ Print("Beginning of TestGlueIsometry\n");
 # - genus_symbol_counts: the numbers of genera of even (count) and of odd
 #   (countodd) lattices of rank n <= 8 and determinant d <= 64 against
 #   SageMath (GENUS_GenusSymbols).
+# - genus_symbol_counts_signature: the same for the signatures (n_plus,
+#   n_minus) of the files (countsig and countsigodd), definite and
+#   indefinite, against SageMath, and for d <= 12 a lattice built for every
+#   genus (listsig build).
 # - hermitian_genus_counts: the numbers of genera of hermitian lattices over
 #   Q(zeta_d) / Q(zeta_d)^+ against hermitian_genera of Hecke.jl
 #   (HermitianGenusCounts.jl), d = 4, 8, 16 (a dyadic ramified prime)
@@ -51,7 +55,8 @@ Print("Beginning of TestGlueIsometry\n");
 GlueIsometryTimeout:=3600;
 
 GlueCaseTest:=function(eCase)
-    local R, ours, theirs, n;
+    local R, ours, theirs, n, sig, dmax, d, n_built;
+    n_built:=0;
     if eCase.kind = "glue" then
         R:=get_glue_isometry(["enumerate", Concatenation("glue_", eCase.l1, ".txt"),
                               Concatenation("glue_", eCase.i1, ".txt"),
@@ -94,6 +99,41 @@ GlueCaseTest:=function(eCase)
             Append(ours, R);
         od;
         theirs:=CI_DataLines(eCase.file);
+    elif eCase.kind = "genus_symbol_counts_signature" then
+        # one run of GENUS_GenusSymbols per signature, d from 1 to the
+        # largest of the file; for d <= 12 a lattice of each genus is built
+        # (listsig build: the representative checks its genus under
+        # SANITY_CHECK, and its symbol is compared)
+        theirs:=CI_DataLines(eCase.file);
+        ours:=[];
+        for sig in Set(List(theirs, x -> List(SplitString(x, " ", " "){[1, 2]}, Int))) do
+            dmax:=Maximum(List(Filtered(theirs, x -> List(SplitString(x, " ", " "){[1, 2]}, Int) = sig),
+                               x -> Int(SplitString(x, " ", " ")[3])));
+            R:=get_program_output_lines("GENUS_GenusSymbols",
+                   [eCase.mode, String(sig[1]), String(sig[2]), "1", String(dmax)]);
+            if is_error(R) then
+                return false;
+            fi;
+            Append(ours, R);
+            for d in [1..Minimum(12, dmax)] do
+                R:=get_program_output_lines("GENUS_GenusSymbols",
+                       [eCase.mode_list, String(sig[1]), String(sig[2]), String(d), "build"]);
+                if is_error(R) then
+                    return false;
+                fi;
+                if ForAny(R, x -> not EndsWith(x, " built")) then
+                    Print("A representative of signature ", sig, " and determinant ", d,
+                          " is not in its genus\n");
+                    return false;
+                fi;
+                n_built:=n_built + Length(R);
+            od;
+        od;
+        # compared as sets of lines
+        Sort(ours);
+        theirs:=ShallowCopy(theirs);
+        Sort(theirs);
+        Print("  ", n_built, " representatives built\n");
     elif eCase.kind = "hermitian_genus_counts" then
         ours:=get_program_output_lines("GENUS_HermitianPieces", ["genera", eCase.file]);
         if is_error(ours) then

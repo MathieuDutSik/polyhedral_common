@@ -11,7 +11,7 @@
 /*
   The discriminant forms of integral lattices (DiscriminantForm.h): the
   form itself, the isometry test, the overlattices and the primitive
-  embeddings into the even unimodular lattices.
+  embeddings into a genus.
  */
 
 static void PrintUsage() {
@@ -19,7 +19,8 @@ static void PrintUsage() {
 GENUS_DiscriminantForm form [FileGram] [OutFormat] [FileO]
 GENUS_DiscriminantForm isometric [FileGram1] [FileGram2] [OutFormat] [FileO]
 GENUS_DiscriminantForm overlattices [FileGram] [even|integral] [max_group] [OutFormat] [FileO]
-GENUS_DiscriminantForm unimodular_embedding [FileGram] [l_plus] [l_minus] [OutFormat] [FileO]
+GENUS_DiscriminantForm embedding [FileGram] [FileGramM] [max_group] [OutFormat] [FileO]
+GENUS_DiscriminantForm unimodular_embedding [FileGram] [l_plus] [l_minus] [max_group] [OutFormat] [FileO]
   with optionally arithmetic=NAME anywhere on the command line
 
 FileGram: a Gram matrix, integral, nondegenerate, of any signature.
@@ -32,11 +33,16 @@ FileGram: a Gram matrix, integral, nondegenerate, of any signature.
   overlattices          the even (L even) or integral overlattices of L,
                         their index, basis and Gram matrix, for |L^# / L| at
                         most max_group (and at most 10^6 of them)
-  unimodular_embedding  the genera of the orthogonal complements of the
+  embedding             the genera of the orthogonal complements K of the
                         primitive embeddings of the even lattice L into the
-                        even unimodular lattices of signature
-                        (l_plus, l_minus), a Gram matrix per genus, when the
-                        complement is definite
+                        genus of the even lattice M (of any signatures): per
+                        genus the order of the glue, a Gram matrix of K,
+                        and a lattice M' of the genus of M containing L (+)
+                        K, L and K primitive (its basis in the coordinates
+                        of L (+) K and its Gram matrix); the discriminant
+                        groups listed have at most max_group elements
+  unimodular_embedding  the same into the even unimodular lattices of
+                        signature (l_plus, l_minus)
 
  ------- OutFormat --------
 
@@ -171,31 +177,54 @@ void process(std::vector<std::string> const &args, std::string const &OutFormat,
     FILE_PrintStderrStdoutFile(FileO, f);
     return;
   }
-  if (task == "unimodular_embedding") {
+  if (task == "unimodular_embedding" || task == "embedding") {
     MyMatrix<T> G = ReadCheckedGram<T>(args[1], true);
-    int l_plus = ParseCheckedScalar<int>(args[2], "GENUS_DiscriminantForm: l_plus");
-    int l_minus = ParseCheckedScalar<int>(args[3], "GENUS_DiscriminantForm: l_minus");
-    if (l_plus < 0 || l_minus < 0) {
-      std::cerr << "GENUS_DiscriminantForm: l_plus and l_minus must be >= 0\n";
+    size_t max_group = ParseCheckedScalar<size_t>(args.back(), "GENUS_DiscriminantForm: max_group");
+    OverlatticeBounds bounds{max_group, MAX_OVERLATTICES};
+    PrimitiveEmbeddingListing<T> res;
+    if (task == "embedding") {
+      MyMatrix<T> M = ReadCheckedGram<T>(args[2], true);
+      res = PrimitiveEmbeddingComplements<T, Tint>(G, M, bounds, std::cerr);
+    } else {
+      int l_plus = ParseCheckedScalar<int>(args[2], "GENUS_DiscriminantForm: l_plus");
+      int l_minus = ParseCheckedScalar<int>(args[3], "GENUS_DiscriminantForm: l_minus");
+      if (l_plus < 0 || l_minus < 0) {
+        std::cerr << "GENUS_DiscriminantForm: l_plus and l_minus must be >= 0\n";
+        throw TerminalException{1};
+      }
+      res = UnimodularEmbeddingComplements<T, Tint>(G, l_plus, l_minus, bounds,
+                                                    std::cerr);
+    }
+    if (res.too_long) {
+      std::cerr << "GENUS_DiscriminantForm: a discriminant group of more than "
+                   "max_group=" << max_group << " elements, or more than "
+                << MAX_OVERLATTICES << " glue subgroups\n";
       throw TerminalException{1};
     }
-    std::vector<MyMatrix<T>> l_k =
-        UnimodularEmbeddingComplements<T, Tint>(G, l_plus, l_minus, std::cerr);
     auto f = [&](std::ostream &os) -> void {
       if (gap) {
         os << "return [";
       } else {
-        os << l_k.size() << "\n";
+        os << res.list.size() << "\n";
       }
-      for (size_t i = 0; i < l_k.size(); i++) {
+      for (size_t i = 0; i < res.list.size(); i++) {
+        PrimitiveEmbedding<T> const &e = res.list[i];
         if (gap) {
-          os << (i > 0 ? ",\n" : "");
-          WriteMatrixOut(os, l_k[i], OutFormat);
+          os << (i > 0 ? ",\n" : "") << "rec(glue_order:=" << e.glue_order
+             << ", complement:=";
+          WriteMatrixOut(os, e.complement, OutFormat);
+          os << ", basis:=";
+          WriteMatrixOut(os, e.basis, OutFormat);
+          os << ", lattice:=";
+          WriteMatrixOut(os, e.lattice, OutFormat);
+          os << ")";
         } else {
-          os << l_k[i].rows() << "\n";
-          if (l_k[i].rows() > 0) {
-            WriteMatrix(os, l_k[i]);
+          os << e.glue_order << "\n" << e.complement.rows() << "\n";
+          if (e.complement.rows() > 0) {
+            WriteMatrix(os, e.complement);
           }
+          WriteMatrix(os, e.basis);
+          WriteMatrix(os, e.lattice);
         }
       }
       if (gap) {
@@ -222,8 +251,10 @@ int main(int argc, char *argv[]) {
       n_arg = 2;
     } else if (task == "isometric") {
       n_arg = 3;
-    } else if (task == "overlattices" || task == "unimodular_embedding") {
+    } else if (task == "overlattices" || task == "embedding") {
       n_arg = 4;
+    } else if (task == "unimodular_embedding") {
+      n_arg = 5;
     } else {
       PrintUsage();
       throw TerminalException{1};

@@ -95,6 +95,11 @@ ReadGenusEnumerationInput(FullNamelist const &eFull, std::ostream &os) {
     throw TerminalException{1};
   }
   GenusSymbol<mpz_class> symbol = ParseGenusSymbol<mpz_class>(GenusSymbolStr);
+  if (symbol.n_minus > 0) {
+    std::cerr << "GENUS_Enumerate: the genus " << GenusSymbolStr
+              << " is not positive definite, only those are enumerated\n";
+    throw TerminalException{1};
+  }
   MyMatrix<mpq_class> Seed =
       GenusSymbolRepresentative<mpq_class, mpz_class>(symbol, os);
   std::vector<MyMatrix<T>> ListSeed{UniversalMatrixConversion<T, mpq_class>(Seed)};

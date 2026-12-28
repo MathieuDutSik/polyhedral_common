@@ -80,6 +80,11 @@ template <typename T, typename Tint>
 void process(std::string const &mode, std::string const &arg) {
   if (mode == "symbol") {
     GenusSymbol<Tint> s = ParseGenusSymbol<Tint>(arg);
+    if (s.n_minus > 0) {
+      std::cerr << "GENUS_SpinorGenera: the genus " << arg
+                << " is not positive definite, only those are handled\n";
+      throw TerminalException{1};
+    }
     MyMatrix<T> G = GenusSymbolRepresentative<T, Tint>(s, std::cerr);
     PrintReport<T, Tint>(s, G);
   } else if (mode == "gram") {

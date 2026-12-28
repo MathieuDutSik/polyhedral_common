@@ -14,9 +14,13 @@ Print("Beginning TestDiscriminantForm\n");
 #   elementary abelian their number is that of the isotropic subspaces of
 #   GF(p)^r (GAP's Subspaces);
 # - embeddings: the existence of the primitive embedding into an even
-#   unimodular lattice according to SageMath, and the complement K, definite
-#   of the expected signature, with q_K isometric to -q_S by the search in
-#   GAP.
+#   unimodular lattice according to SageMath, the complement K, definite
+#   or not, of the expected signature, with q_K isometric to -q_S by the
+#   search in GAP, and the certificate (GapCheckCertificate);
+# - genus_embeddings: the genera of the complements of the primitive
+#   embeddings of S into the genus of a definite M against those of all the
+#   embeddings of S into the classes of that genus (of SageMath), listed in
+#   GAP by the short vectors, and the certificates.
 
 arith:="gmp";
 
@@ -265,11 +269,88 @@ test_isometric:=function(eCase)
     return true;
 end;
 
+# The direct sum of the Gram matrices A and B.
+GapBlockSum:=function(A, B)
+    local a, b, M, i, j;
+    a:=Length(A);
+    b:=Length(B);
+    M:=NullMat(a + b, a + b);
+    for i in [1..a] do
+        for j in [1..a] do
+            M[i][j]:=A[i][j];
+        od;
+    od;
+    for i in [1..b] do
+        for j in [1..b] do
+            M[a+i][a+j]:=B[i][j];
+        od;
+    od;
+    return M;
+end;
+
+# Whether the sublattice of the overlattice of basis Bas (rows, in the
+# coordinates of a lattice of rank n) on the coordinates cols is that of Z^n:
+# the x of Z^rank with x Bas zero off cols have x Bas integral on cols.
+GapIsPrimitivePart:=function(Bas, cols)
+    local n, others, den, A, x;
+    n:=Length(Bas[1]);
+    others:=Difference([1..n], cols);
+    if Length(others) = 0 then
+        return true;
+    fi;
+    den:=Lcm(List(Flat(Bas), DenominatorRat));
+    A:=List(Bas, r -> den * r{others});
+    for x in NullspaceIntMat(A) do
+        if not IsIntegralVector((x * Bas){cols}) then
+            return false;
+        fi;
+    od;
+    return true;
+end;
+
+# The certificate e of an embedding of S into the genus of the even lattice
+# Mtarget (of signature sig and |det| det_t, its discriminant form Dt when
+# |det_t| <= 1000, fail otherwise): the lattice e.lattice of basis e.basis
+# in S (+) K contains S (+) K, is even of the signature and determinant of
+# the target with the same discriminant form (so in its genus, Nikulin
+# 1.9.4), and S and K are primitive in it.
+GapCheckCertificate:=function(Sm, e, sig, det_t, Dt)
+    local K, P, s, k, Bas, L;
+    K:=e.complement;
+    P:=GapBlockSum(Sm, K);
+    s:=Length(Sm);
+    k:=Length(K);
+    Bas:=e.basis;
+    L:=e.lattice;
+    if Bas * P * TransposedMat(Bas) <> L or ForAny([1..s+k], i -> not IsEvenInt(L[i][i]))
+       or not ForAll(L, IsIntegralVector) then
+        Print("The lattice of the certificate is not even, or not of its basis\n");
+        return false;
+    fi;
+    if ForAny(IdentityMat(s + k), x -> not IsIntegralVector(SolutionMat(Bas, x))) then
+        Print("The lattice of the certificate does not contain S (+) K\n");
+        return false;
+    fi;
+    if not GapIsPrimitivePart(Bas, [1..s]) or not GapIsPrimitivePart(Bas, [s+1..s+k]) then
+        Print("S or K is not primitive in the lattice of the certificate\n");
+        return false;
+    fi;
+    if GapSignature(L) <> sig or AbsInt(DeterminantMat(L)) <> det_t then
+        Print("The lattice of the certificate has not the signature or the determinant of the target\n");
+        return false;
+    fi;
+    if Dt <> fail and not GapIsometricForms(GapDiscriminantForm(L), Dt) then
+        Print("The lattice of the certificate has not the discriminant form of the target\n");
+        return false;
+    fi;
+    return true;
+end;
+
 test_embedding:=function(eCase)
-    local G, R, K, sig_S, sig_K, D1, D2, k_plus, k_minus;
+    local G, R, e, K, sig_S, D1, D2, k_plus, k_minus;
     G:=eCase.gram;
     R:=get_genus_discriminant_form(arith, "unimodular_embedding", [G],
-                                   [String(eCase.l_plus), String(eCase.l_minus)]);
+                                   [String(eCase.l_plus), String(eCase.l_minus), "100000"]);
     if is_error(R) then
         return false;
     fi;
@@ -277,26 +358,105 @@ test_embedding:=function(eCase)
         Print(Length(R), " complement genera, the embedding exists=", eCase.exists, "\n");
         return false;
     fi;
-    if Length(R) = 0 or Length(R[1]) = 0 then
-        return true;
-    fi;
-    K:=R[1];
     sig_S:=GapSignature(G);
-    sig_K:=GapSignature(K);
     k_plus:=eCase.l_plus - sig_S[1];
     k_minus:=eCase.l_minus - sig_S[2];
-    if sig_K <> [k_plus, k_minus] or ForAny([1..Length(K)], i -> not IsEvenInt(K[i][i]))
-       or AbsInt(DeterminantMat(K)) <> AbsInt(DeterminantMat(G)) then
-        Print("The complement is not even of signature ", [k_plus, k_minus],
-              " and determinant +-", DeterminantMat(G), "\n");
+    for e in R do
+        K:=e.complement;
+        if Length(K) > 0 then
+            if GapSignature(K) <> [k_plus, k_minus] or ForAny([1..Length(K)], i -> not IsEvenInt(K[i][i]))
+               or AbsInt(DeterminantMat(K)) <> AbsInt(DeterminantMat(G)) then
+                Print("The complement is not even of signature ", [k_plus, k_minus],
+                      " and determinant +-", DeterminantMat(G), "\n");
+                return false;
+            fi;
+            D1:=GapDiscriminantForm(K);
+            D2:=GapDiscriminantForm(-G);
+            if Product(D1.orders) <= 1000 and not GapIsometricForms(D1, D2) then
+                Print("The discriminant form of the complement is not -q_S\n");
+                return false;
+            fi;
+        fi;
+        if not GapCheckCertificate(G, e, [eCase.l_plus, eCase.l_minus], 1, fail) then
+            return false;
+        fi;
+    od;
+    return true;
+end;
+
+# The genera of the orthogonal complements of all the primitive embeddings
+# of S into the positive definite lattice C, by the vectors of C: the
+# images of the basis of S with its Gram matrix, primitive when the
+# elementary divisors are all 1, the complement the integral kernel of
+# x -> x C E^T. One Gram matrix per genus, the genera (positive definite, of
+# one rank) told apart by their determinants and discriminant forms.
+GapEmbeddingComplements:=function(Sm, C, ListK)
+    local s, n, maxnorm, SV, ListV, Cand, Rec, AddComplement;
+    s:=Length(Sm);
+    n:=Length(C);
+    maxnorm:=Maximum(List([1..s], i -> Sm[i][i]));
+    SV:=ShortestVectors(C, maxnorm).vectors;
+    ListV:=Concatenation(SV, -SV);
+    Cand:=List([1..s], i -> Filtered(ListV, v -> v * C * v = Sm[i][i]));
+    AddComplement:=function(E)
+        local Kb, K, DK;
+        # primitive: the s elementary divisors are 1 (GAP pads the list of
+        # a matrix with more columns than rows with zeros)
+        if ForAny(ElementaryDivisorsMat(E){[1..Length(E)]}, x -> x <> 1) then
+            return;
+        fi;
+        Kb:=NullspaceIntMat(C * TransposedMat(E));
+        K:=Kb * C * TransposedMat(Kb);
+        DK:=GapDiscriminantForm(K);
+        if ForAll(ListK, R -> AbsInt(DeterminantMat(R.K)) <> AbsInt(DeterminantMat(K))
+                  or not GapIsometricForms(R.D, DK)) then
+            Add(ListK, rec(K:=K, D:=DK));
+        fi;
+    end;
+    Rec:=function(E)
+        local k, v;
+        k:=Length(E) + 1;
+        if k > s then
+            AddComplement(E);
+            return;
+        fi;
+        for v in Cand[k] do
+            if ForAll([1..k-1], j -> v * C * E[j] = Sm[k][j]) then
+                Rec(Concatenation(E, [v]));
+            fi;
+        od;
+    end;
+    Rec([]);
+end;
+
+test_genus_embedding:=function(eCase)
+    local R, ListK, C, e, DM, M, ok;
+    M:=eCase.gram_m;
+    R:=get_genus_discriminant_form(arith, "embedding", [eCase.gram_s, M], ["100000"]);
+    if is_error(R) then
         return false;
     fi;
-    D1:=GapDiscriminantForm(K);
-    D2:=GapDiscriminantForm(-G);
-    if Product(D1.orders) <= 1000 and not GapIsometricForms(D1, D2) then
-        Print("The discriminant form of the complement is not -q_S\n");
+    ListK:=[];
+    for C in eCase.classes do
+        GapEmbeddingComplements(eCase.gram_s, C, ListK);
+    od;
+    if Length(R) <> Length(ListK) then
+        Print(Length(R), " complement genera instead of ", Length(ListK), "\n");
         return false;
     fi;
+    DM:=GapDiscriminantForm(M);
+    for e in R do
+        ok:=ForAny(ListK, X -> AbsInt(DeterminantMat(X.K)) = AbsInt(DeterminantMat(e.complement))
+                   and GapIsometricForms(X.D, GapDiscriminantForm(e.complement)));
+        if not ok or GapSignature(e.complement) <> [Length(M) - Length(eCase.gram_s), 0] then
+            Print("A complement genus is not one of those of the embeddings listed by GAP\n");
+            return false;
+        fi;
+        if not GapCheckCertificate(eCase.gram_s, e, [Length(M), 0], AbsInt(DeterminantMat(M)), DM) then
+            return false;
+        fi;
+    od;
+    Print("  ", Length(R), " complement genera\n");
     return true;
 end;
 
@@ -314,6 +474,9 @@ FullTest:=function()
     for eCase in Data.embeddings do
         Add(ListCase, rec(name:=Concatenation("embedding ", eCase.name, " (", String(eCase.l_plus), ",",
                                               String(eCase.l_minus), ")"), f:=test_embedding, c:=eCase));
+    od;
+    for eCase in Data.genus_embeddings do
+        Add(ListCase, rec(name:=Concatenation("embedding ", eCase.name), f:=test_genus_embedding, c:=eCase));
     od;
     ListCase:=CI_TierCases("discriminant", ListCase);
     for eCase in ListCase do

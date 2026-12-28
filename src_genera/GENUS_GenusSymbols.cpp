@@ -32,6 +32,12 @@
         a line "n d number" per d, the even genera of rank n and
         determinant d (EnumerateGenusSymbols), as genera() of SageMath
         counts them; countodd: the odd genera
+    GENUS_GenusSymbols countsig n_plus n_minus dmin dmax
+    GENUS_GenusSymbols listsig n_plus n_minus d [build [gram]]
+        the same for the signature (n_plus, n_minus), the determinant
+        being (-1)^n_minus d (EnumerateGenusSymbolsSignature), as
+        genera((n_plus, n_minus), (-1)^n_minus d) of SageMath; countsigodd
+        and listsigodd: the odd genera
     GENUS_GenusSymbols list n d [build [gram]]
         the symbols of the even genera (listodd: the odd ones); with
         build, a lattice of each genus is constructed
@@ -100,6 +106,8 @@
 
 void PrintUsage() {
   std::cerr << "GENUS_GenusSymbols count|countodd n dmin dmax\n";
+  std::cerr << "GENUS_GenusSymbols countsig|countsigodd n_plus n_minus dmin dmax\n";
+  std::cerr << "GENUS_GenusSymbols listsig|listsigodd n_plus n_minus d [build [gram]]\n";
   std::cerr << "GENUS_GenusSymbols count|countodd c_0,...,c_d m nmin nmax "
                "[n_1,...,n_d]\n";
   std::cerr << "GENUS_GenusSymbols list|listodd n d [build [gram]]\n";
@@ -606,9 +614,45 @@ bool process(int argc, char *argv[], int &exit_status) {
     return true;
   }
   bool even = true;
-  if (mode == "countodd" || mode == "listodd") {
+  if (mode == "countodd" || mode == "listodd" || mode == "countsigodd" ||
+      mode == "listsigodd") {
     even = false;
     mode = mode.substr(0, mode.size() - 3);
+  }
+  if (mode == "countsig" && argc == 6) {
+    int n_plus = ParseCheckedScalar<int>(argv[2], "GENUS_GenusSymbols countsig: n_plus");
+    int n_minus = ParseCheckedScalar<int>(argv[3], "GENUS_GenusSymbols countsig: n_minus");
+    Tint dmin = ParseCheckedScalar<Tint>(argv[4], "GENUS_GenusSymbols countsig: dmin");
+    Tint dmax = ParseCheckedScalar<Tint>(argv[5], "GENUS_GenusSymbols countsig: dmax");
+    for (Tint d = dmin; d <= dmax; d += 1) {
+      std::vector<GenusSymbol<Tint>> l =
+          EnumerateGenusSymbolsSignature<Tint>(n_plus, n_minus, d, even);
+      std::cout << n_plus << " " << n_minus << " " << d << " " << l.size() << "\n";
+    }
+    return true;
+  }
+  if (mode == "listsig" && argc >= 5) {
+    int n_plus = ParseCheckedScalar<int>(argv[2], "GENUS_GenusSymbols listsig: n_plus");
+    int n_minus = ParseCheckedScalar<int>(argv[3], "GENUS_GenusSymbols listsig: n_minus");
+    Tint d = ParseCheckedScalar<Tint>(argv[4], "GENUS_GenusSymbols listsig: d");
+    bool build = (argc > 5 && std::string(argv[5]) == "build");
+    bool gram = (argc > 6 && std::string(argv[6]) == "gram");
+    std::vector<GenusSymbol<Tint>> l =
+        EnumerateGenusSymbolsSignature<Tint>(n_plus, n_minus, d, even);
+    for (auto const &g : l) {
+      std::cout << GenusSymbolString(g);
+      if (build) {
+        MyMatrix<T> G = GenusSymbolRepresentative<T, Tint>(g, std::cerr);
+        GenusSymbol<Tint> g2 = GenusSymbolOfGram<T, Tint>(G);
+        std::cout << (g2 == g ? " built" : " MISMATCH");
+        if (gram) {
+          std::cout << "\n";
+          WriteMatrix(std::cout, G);
+        }
+      }
+      std::cout << "\n";
+    }
+    return true;
   }
   // over K: the polynomial c_0,...,c_d in place of the rank
   bool over_field = argc >= 3 && std::string(argv[2]).find(',') != std::string::npos;

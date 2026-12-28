@@ -38,6 +38,8 @@ return [
   rec(name:="herm_case A2x4 3 4 0 19/31104", kind:="herm", lat:="A2x4", d:="3", b:="4", r:="0", mass:="19/31104"),
   rec(name:="genus_symbol_counts", kind:="genus_symbol_counts", mode:="count", file:="genus_symbol_counts_sage.txt"),
   rec(name:="genus_symbol_counts_odd", kind:="genus_symbol_counts", mode:="countodd", file:="genus_symbol_counts_odd_sage.txt"),
+  rec(name:="genus_symbol_counts_signature", kind:="genus_symbol_counts_signature", mode:="countsig", mode_list:="listsig", file:="genus_symbol_counts_signature_sage.txt"),
+  rec(name:="genus_symbol_counts_signature_odd", kind:="genus_symbol_counts_signature", mode:="countsigodd", mode_list:="listsigodd", file:="genus_symbol_counts_signature_odd_sage.txt"),
   rec(name:="hermitian_genus_counts", kind:="hermitian_genus_counts", file:="hermitian_genus_counts_hecke.txt"),
   rec(name:="prime_decompositions", kind:="prime_decompositions", file:="hermitian_primes_150_100.txt")
 ];

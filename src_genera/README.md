@@ -226,7 +226,7 @@ is a square s^2), and those with the genus symbol of G are kept. The counts
 agree with `Genus(G).representatives()` of SageMath on 242 lattices (the
 cases of `indefinite_cases.g` are a sample of them).
 
-## Discriminant forms, overlattices, unimodular embeddings
+## Discriminant forms, overlattices, primitive embeddings
 
 `GENUS_DiscriminantForm` (`DiscriminantForm.h`) gives, for an integral
 lattice of any signature:
@@ -238,15 +238,31 @@ lattice of any signature:
   comparing the genera (Nikulin 1.3.1 and 1.9.4);
 * `overlattices`: the even (or integral) overlattices, the isotropic
   subgroups of D, for |D| up to a bound given;
-* `unimodular_embedding`: the genus of the orthogonal complement of a
-  primitive embedding into an even unimodular lattice of a given signature
-  (Nikulin 1.6.1), when that complement is definite; it is unique when it
-  exists, since the signature and the discriminant form give the genus.
+* `embedding`: the primitive embeddings of an even lattice S into the
+  genus of an even lattice M, of any signatures (Nikulin 1.15.1): the glue
+  subgroups of q_S (+) (-q_M) give the discriminant forms of the
+  complements K, whose genera are found among the even genera of their
+  signature; per complement genus a lattice M' of the genus of M
+  containing S (+) K, both primitive, is given as a certificate;
+* `unimodular_embedding`: the same into the even unimodular lattices of a
+  given signature (Nikulin 1.6.1: the complement has the discriminant form
+  -q_S, its genus is unique when it exists).
+
+The genera of the complements, definite or not, come from the genus
+symbols with a signature (`GenusSymbol::n_minus`): the oddity formula with
+n_plus - n_minus, the signs of the local symbols from the determinant
+(-1)^n_minus |d|, and a lattice of the genus built from a rational form
+with n_minus negative squares (`EnumerateGenusSymbolsSignature`,
+`GenusSymbolRepresentative`; `GENUS_GenusSymbols countsig` and `listsig`,
+checked against `genera()` of SageMath for definite and indefinite
+signatures in `TestGlueIsometry.g`).
 
 `TestDiscriminantForm.g` checks them against GAP (the Smith normal form, a
 search of the isometries of the discriminant forms, the isotropic
-subspaces of GF(p)^r) and against SageMath (the normal forms of the
-discriminant forms, `genera()`).
+subspaces of GF(p)^r, all the embeddings of S into the classes of a
+definite genus by the short vectors, and the certificates) and against
+SageMath (the normal forms of the discriminant forms, `genera()`, the
+classes of the genus by `representatives()`).
 
 ## The mass of a genus of lattices with an isometry
 

@@ -244,10 +244,13 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
               << rank << ", not " << *prefix_rank << "\n";
     throw TerminalException{1};
   }
-  if (prefix_nplus && *prefix_nplus != rank) {
-    std::cerr << "GSYM: the genus " << input
-              << " is not positive definite, only those are handled\n";
-    throw TerminalException{1};
+  if (prefix_nplus) {
+    if (*prefix_nplus < 0 || *prefix_nplus > rank) {
+      std::cerr << "GSYM: the genus " << input << " has n_plus="
+                << *prefix_nplus << ", not in [0, " << rank << "]\n";
+      throw TerminalException{1};
+    }
+    s.n_minus = rank - *prefix_nplus;
   }
   for (auto const &c : raw2) {
     if (c.type == 0 && c.rank % 2 != 0) {
@@ -297,7 +300,7 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
   // the odd primes, with their unimodular components
   for (auto &[p, comps] : comps_odd) {
     std::sort(comps.begin(), comps.end());
-    int sign_det = LocalDeterminantSign(det, p);
+    int sign_det = LocalSignedDeterminantSign(det, s.n_minus, p);
     int prod = 1, r_other = 0;
     bool has_unimodular = false;
     std::vector<LocalJordanBlock> kept;
@@ -345,7 +348,8 @@ GenusSymbol<Tint> ParseGenusSymbol(std::string const &input) {
     }
   }
   if (!GenusSymbolOddityFormula(s)) {
-    std::cerr << "GSYM: no positive definite lattice has the symbol " << input
+    std::cerr << "GSYM: no lattice of signature (" << s.rank - s.n_minus
+              << "," << s.n_minus << ") has the symbol " << input
               << ", the oddity formula fails\n";
     throw TerminalException{1};
   }

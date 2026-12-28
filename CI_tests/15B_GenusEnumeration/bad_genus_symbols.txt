@@ -4,7 +4,7 @@ x.8.25.25.II{1}^{8}_{II}{25}^{-1}	cannot read the prefix
 a.b	is neither a symbol nor
 II{1}^{8	an unclosed brace
 9.9.25.5.II{1}^{8}_{II}{25}^{-1}	have rank 8, not 9
-8.7.25.5.II{1}^{8}_{II}{25}^{-1}	is not positive definite
+8.7.3.3.II{1}^{-8}_{II}{3}^{1}	is not positive definite
 8.8.24.5.II{1}^{8}_{II}{25}^{-1}	have determinant 25, not 24
 I{1}^{8}_{II}{25}^{-1}	the prefix I / II does not match
 II{1}^{-8}_{II}{25}^{-1}	the 2-adic signs of

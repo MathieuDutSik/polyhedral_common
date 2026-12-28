@@ -36,6 +36,8 @@ herm_case A2x4 3 3 2 109/15552	10sec	a	2.4
 herm_case A2x4 3 4 0 19/31104	10sec	a	0.1
 genus_symbol_counts	10sec	a	0.1
 genus_symbol_counts_odd	10sec	a	0.1
+genus_symbol_counts_signature	10sec	a	3.5
+genus_symbol_counts_signature_odd	10sec	a	4.2
 hermitian_genus_counts	10sec	a	4.4
 prime_decompositions	10sec	a	0.7
 hermitian_pieces charpoly/herm_d10_b1_N2500_E10.txt	10sec	a	0.3

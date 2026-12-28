@@ -11,6 +11,7 @@
 #include "LocalDensityOverlattice.h"
 #include "LocalSymbol.h"
 #include "ClassicLLL.h"
+#include "Indefinite_LLL.h"
 #include "MAT_MatrixInt.h"
 #include "COMB_Combinatorics.h"
 #include <algorithm>
@@ -35,8 +36,12 @@
 #endif
 
 /*
-  The genus of a positive definite integral lattice as a symbol, and a
-  lattice in a genus given by its symbol.
+  The genus of a nondegenerate integral lattice as a symbol, and a lattice
+  in a genus given by its symbol. The symbol holds the signature (n_minus,
+  the number of negative squares; 0 for a positive definite lattice): the
+  genus is given by the signature and the local symbols, which depend on
+  the sign of the determinant (-1)^n_minus |det|, and the oddity formula
+  involves the signature n_plus - n_minus (Conway-Sloane, Chapter 15, 7.7).
 
   The genus of L is determined by its rank, its parity and its Jordan
   decompositions at the primes p dividing 2 det(L) (Conway-Sloane, Sphere
@@ -112,12 +117,14 @@ template <typename Tint> struct GenusSymbol {
   bool even;
   std::vector<TwoAdicComponent> sym2;
   std::map<Tint, std::vector<LocalJordanBlock>> sym_odd;
+  // the number of negative squares of the real form
+  int n_minus = 0;
 };
 
 template <typename Tint>
 bool operator==(GenusSymbol<Tint> const &a, GenusSymbol<Tint> const &b) {
   return a.rank == b.rank && a.even == b.even && a.sym2 == b.sym2 &&
-         a.sym_odd == b.sym_odd;
+         a.sym_odd == b.sym_odd && a.n_minus == b.n_minus;
 }
 
 template <typename Tint>
@@ -152,9 +159,42 @@ template <typename Tint> int LocalDeterminantSign(Tint const &d, Tint const &p) 
   return jacobi_symbol(u, p);
 }
 
+/*
+  The sign of the local symbol at p of the determinant (-1)^n_minus d, d >
+  0: at an odd p the Legendre symbol of -1, (-1 / p) = (-1)^((p - 1) / 2),
+  enters for an odd n_minus; at p = 2, (2 / -u) = (2 / u).
+ */
+template <typename Tint>
+int LocalSignedDeterminantSign(Tint const &d, int n_minus, Tint const &p) {
+  int sign = LocalDeterminantSign(d, p);
+  if (p != 2 && n_minus % 2 == 1 && ResInt(p, Tint(4)) == 3) {
+    sign = -sign;
+  }
+  return sign;
+}
+
 template <typename Tint>
 std::string GenusSymbolString(GenusSymbol<Tint> const &s) {
   std::string str = s.even ? "II" : "I";
+  if (s.n_minus > 0) {
+    // the prefix rank.n_plus.det.level. that gives the signature; the
+    // level is that of an even lattice: p^k for the largest scale p^k, 2^(k
+    // + 1) at 2 when that component is odd
+    Tint level(1);
+    if (!s.sym2.empty()) {
+      auto const &c = s.sym2.back();
+      level *= MyPow<Tint>(Tint(2), c.scale + (c.type == 1 ? 1 : 0));
+    }
+    for (auto const &[p, comps] : s.sym_odd) {
+      if (!comps.empty()) {
+        level *= MyPow<Tint>(p, comps.back().scale);
+      }
+    }
+    std::ostringstream os;
+    os << s.rank << "." << (s.rank - s.n_minus) << "."
+       << GenusSymbolDeterminant(s) << "." << level << ".";
+    str = os.str() + str;
+  }
   // the component of scale p^k
   auto comp = [](Tint const &p, int k, int rank, int sign) -> std::string {
     std::ostringstream os;
@@ -200,6 +240,47 @@ std::string GenusSymbolString(GenusSymbol<Tint> const &s) {
   return str;
 }
 
+// The diagonal of a diagonalization over Q of the non-degenerate S.
+template <typename T> std::vector<T> RationalDiagonalForm(MyMatrix<T> S) {
+  int n = S.rows();
+  std::vector<T> diag;
+  for (int k = 0; k < n; k++) {
+    if (S(k, k) == 0) {
+      int j_diag = -1, j_off = -1;
+      for (int j = k + 1; j < n; j++) {
+        if (S(j, j) != 0 && j_diag == -1) {
+          j_diag = j;
+        }
+        if (S(k, j) != 0 && j_off == -1) {
+          j_off = j;
+        }
+      }
+      if (j_diag != -1) {
+        S.row(k).swap(S.row(j_diag));
+        S.col(k).swap(S.col(j_diag));
+      } else if (j_off != -1) {
+        S.row(k) += S.row(j_off);
+        S.col(k) += S.col(j_off);
+      }
+#ifdef SANITY_CHECK_GENUS_SYMBOL
+      else {
+        std::cerr << "GSYM: RationalDiagonalForm of a degenerate matrix\n";
+        throw TerminalException{1};
+      }
+#endif
+    }
+    T a = S(k, k);
+    diag.push_back(a);
+    for (int i = k + 1; i < n; i++) {
+      T f = S(i, k) / a;
+      for (int j = k + 1; j < n; j++) {
+        S(i, j) -= f * S(k, j);
+      }
+    }
+  }
+  return diag;
+}
+
 // The Jordan components (scale exponent, rank, sign) of G at the odd p.
 template <typename T, typename Tint>
 std::vector<LocalJordanBlock> OddPrimeSymbolOfGram(MyMatrix<T> const &G,
@@ -217,6 +298,12 @@ GenusSymbol<Tint> GenusSymbolOfGram(MyMatrix<T> const &G) {
   int n = G.rows();
   s.rank = n;
   s.even = IsEvenDiagonal(G);
+  s.n_minus = 0;
+  for (T const &x : RationalDiagonalForm(G)) {
+    if (x < 0) {
+      s.n_minus++;
+    }
+  }
   // the Jordan splitting of G, as TwoAdicSymbolRaw reads it from 2 G
   std::vector<TwoAdicComponent> raw = TwoAdicSymbolRaw<T, Tint>(T(2) * G);
   for (auto &c : raw) {
@@ -315,13 +402,13 @@ inline bool TwoAdicSymbolExists(std::vector<TwoAdicComponent> const &sym2) {
 }
 
 /*
-  The oddity formula for a positive definite lattice (Conway-Sloane, Chapter
-  15, 7.7): the oddity of the 2-adic symbol minus the sum of the p-excesses
-  is the rank modulo 8.
+  The oddity formula (Conway-Sloane, Chapter 15, 7.7): the oddity of the
+  2-adic symbol minus the sum of the p-excesses is the signature n_plus -
+  n_minus modulo 8.
  */
 template <typename Tint>
 bool GenusSymbolOddityFormula(GenusSymbol<Tint> const &s) {
-  int64_t total = -s.rank;
+  int64_t total = -(s.rank - 2 * s.n_minus);
   for (auto const &c : s.sym2) {
     total += c.oddity;
     if (c.scale % 2 == 1 && c.sign == -1) {
@@ -486,47 +573,6 @@ MyMatrix<T> TwoAdicLocalGram(std::vector<TwoAdicComponent> const &sym2,
 // Rational invariants
 //
 
-// The diagonal of a diagonalization over Q of the non-degenerate S.
-template <typename T> std::vector<T> RationalDiagonalForm(MyMatrix<T> S) {
-  int n = S.rows();
-  std::vector<T> diag;
-  for (int k = 0; k < n; k++) {
-    if (S(k, k) == 0) {
-      int j_diag = -1, j_off = -1;
-      for (int j = k + 1; j < n; j++) {
-        if (S(j, j) != 0 && j_diag == -1) {
-          j_diag = j;
-        }
-        if (S(k, j) != 0 && j_off == -1) {
-          j_off = j;
-        }
-      }
-      if (j_diag != -1) {
-        S.row(k).swap(S.row(j_diag));
-        S.col(k).swap(S.col(j_diag));
-      } else if (j_off != -1) {
-        S.row(k) += S.row(j_off);
-        S.col(k) += S.col(j_off);
-      }
-#ifdef SANITY_CHECK_GENUS_SYMBOL
-      else {
-        std::cerr << "GSYM: RationalDiagonalForm of a degenerate matrix\n";
-        throw TerminalException{1};
-      }
-#endif
-    }
-    T a = S(k, k);
-    diag.push_back(a);
-    for (int i = k + 1; i < n; i++) {
-      T f = S(i, k) / a;
-      for (int j = k + 1; j < n; j++) {
-        S(i, j) -= f * S(k, j);
-      }
-    }
-  }
-  return diag;
-}
-
 template <typename T, typename Tint>
 int HilbertSymbolRational(T const &x, T const &y, Tint const &p) {
   return HilbertSymbolClass(PadicFromRational<T, Tint>(x, p),
@@ -548,22 +594,31 @@ int HasseInvariantDiagonal(std::vector<T> const &diag, Tint const &p) {
 }
 
 /*
-  A positive diagonal form over Q of rank n and determinant d with the
-  Hasse invariant hasse[p] at the primes of `hasse` and 1 at the others:
-  (d) for n = 1, (x, d x) for n = 2, (1, ..., 1, x, y, d x y) for n >= 3,
-  with squarefree x, y found by search. The invariants at a prime outside
-  those of 2 d x y are 1 since all the entries are units there. The search
-  ends when the product formula holds (Conway-Sloane, Chapter 15, 7.7).
+  A diagonal form over Q of rank n, n_minus negative entries and determinant
+  d (of sign (-1)^n_minus) with the Hasse invariant hasse[p] at the primes
+  of `hasse` and 1 at the others: (d) for n = 1, (x, d x) for n = 2, and
+  (+-1, ..., +-1, x, y, +-d x y) for n >= 3 (the sign that of the entries
+  -1, so that the determinant is d), with square-free x, y (of either sign)
+  found by search. The invariants at an odd prime outside those of
+  d x y are 1 since all the entries are units there; 2 is always checked,
+  as (-1, -1)_2 = -1. The search ends when the product formula holds with
+  the invariant (-1)^(n_minus (n_minus - 1) / 2) of the real place
+  (Conway-Sloane, Chapter 15, 7.7), checked by the oddity formula: the
+  form then exists (Hasse-Minkowski), and a form of rank >= 4 represents 1
+  if it has a positive square and -1 if it has a negative one, since over
+  Q_p every form of rank >= 4 represents every class, so that it splits
+  into the +-1 and a form of rank 3, which is (x, y, d x y) up to squares.
  */
 template <typename T, typename Tint>
-std::vector<T> RationalDiagonalWithInvariants(int n, Tint const &d,
+std::vector<T> RationalDiagonalWithInvariants(int n, int n_minus, Tint const &d,
                                               std::map<Tint, int> const &hasse) {
+  int n_plus = n - n_minus;
   T d_T = UniversalScalarConversion<T, Tint>(d);
   auto required = [&](Tint const &p) -> int {
     auto iter = hasse.find(p);
     return (iter == hasse.end()) ? 1 : iter->second;
   };
-  std::set<Tint> hasse_primes;
+  std::set<Tint> hasse_primes{Tint(2)};
   for (auto const &kv : hasse) {
     hasse_primes.insert(kv.first);
   }
@@ -578,6 +633,15 @@ std::vector<T> RationalDiagonalWithInvariants(int n, Tint const &d,
     }
     return true;
   };
+  auto n_negative = [](std::vector<T> const &diag) -> int {
+    int cnt = 0;
+    for (T const &x : diag) {
+      if (x < 0) {
+        cnt++;
+      }
+    }
+    return cnt;
+  };
   if (n == 1) {
     std::vector<T> diag{d_T};
     if (matches(diag, {})) {
@@ -585,36 +649,54 @@ std::vector<T> RationalDiagonalWithInvariants(int n, Tint const &d,
     }
   } else if (n == 2) {
     // ends: x exists by Dirichlet's theorem once the oddity formula holds
-    for (Tint x(1);; x++) {
-      if (!IsSquareFree(x)) {
+    for (Tint x_abs(1);; x_abs++) {
+      if (!IsSquareFree(x_abs)) {
         continue;
       }
-      T x_T = UniversalScalarConversion<T, Tint>(x);
-      std::vector<T> diag{x_T, d_T * x_T};
-      if (matches(diag, PrimeDivisors(x))) {
-        return diag;
+      for (int sx : {1, -1}) {
+        T x_T = UniversalScalarConversion<T, Tint>(x_abs) * T(sx);
+        std::vector<T> diag{x_T, d_T * x_T};
+        if (n_negative(diag) == n_minus && matches(diag, PrimeDivisors(x_abs))) {
+          return diag;
+        }
       }
     }
   } else {
-    // ends: a positive form of rank >= 4 represents 1 (Hasse-Minkowski),
-    // and one of rank 3 and determinant d is <x, y, d x y>, x, y square-free
     for (Tint sum(2);; sum++) {
       for (Tint x(1); x < sum; x++) {
         Tint y = sum - x;
         if (!IsSquareFree(x) || !IsSquareFree(y)) {
           continue;
         }
-        T x_T = UniversalScalarConversion<T, Tint>(x);
-        T y_T = UniversalScalarConversion<T, Tint>(y);
-        std::vector<T> three{x_T, y_T, d_T * x_T * y_T};
         std::vector<Tint> extra = PrimeDivisors(x);
         for (Tint const &q : PrimeDivisors(y)) {
           extra.push_back(q);
         }
-        if (matches(three, extra)) {
-          std::vector<T> diag(n - 3, T(1));
-          diag.insert(diag.end(), three.begin(), three.end());
-          return diag;
+        // neg3 negative entries among x, y, z: the n_minus - neg3 entries
+        // -1 change the sign of the determinant, so z = +-d x y
+        for (int neg3 = 0; neg3 <= 3; neg3++) {
+          if (neg3 > n_minus || 3 - neg3 > n_plus) {
+            continue;
+          }
+          T sign_prefix = ((n_minus - neg3) % 2 == 0) ? T(1) : T(-1);
+          for (int sx : {1, -1}) {
+            for (int sy : {1, -1}) {
+              T x_T = UniversalScalarConversion<T, Tint>(x) * T(sx);
+              T y_T = UniversalScalarConversion<T, Tint>(y) * T(sy);
+              std::vector<T> three{x_T, y_T, sign_prefix * d_T * x_T * y_T};
+              if (n_negative(three) != neg3) {
+                continue;
+              }
+              std::vector<T> diag(n_plus - (3 - neg3), T(1));
+              for (int i = 0; i < n_minus - neg3; i++) {
+                diag.push_back(T(-1));
+              }
+              diag.insert(diag.end(), three.begin(), three.end());
+              if (matches(diag, extra)) {
+                return diag;
+              }
+            }
+          }
         }
       }
     }
@@ -1303,10 +1385,19 @@ SymbolLattice<T> DescendToLocalSymbol(SymbolLattice<T> const &L,
   return cur;
 }
 
+// The LLL reduction of a definite lattice (of -G for a negative one), the
+// indefinite LLL of Indefinite_LLL.h otherwise.
 template <typename T, typename Tint>
-void LLLReduceSymbolLattice(SymbolLattice<T> &L, std::ostream &os) {
-  LLLreduction<T, Tint> red = LLLreducedBasis<T, Tint>(L.G, os);
-  ApplyBasisChange(L, UniversalMatrixConversion<T, Tint>(red.Pmat));
+void LLLReduceSymbolLattice(SymbolLattice<T> &L, int n_minus, std::ostream &os) {
+  int n = L.G.rows();
+  if (n_minus == 0 || n_minus == n) {
+    MyMatrix<T> G_pos = (n_minus == 0) ? L.G : MyMatrix<T>(-L.G);
+    LLLreduction<T, Tint> red = LLLreducedBasis<T, Tint>(G_pos, os);
+    ApplyBasisChange(L, UniversalMatrixConversion<T, Tint>(red.Pmat));
+  } else {
+    ResultIndefiniteLLL<T, Tint> red = Indefinite_LLL<T, Tint>(L.G, os);
+    ApplyBasisChange(L, UniversalMatrixConversion<T, Tint>(red.B));
+  }
 }
 
 /*
@@ -1316,7 +1407,11 @@ void LLLReduceSymbolLattice(SymbolLattice<T> &L, std::ostream &os) {
 template <typename T, typename Tint>
 MyMatrix<T> GenusSymbolRepresentative(GenusSymbol<Tint> const &s, std::ostream &os) {
   int n = s.rank;
+  // the determinant, of sign (-1)^n_minus
   Tint d = GenusSymbolDeterminant<Tint>(s);
+  if (s.n_minus % 2 == 1) {
+    d = -d;
+  }
 #ifdef SANITY_CHECK_GENUS_SYMBOL
   T d_T = UniversalScalarConversion<T, Tint>(d);
 #endif
@@ -1352,17 +1447,19 @@ MyMatrix<T> GenusSymbolRepresentative(GenusSymbol<Tint> const &s, std::ostream &
   }
 #ifdef SANITY_CHECK_GENUS_SYMBOL
   // the product formula is the oddity formula, checked by ParseGenusSymbol
-  // and EnumerateGenusSymbols
-  if (hasse_prod != 1) {
+  // and EnumerateGenusSymbols; the real place has the Hasse invariant
+  // (-1)^(n_minus (n_minus - 1) / 2)
+  int hasse_real = ((s.n_minus * (s.n_minus - 1) / 2) % 2 == 0) ? 1 : -1;
+  if (hasse_prod != hasse_real) {
     std::cerr << "GSYM: the Hasse invariants of the symbol "
               << GenusSymbolString(s)
-              << " violate the product formula: no positive definite "
-                 "lattice has it (the oddity formula fails)\n";
+              << " violate the product formula: no lattice of this signature "
+                 "has it (the oddity formula fails)\n";
     throw TerminalException{1};
   }
 #endif
   // 2. the rational space
-  std::vector<T> diag = RationalDiagonalWithInvariants<T, Tint>(n, d, hasse);
+  std::vector<T> diag = RationalDiagonalWithInvariants<T, Tint>(n, s.n_minus, d, hasse);
 #ifdef DEBUG_GENUS_SYMBOL
   os << "GSYM: rational form diag(";
   for (auto const &x : diag) {
@@ -1378,7 +1475,7 @@ MyMatrix<T> GenusSymbolRepresentative(GenusSymbol<Tint> const &s, std::ostream &
     L.G(i, i) = T(4) * diag[i];
   }
   {
-    T det = DeterminantMat(L.G);
+    T det = T_abs(DeterminantMat(L.G));
     Tint det_i = UniversalScalarConversion<Tint, T>(det);
     std::vector<Tint> primes{Tint(2)};
     for (Tint const &p : OddPrimeDivisors(det_i)) {
@@ -1393,7 +1490,7 @@ MyMatrix<T> GenusSymbolRepresentative(GenusSymbol<Tint> const &s, std::ostream &
         }
         GoUp(L, *y, p);
       }
-      LLLReduceSymbolLattice<T, Tint>(L, os);
+      LLLReduceSymbolLattice<T, Tint>(L, s.n_minus, os);
 #ifdef SANITY_CHECK_GENUS_SYMBOL
       if (p != 2 && s.sym_odd.count(p) == 0 &&
           PadicFromRational<T, Tint>(DeterminantMat(L.G), p).val != 0) {
@@ -1408,7 +1505,7 @@ MyMatrix<T> GenusSymbolRepresentative(GenusSymbol<Tint> const &s, std::ostream &
   for (auto const &[p, Gp_L] : local) {
     MyMatrix<T> Gp = (p == 2 && !s.even) ? MyMatrix<T>(T(4) * Gp_L) : Gp_L;
     L = DescendToLocalSymbol<T, Tint>(L, p, Gp, os);
-    LLLReduceSymbolLattice<T, Tint>(L, os);
+    LLLReduceSymbolLattice<T, Tint>(L, s.n_minus, os);
   }
   if (!s.even) {
     L.G /= T(4);
@@ -1428,13 +1525,16 @@ MyMatrix<T> GenusSymbolRepresentative(GenusSymbol<Tint> const &s, std::ostream &
 }
 
 /*
-  All the genera of positive definite lattices of rank n and determinant
-  d, even or odd, as symbols (the analogue of genera() of SageMath). An
+  All the genera of lattices of signature (n_plus, n_minus), rank n =
+  n_plus + n_minus and determinant (-1)^n_minus d, even or odd, as symbols
+  (the analogue of genera() of SageMath; EnumerateGenusSymbols for the
+  positive definite ones). An
   odd lattice has an odd unimodular component at 2, an even one an even
   (or no) unimodular component.
 
   At an odd p with p^v || d: the Jordan components (k, n_k, eps_k), scales
-  k >= 0, sum n_k = n, sum k n_k = v, prod eps_k = ((d / p^v) / p). At p =
+  k >= 0, sum n_k = n, sum k n_k = v, prod eps_k = (((-1)^n_minus d / p^v)
+  / p). At p =
   2: the components (k, n_k, eps_k, type, oddity), the unimodular one even
   (the lattice is even), an even component of even rank and oddity 0, an
   odd one with the (eps, t) of a diagonal form of n_k units (a dynamic
@@ -1444,7 +1544,8 @@ MyMatrix<T> GenusSymbolRepresentative(GenusSymbol<Tint> const &s, std::ostream &
   holds: the oddity of the 2-adic symbol (sum of the oddities, plus 4 for
   each component of odd scale exponent and sign -1) minus the sum of the
   p-excesses (sum n_k (p^k - 1), plus 4 for each component of odd scale
-  exponent and sign -1) is the signature n modulo 8 (Conway-Sloane,
+  exponent and sign -1) is the signature n_plus - n_minus modulo 8
+  (Conway-Sloane,
   Chapter 15, 7.7 and 10.5).
  */
 
@@ -1472,9 +1573,13 @@ inline std::vector<std::vector<int>> JordanRankCompositions(int n, int v) {
 }
 
 template <typename Tint>
-std::vector<GenusSymbol<Tint>> EnumerateGenusSymbols(int n, Tint const &d, bool even) {
+std::vector<GenusSymbol<Tint>> EnumerateGenusSymbolsSignature(int n_plus,
+                                                              int n_minus,
+                                                              Tint const &d,
+                                                              bool even) {
   std::vector<GenusSymbol<Tint>> res;
-  if (n <= 0 || d <= 0) {
+  int n = n_plus + n_minus;
+  if (n <= 0 || n_plus < 0 || n_minus < 0 || d <= 0) {
     return res;
   }
   std::map<Tint, size_t> fac;
@@ -1501,7 +1606,7 @@ std::vector<GenusSymbol<Tint>> EnumerateGenusSymbols(int n, Tint const &d, bool 
       v2 = v;
       continue;
     }
-    int sign_det = LocalDeterminantSign(d, p);
+    int sign_det = LocalSignedDeterminantSign(d, n_minus, p);
     std::vector<std::vector<LocalJordanBlock>> lst;
     for (auto const &comp : JordanRankCompositions(n, v)) {
       std::vector<int> present = present_scales(comp);
@@ -1591,6 +1696,7 @@ std::vector<GenusSymbol<Tint>> EnumerateGenusSymbols(int n, Tint const &d, bool 
       GenusSymbol<Tint> g;
       g.rank = n;
       g.even = even;
+      g.n_minus = n_minus;
       g.sym2 = s2;
       for (size_t i = 0; i < odd_primes.size(); i++) {
         g.sym_odd[odd_primes[i]] = local_odd[i][idx[i]];
@@ -1601,6 +1707,11 @@ std::vector<GenusSymbol<Tint>> EnumerateGenusSymbols(int n, Tint const &d, bool 
     }
   }
   return res;
+}
+
+template <typename Tint>
+std::vector<GenusSymbol<Tint>> EnumerateGenusSymbols(int n, Tint const &d, bool even) {
+  return EnumerateGenusSymbolsSignature<Tint>(n, 0, d, even);
 }
 
 template <typename Tint>
@@ -1619,7 +1730,8 @@ std::vector<LocalJordanBlock> OddLocalComponents(GenusSymbol<Tint> const &g,
   if (iter != g.sym_odd.end()) {
     return iter->second;
   }
-  return {{0, g.rank, jacobi_symbol(GenusSymbolDeterminant(g), p)}};
+  return {{0, g.rank,
+           LocalSignedDeterminantSign(GenusSymbolDeterminant(g), g.n_minus, p)}};
 }
 
 /*
