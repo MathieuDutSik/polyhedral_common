@@ -72,7 +72,7 @@ MyMatrix<T> OrderTraceFormInverse(NumberFieldOrder<T, Tint> const &ord) {
       ea(a) = 1;
       eb(b) = 1;
       Tr(a, b) = UniversalScalarConversion<T, Tint>(
-          ord.trace_of(ord.product(ea, eb)));
+          ord.trace_of(EMul(ea, eb, ord)));
     }
   }
   return Inverse(Tr);

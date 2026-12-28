@@ -123,7 +123,7 @@ HermIndefiniteRepresentatives(NumberFieldOrder<T, Tint> const &ord,
   // conj(theta), f the index of Z[theta] in O_E (e_0 = 1)
   Tint D = -DeterminantMat(ord.trace_norm_form());
   MyVector<Tint> delta = ord.theta - ord.conjugate(ord.theta);
-  MyVector<Tint> delta2 = ord.product(delta, delta);
+  MyVector<Tint> delta2 = EMul(delta, delta, ord);
   // delta^2 = f^2 D, a rational integer
   Tint f2 = delta2(0) / D;
   Tint f = IntegerSquareRoot(f2);

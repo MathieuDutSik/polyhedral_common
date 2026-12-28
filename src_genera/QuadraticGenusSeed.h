@@ -261,17 +261,16 @@ QuadSeedSpace(QuadGeneraGlobalData<T, Tint> &gd, QuadGenus<Tint> const &G,
       l_full.push_back(*a_last);
     }
     std::set<QuadGeneraPrimeKey<Tint>> l_P = base_primes;
-    MyVector<Tint> D1 = ZeroVector<Tint>(ord.deg);
-    D1(0) = 1;
+    MyVector<Tint> D1 = EOne(ord);
     for (auto const &a : l_full) {
       std::optional<std::set<QuadGeneraPrimeKey<Tint>>> opt = pls.primes_of(a);
       if (!opt) {
         return false;
       }
       l_P.insert(opt->begin(), opt->end());
-      D1 = ord.product(D1, a);
+      D1 = EMul(D1, a, ord);
     }
-    MyVector<Tint> delta = ord.product(d, D1);
+    MyVector<Tint> delta = EMul(d, D1, ord);
     MyVector<Tint> mdelta = -delta;
     std::map<QuadGeneraPrimeKey<Tint>, int> t_P;
     for (auto const &[ell, k] : l_P) {
@@ -311,7 +310,7 @@ QuadSeedSpace(QuadGeneraGlobalData<T, Tint> &gd, QuadGenus<Tint> const &G,
       return true;
     }, os);
     l_full.push_back(*opt_x);
-    l_full.push_back(ord.product(*opt_x, delta));
+    l_full.push_back(EMul(*opt_x, delta, ord));
     result = l_full;
     return true;
   };

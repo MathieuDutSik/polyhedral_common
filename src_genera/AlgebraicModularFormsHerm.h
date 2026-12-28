@@ -145,7 +145,7 @@ HermLevel<Tint> HermGetLevel(NumberFieldOrder<T, Tint> const &ord,
       for (int a = 0; a < lev.ideal.rows(); a++) {
         for (int b = 0; b < P.rows(); b++) {
           MyVector<Tint> pr =
-              ord.product(GetMatrixRow(lev.ideal, a), GetMatrixRow(P, b));
+              EMul(GetMatrixRow(lev.ideal, a), GetMatrixRow(P, b), ord);
           for (int c = 0; c < d; c++) {
             Gen(a * P.rows() + b, c) = pr(c);
           }

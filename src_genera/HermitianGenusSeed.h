@@ -1387,8 +1387,7 @@ HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
   if (non_norm.empty()) {
     // a = 1, a norm everywhere: the space of O_E^m, whose lattice O_E^m
     // then has the symbol already at most primes
-    MyVector<Tint> one = ZeroVector<Tint>(d);
-    one(0) = 1;
+    MyVector<Tint> one = EOne(ord);
     opt_a = one;
   }
   CVPSolver<T, Tint> solver(Q0, os);

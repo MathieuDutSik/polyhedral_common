@@ -563,8 +563,7 @@ PolyZ<Tint> HermMinimalPolynomial(NumberFieldOrder<T, Tint> const &ord,
   int d = ord.deg;
   // the rows x^i, i <= k, on the basis e
   MyMatrix<T> M(d + 1, d);
-  MyVector<Tint> pw = ZeroVector<Tint>(d);
-  pw(0) = 1;
+  MyVector<Tint> pw = EOne(ord);
   for (int k = 0; k <= d; k++) {
     M.row(k) = UniversalVectorConversion<T, Tint>(pw).transpose();
     MyMatrix<T> NSP = NullspaceMat(MyMatrix<T>(M.topRows(k + 1)));
@@ -583,7 +582,7 @@ PolyZ<Tint> HermMinimalPolynomial(NumberFieldOrder<T, Tint> const &ord,
       }
       return res;
     }
-    pw = ord.product(pw, x);
+    pw = EMul(pw, x, ord);
   }
 #ifdef SANITY_CHECK_HERMITIAN_GENUS_MASS
   std::cerr << "HERMMASS: no minimal polynomial found\n";
@@ -654,13 +653,13 @@ CMQuadHeckeLData(NumberFieldOrder<T, Tint> const &ord,
     if (t == 0) {
       x = theta + ord.conjugate(theta);
     } else if (t == 1) {
-      x = ord.product(theta, ord.conjugate(theta));
+      x = EMul(theta, ord.conjugate(theta), ord);
     } else {
       MyVector<Tint> y = theta;
       for (int i = 1; i < t; i++) {
-        y = ord.product(y, theta);
+        y = EMul(y, theta, ord);
       }
-      x = y + ord.conjugate(y) + ord.product(theta, ord.conjugate(theta));
+      x = y + ord.conjugate(y) + EMul(theta, ord.conjugate(theta), ord);
     }
     PolyZ<Tint> f = HermMinimalPolynomial(ord, x);
     if (f.size() == UniversalScalarConversion<size_t, int>(n + 1)) {

@@ -137,7 +137,7 @@ MyMatrix<T> PrimeIdealInverse(NumberFieldOrder<T, Tint> const &ord,
     MyVector<Tint> ea = ZeroVector<Tint>(d);
     ea(a) = 1;
     for (int r = 0; r < C.ideal.rows(); r++) {
-      MyVector<Tint> pr = ord.product(ea, GetMatrixRow(C.ideal, r));
+      MyVector<Tint> pr = EMul(ea, GetMatrixRow(C.ideal, r), ord);
       for (int c = 0; c < d; c++) {
         Cond(a, r * d + c) = pr(c);
       }

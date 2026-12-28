@@ -216,7 +216,7 @@ MyMatrix<Tint> OrderIdealProduct(NumberFieldOrder<T, Tint> const &ord,
   MyMatrix<Tint> Gen(A.rows() * B.rows(), d);
   for (int i = 0; i < A.rows(); i++) {
     for (int j = 0; j < B.rows(); j++) {
-      MyVector<Tint> pr = ord.product(GetMatrixRow(A, i), GetMatrixRow(B, j));
+      MyVector<Tint> pr = EMul(GetMatrixRow(A, i), GetMatrixRow(B, j), ord);
       for (int c = 0; c < d; c++) {
         Gen(i * B.rows() + j, c) = pr(c);
       }

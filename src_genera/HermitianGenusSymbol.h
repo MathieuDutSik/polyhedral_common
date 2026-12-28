@@ -217,11 +217,8 @@ int HermDyadicNormClass(NumberFieldOrder<T, Tint> const &ord,
   MyMatrix<Tint> const &H_test = PrimeIdealPowerHNF(ord, P, M + va);
   // Pi^v, v = v_P(a) / 2
   MyVector<Tint> Pi = PrimeIdealUniformizer<T, Tint>(l_prime, i_P);
-  MyVector<Tint> Pv = ZeroVector<Tint>(d);
-  Pv(0) = 1;
-  for (int i = 0; i < va / 2; i++) {
-    Pv = ord.product(Pv, Pi);
-  }
+  MyVector<Tint> Pv =
+      EPow(Pi, UniversalScalarConversion<uint64_t, int>(va / 2), ord);
   for (int64_t idx = 0; idx < total; idx++) {
     MyVector<Tint> w(d);
     int64_t t = idx;
@@ -232,8 +229,8 @@ int HermDyadicNormClass(NumberFieldOrder<T, Tint> const &ord,
     if (EIsZero(PrimeIdealResidue(P, w), P.F)) {
       continue;
     }
-    MyVector<Tint> y = ord.product(Pv, w);
-    MyVector<Tint> Ny = ord.product(y, ord.conjugate(y));
+    MyVector<Tint> y = EMul(Pv, w, ord);
+    MyVector<Tint> Ny = EMul(y, ord.conjugate(y), ord);
     if (InRowHermiteLattice(H_test, MyVector<Tint>(Ny - ai))) {
       return 1;
     }
@@ -253,10 +250,8 @@ FqElt HermResidueAtP(NumberFieldOrder<T, Tint> const &ord,
                      std::vector<PrimeIdeal<Tint>> const &l_prime,
                      size_t i_P, MyVector<T> const &u) {
   PrimeIdeal<Tint> const &P = l_prime[i_P];
-  int d = ord.deg;
   MyVector<T> yu = u;
-  MyVector<Tint> y = ZeroVector<Tint>(d);
-  y(0) = 1;
+  MyVector<Tint> y = EOne(ord);
   for (size_t j = 0; j < l_prime.size(); j++) {
     if (j == i_P) {
       continue;
@@ -271,7 +266,7 @@ FqElt HermResidueAtP(NumberFieldOrder<T, Tint> const &ord,
         UniversalMatrixConversion<T, Tint>(ord.mult_matrix(pi)).transpose();
     for (int t = 0; t < -v; t++) {
       yu = Mpi * yu;
-      y = ord.product(y, pi);
+      y = EMul(y, pi, ord);
     }
   }
   FqElt num = PrimeIdealResidueRat(P, yu);
@@ -350,7 +345,7 @@ int HermLocalNormClass(NumberFieldOrder<T, Tint> const &ord,
   }
 #endif
   return HermUnitPartCharacter(ord, l_prime, i_P, a,
-                               ord.product(Pi, ord.conjugate(Pi)), v / 2);
+                               EMul(Pi, ord.conjugate(Pi), ord), v / 2);
 }
 
 /*
@@ -453,7 +448,7 @@ QuadDyadicPrimeDataOf(NumberFieldOrder<T, Tint> const &ord,
     // g(theta) on the basis e, e_0 = 1
     MyVector<Tint> y = ZeroVector<Tint>(ord.deg);
     for (int k = g.degree(); k >= 0; k--) {
-      y = ord.product(y, theta);
+      y = EMul(y, theta, ord);
       // a residue modulo 2
       y(0) += UniversalScalarConversion<Tint, T_residue>(g[UniversalScalarConversion<size_t, int>(k)]);
     }
@@ -471,11 +466,10 @@ QuadDyadicPrimeDataOf(NumberFieldOrder<T, Tint> const &ord,
     DyadicSquareClasses<T> C = MakeDyadicSquareClasses(P);
     // the rows theta^k on the basis e
     MyMatrix<Tint> Pw(ord.deg, ord.deg);
-    MyVector<Tint> pw = ZeroVector<Tint>(ord.deg);
-    pw(0) = 1;
+    MyVector<Tint> pw = EOne(ord);
     for (int k = 0; k < ord.deg; k++) {
       AssignMatrixRow(Pw, k, pw);
-      pw = ord.product(pw, theta);
+      pw = EMul(pw, theta, ord);
     }
     MyMatrix<T> e_to_local = Inverse(UniversalMatrixConversion<T, Tint>(Pw));
     return {lg.c, lg.f, lg.conj, std::move(P), std::move(C), e_to_local};

@@ -839,11 +839,10 @@ template <typename T, typename Tint>
 MyVector<Tint> QuadGeneraProduct(QuadGeneraGlobalData<T, Tint> const &gd,
                                  F2Vector const &c) {
   NumberFieldOrder<T, Tint> const &ord = gd.ord.get();
-  MyVector<Tint> res = ZeroVector<Tint>(ord.deg);
-  res(0) = 1;
+  MyVector<Tint> res = EOne(ord);
   for (size_t i = 0; i < gd.l_y.size(); i++) {
     if (c.get(i)) {
-      res = ord.product(res, gd.l_y[i]);
+      res = EMul(res, gd.l_y[i], ord);
     }
   }
   return res;

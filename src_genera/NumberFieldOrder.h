@@ -8,6 +8,7 @@
 #include "ScalarNumberField.h"
 #include "MaximalOrders.h"
 #include "Shvec_exact.h"
+#include "RingDescription.h"
 #include <optional>
 #include <string>
 #include <vector>
@@ -49,6 +50,9 @@
   lattice: an E-linear map preserving Tr h preserves h, the trace form
   being nondegenerate.
 
+  The order is a ring description (RingDescription.h) on these coordinate
+  vectors: EAdd(x, y, ord), EMul(x, y, ord), ...
+
   References:
   - H. Cohen, A Course in Computational Algebraic Number Theory, GTM 138,
     Springer, 1993. (Section 6.1: Definition 6.1.1, the p-radical and
@@ -56,6 +60,8 @@
  */
 
 template <typename T, typename Tint> struct NumberFieldOrder {
+  using Elt = MyVector<Tint>;
+  static constexpr bool is_field = false;
   NumberField<T> field;
   int deg;
   // the rows: the basis e_a of O_E on the powers of theta, and its inverse
@@ -78,10 +84,6 @@ template <typename T, typename Tint> struct NumberFieldOrder {
       }
     }
     return M;
-  }
-  MyVector<Tint> product(MyVector<Tint> const &x,
-                         MyVector<Tint> const &y) const {
-    return mult_matrix(x).transpose() * y;
   }
   MyVector<Tint> conjugate(MyVector<Tint> const &x) const {
     return conj.transpose() * x;
@@ -118,12 +120,55 @@ template <typename T, typename Tint> struct NumberFieldOrder {
         MyVector<Tint> ea = ZeroVector<Tint>(deg), eb = ZeroVector<Tint>(deg);
         ea(a) = 1;
         eb(b) = 1;
-        Q(a, b) = trace_of(product(ea, conjugate(eb)));
+        Q(a, b) = trace_of(EMul(ea, conjugate(eb), *this));
       }
     }
     return Q;
   }
 };
+
+template <typename T, typename Tint>
+MyVector<Tint> EZero(NumberFieldOrder<T, Tint> const &ord) {
+  return ZeroVector<Tint>(ord.deg);
+}
+// e_0 = 1
+template <typename T, typename Tint>
+MyVector<Tint> EOne(NumberFieldOrder<T, Tint> const &ord) {
+  MyVector<Tint> x = ZeroVector<Tint>(ord.deg);
+  x(0) = 1;
+  return x;
+}
+template <typename T, typename Tint>
+MyVector<Tint> EAdd(MyVector<Tint> const &x, MyVector<Tint> const &y,
+                    NumberFieldOrder<T, Tint> const &) {
+  return x + y;
+}
+template <typename T, typename Tint>
+MyVector<Tint> ESub(MyVector<Tint> const &x, MyVector<Tint> const &y,
+                    NumberFieldOrder<T, Tint> const &) {
+  return x - y;
+}
+template <typename T, typename Tint>
+MyVector<Tint> ENeg(MyVector<Tint> const &x,
+                    NumberFieldOrder<T, Tint> const &) {
+  return -x;
+}
+template <typename T, typename Tint>
+MyVector<Tint> EMul(MyVector<Tint> const &x, MyVector<Tint> const &y,
+                    NumberFieldOrder<T, Tint> const &ord) {
+  return ord.mult_matrix(x).transpose() * y;
+}
+template <typename T, typename Tint>
+bool EIsZero(MyVector<Tint> const &x, NumberFieldOrder<T, Tint> const &) {
+  return IsZeroVector(x);
+}
+template <typename T, typename Tint>
+bool EEqual(MyVector<Tint> const &x, MyVector<Tint> const &y,
+            NumberFieldOrder<T, Tint> const &) {
+  return x == y;
+}
+
+static_assert(RingDescription<NumberFieldOrder<mpq_class, mpz_class>>);
 
 /*
   A Z-basis of the lattice spanned by the rows of A (full rank, rational)
@@ -431,7 +476,7 @@ RealifiedRing<T, Tint> NumberFieldOrderRealifiedRing(NumberFieldOrder<T, Tint> c
     MyVector<Tint> e1 = ZeroVector<Tint>(2);
     e1(1) = 1;
     ring.s = ord.trace_of(e1);
-    ring.p = ord.trace_of(ord.product(e1, ord.conjugate(e1))) / Tint(2);
+    ring.p = ord.trace_of(EMul(e1, ord.conjugate(e1), ord)) / Tint(2);
   }
   ring.W = KroneckerWithIdentity(ord.mult_matrix(ord.theta), m);
   for (int a = 0; a < d; a++) {
