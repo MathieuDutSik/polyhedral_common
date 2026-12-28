@@ -126,7 +126,7 @@ bool process(FullNamelist const &eFull) {
     throw TerminalException{1};
   }
   NumberFieldOrder<T, Tint> ord = *opt_ord;
-  if (ord.conj == IdentityMat<Tint>(ord.deg)) {
+  if (EAutIsIdentity(ord.conj, ord)) {
     std::cerr << "GENUS_HermitianGenera: the involution is the identity; a Hermitian "
                  "lattice needs a CM field with its complex conjugation\n";
     throw TerminalException{1};

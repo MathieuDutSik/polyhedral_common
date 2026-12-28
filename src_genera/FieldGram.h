@@ -40,7 +40,7 @@ template <typename T> struct FieldGram {
   // x_l <- x_l + c x_k, as a congruence.
   void add_multiple(size_t l, size_t k, ElemE<T> const &c,
                     NumberField<T> const &K, bool hermitian) {
-    ElemE<T> cc = hermitian ? EConj(c, K) : c;
+    ElemE<T> cc = hermitian ? EApply(K.conj, c, K) : c;
     for (size_t u = 0; u < n; u++) {
       (*this)(l, u) = EAdd((*this)(l, u), EMul(c, (*this)(k, u), K), K);
     }
@@ -52,7 +52,7 @@ template <typename T> struct FieldGram {
   // x_k <- c x_k, as a congruence.
   void scale(size_t k, ElemE<T> const &c, NumberField<T> const &K,
              bool hermitian) {
-    ElemE<T> cc = hermitian ? EConj(c, K) : c;
+    ElemE<T> cc = hermitian ? EApply(K.conj, c, K) : c;
     for (size_t u = 0; u < n; u++) {
       (*this)(k, u) = EMul(c, (*this)(k, u), K);
     }
@@ -227,7 +227,7 @@ FieldGram<T> FieldGramCongruence(FieldGram<T> const &U, FieldGram<T> const &G,
         if (!EIsZero(U(j, k), K)) {
           res(i, j) = EAdd(
               res(i, j),
-              EMul(UG(i, k), hermitian ? EConj(U(j, k), K) : U(j, k), K), K);
+              EMul(UG(i, k), hermitian ? EApply(K.conj, U(j, k), K) : U(j, k), K), K);
         }
       }
     }

@@ -5,6 +5,7 @@
 // clang-format off
 #include "ScalarNumberField.h"
 #include "parsing.h"
+#include <optional>
 #include <string>
 #include <vector>
 // clang-format on
@@ -43,12 +44,19 @@ NumberField<T> ParseNumberField(std::vector<std::string> const &l_poly,
   K.d = 0;
   K.Phi = Phi;
   K.deg = deg;
-  K.conj = ElemE<T>(deg, T(0));
+  ElemE<T> conj(deg, T(0));
   for (int k = 0; k < deg; k++) {
-    K.conj[k] = ParseCheckedScalar<T>(l_conj[k], input + ": a coordinate of the image of theta");
+    conj[k] = ParseCheckedScalar<T>(l_conj[k], input + ": a coordinate of the image of theta");
   }
   // the checks of NumberFieldOfPolynomial, on the input
-  if (!EIsInvolutionOfField(K)) {
+  std::optional<FieldAutomorphism<T>> opt = FieldAutomorphismOfThetaImage(conj, K);
+  if (!opt) {
+    std::cerr << input << ": the image of theta is not a root of the "
+              << "polynomial of theta\n";
+    throw TerminalException{1};
+  }
+  K.conj = *opt;
+  if (!EAutIsInvolution(K.conj, K)) {
     std::cerr << input << ": the image of theta does not define an "
               << "involution of the field\n";
     throw TerminalException{1};

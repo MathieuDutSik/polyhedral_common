@@ -274,10 +274,10 @@ LocalImagePiAdic(MyMatrix<T> const &B,
     T_small_prime const p_u = P.ell_u;
     int fr = P.f_res;
     // the conjugate of pi; the involution must be trivial on F_P
-    ElemE<T> pibar = EConj(P.pi, K);
+    ElemE<T> pibar = EApply(K.conj, P.pi, K);
     {
       ElemE<T> th = EZetaPower(1, K);
-      ElemE<T> d = ESub(EConj(th, K), th, K);
+      ElemE<T> d = ESub(EApply(K.conj, th, K), th, K);
       if (!EIsZero(d, K) && LocalVal(d, P) < 1) {
         return {};
       }
@@ -498,7 +498,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
       GMat Z(m, K);
       for (int a = 0; a < m; a++) {
         for (int b = 0; b < m; b++) {
-          Z(a, b) = EConj(X(b, a), K);
+          Z(a, b) = EApply(K.conj, X(b, a), K);
         }
       }
       return Z;

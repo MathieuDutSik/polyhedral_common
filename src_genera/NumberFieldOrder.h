@@ -9,6 +9,7 @@
 #include "MaximalOrders.h"
 #include "Shvec_exact.h"
 #include "RingDescription.h"
+#include "RingAutomorphism.h"
 #include <optional>
 #include <string>
 #include <vector>
@@ -51,7 +52,10 @@
   being nondegenerate.
 
   The order is a ring description (RingDescription.h) on these coordinate
-  vectors: EAdd(x, y, ord), EMul(x, y, ord), ...
+  vectors: EAdd(x, y, ord), EMul(x, y, ord), ... Its automorphisms
+  (RingAutomorphism.h) are the OrderAutomorphism, the restrictions of the
+  automorphisms of E that preserve O_E (all of them for the maximal
+  order); the involution conj is the restriction of that of E.
 
   References:
   - H. Cohen, A Course in Computational Algebraic Number Theory, GTM 138,
@@ -59,17 +63,27 @@
     p-maximality; Theorem 6.1.3 (Pohst-Zassenhaus); Algorithm 6.1.8, Round 2)
  */
 
+/*
+  An automorphism s of the order: the row a of on_basis is s(e_a) on the
+  basis e, so that s(x) is x on_basis, the row vector x, as the
+  multiplications. Built by OrderAutomorphismOfField.
+ */
+template <typename Tint> struct OrderAutomorphism {
+  MyMatrix<Tint> on_basis;
+};
+
 template <typename T, typename Tint> struct NumberFieldOrder {
   using Elt = MyVector<Tint>;
+  using Aut = OrderAutomorphism<Tint>;
   static constexpr bool is_field = false;
   NumberField<T> field;
   int deg;
   // the rows: the basis e_a of O_E on the powers of theta, and its inverse
   MyMatrix<T> basis_theta;
   MyMatrix<T> basis_theta_inv;
-  // the multiplication by e_a, and the conjugation, on the basis e
+  // the multiplication by e_a on the basis e, and the involution
   std::vector<MyMatrix<Tint>> mult;
-  MyMatrix<Tint> conj;
+  OrderAutomorphism<Tint> conj;
   // theta on the basis e
   MyVector<Tint> theta;
   // the trace of e_a
@@ -84,9 +98,6 @@ template <typename T, typename Tint> struct NumberFieldOrder {
       }
     }
     return M;
-  }
-  MyVector<Tint> conjugate(MyVector<Tint> const &x) const {
-    return conj.transpose() * x;
   }
   Tint trace_of(MyVector<Tint> const &x) const {
     Tint t(0);
@@ -120,7 +131,7 @@ template <typename T, typename Tint> struct NumberFieldOrder {
         MyVector<Tint> ea = ZeroVector<Tint>(deg), eb = ZeroVector<Tint>(deg);
         ea(a) = 1;
         eb(b) = 1;
-        Q(a, b) = trace_of(EMul(ea, conjugate(eb), *this));
+        Q(a, b) = trace_of(EMul(ea, EApply(conj, eb, *this), *this));
       }
     }
     return Q;
@@ -169,6 +180,77 @@ bool EEqual(MyVector<Tint> const &x, MyVector<Tint> const &y,
 }
 
 static_assert(RingDescription<NumberFieldOrder<mpq_class, mpz_class>>);
+
+template <typename T, typename Tint>
+MyVector<Tint> EApply(OrderAutomorphism<Tint> const &s, MyVector<Tint> const &x,
+                      NumberFieldOrder<T, Tint> const &) {
+  return s.on_basis.transpose() * x;
+}
+template <typename T, typename Tint>
+OrderAutomorphism<Tint> EAutIdentity(NumberFieldOrder<T, Tint> const &ord) {
+  return {IdentityMat<Tint>(ord.deg)};
+}
+// s o t: x -> (x t.on_basis) s.on_basis
+template <typename T, typename Tint>
+OrderAutomorphism<Tint> EAutCompose(OrderAutomorphism<Tint> const &s,
+                                    OrderAutomorphism<Tint> const &t,
+                                    NumberFieldOrder<T, Tint> const &) {
+  return {MyMatrix<Tint>(t.on_basis * s.on_basis)};
+}
+template <typename T, typename Tint>
+bool EAutEqual(OrderAutomorphism<Tint> const &s,
+               OrderAutomorphism<Tint> const &t,
+               NumberFieldOrder<T, Tint> const &) {
+  return s.on_basis == t.on_basis;
+}
+
+static_assert(RingWithAutomorphisms<NumberFieldOrder<mpq_class, mpz_class>>);
+
+// The basis e_0, ..., e_{d-1} of the order.
+template <typename T, typename Tint>
+std::vector<MyVector<Tint>> OrderBasis(NumberFieldOrder<T, Tint> const &ord) {
+  std::vector<MyVector<Tint>> res;
+  for (int a = 0; a < ord.deg; a++) {
+    MyVector<Tint> ea = ZeroVector<Tint>(ord.deg);
+    ea(a) = 1;
+    res.push_back(ea);
+  }
+  return res;
+}
+
+/*
+  The restriction to the order of the automorphism s of its field, if s
+  preserves the order: the matrix of s on the basis e is that on the powers
+  of theta conjugated by the change of basis, integral iff s(O) = O (s(O)
+  is an order of the same discriminant, so s(O) in O is s(O) = O).
+ */
+template <typename T, typename Tint>
+std::optional<OrderAutomorphism<Tint>>
+OrderAutomorphismOfField(FieldAutomorphism<T> const &s,
+                         NumberFieldOrder<T, Tint> const &ord) {
+  NumberField<T> const &K = ord.field;
+  int d = ord.deg;
+  MyMatrix<T> S(d, d);
+  for (int j = 0; j < d; j++) {
+    ElemE<T> c = EApply(s, EZetaPower(j, K), K);
+    for (int i = 0; i < d; i++) {
+      S(j, i) = c[i];
+    }
+  }
+  MyMatrix<T> M = ord.basis_theta * S * ord.basis_theta_inv;
+  if (!IsIntegralMatrix(M)) {
+    return {};
+  }
+  OrderAutomorphism<Tint> res{UniversalMatrixConversion<Tint, T>(M)};
+#ifdef SANITY_CHECK_NUMBER_FIELD_ORDER
+  if (!RingMorphismOnElements(res, OrderBasis(ord), ord)) {
+    std::cerr << "NFORDER: the restriction of an automorphism of the field "
+                 "is not a ring morphism\n";
+    throw TerminalException{1};
+  }
+#endif
+  return res;
+}
 
 /*
   A Z-basis of the lattice spanned by the rows of A (full rank, rational)
@@ -250,14 +332,15 @@ NumberFieldOrder<T, Tint> NumberFieldOrderOfField(NumberField<T> const &K, bool 
     MyMatrix<T> M = EMulMatrix(e_a, K);
     ord.mult.push_back(to_int(MyMatrix<T>(ord.basis_theta * M * Binv)));
   }
-  MyMatrix<T> Ctheta(d, d);
-  for (int j = 0; j < d; j++) {
-    ElemE<T> c = EConj(EZetaPower(j, K), K);
-    for (int i = 0; i < d; i++) {
-      Ctheta(j, i) = c[i];
-    }
+  std::optional<OrderAutomorphism<Tint>> opt_conj =
+      OrderAutomorphismOfField(K.conj, ord);
+#ifdef SANITY_CHECK_NUMBER_FIELD_ORDER
+  if (!opt_conj) {
+    std::cerr << "NFORDER: the involution does not preserve the order\n";
+    throw TerminalException{1};
   }
-  ord.conj = to_int(MyMatrix<T>(ord.basis_theta * Ctheta * Binv));
+#endif
+  ord.conj = *opt_conj;
   MyVector<T> theta_t = ZeroVector<T>(d);
   if (d > 1) {
     theta_t(1) = 1;
@@ -293,19 +376,9 @@ NumberFieldOrder<T, Tint> NumberFieldOrderOfField(NumberField<T> const &K, bool 
       }
     }
   }
-  if (ord.conj * ord.conj != IdentityMat<Tint>(d)) {
+  if (!EAutIsInvolution(ord.conj, ord)) {
     std::cerr << "NFORDER: the conjugation is not an involution\n";
     throw TerminalException{1};
-  }
-  for (int a = 0; a < d; a++) {
-    MyVector<Tint> ea = ZeroVector<Tint>(d);
-    ea(a) = 1;
-    // conj(e_a x) = conj(e_a) conj(x): C M_a = M_{conj(e_a)} C
-    if (ord.conj * ord.mult_matrix(ord.conjugate(ea)) !=
-        ord.mult[a] * ord.conj) {
-      std::cerr << "NFORDER: the conjugation is not a ring morphism\n";
-      throw TerminalException{1};
-    }
   }
   if (!IsPositiveDefinite(Q_T, os)) {
     std::cerr << "NFORDER: Tr(x conj(x)) is not positive definite, E is not "
@@ -356,7 +429,7 @@ NumberFieldOrderOfInput(NumberField<T> const &K, std::ostream &os,
   MyMatrix<T> Q0(d, d);
   for (int i = 0; i < d; i++) {
     for (int j = 0; j < d; j++) {
-      ElemE<T> x = EMul(EZetaPower(i, K), EConj(EZetaPower(j, K), K), K);
+      ElemE<T> x = EMul(EZetaPower(i, K), EApply(K.conj, EZetaPower(j, K), K), K);
       Q0(i, j) = EMulMatrix(x, K).trace();
     }
   }
@@ -397,7 +470,7 @@ MyMatrix<T> NumberFieldOrderTraceForm(NumberFieldOrder<T, Tint> const &ord,
     ea(a) = 1;
     l_Ma.push_back(UniversalMatrixConversion<T, Tint>(ord.mult[a]));
     l_Mcb.push_back(
-        UniversalMatrixConversion<T, Tint>(ord.mult_matrix(ord.conjugate(ea))));
+        UniversalMatrixConversion<T, Tint>(ord.mult_matrix(EApply(ord.conj, ea, ord))));
   }
   std::vector<T> trace_T = UniversalStdVectorScalarConversion<T, Tint>(ord.trace);
   MyMatrix<T> B_T(d * m, d * m);
@@ -476,13 +549,13 @@ RealifiedRing<T, Tint> NumberFieldOrderRealifiedRing(NumberFieldOrder<T, Tint> c
     MyVector<Tint> e1 = ZeroVector<Tint>(2);
     e1(1) = 1;
     ring.s = ord.trace_of(e1);
-    ring.p = ord.trace_of(EMul(e1, ord.conjugate(e1), ord)) / Tint(2);
+    ring.p = ord.trace_of(EMul(e1, EApply(ord.conj, e1, ord), ord)) / Tint(2);
   }
   ring.W = KroneckerWithIdentity(ord.mult_matrix(ord.theta), m);
   for (int a = 0; a < d; a++) {
     ring.l_ring_basis.push_back(KroneckerWithIdentity(ord.mult[a], m));
   }
-  ring.Conj = KroneckerWithIdentity(ord.conj, m);
+  ring.Conj = KroneckerWithIdentity(ord.conj.on_basis, m);
   for (auto &u : ord.roots_of_unity) {
     ring.l_unit.push_back(KroneckerWithIdentity(ord.mult_matrix(u), m));
   }

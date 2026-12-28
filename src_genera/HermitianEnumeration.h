@@ -470,7 +470,7 @@ void WriteOrderClassesCPP(std::ostream &os, NumberField<T> const &K,
   }
   os << "\n";
   for (int k = 0; k < K.deg; k++) {
-    os << (k > 0 ? " " : "") << K.conj[k];
+    os << (k > 0 ? " " : "") << K.conj.theta_image[k];
   }
   os << "\n" << h[0].rows() << "\n";
   for (auto const &hk : h) {

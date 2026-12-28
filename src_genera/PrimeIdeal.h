@@ -269,7 +269,7 @@ MyMatrix<Tint> PrimeIdealFixedPart(NumberFieldOrder<T, Tint> const &ord,
   MyMatrix<Tint> Diff(Pc.rows(), d);
   for (int r = 0; r < Pc.rows(); r++) {
     MyVector<Tint> v = GetMatrixRow(Pc, r);
-    MyVector<Tint> w = ord.conjugate(v) - v;
+    MyVector<Tint> w = ESub(EApply(ord.conj, v, ord), v, ord);
     for (int a = 0; a < d; a++) {
       Diff(r, a) = w(a);
     }
@@ -636,14 +636,14 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
     }
   }
   // the conjugate primes and the types
-  bool trivial_involution = ord.conj == IdentityMat<Tint>(d);
+  bool trivial_involution = EAutIsIdentity(ord.conj, ord);
   for (size_t i = 0; i < l_prime.size(); i++) {
     PrimeIdeal<Tint> &P = l_prime[i];
     std::optional<size_t> opt_j;
     for (size_t j = 0; j < l_prime.size() && !opt_j; j++) {
       bool all = true;
       for (int r = 0; r < P.ideal.rows() && all; r++) {
-        MyVector<Tint> c = ord.conjugate(GetMatrixRow(P.ideal, r));
+        MyVector<Tint> c = EApply(ord.conj, GetMatrixRow(P.ideal, r), ord);
         all = EIsZero(PrimeIdealResidue(l_prime[j], c), l_prime[j].F);
       }
       if (all) {
@@ -662,7 +662,7 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
     } else {
       // conj(P) = P is ramified over K_0 iff conj is trivial on O_E / P
       bool ramified = PrimeIdealResidue(P, P.z) ==
-                      PrimeIdealResidue(P, ord.conjugate(P.z));
+                      PrimeIdealResidue(P, EApply(ord.conj, P.z, ord));
       P.type = PrimeTypeOverK0(*opt_j == i, ramified, P.f).type;
     }
     std::ostringstream os_name;

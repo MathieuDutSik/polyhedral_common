@@ -248,7 +248,7 @@ int OrderLatticeNormValOfBasis(OrderLattice<T, Tint> const &L,
   NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   T D = MatrixDenominator(B);
   T D2 = D * D;
-  MyMatrix<T> C = UniversalMatrixConversion<T, Tint>(ord.conj).transpose();
+  MyMatrix<T> C = UniversalMatrixConversion<T, Tint>(ord.conj.on_basis).transpose();
   std::vector<MyVector<Tint>> l_b;
   for (int i = 0; i < B.rows(); i++) {
     l_b.push_back(

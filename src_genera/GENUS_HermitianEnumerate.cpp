@@ -98,7 +98,7 @@ void WriteHermEnumResult(std::ostream &os, NumberField<T> const &K,
   }
   os << "], FieldConjugate:=[";
   for (int k = 0; k < K.deg; k++) {
-    os << (k > 0 ? ", " : "") << K.conj[k];
+    os << (k > 0 ? ", " : "") << K.conj.theta_image[k];
   }
   os << "], rank:=" << seed.ring.m << ",\nForm:=[";
   for (size_t k = 0; k < h.size(); k++) {
@@ -161,7 +161,7 @@ void process(FullNamelist const &eFull) {
     throw TerminalException{1};
   }
   NumberFieldOrder<T, Tint> ord = *opt_ord;
-  if (ord.conj == IdentityMat<Tint>(ord.deg)) {
+  if (EAutIsIdentity(ord.conj, ord)) {
     std::cerr << "GENUS_HermitianEnumerate: the involution is the identity; a Hermitian "
                  "lattice needs a CM field with its complex conjugation\n";
     throw TerminalException{1};

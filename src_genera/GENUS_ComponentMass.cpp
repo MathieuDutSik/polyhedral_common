@@ -252,7 +252,7 @@ void ProcessOrderComponentMass(std::string const &LatticeFile,
   MyMatrix<T> A = read_herm_lattice_basis<T, Tint>(tr, ord, ring);
   OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, A);
   int d = ord.deg;
-  bool quadratic = ord.conj == IdentityMat<Tint>(d);
+  bool quadratic = EAutIsIdentity(ord.conj, ord);
   std::optional<AbelianField> abelian;
   if (n > 0) {
     CheckAbelianFieldInput(quadratic ? SubgroupOfUnitsError(n, gens)

@@ -162,7 +162,7 @@ HermLevel<Tint> HermGetLevel(NumberFieldOrder<T, Tint> const &ord,
     int tau = VALUATION_OF_ZERO;
     for (int a = 0; a < lev.ideal.rows(); a++) {
       MyVector<Tint> b = GetMatrixRow(lev.ideal, a);
-      MyVector<Tint> tr = b + ord.conjugate(b);
+      MyVector<Tint> tr = EAdd(b, EApply(ord.conj, b, ord), ord);
       tau = std::min(tau, PrimeIdealVal<T, Tint>(ord, P,
                                                 UniversalVectorConversion<T, Tint>(tr)));
     }
@@ -535,7 +535,7 @@ bool HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
   {
     MyVector<Tint> e1 = ZeroVector<Tint>(d);
     e1(1) = 1;
-    theta0 = UniversalVectorConversion<T, Tint>(MyVector<Tint>(e1 - ord.conjugate(e1)));
+    theta0 = UniversalVectorConversion<T, Tint>(ESub(e1, EApply(ord.conj, e1, ord), ord));
   }
   for (size_t i = 0; i < n_prime; i++) {
     PrimeIdeal<Tint> const &P = lev.l_prime[i];

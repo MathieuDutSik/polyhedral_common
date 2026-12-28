@@ -230,7 +230,7 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
                                std::ostream &os) {
   int d = ord.deg;
   // the degree [E : K_0]
-  int rel = (ord.conj == IdentityMat<Tint>(d)) ? 1 : 2;
+  int rel = (EAutIsIdentity(ord.conj, ord)) ? 1 : 2;
   int n = d / rel;
   if (n == 1) {
     // K_0 = Q: zeta(1 - 2k) = -B_{2k} / (2k), the Bernoulli numbers by
@@ -326,7 +326,7 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
   }
 #endif
   // O_{K_0}: the fixed points of the conjugation on O_E
-  MyMatrix<Tint> B0 = NullspaceIntMat(MyMatrix<Tint>(ord.conj - IdentityMat<Tint>(d)));
+  MyMatrix<Tint> B0 = NullspaceIntMat(MyMatrix<Tint>(ord.conj.on_basis - IdentityMat<Tint>(d)));
   MyMatrix<Tint> Q = ord.trace_norm_form();
   // Tr_{K_0}(x y) = Tr_E(x y) / [E : K_0] on K_0
   T rel_T = UniversalScalarConversion<T, int>(rel);
@@ -651,15 +651,16 @@ CMQuadHeckeLData(NumberFieldOrder<T, Tint> const &ord,
   for (int t = 0; t < 4 && !PhiK0; t++) {
     MyVector<Tint> x;
     if (t == 0) {
-      x = theta + ord.conjugate(theta);
+      x = EAdd(theta, EApply(ord.conj, theta, ord), ord);
     } else if (t == 1) {
-      x = EMul(theta, ord.conjugate(theta), ord);
+      x = EMul(theta, EApply(ord.conj, theta, ord), ord);
     } else {
       MyVector<Tint> y = theta;
       for (int i = 1; i < t; i++) {
         y = EMul(y, theta, ord);
       }
-      x = y + ord.conjugate(y) + EMul(theta, ord.conjugate(theta), ord);
+      x = EAdd(EAdd(y, EApply(ord.conj, y, ord), ord),
+               EMul(theta, EApply(ord.conj, theta, ord), ord), ord);
     }
     PolyZ<Tint> f = HermMinimalPolynomial(ord, x);
     if (f.size() == UniversalScalarConversion<size_t, int>(n + 1)) {
@@ -705,7 +706,7 @@ CMQuadHeckeLData(NumberFieldOrder<T, Tint> const &ord,
     return HermRootCountModQ(PhiE, q) - HermRootCountModQ(PhiK0v, q);
   };
   MyMatrix<Tint> Q = ord.trace_norm_form();
-  MyMatrix<Tint> B0 = NullspaceIntMat(MyMatrix<Tint>(ord.conj - IdentityMat<Tint>(d)));
+  MyMatrix<Tint> B0 = NullspaceIntMat(MyMatrix<Tint>(ord.conj.on_basis - IdentityMat<Tint>(d)));
   T dE = T_abs(UniversalScalarConversion<T, Tint>(DeterminantMat(Q)));
   T dK = T_abs(DeterminantMat(MyMatrix<T>(
       UniversalMatrixConversion<T, Tint>(MyMatrix<Tint>(B0 * Q * B0.transpose())) / T(2))));

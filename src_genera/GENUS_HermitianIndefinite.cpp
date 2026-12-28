@@ -41,7 +41,7 @@ void process(std::string const &FileDesc, std::string const &OutFormat,
                  "fields (K_0 = Q) are treated\n";
     throw TerminalException{1};
   }
-  if (ord.conj == IdentityMat<Tint>(ord.deg)) {
+  if (EAutIsIdentity(ord.conj, ord)) {
     std::cerr << "GENUS_HermitianIndefinite: the involution is the identity; "
                  "a Hermitian lattice needs an imaginary quadratic field with "
                  "its complex conjugation\n";

@@ -390,7 +390,7 @@ inline T LocalFactorCho(FieldGram<T> const &H, PrimeIdealLocal<T> &P) {
     std::vector<std::vector<ElemE<T>>> BK(nb, std::vector<ElemE<T>>(m, EZero(K)));
     for (size_t i = 0; i < nb; i++) {
       for (int a = 0; a < m; a++) {
-        BK[i][a] = LiftResidue(FqFrobenius(Bk[i][a], F.f - 1, F), K);
+        BK[i][a] = LiftResidue(EApply(FrobeniusPower{F.f - 1}, Bk[i][a], F), K);
       }
     }
     FqMat Q(nb, std::vector<FqElt>(nb));
@@ -1678,21 +1678,10 @@ RationalQuadraticTwist(AbelianField const &FK, ElemE<T> const &d,
     is among them the one left is E.
  */
 template <typename T>
-ElemE<T> EApplyAut(ElemE<T> const &x, ElemE<T> const &g,
-                   NumberField<T> const &K) {
-  return EEvalPolynomial(x.c, g, K);
-}
-
-template <typename T>
-std::vector<ElemE<T>> AutomorphismsTotallyReal(NumberField<T> const &K,
-                                               std::ostream &os) {
+std::vector<FieldAutomorphism<T>>
+AutomorphismsTotallyReal(NumberField<T> const &K, std::ostream &os) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   int n = K.deg;
-  auto is_root = [&](ElemE<T> const &g) -> bool {
-    return EIsZero(
-        EEvalPolynomial(UniversalStdVectorScalarConversion<T, Tint>(K.Phi), g, K),
-        K);
-  };
   std::vector<T> poly = UniversalStdVectorScalarConversion<T, Tint>(K.Phi);
   for (int prec : {256, 512, 1024, 2048, 4096}) {
     T W2 = MyPow<T>(T(2), prec);
@@ -1704,7 +1693,7 @@ std::vector<ElemE<T>> AutomorphismsTotallyReal(NumberField<T> const &K,
       throw TerminalException{1};
     }
 #endif
-    std::vector<ElemE<T>> res;
+    std::vector<FieldAutomorphism<T>> res;
     for (int j = 0; j < n; j++) {
       std::vector<T> v(n + 1);
       T pw(1);
@@ -1737,11 +1726,14 @@ std::vector<ElemE<T>> AutomorphismsTotallyReal(NumberField<T> const &K,
           c /= wT;
           g[k] = -c;
         }
-        if (is_root(g)) {
-          if (std::none_of(res.begin(), res.end(), [&](ElemE<T> const &h) -> bool {
-                return EEqual(h, g, K);
-              })) {
-            res.push_back(g);
+        std::optional<FieldAutomorphism<T>> opt =
+            FieldAutomorphismOfThetaImage(g, K);
+        if (opt) {
+          if (std::none_of(res.begin(), res.end(),
+                           [&](FieldAutomorphism<T> const &h) -> bool {
+                             return EAutEqual(h, *opt, K);
+                           })) {
+            res.push_back(*opt);
           }
           break;
         }
@@ -1760,12 +1752,12 @@ std::vector<ElemE<T>> AutomorphismsTotallyReal(NumberField<T> const &K,
 
 template <typename T>
 bool IsAbelianQuadraticExtension(ElemE<T> const &d, NumberField<T> const &K,
-                                 std::vector<ElemE<T>> const &auts) {
+                                 std::vector<FieldAutomorphism<T>> const &auts) {
   ElemE<T> dinv = EInv(d, K);
   std::vector<ElemE<T>> sv;
   for (auto const &g : auts) {
     std::optional<ElemE<T>> opt =
-        SqrtInK(EMul(EApplyAut(d, g, K), dinv, K), K);
+        SqrtInK(EMul(EApply(g, d, K), dinv, K), K);
     if (!opt) {
       return false;
     }
@@ -1773,8 +1765,8 @@ bool IsAbelianQuadraticExtension(ElemE<T> const &d, NumberField<T> const &K,
   }
   for (size_t a = 0; a < auts.size(); a++) {
     for (size_t b = a + 1; b < auts.size(); b++) {
-      ElemE<T> lhs = EMul(EApplyAut(sv[b], auts[a], K), sv[a], K);
-      ElemE<T> rhs = EMul(EApplyAut(sv[a], auts[b], K), sv[b], K);
+      ElemE<T> lhs = EMul(EApply(auts[a], sv[b], K), sv[a], K);
+      ElemE<T> rhs = EMul(EApply(auts[b], sv[a], K), sv[b], K);
       if (!EEqual(lhs, rhs, K)) {
         return false;
       }
@@ -1869,7 +1861,7 @@ std::optional<AbelianField> AbelianQuadraticExtensionFieldPrimes(
     int m,
     std::set<typename underlying_z_ring<T>::ring_type> ps, std::ostream &os) {
   using Tint = typename underlying_z_ring<T>::ring_type;
-  std::vector<ElemE<T>> auts = AutomorphismsTotallyReal(K, os);
+  std::vector<FieldAutomorphism<T>> auts = AutomorphismsTotallyReal(K, os);
   if (!IsAbelianQuadraticExtension(d, K, auts)) {
     return {};
   }

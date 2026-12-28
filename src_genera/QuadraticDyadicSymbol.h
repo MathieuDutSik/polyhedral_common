@@ -93,7 +93,7 @@ inline ElemE<T> PiPower(int k, PrimeIdealLocal<T> const &P) {
 template <typename T>
 inline ElemE<T> ResidueSqrtLift(ElemE<T> const &x, PrimeIdealLocal<T> &P,
                                 FiniteField const &F) {
-  return LiftResidue(FqFrobenius(LocalResidue(x, P), F.f - 1, F), P.K);
+  return LiftResidue(EApply(FrobeniusPower{F.f - 1}, LocalResidue(x, P), F), P.K);
 }
 
 // The quadratic defect of a unit at a dyadic prime.

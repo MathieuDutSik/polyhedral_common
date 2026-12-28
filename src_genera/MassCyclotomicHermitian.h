@@ -421,7 +421,7 @@ ComputeHermitianLocalGram(MyMatrix<T> const &B,
                           MyMatrix<T> const &S, int64_t d,
                           typename underlying_z_ring<T>::ring_type const &q) {
   NumberField<T> K = NumberFieldCyclotomic<T>(d);
-  LocalGenerator<T> lg{S, K.Phi, K.conj};
+  LocalGenerator<T> lg{S, K.Phi, K.conj.theta_image};
   return {K, LocalOKGram(B, lg, q)};
 }
 
@@ -561,7 +561,7 @@ inline bool GDIsLocalNorm(ElemE<T> x, GenericDyadic<T> const &C) {
       }
       y = EAdd(y, EMul(C.reps[i_rep], pipow[i], K), K);
     }
-    if (GDVal(ESub(x, EMul(y, EConj(y, K), K), K), C) >= 2 * C.d) {
+    if (GDVal(ESub(x, EMul(y, EApply(K.conj, y, K), K), K), C) >= 2 * C.d) {
       return true;
     }
   }
@@ -810,7 +810,7 @@ HermitianLocalFactorDyadic(MyMatrix<T> const &B,
   C.one = EZetaPower(0, C.K);
   C.pi = ESub(C.one, EZetaPower(1, C.K), C.K);
   C.pi_inv = EInv(C.pi, C.K);
-  C.pipibar = EMul(C.pi, EConj(C.pi, C.K), C.K);
+  C.pipibar = EMul(C.pi, EApply(C.K.conj, C.pi, C.K), C.K);
   C.pipibar_inv = EInv(C.pipibar, C.K);
   C.d = 2;
   C.f = 1;

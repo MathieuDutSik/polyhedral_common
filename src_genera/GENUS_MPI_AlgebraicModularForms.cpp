@@ -469,7 +469,7 @@ void RunAmfOrder(boost::mpi::communicator &comm, FullNamelist const &eFull,
     throw TerminalException{1};
   }
   NumberFieldOrder<T, Tint> ord = *opt_ord;
-  bool identity = ord.conj == IdentityMat<Tint>(ord.deg);
+  bool identity = EAutIsIdentity(ord.conj, ord);
   if (identity && !quadratic) {
     std::cerr << "AMFH: the involution is the identity; a Hermitian "
                  "lattice needs a CM field with its complex conjugation "

@@ -166,7 +166,7 @@ int HermDifferentVal(NumberFieldOrder<T, Tint> const &ord,
                      size_t i_P) {
   PrimeIdeal<Tint> const &P = l_prime[i_P];
   MyVector<Tint> Pi = PrimeIdealUniformizer<T, Tint>(l_prime, i_P);
-  MyVector<Tint> diff = Pi - ord.conjugate(Pi);
+  MyVector<Tint> diff = ESub(Pi, EApply(ord.conj, Pi, ord), ord);
   return PrimeIdealVal(ord, P, UniversalVectorConversion<T, Tint>(diff));
 }
 
@@ -230,7 +230,7 @@ int HermDyadicNormClass(NumberFieldOrder<T, Tint> const &ord,
       continue;
     }
     MyVector<Tint> y = EMul(Pv, w, ord);
-    MyVector<Tint> Ny = EMul(y, ord.conjugate(y), ord);
+    MyVector<Tint> Ny = EMul(y, EApply(ord.conj, y, ord), ord);
     if (InRowHermiteLattice(H_test, MyVector<Tint>(Ny - ai))) {
       return 1;
     }
@@ -345,7 +345,7 @@ int HermLocalNormClass(NumberFieldOrder<T, Tint> const &ord,
   }
 #endif
   return HermUnitPartCharacter(ord, l_prime, i_P, a,
-                               EMul(Pi, ord.conjugate(Pi), ord), v / 2);
+                               EMul(Pi, EApply(ord.conj, Pi, ord), ord), v / 2);
 }
 
 /*
@@ -605,7 +605,7 @@ LocalSymbol LocalSymbolOfOrderLattice(
       H, K, val, P.ell == 2,
       trivial ? JordanForm::Quadratic : JordanForm::Hermitian, std::nullopt);
   // the conjugation, on the coordinates on e
-  MyMatrix<T> Cj = UniversalMatrixConversion<T, Tint>(ord.conj).transpose();
+  MyMatrix<T> Cj = UniversalMatrixConversion<T, Tint>(ord.conj.on_basis).transpose();
   // at a dyadic ramified prime, x -> e_a x on the coordinates on e
   std::vector<MyMatrix<T>> l_mult_e;
   if (dyadic_ram) {

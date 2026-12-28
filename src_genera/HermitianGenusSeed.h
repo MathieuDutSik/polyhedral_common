@@ -289,7 +289,7 @@ inline int HermLocalSymbolVolume(LocalSymbol const &a) {
 template <typename T, typename Tint>
 bool HermIsNormIntegral(OrderLattice<T, Tint> const &L) {
   int n = L.n();
-  MyMatrix<T> C = UniversalMatrixConversion<T, Tint>(L.ord.get().conj).transpose();
+  MyMatrix<T> C = UniversalMatrixConversion<T, Tint>(L.ord.get().conj.on_basis).transpose();
   for (int k = 0; k < n; k++) {
     MyVector<Tint> ek = ZeroVector<Tint>(n);
     ek(k) = 1;
@@ -318,7 +318,7 @@ bool HermIsNormIntegral(OrderLattice<T, Tint> const &L) {
  */
 template <typename T, typename Tint>
 bool OrderSeedIsIntegral(OrderLattice<T, Tint> const &L) {
-  if (L.ord.get().conj != IdentityMat<Tint>(L.ord.get().deg)) {
+  if (!EAutIsIdentity(L.ord.get().conj, L.ord.get())) {
     return HermIsNormIntegral(L);
   }
   int n = L.n();
@@ -1370,7 +1370,7 @@ HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
   std::map<HermK0Ref<Tint>, LocalSymbol> const &target = opt_sym->target;
   std::set<HermK0Ref<Tint>> const &non_norm = opt_sym->non_norm;
   // 1. the space diag(1, ..., 1, a)
-  MyMatrix<Tint> Cm = ord.conj - IdentityMat<Tint>(d);
+  MyMatrix<Tint> Cm = ord.conj.on_basis - IdentityMat<Tint>(d);
   MyMatrix<Tint> B0 = NullspaceIntMat(Cm);
   MyMatrix<Tint> Q = ord.trace_norm_form();
   MyMatrix<T> Q0 = UniversalMatrixConversion<T, Tint>(MyMatrix<Tint>(B0 * Q * B0.transpose()));

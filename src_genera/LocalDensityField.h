@@ -70,7 +70,7 @@ FieldPrime(NumberField<T> const &K,
   }
   LocalGenerator<T> lg;
   lg.f = K.Phi;
-  lg.conj = K.conj;
+  lg.conj = K.conj.theta_image;
   return MakePrimeIdealLocal(lg, g, e, p);
 }
 

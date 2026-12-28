@@ -255,7 +255,7 @@ OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
       FqElt s = FqDecode(code, P.F);
       if (target) {
         FqElt sl = EMul(s, lambda, P.F);
-        FqElt tr = EAdd(sl, trivial ? sl : FqFrobenius(sl, half, P.F), P.F);
+        FqElt tr = EAdd(sl, trivial ? sl : EApply(FrobeniusPower{half}, sl, P.F), P.F);
         if (!(tr == *target)) {
           continue;
         }
@@ -279,7 +279,7 @@ OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
     }
   }
   // the conjugation and the multiplications by the e_a, in T
-  MyMatrix<T> Conj_T = UniversalMatrixConversion<T, Tint>(ord.conj).transpose();
+  MyMatrix<T> Conj_T = UniversalMatrixConversion<T, Tint>(ord.conj.on_basis).transpose();
   std::vector<MyMatrix<T>> l_Omega_T;
   for (auto const &O : L.Omega) {
     l_Omega_T.push_back(UniversalMatrixConversion<T, Tint>(O));

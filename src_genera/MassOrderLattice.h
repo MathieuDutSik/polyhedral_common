@@ -62,7 +62,7 @@ MassOfOrderLattice(OrderLattice<T, Tint> const &L,
   for (auto const &O : L.Omega) {
     Omega.push_back(UniversalMatrixConversion<T, Tint>(O));
   }
-  bool quadratic = ord.conj == IdentityMat<Tint>(d);
+  bool quadratic = EAutIsIdentity(ord.conj, ord);
   // the formulas that apply, in the order of use
   struct MassFormula {
     std::string origin;

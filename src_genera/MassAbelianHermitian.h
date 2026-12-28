@@ -143,7 +143,7 @@ inline T AbelianLocalFactorRamified(MyMatrix<T> const &B,
   T qK = MyPow<T>(UniversalScalarConversion<T, Tint>(ap.ell), ap.f_K);
   // pi = g(theta), and pi pi-bar
   ElemE<T> pi = EPolyOfTheta(ap.g, K);
-  ElemE<T> pipibar = EMul(pi, EConj(pi, K), K);
+  ElemE<T> pipibar = EMul(pi, EApply(K.conj, pi, K), K);
   // the square class of a P-unit in the residue field F_q[x] / g
   auto unit_class = [&](ElemE<T> const &u) -> int {
     FqElt ur = LocalResidue(u, ap);
@@ -174,7 +174,7 @@ inline T AbelianLocalFactorDyadic(MyMatrix<T> const &B,
   C.one = EZetaPower(0, K);
   C.pi = EPolyOfTheta(ap.g, K);
   C.pi_inv = EInv(C.pi, K);
-  C.pipibar = EMul(C.pi, EConj(C.pi, K), K);
+  C.pipibar = EMul(C.pi, EApply(K.conj, C.pi, K), K);
   C.pipibar_inv = EInv(C.pipibar, K);
   C.d = d;
   C.f = UniversalScalarConversion<int, size_t>(ap.g.size()) - 1;
