@@ -563,6 +563,9 @@ QuadGeneraPrimeKey<Tint> QuadGeneraNextPrime(QuadGeneraGlobalData<T, Tint> &gd,
   when its characters at the chi_primes are independent of those of the
   kernel elements already kept, which proves that z times any product of
   them is not a square; otherwise chi primes are added, up to max_chi_try.
+  Once the kernel found reaches the bound below, it is complete and the
+  products z are not tried any more (each try may add chi primes, whose
+  characters are computed on all the elements met).
   The kernel is the dual of Cl / <S> modulo 2 (Kummer theory: the K(sqrt
   z) are the quadratic extensions unramified everywhere and split at S and
   at the real places), so its dimension is at most the number of the
@@ -632,6 +635,11 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd, std::ostream &os) {
       }
     }
   };
+  // the bound on the dimension of the kernel
+  auto upper = [&]() -> size_t {
+    size_t n_par = gd.W.rows.size() - gd.W.dim_below(gd.dim_V);
+    return col_of.size() - n_par;
+  };
 #ifdef DEBUG_QUADRATIC_GENERA
   size_t n_elt = 0;
 #endif
@@ -672,14 +680,12 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd, std::ostream &os) {
     gd.chi_y.push_back(cy);
     F2Vector c;
     c.flip(i);
-    if (!gd.W.insert(std::move(x), c)) {
+    // a product of image zero is certified only while the kernel found is
+    // below its bound: at the bound the kernel is complete, and the
+    // product is a square times kernel elements
+    if (!gd.W.insert(std::move(x), c) && gd.ker.size() < upper()) {
       try_kernel(c);
     }
-  };
-  // the bound on the dimension of the kernel
-  auto upper = [&]() -> size_t {
-    size_t n_par = gd.W.rows.size() - gd.W.dim_below(gd.dim_V);
-    return col_of.size() - n_par;
   };
   auto done = [&]() -> bool {
 #ifdef SANITY_CHECK_QUADRATIC_GENERA
@@ -990,16 +996,26 @@ QuadraticGenera(QuadGeneraGlobalData<T, Tint> &gd, int m,
   S). Over Z too the dyadic symbol is that of the general code (not the
   Conway-Sloane one), the kernel being zero.
  */
+/*
+  The primes of S of the quadratic lattice L, those over 2 and those of its
+  determinant: the entries of the symbol of L there, and the key of S in
+  gd_cache, whose global data are built when missing.
+ */
+template <typename Tint> struct QuadLatticePrimesS {
+  std::map<QuadGeneraPrimeKey<Tint>, GenusSymbolEntry<Tint>> entries;
+  std::vector<QuadGeneraPrimeKey<Tint>> key_S;
+  int m;
+};
+
 template <typename T, typename Tint>
-OrderGenusSymbol<Tint> QuadGenusSymbolOfOrderLattice(
+QuadLatticePrimesS<Tint> QuadLatticePrimesSOf(
     OrderLattice<T, Tint> const &L,
     std::map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> &gd_cache,
     std::ostream &os) {
   NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   OrderGenusSymbol<Tint> base = GenusSymbolOfOrderLattice(L, false);
-  std::map<QuadGeneraPrimeKey<Tint>, GenusSymbolEntry<Tint>> entries;
+  QuadLatticePrimesS<Tint> res{{}, {}, base.m};
   std::map<QuadGeneraPrimeKey<Tint>, int> dv_of;
-  std::vector<QuadGeneraPrimeKey<Tint>> key_S;
   for (auto const &e : base.entries) {
     std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, e.ell);
     std::vector<HermK0Prime<Tint>> l_k0 = HermK0PrimesAbove(ord, l_prime);
@@ -1016,18 +1032,28 @@ OrderGenusSymbol<Tint> QuadGenusSymbolOfOrderLattice(
 #endif
     int dv = e.sym.det_valuation();
     if (e.ell == 2 || dv > 0) {
-      entries.emplace(QuadGeneraPrimeKey<Tint>{e.ell, k}, e);
+      res.entries.emplace(QuadGeneraPrimeKey<Tint>{e.ell, k}, e);
       dv_of[{e.ell, k}] = dv;
       if (dv > 0) {
-        key_S.push_back({e.ell, k});
+        res.key_S.push_back({e.ell, k});
       }
     }
   }
-  auto iter = gd_cache.find(key_S);
-  if (iter == gd_cache.end()) {
-    iter = gd_cache.emplace(key_S, QuadGeneraSetup<T, Tint>(ord, dv_of, os)).first;
+  if (gd_cache.find(res.key_S) == gd_cache.end()) {
+    gd_cache.emplace(res.key_S, QuadGeneraSetup<T, Tint>(ord, dv_of, os));
   }
-  QuadGeneraGlobalData<T, Tint> &gd = iter->second;
+  return res;
+}
+
+template <typename T, typename Tint>
+OrderGenusSymbol<Tint> QuadGenusSymbolOfOrderLattice(
+    OrderLattice<T, Tint> const &L,
+    std::map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> &gd_cache,
+    std::ostream &os) {
+  NumberFieldOrder<T, Tint> const &ord = L.ord.get();
+  QuadLatticePrimesS<Tint> ps = QuadLatticePrimesSOf(L, gd_cache, os);
+  std::map<QuadGeneraPrimeKey<Tint>, GenusSymbolEntry<Tint>> entries = ps.entries;
+  QuadGeneraGlobalData<T, Tint> &gd = gd_cache.find(ps.key_S)->second;
   for (auto const &[ell, k] : gd.test_primes) {
     std::vector<PrimeIdeal<Tint>> const &l_prime = gd.above(ell);
     std::string name = HermK0PrimesAbove(ord, l_prime)[k].name;
@@ -1035,7 +1061,7 @@ OrderGenusSymbol<Tint> QuadGenusSymbolOfOrderLattice(
                     GenusSymbolEntry<Tint>{ell, name, LocalSymbolOfOrderLattice(L, l_prime, k)});
   }
   OrderGenusSymbol<Tint> res;
-  res.m = base.m;
+  res.m = ps.m;
   for (auto const &kv : entries) {
     res.entries.push_back(kv.second);
   }

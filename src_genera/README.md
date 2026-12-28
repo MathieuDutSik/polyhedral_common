@@ -138,6 +138,20 @@ matrix (`gram`) or a list of lattices (`list`); on the 4768 even DefLatDB
 genera of rank >= 3 and 2 <= h <= 300 its proper and improper counts are
 those of SageMath.
 
+Over a totally real field K the spinor genera of a genus of rank >= 3 come
+from `QuadraticSpinor.h` (`GENUS_GenusSymbols spinor` on description
+files): the local spinor norms (Kneser at the odd primes, Beli at the
+dyadic ones, from a good BONG of a maximal norm splitting, as
+`spinor_norm` of Hecke.jl), and the global group by its dual, the y of
+K^* / K^*2 of even valuation outside S that pair trivially with the local
+spinor norms. That dual is a subspace of the group G_S of
+`QuadraticGenera.h`, so neither the ray class group nor the units are
+needed. A P-neighbour moves the spinor genus by the quadratic character
+at P, which gives the components of each P-neighbour graph. The CI
+(`spinor_cases.txt`) compares it over Z with `GENUS_SpinorGenera`. Over K
+it checks the components at one prime against the enumeration restricted
+to that prime: its classes carry 1 / c of the mass of the genus.
+
 ## Getting the input
 
 The genus is given by its symbol, for instance

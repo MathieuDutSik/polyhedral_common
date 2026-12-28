@@ -10,6 +10,7 @@
 #include "QuadraticLocalGenera.h"
 #include "QuadraticGenera.h"
 #include "QuadraticGenusSeed.h"
+#include "QuadraticSpinor.h"
 #include "OrderLatticeNeighbor.h"
 #include "parsing.h"
 #include <algorithm>
@@ -71,6 +72,15 @@
         1) the symbols are those of the general code, and a second line
         "genus_conway_sloane ..." gives the genera by the Conway-Sloane
         symbols, which must be the same.
+    GENUS_GenusSymbols spinor D_1 ... D_k
+        the spinor genera of the genus of each quadratic lattice of rank
+        >= 3 of the description files (as same_genus), over a totally
+        real field or Z (QuadraticSpinor.h): a line "spinor D_i proper N
+        improper M" (the numbers of proper and improper spinor genera),
+        and a line "neighbours D_i NAME:c ..." with, for the first 12
+        primes P outside S (those over 2 and those of the determinant),
+        the number c of connected components of the P-neighbour graph of
+        the isometry classes of the genus.
     GENUS_GenusSymbols local_genera c_0,...,c_d p m dv max_scale [D_1 ... D_k]
         the local genera of the quadratic lattices of rank m over the
         totally real field K = Q(theta), theta a root of c_0 + ... + c_d
@@ -115,6 +125,7 @@ void PrintUsage() {
                "[n_1,...,n_d] [build]\n";
   std::cerr << "GENUS_GenusSymbols labels File\n";
   std::cerr << "GENUS_GenusSymbols same_genus D_1 ... D_k\n";
+  std::cerr << "GENUS_GenusSymbols spinor D_1 ... D_k\n";
   std::cerr << "GENUS_GenusSymbols local_genera c_0,...,c_d p m dv max_scale "
                "[D_1 ... D_k]\n";
   std::cerr << "GENUS_GenusSymbols genera|genera_reps c_0,...,c_d m det "
@@ -215,8 +226,10 @@ template <typename Tint> struct QuadFileSymbol {
   std::optional<OrderGenusSymbol<Tint>> sym_cs;
 };
 
-template <typename T, typename Tint>
-QuadFileSymbol<Tint> QuadSymbolOfFile(std::string const &file) {
+// The quadratic lattice of a description file, given to f (it refers to
+// the order read with it).
+template <typename T, typename Tint, typename F>
+void WithQuadLatticeOfFile(std::string const &file, F f) {
   DescriptionTokenReader<Tint> tr{read_description_tokens(file)};
   auto [ring, opt_ord] = read_number_field_realified_ring<T, Tint>(tr, std::cerr);
   if (!opt_ord) {
@@ -231,21 +244,74 @@ QuadFileSymbol<Tint> QuadSymbolOfFile(std::string const &file) {
     throw TerminalException{1};
   }
   MyMatrix<T> A = read_herm_lattice_basis<T, Tint>(tr, ord, ring);
-  OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, A);
-  // over Z the symbol of the general code, to compare it with the
-  // Conway-Sloane one; over K the complete one (with the test primes)
-  OrderGenusSymbol<Tint> sym;
-  if (ord.deg == 1) {
-    sym = GenusSymbolOfOrderLattice(L, false);
-  } else {
-    std::map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> gd_cache;
-    sym = QuadGenusSymbolOfOrderLattice(L, gd_cache, std::cerr);
-  }
-  QuadFileSymbol<Tint> res{ord.field.Phi, sym, {}};
-  if (ord.deg == 1) {
-    res.sym_cs = GenusSymbolOfOrderLattice(L, true);
-  }
+  f(OrderLatticeOfBasis(ord, ring, A));
+}
+
+template <typename T, typename Tint>
+QuadFileSymbol<Tint> QuadSymbolOfFile(std::string const &file) {
+  QuadFileSymbol<Tint> res;
+  WithQuadLatticeOfFile<T, Tint>(file, [&](OrderLattice<T, Tint> const &L) -> void {
+    NumberFieldOrder<T, Tint> const &ord = L.ord.get();
+    // over Z the symbol of the general code, to compare it with the
+    // Conway-Sloane one; over K the complete one (with the test primes)
+    OrderGenusSymbol<Tint> sym;
+    if (ord.deg == 1) {
+      sym = GenusSymbolOfOrderLattice(L, false);
+    } else {
+      std::map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> gd_cache;
+      sym = QuadGenusSymbolOfOrderLattice(L, gd_cache, std::cerr);
+    }
+    res = QuadFileSymbol<Tint>{ord.field.Phi, sym, {}};
+    if (ord.deg == 1) {
+      res.sym_cs = GenusSymbolOfOrderLattice(L, true);
+    }
+  });
   return res;
+}
+
+/*
+  The spinor genera of the genus of the quadratic lattice of each file
+  (QuadraticSpinor.h): a line "spinor FILE proper N improper M", then
+  "neighbours FILE" and, for the first 12 primes P outside S (over the odd
+  primes by increasing ell), "NAME:c" with c the number of components of
+  the P-neighbour graph of the isometry classes.
+ */
+template <typename T, typename Tint>
+void ProcessSpinor(std::vector<std::string> const &files) {
+  for (auto const &file : files) {
+    WithQuadLatticeOfFile<T, Tint>(file, [&](OrderLattice<T, Tint> const &L) -> void {
+      NumberFieldOrder<T, Tint> const &ord = L.ord.get();
+      if (L.n() / ord.deg < 3) {
+        std::cerr << "GENUS_GenusSymbols spinor: the lattice of " << file
+                  << " has rank " << L.n() / ord.deg
+                  << ", the spinor genera are done for rank >= 3\n";
+        throw TerminalException{1};
+      }
+      std::map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> gd_cache;
+      QuadSpinorGenera<Tint> sg = QuadSpinorGeneraOfOrderLattice(L, gd_cache, std::cerr);
+      QuadGeneraGlobalData<T, Tint> &gd = gd_cache.find(sg.key_S)->second;
+      auto pow2 = [](size_t k) -> Tint {
+        return MyPow<Tint>(Tint(2), UniversalScalarConversion<int, size_t>(k));
+      };
+      std::cout << "spinor " << file << " proper " << pow2(sg.dim_proper())
+                << " improper " << pow2(sg.dim_improper()) << "\n";
+      std::cout << "neighbours " << file;
+      int n_shown = 0;
+      for (Tint ell(3); n_shown < 12; ell = NextPrimeAfter(ell)) {
+        std::vector<PrimeIdeal<Tint>> const &l_prime = gd.above(ell);
+        std::vector<HermK0Prime<Tint>> l_k0 = HermK0PrimesAbove(ord, l_prime);
+        for (size_t k = 0; k < l_prime.size() && n_shown < 12; k++) {
+          if (gd.in_S(ell, k)) {
+            continue;
+          }
+          std::cout << " " << l_k0[k].name << ":"
+                    << pow2(QuadSpinorNeighborComponentsDim(sg, gd, ell, k));
+          n_shown++;
+        }
+      }
+      std::cout << "\n";
+    });
+  }
 }
 
 template <typename T, typename Tint>
@@ -606,6 +672,11 @@ bool process(int argc, char *argv[], int &exit_status) {
                                 mode == "genera_reps", QuadParity::All)) {
       exit_status = 2;
     }
+    return true;
+  }
+  if (mode == "spinor") {
+    std::vector<std::string> files(argv + 2, argv + argc);
+    ProcessSpinor<T, Tint>(files);
     return true;
   }
   if (mode == "same_genus") {

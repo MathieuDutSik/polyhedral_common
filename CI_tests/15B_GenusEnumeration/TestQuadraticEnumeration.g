@@ -34,7 +34,11 @@ Print("Beginning of TestQuadraticEnumeration\n");
 #   determinant d <= 16 are the even and the odd ones of the Conway-Sloane
 #   symbols (GENUS_GenusSymbols count and countodd over Z), and those of the
 #   general code over K = Q (genera, and count and countodd over the field
-#   0,1): two independent codes.
+#   0,1): two independent codes;
+# - spinor: the spinor genera (GENUS_GenusSymbols spinor), the lines of
+#   spinor_cases.txt: over Z against GENUS_SpinorGenera (two independent
+#   codes), over K the components of the neighbour graph at one prime
+#   against the mass reached by the enumeration at that prime (see there).
 # The name of a case of a data file is its kind and the words of its line.
 
 QuadTmpDir:=DirectoryTemporary();
@@ -298,6 +302,132 @@ GeneraQTest:=function(eCase)
     return got = [String(Int(even[1]) + Int(odd[1]))] and even_k = even and odd_k = odd;
 end;
 
+# The spinor genera of the lattice of the description file desc: the
+# numbers of proper and improper spinor genera, and the words "NAME:c" of
+# the neighbour graphs; fail for a failure.
+SpinorOfDescription:=function(desc)
+    local R, lp, ln;
+    R:=GenusSymbolsLines(["spinor", desc]);
+    if R = fail then
+        return fail;
+    fi;
+    lp:=First(R, x -> StartsWith(x, "spinor "));
+    ln:=First(R, x -> StartsWith(x, "neighbours "));
+    if lp = fail or ln = fail then
+        return fail;
+    fi;
+    return rec(proper:=QuadWords(lp)[4], improper:=QuadWords(lp)[6],
+               nb:=QuadWords(ln){[3..Length(QuadWords(ln))]});
+end;
+
+SpinorZTest:=function(eCase)
+    local w, m, entries, FileG, FileD, str, i, R, lines, pr, im, co;
+    w:=eCase.words;
+    m:=Int(w[3]);
+    entries:=w{[4..3 + m * m]};
+    FileG:=QuadTmpFile("spinz.gram");
+    FileD:=QuadTmpFile("spinz.desc");
+    str:=Concatenation(String(m), " ", String(m), "\n");
+    for i in [1..m] do
+        Append(str, Concatenation(JoinStringsWithSeparator(entries{[(i - 1) * m + 1..i * m]}, " "), "\n"));
+    od;
+    QuadWriteFile(FileG, str);
+    QuadWriteFile(FileD, Concatenation("ring NumberField 1 0 1 conj 0\ndimension ", String(m),
+                                       "\nform ", String(m), " ", String(m), " ",
+                                       JoinStringsWithSeparator(entries, " "), "\n"));
+    R:=SpinorOfDescription(FileD);
+    lines:=get_program_output_lines("GENUS_SpinorGenera", ["gram", FileG]);
+    if R = fail or is_error(lines) then
+        return false;
+    fi;
+    pr:=First(lines, x -> StartsWith(x, "proper spinor genera "));
+    im:=First(lines, x -> StartsWith(x, "improper spinor genera "));
+    co:=First(lines, x -> StartsWith(x, "components of the l-neighbour graph"));
+    if pr = fail or im = fail or co = fail then
+        return false;
+    fi;
+    co:=SplitString(co, ":", ":");
+    co:=QuadWords(JoinStringsWithSeparator(co{[2..Length(co)]}, ":"));
+    Print("  ", w[2], ": proper ", R.proper, ", improper ", R.improper, ", neighbours ",
+          JoinStringsWithSeparator(R.nb, " "), "\n");
+    return R.proper = QuadWords(pr)[4] and R.improper = QuadWords(im)[4] and R.nb = co;
+end;
+
+# The rational prime under the label of a prime in the neighbours line:
+# "ell" or "(ell,[...])".
+SpinorLabelPrime:=function(lab)
+    if lab[1] = '(' then
+        return SplitString(lab{[2..Length(lab)]}, ",")[1];
+    fi;
+    return lab;
+end;
+
+SpinorKTest:=function(eCase)
+    local w, c, d, m, ell, conj, str, str_f, k, i, p, FileD, FileF, FileN, R, counts, x, RE, txt, line, found, total;
+    w:=eCase.words;
+    c:=SplitString(w[3], ",");
+    d:=Length(c) - 1;
+    m:=Int(w[4]);
+    ell:=w[5];
+    conj:="0";
+    if d > 1 then
+        conj:=JoinStringsWithSeparator(Concatenation(["0", "1"], ListWithIdenticalEntries(d - 2, "0")), " ");
+    fi;
+    str:=Concatenation("ring NumberField ", String(d), " ", JoinStringsWithSeparator(c, " "),
+                       " conj ", conj, "\ndimension ", String(m), "\nform");
+    str_f:="";
+    p:=6;
+    for k in [1..d] do
+        Append(str, Concatenation(" ", String(m), " ", String(m)));
+        Append(str_f, Concatenation(String(m), " ", String(m), "\n"));
+        for i in [1..m * m] do
+            Append(str, Concatenation(" ", w[p]));
+            Append(str_f, w[p]);
+            if i mod m = 0 then
+                Append(str_f, "\n");
+            else
+                Append(str_f, " ");
+            fi;
+            p:=p + 1;
+        od;
+    od;
+    FileD:=QuadTmpFile("spink.desc");
+    FileF:=QuadTmpFile("spink.form");
+    FileN:=QuadTmpFile("spink.nml");
+    QuadWriteFile(FileD, Concatenation(str, "\n"));
+    QuadWriteFile(FileF, str_f);
+    R:=SpinorOfDescription(FileD);
+    if R = fail then
+        return false;
+    fi;
+    if SpinorLabelPrime(SplitString(R.nb[1], ":")[1]) <> ell then
+        Print("  ", w[2], ": the first prime outside S is not over ", ell, "\n");
+        return false;
+    fi;
+    counts:=Set(List(Filtered(R.nb, x -> SpinorLabelPrime(SplitString(x, ":")[1]) = ell),
+                     x -> Int(SplitString(x, ":")[2])));
+    if Length(counts) <> 1 then
+        Print("  ", w[2], ": the primes over ", ell, " give different components ", counts, "\n");
+        return false;
+    fi;
+    QuadWriteFile(FileN, Concatenation(
+        "&DATA\n FieldPolynomial = ", JoinStringsWithSeparator(c, ", "), "\n FormFile = \"", FileF,
+        "\"\n AbelianConductor = 0\n/\n\n&METHOD\n max_prime = ", ell,
+        "\n strategy = \"out_prime\"\n/\n\n&SYSTEM\n OutFile = \"/dev/null\"\n/\n"));
+    RE:=run_program_output(GetBinaryFilename("GENUS_QuadraticEnumerate"), [FileN]);
+    txt:=Concatenation(RE.lines, SplitString(RE.err, "\n"));
+    line:=First(txt, x -> StartsWith(x, "GENUS_QuadraticEnumerate: ")
+                          and Length(QuadWords(x)) >= 7 and QuadWords(x)[3] = "classes,");
+    if RE.status <> 0 or line = fail then
+        Print("  ", w[2], ": the enumeration failed, status ", RE.status, "\n");
+        return false;
+    fi;
+    found:=EvalString(QuadWords(line)[5]);
+    total:=EvalString(ReplacedString(QuadWords(line)[7], ",", ""));
+    Print("  ", w[2], ": ", counts[1], " components at the primes over ", ell, ", ", line, "\n");
+    return total / found = counts[1];
+end;
+
 QuadraticCases:=function()
     local ListCase, eCase, test, line, w, name, n, d;
     ListCase:=[];
@@ -328,6 +458,14 @@ QuadraticCases:=function()
             Add(ListCase, rec(name:=Concatenation(test[1], " ", JoinStringsWithSeparator(w, " ")),
                               words:=w, test:=test[3]));
         od;
+    od;
+    for line in CI_DataLines("spinor_cases.txt") do
+        w:=QuadWords(line);
+        if w[1] = "z" then
+            Add(ListCase, rec(name:=Concatenation("spinor_z_case ", w[2]), words:=w, test:=SpinorZTest));
+        else
+            Add(ListCase, rec(name:=Concatenation("spinor_k_case ", w[2]), words:=w, test:=SpinorKTest));
+        fi;
     od;
     for n in [1..5] do
         for d in [1..16] do
