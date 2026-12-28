@@ -1392,6 +1392,274 @@ CopositiveShortestVector_Kernel(MyMatrix<T> const &eSymmMat,
   return {MinNorm, std::move(SHV)};
 }
 
+/*
+  The reductions of the copositive minimum.
+
+  For a strictly copositive G, mu(G) = min { G[v] : v in N^n - {0} } and its
+  minimal vectors. Only the reductions of CopositivityReduction that keep the
+  lattice carry over (the Schur complement of the pendant vertices does not:
+  the minimizing x_i is not an integer, and no diagonal scaling is allowed).
+
+  (b) A non-negative row i: G[v] >= G[v'] with v' the vector v with v_i set
+      to zero, and the inequality is strict when v_i > 0 and v' != 0. So
+      mu(G) = min(G(i,i), mu(G[-i])), the minimal vectors being those of
+      G[-i] and e_i if G(i,i) = mu(G).
+  (d) The components of the graph of the negative entries: a vector using
+      several components has a value at least the sum of their positive
+      minima. So mu(G) is the minimum over the components, with their
+      minimal vectors.
+  (e) The integral flat pairs, G(i,i) + G(j,j) <= 2 G(i,j). The function
+      G[v + s (e_i - e_j)] is concave in s, so on the integer points of the
+      segment where v + s (e_i - e_j) >= 0 its minimum is at an end point,
+      where v_i = 0 or v_j = 0. With H the graph of those pairs, mu(G) is the
+      minimum of mu(G[S]) over the maximal stable sets S of H. If the
+      inequality is strict, the function is strictly concave and no minimal
+      vector uses both i and j. If it is an equality, the function is affine,
+      and a minimal vector v using i and j lies on a segment of minimal
+      vectors whose end point has a smaller support. So the minimal vectors
+      are obtained from those of the G[S] by the closure: for a minimal
+      vector w, an equality pair {i, j} with w_j > 0 and
+      G[w + e_i - e_j] = mu(G), all the w + s (e_i - e_j), 1 <= s <= w_j,
+      are minimal.
+
+  The matrices t (I + A_Gamma) - J of a graph Gamma with alpha(Gamma) < t
+  are the equality case of (e) on the edges of Gamma. On a stable set S of
+  size k, Cauchy-Schwarz gives G[v] >= (t - k) ||v||^2 >= k (t - k), with
+  equality only for v = 1_S, so mu = min(t - 1, alpha (t - alpha)): for
+  alpha < t < alpha + 1 and alpha >= 2, the minimal vectors are the
+  indicators of the maximum stable sets of Gamma.
+
+  The reductions work in the coordinates lambda of v = lambda B, so B has to
+  be unimodular for the integral points to correspond. f_leaf computes the
+  minimum of a matrix with the identity as basis.
+ */
+template <typename T, typename Tint> struct CopositiveMinimumOutcome {
+  T min;
+  // The minimal vectors, in the coordinates of the current matrix.
+  std::vector<MyVector<Tint>> vectors;
+};
+
+template <typename T, typename Tint, typename Fleaf>
+CopositiveMinimumOutcome<T, Tint>
+CopositiveMinimumReduction(MyMatrix<T> const &G, Fleaf f_leaf) {
+  using Toutcome = CopositiveMinimumOutcome<T, Tint>;
+  auto principal = [](MyMatrix<T> const &M,
+                      std::vector<int> const &S) -> MyMatrix<T> {
+    return SelectColumn(SelectRow(M, S), S);
+  };
+  auto lift_zero = [](MyVector<Tint> const &y, std::vector<int> const &S,
+                      int n) -> MyVector<Tint> {
+    MyVector<Tint> x = ZeroVector<Tint>(n);
+    for (size_t a = 0; a < S.size(); a++)
+      x(S[a]) = y(a);
+    return x;
+  };
+  // Merges the outcome of the principal submatrix on S into the current one.
+  auto merge = [&](std::optional<Toutcome> &cur, Toutcome const &part,
+                   std::vector<int> const &S, int n) -> void {
+    if (!cur || part.min < cur->min) {
+      Toutcome res{part.min, {}};
+      for (auto &y : part.vectors)
+        res.vectors.push_back(lift_zero(y, S, n));
+      cur = std::move(res);
+      return;
+    }
+    if (part.min == cur->min) {
+      for (auto &y : part.vectors)
+        cur->vectors.push_back(lift_zero(y, S, n));
+    }
+  };
+  auto unit = [](int n, int i) -> MyVector<Tint> {
+    MyVector<Tint> x = ZeroVector<Tint>(n);
+    x(i) = 1;
+    return x;
+  };
+  auto solve = [&](auto &self, MyMatrix<T> const &M) -> Toutcome {
+    int n = M.rows();
+    // (b) The non-negative rows, removed until none is left.
+    std::vector<uint8_t> removed(n, 0);
+    bool has_removed = false;
+    while (true) {
+      bool changed = false;
+      for (int i = 0; i < n; i++) {
+        if (removed[i] == 1)
+          continue;
+        bool is_nonneg = true;
+        for (int j = 0; j < n; j++)
+          if (j != i && removed[j] == 0 && M(i, j) < 0)
+            is_nonneg = false;
+        if (is_nonneg) {
+          removed[i] = 1;
+          changed = true;
+          has_removed = true;
+        }
+      }
+      if (!changed)
+        break;
+    }
+    if (has_removed) {
+      std::optional<Toutcome> cur;
+      std::vector<int> S;
+      for (int i = 0; i < n; i++) {
+        if (removed[i] == 0) {
+          S.push_back(i);
+        } else {
+          Toutcome part{M(i, i), {unit(1, 0)}};
+          merge(cur, part, {i}, n);
+        }
+      }
+      if (!S.empty())
+        merge(cur, self(self, principal(M, S)), S, n);
+      return *cur;
+    }
+    // (d) The components of the graph of the negative entries.
+    std::vector<int> comp(n, -1);
+    int n_comp = 0;
+    for (int i = 0; i < n; i++) {
+      if (comp[i] != -1)
+        continue;
+      std::vector<int> stack{i};
+      comp[i] = n_comp;
+      while (!stack.empty()) {
+        int u = stack.back();
+        stack.pop_back();
+        for (int v = 0; v < n; v++) {
+          if (comp[v] == -1 && M(u, v) < 0) {
+            comp[v] = n_comp;
+            stack.push_back(v);
+          }
+        }
+      }
+      n_comp++;
+    }
+    if (n_comp > 1) {
+      std::optional<Toutcome> cur;
+      for (int c = 0; c < n_comp; c++) {
+        std::vector<int> S;
+        for (int i = 0; i < n; i++)
+          if (comp[i] == c)
+            S.push_back(i);
+        merge(cur, self(self, principal(M, S)), S, n);
+      }
+      return *cur;
+    }
+    // (e) The integral flat pairs. compat[i][j] = 1 if i != j and {i, j} is
+    // not such a pair: the adjacency of the complement of H.
+    std::vector<std::vector<uint8_t>> compat(n, std::vector<uint8_t>(n, 0));
+    std::vector<std::pair<int, int>> l_equality;
+    size_t n_flat = 0;
+    for (int i = 0; i < n; i++) {
+      for (int j = i + 1; j < n; j++) {
+        T diff = 2 * M(i, j) - M(i, i) - M(j, j);
+        if (diff >= 0) {
+          n_flat++;
+          if (diff == 0)
+            l_equality.push_back({i, j});
+        } else {
+          compat[i][j] = 1;
+          compat[j][i] = 1;
+        }
+      }
+    }
+    if (n_flat == 0) {
+      Tshortest<T, Tint> rec = f_leaf(M);
+      Toutcome res{rec.min, {}};
+      for (int i = 0; i < rec.SHV.rows(); i++)
+        res.vectors.push_back(GetMatrixRow(rec.SHV, i));
+      return res;
+    }
+    std::optional<Toutcome> cur;
+    // Bron-Kerbosch on the complement of H, as in CopositivityReduction.
+    auto bron_kerbosch = [&](auto &self_bk, std::vector<int> &R,
+                             std::vector<int> P,
+                             std::vector<int> X) -> void {
+      if (P.empty()) {
+        if (X.empty())
+          merge(cur, self(self, principal(M, R)), R, n);
+        return;
+      }
+      int u = -1;
+      size_t best = 0;
+      auto consider = [&](int w) -> void {
+        size_t cnt = 0;
+        for (auto &v : P)
+          cnt += compat[w][v];
+        if (u == -1 || cnt > best) {
+          u = w;
+          best = cnt;
+        }
+      };
+      for (auto &w : P)
+        consider(w);
+      for (auto &w : X)
+        consider(w);
+      std::vector<int> l_branch;
+      for (auto &v : P)
+        if (compat[u][v] == 0)
+          l_branch.push_back(v);
+      for (auto &v : l_branch) {
+        std::vector<int> Pn, Xn;
+        for (auto &w : P)
+          if (compat[v][w] == 1)
+            Pn.push_back(w);
+        for (auto &w : X)
+          if (compat[v][w] == 1)
+            Xn.push_back(w);
+        R.push_back(v);
+        self_bk(self_bk, R, std::move(Pn), std::move(Xn));
+        R.pop_back();
+        P.erase(std::find(P.begin(), P.end(), v));
+        X.push_back(v);
+      }
+    };
+    std::vector<int> R, P;
+    for (int i = 0; i < n; i++)
+      P.push_back(i);
+    bron_kerbosch(bron_kerbosch, R, std::move(P), {});
+    // The closure along the equality pairs.
+    std::unordered_set<MyVector<Tint>> set_vect(cur->vectors.begin(),
+                                                cur->vectors.end());
+    std::vector<MyVector<Tint>> stack(set_vect.begin(), set_vect.end());
+    while (!stack.empty()) {
+      MyVector<Tint> w = stack.back();
+      stack.pop_back();
+      for (auto &e_pair : l_equality) {
+        for (int dir = 0; dir < 2; dir++) {
+          int i = dir == 0 ? e_pair.first : e_pair.second;
+          int j = dir == 0 ? e_pair.second : e_pair.first;
+          if (w(j) <= 0)
+            continue;
+          MyVector<Tint> w1 = w;
+          w1(i) += 1;
+          w1(j) -= 1;
+          if (EvaluationQuadForm<T, Tint>(M, w1) != cur->min)
+            continue;
+          MyVector<Tint> ws = w;
+          Tint w_j = w(j);
+          for (Tint s = 1; s <= w_j; s++) {
+            ws(i) += 1;
+            ws(j) -= 1;
+            if (set_vect.count(ws) == 0) {
+              set_vect.insert(ws);
+              stack.push_back(ws);
+            }
+          }
+        }
+      }
+    }
+    return {cur->min, std::vector<MyVector<Tint>>(set_vect.begin(),
+                                                  set_vect.end())};
+  };
+  Toutcome outcome = solve(solve, G);
+  // The pieces may give the same vector, for example a unit vector of a
+  // vertex in several maximal stable sets.
+  std::unordered_set<MyVector<Tint>> set_vect(outcome.vectors.begin(),
+                                              outcome.vectors.end());
+  outcome.vectors =
+      std::vector<MyVector<Tint>>(set_vect.begin(), set_vect.end());
+  return outcome;
+}
+
 template <typename T, typename Tint>
 Tshortest<T, Tint> CopositiveShortestVector(MyMatrix<T> const &eSymmMat,
                                             MyMatrix<Tint> const &InitialBasis,
@@ -1406,11 +1674,42 @@ Tshortest<T, Tint> CopositiveShortestVector(MyMatrix<T> const &eSymmMat,
   }
 #endif
   bool unimodular_tree = IsUnimodularBasis<T, Tint>(InitialBasis);
-  Tshortest<T, Tint> result = CopositiveShortestVector_Kernel(
+  auto get_result = [&]() -> Tshortest<T, Tint> {
+    if (!unimodular_tree)
+      return CopositiveShortestVector_Kernel(eSymmMat, InitialBasis, false,
+                                             os);
+    MyMatrix<T> B = UniversalMatrixConversion<T, Tint>(InitialBasis);
+    MyMatrix<T> G = B * eSymmMat * B.transpose();
+    auto f_leaf = [&](MyMatrix<T> const &M) -> Tshortest<T, Tint> {
+      return CopositiveShortestVector_Kernel(
+          M, IdentityMat<Tint>(M.rows()), true, os);
+    };
+    CopositiveMinimumOutcome<T, Tint> outcome =
+        CopositiveMinimumReduction<T, Tint>(G, f_leaf);
+    int n = eSymmMat.rows();
+    MyMatrix<Tint> SHV(outcome.vectors.size(), n);
+    for (size_t iVect = 0; iVect < outcome.vectors.size(); iVect++) {
+      MyVector<Tint> V = InitialBasis.transpose() * outcome.vectors[iVect];
+      AssignMatrixRow(SHV, iVect, V);
+    }
+    return {outcome.min, std::move(SHV)};
+  };
+#ifdef METHOD_COMPARISON_COPOSITIVITY
+  MicrosecondTime time;
+  Tshortest<T, Tint> result_kernel = CopositiveShortestVector_Kernel(
       eSymmMat, InitialBasis, unimodular_tree, os);
+  os << "|COP: CopositiveShortestVector_Kernel|=" << time
+     << " min=" << result_kernel.min << " |SHV|=" << result_kernel.SHV.rows()
+     << "\n";
+#endif
+  Tshortest<T, Tint> result = get_result();
+#ifdef METHOD_COMPARISON_COPOSITIVITY
+  os << "|COP: CopositiveMinimumReduction|=" << time << " min=" << result.min
+     << " |SHV|=" << result.SHV.rows() << "\n";
+#endif
 #ifdef SANITY_CHECK_COPOSITIVITY_EXTENSIVE
   std::cerr << "COP: SANITY_CHECK_COPOSITIVITY_EXTENSIVE, comparing the "
-               "direct and the general enumeration in the cones\n";
+               "reductions and the general enumeration in the cones\n";
   Tshortest<T, Tint> result_gen =
       CopositiveShortestVector_Kernel(eSymmMat, InitialBasis, false, os);
   auto get_set = [](MyMatrix<Tint> const &SHV) -> std::set<MyVector<Tint>> {
