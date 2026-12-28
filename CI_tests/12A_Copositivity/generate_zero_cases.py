@@ -21,6 +21,18 @@ computed here independently of polyhedral_common:
     copositivity, with the minimal zeros (d_j e_i + d_i e_j) / gcd. They are
     not of the form c B, so they test the flat pairs instead of the
     recognition of the {-1, 0, 1} matrices.
+  - The disjoint unions of m triangles (the Moon-Moser graphs, with 3^m
+    maximal stable sets) in the graph matrices: at t = alpha = m the 3^m
+    indicators of the transversals are the minimal zeros.
+  - The weighted Motzkin-Straus matrices t Q - J of Gibbons, Hearn, Pardalos
+    and Ramana: for vertex weights w > 0, Q(i,i) = 1 / w_i, Q(i,j) >=
+    (Q(i,i) + Q(j,j)) / 2 on the edges and 0 elsewhere, the minimum of x^T Q x
+    on the simplex is 1 / alpha_w with alpha_w the maximum weight of a stable
+    set, reached at the w_S / w(S) for the stable sets S of maximum weight.
+    So t Q - J is copositive if and only if t >= alpha_w, and at t = alpha_w
+    its minimal zeros are the w_S. They are rescaled as D (t Q - J) D for a
+    positive integral diagonal D, the zeros becoming the D^{-1} w_S, and
+    multiplied by a common denominator.
 
 Usage: python3 generate_zero_cases.py > ZeroCases.g
 """
@@ -28,6 +40,7 @@ Usage: python3 generate_zero_cases.py > ZeroCases.g
 import itertools
 import math
 import random
+from fractions import Fraction
 
 from generate_stability_cases import (GRAPHS, gap_bool, gap_matrix, matrix,
                                       maximum_stable_sets)
@@ -81,6 +94,108 @@ def unit_pair(n, i, j, ci, cj):
     return v
 
 
+def disjoint_triangles(m):
+    edges = set()
+    for t in range(m):
+        for a, b in itertools.combinations(range(3 * t, 3 * t + 3), 2):
+            edges.add(frozenset((a, b)))
+    return 3 * m, edges
+
+
+def maximum_weight_stable_sets(graph, weight):
+    """The maximum weight of a stable set and all the stable sets of that
+    weight, by enumeration of the stable sets."""
+    n, edges = graph
+    adj = [0] * n
+    for e in edges:
+        a, b = tuple(e)
+        adj[a] |= 1 << b
+        adj[b] |= 1 << a
+    best = [None, []]
+
+    def rec(v, chosen, forbidden, total):
+        if v == n:
+            if best[0] is None or total > best[0]:
+                best[0] = total
+                best[1] = []
+            if total == best[0]:
+                best[1].append(list(chosen))
+            return
+        if not forbidden >> v & 1:
+            chosen.append(v)
+            rec(v + 1, chosen, forbidden | adj[v], total + weight[v])
+            chosen.pop()
+        rec(v + 1, chosen, forbidden, total)
+
+    rec(0, [], 0, 0)
+    return best[0], best[1]
+
+
+def primitive(vec):
+    den = 1
+    for x in vec:
+        den = den * Fraction(x).denominator // math.gcd(den, Fraction(x).denominator)
+    ints = [int(Fraction(x) * den) for x in vec]
+    g = 0
+    for x in ints:
+        g = math.gcd(g, x)
+    return [x // g for x in ints]
+
+
+def integral_matrix(mat):
+    den = 1
+    for row in mat:
+        for x in row:
+            d = Fraction(x).denominator
+            den = den * d // math.gcd(den, d)
+    return [[int(Fraction(x) * den) for x in row] for row in mat]
+
+
+def motzkin_straus(graph, weight, bonus, scale, t):
+    n, edges = graph
+    mat = []
+    for i in range(n):
+        row = []
+        for j in range(n):
+            if i == j:
+                q = Fraction(1, weight[i])
+            elif frozenset((i, j)) in edges:
+                q = (Fraction(1, weight[i]) + Fraction(1, weight[j])) / 2 \
+                    + bonus[frozenset((i, j))]
+            else:
+                q = Fraction(0)
+            row.append(scale[i] * (t * q - 1) * scale[j])
+        mat.append(row)
+    return integral_matrix(mat)
+
+
+def random_graph(n, density, rng):
+    return n, {frozenset(p) for p in itertools.combinations(range(n), 2)
+               if rng.random() < density}
+
+
+def emit_motzkin_straus(name, graph, rng):
+    n, edges = graph
+    weight = [rng.choice([1, 2, 3]) for _ in range(n)]
+    bonus = {e: rng.choice([Fraction(0), Fraction(0), Fraction(1, 2)])
+             for e in edges}
+    scale = [rng.choice([1, 1, 2, 3]) for _ in range(n)]
+    alpha_w, l_set = maximum_weight_stable_sets(graph, weight)
+    zeros = []
+    for S in l_set:
+        vec = [Fraction(weight[i], scale[i]) if i in S else Fraction(0)
+               for i in range(n)]
+        zeros.append(primitive(vec))
+    emit(f"{name}_eq", motzkin_straus(graph, weight, bonus, scale, alpha_w),
+         True, zeros)
+    emit(f"{name}_above",
+         motzkin_straus(graph, weight, bonus, scale, alpha_w + Fraction(1, 2)),
+         True, [])
+    emit(f"{name}_below",
+         motzkin_straus(graph, weight, bonus, scale, alpha_w - Fraction(1, 2)),
+         False, [])
+
+
 def emit(name, mat, is_copositive, zeros):
     print(f"Add(ListZeroCases, rec(name:=\"{name}\", eMat:={gap_matrix(mat)}, "
           f"isCopositive:={gap_bool(is_copositive)}, "
@@ -121,6 +236,21 @@ def main():
             broken[i][k] = 0
             broken[k][i] = 0
             emit(f"HoffmanPereira{n}_broken", broken, False, [])
+    for m in [2, 4, 6]:
+        graph = disjoint_triangles(m)
+        zeros = [[1 if v in s else 0 for v in range(3 * m)]
+                 for s in itertools.product(*[range(3 * t, 3 * t + 3)
+                                              for t in range(m)])]
+        emit(f"Triangles{m}_eq", matrix(graph, m, 1), True, zeros)
+    # Copositivity only: 3^10 maximal stable sets.
+    graph = disjoint_triangles(10)
+    emit("Triangles10_above", matrix(graph, 11, 1), True, [])
+    emit("Triangles10_below", matrix(graph, 19, 2), False, [])
+    for name, graph in GRAPHS:
+        emit_motzkin_straus(f"MotzkinStraus_{name}", graph, rng)
+    for n, density in [(8, 0.4), (12, 0.3), (16, 0.25), (20, 0.2)]:
+        emit_motzkin_straus(f"MotzkinStraus_random{n}",
+                            random_graph(n, density, rng), rng)
 
 
 if __name__ == "__main__":

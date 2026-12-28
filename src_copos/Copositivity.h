@@ -3,6 +3,8 @@
 #define SRC_COPOS_COPOSITIVITY_H_
 
 // clang-format off
+#include "GRAPH_GraphicalBasic.h"
+#include "GRAPH_Stability.h"
 #include "LatticeDefinitions.h"
 #include "MAT_Matrix.h"
 #include "MAT_MatrixInt.h"
@@ -1490,6 +1492,136 @@ std::optional<T> HoffmanPereiraScale(MyMatrix<T> const &G) {
 }
 
 /*
+  The flat pairs with a rank one rest. Let H be the graph of the flat pairs
+  of G (see CopositivityReduction, rule (e)) and suppose that there is a
+  vector u > 0 with G(i,j) = -u_i u_j for every pair {i, j}, i != j, that is
+  not flat. Then on a stable set S of H
+
+    G[S] = D_S - u_S u_S^T,  D = diag(G(i,i) + u_i^2) > 0,
+
+  which is copositive if and only if it is positive semidefinite (the vector
+  D^{-1} u that minimizes it is positive), that is if and only if
+  w(S) = sum_{i in S} w_i <= 1 with w_i = u_i^2 / (G(i,i) + u_i^2). So G is
+  copositive if and only if the weighted stability number alpha_w(H) is at
+  most 1, and strictly copositive if and only if it is below 1: a single
+  branch and bound (GRAPH_Stability.h) in place of the enumeration of all
+  the maximal stable sets. A stable set S of weight > 1 (>= 1) gives the
+  violating vector D_S^{-1} u_S, with G[x] = w(S) (1 - w(S)) for the scaling
+  x = D_S^{-1} u_S. For a copositive G the minimal zeros are the D_S^{-1} u_S
+  for the stable sets S of weight 1, which are of maximum weight.
+
+  The weights are rational even when u is not: only s_i = u_i^2 is needed.
+  On a connected component of the graph N of the non flat pairs, write
+  u_v = r_v rho^(e_v) from a root (r = 1, e = 1) with r_j = -G(i,j) / r_i,
+  e_j = -e_i along a spanning tree. An edge {i, j} of N with e_i = e_j
+  (an odd cycle) forces rho^(2 e) = -G(i,j) / (r_i r_j), a rational; if N is
+  bipartite on the component, rho is free and rho = 1 is chosen (the
+  decompositions differ by u_v -> rho^(e_v) u_v, which does not change G[S]).
+  Then s_v = r_v^2 rho^(2 e_v), and the form is accepted if every edge of N
+  has G(i,j) < 0 and G(i,j)^2 = s_i s_j. The ratios u_i / u_k are rational
+  on a stable set of H, all its pairs being in N, so the violating vectors
+  and the zeros are rational too.
+
+  The matrices t (I + A_Gamma) - J are the case u = 1, w_i = 1 / t: the test
+  is alpha(Gamma) <= t. The weighted Motzkin-Straus matrices of Gibbons,
+  Hearn, Pardalos and Ramana (1997) are covered as well.
+ */
+template <typename T> struct FlatRankOneForm {
+  // s_i = u_i^2.
+  std::vector<T> s;
+  // w_i = s_i / (G(i,i) + s_i).
+  std::vector<T> weight;
+  // The graph H of the flat pairs.
+  GraphListAdj H;
+};
+
+// compat[i][j] = 1 if i != j and {i, j} is not a flat pair. The diagonal is
+// assumed positive.
+template <typename T>
+std::optional<FlatRankOneForm<T>>
+GetFlatRankOneForm(MyMatrix<T> const &G,
+                   std::vector<std::vector<uint8_t>> const &compat) {
+  int n = G.rows();
+  std::vector<T> r(n, T(0));
+  std::vector<int> e(n, 0);
+  std::vector<T> s(n, T(0));
+  for (int root = 0; root < n; root++) {
+    if (e[root] != 0)
+      continue;
+    std::vector<int> l_comp{root};
+    r[root] = 1;
+    e[root] = 1;
+    for (size_t pos = 0; pos < l_comp.size(); pos++) {
+      int i = l_comp[pos];
+      for (int j = 0; j < n; j++) {
+        if (compat[i][j] == 0 || e[j] != 0)
+          continue;
+        if (G(i, j) >= 0)
+          return {};
+        r[j] = -G(i, j) / r[i];
+        e[j] = -e[i];
+        l_comp.push_back(j);
+      }
+    }
+    // rho^2, from an edge of N between two vertices of the same parity.
+    T rho2(1);
+    bool found = false;
+    for (auto &i : l_comp) {
+      for (auto &j : l_comp) {
+        if (found || compat[i][j] == 0 || e[i] != e[j])
+          continue;
+        T q = -G(i, j) / (r[i] * r[j]);
+        if (q <= 0)
+          return {};
+        if (e[i] == 1) {
+          rho2 = q;
+        } else {
+          rho2 = 1 / q;
+        }
+        found = true;
+      }
+    }
+    for (auto &v : l_comp)
+      if (e[v] == 1) {
+        s[v] = r[v] * r[v] * rho2;
+      } else {
+        s[v] = r[v] * r[v] / rho2;
+      }
+  }
+  for (int i = 0; i < n; i++)
+    for (int j = i + 1; j < n; j++)
+      if (compat[i][j] == 1 && (G(i, j) >= 0 || G(i, j) * G(i, j) != s[i] * s[j]))
+        return {};
+  std::vector<T> weight(n);
+  for (int i = 0; i < n; i++)
+    weight[i] = s[i] / (G(i, i) + s[i]);
+  GraphListAdj H(n);
+  for (int i = 0; i < n; i++)
+    for (int j = 0; j < n; j++)
+      if (j != i && compat[i][j] == 0)
+        H.AddAdjacent(i, j);
+  return FlatRankOneForm<T>{s, weight, H};
+}
+
+// The vector D_S^{-1} u_S, scaled to be rational, for a stable set S of H:
+// with k the first element of S, u_i / u_k = -G(i,k) / s_k.
+template <typename T>
+MyVector<T> FlatRankOneVector(MyMatrix<T> const &G,
+                              FlatRankOneForm<T> const &form,
+                              std::vector<size_t> const &S) {
+  int n = G.rows();
+  MyVector<T> x = ZeroVector<T>(n);
+  size_t k = S[0];
+  for (auto &i : S) {
+    T ratio(1);
+    if (i != k)
+      ratio = -G(i, k) / form.s[k];
+    x(i) = ratio / (G(i, i) + form.s[i]);
+  }
+  return x;
+}
+
+/*
   The reductions of the copositive minimum.
 
   For a strictly copositive G, mu(G) = min { G[v] : v in N^n - {0} } and its
@@ -2076,6 +2208,12 @@ TestStrictCopositivity_Tree(MyMatrix<T> const &eSymmMat,
       decided in time O(n^3) by the criterion of Hoffman and Pereira (see
       HoffmanPereiraScale), instead of the enumeration of the stable sets of
       (e). It is tried after (b), before (c).
+  (g) The flat pairs with a rank one rest, G(i,j) = -u_i u_j for the pairs
+      that are not flat: by (e), a weighted stable set problem on the graph
+      of the flat pairs (see GetFlatRankOneForm), decided by one branch and
+      bound instead of the enumeration of the maximal stable sets. It is
+      tried just before that enumeration, and also applies when there is no
+      flat pair.
 
   The matrices of the stability number, t (I + A_Gamma) - J for a graph Gamma
   with alpha(Gamma) <= t, are the extreme case of (e): the flat pairs are the
@@ -2271,6 +2409,25 @@ CopositivityReduction(MyMatrix<T> const &eSymmMat,
         }
       }
     }
+    // (g) The flat pairs with a rank one rest: a weighted stable set.
+    if (std::optional<FlatRankOneForm<T>> opt_form =
+            GetFlatRankOneForm(G, compat)) {
+      FlatRankOneForm<T> const &form = *opt_form;
+      std::string const nature_rank_one = "flat pairs with a rank one rest";
+      T one(1);
+      if (strict) {
+        WeightedStableSet<T> res =
+            GRAPH_MaximumWeightStableSet(form.H, form.weight, os);
+        if (res.weight >= one)
+          return {FlatRankOneVector(G, form, res.set), nature_rank_one};
+        return {{}, nature_rank_one};
+      }
+      std::optional<WeightedStableSet<T>> opt_set =
+          GRAPH_StableSetOfWeightAbove(form.H, form.weight, one, os);
+      if (opt_set)
+        return {FlatRankOneVector(G, form, opt_set->set), nature_rank_one};
+      return {{}, nature_rank_one};
+    }
     if (n_flat > 0) {
       std::optional<Toutcome> failure;
       auto test_stable_set = [&](std::vector<int> const &S) -> bool {
@@ -2427,6 +2584,10 @@ TestStrictCopositivity(MyMatrix<T> const &eSymmMat,
   (f) The matrices c B with B of entries in {-1, 0, 1} and unit diagonal: the
       minimal zeros are the e_i + e_j with B(i,j) = -1 (see
       HoffmanPereiraScale).
+  (g) The flat pairs with a rank one rest: on a maximal stable set S of H,
+      G[S] = D_S - u_S u_S^T is singular exactly when w(S) = 1, with the
+      kernel spanned by D_S^{-1} u_S > 0. So the minimal zeros are the
+      D_S^{-1} u_S for the stable sets of weight 1 (see GetFlatRankOneForm).
 
   The matrices t (I + A_Gamma) - J at t = alpha(Gamma) are the case of (e):
   on a maximal stable set S, the matrix alpha I - J is positive semidefinite
@@ -2494,8 +2655,9 @@ std::vector<MyVector<T>> CopositiveMinimalZerosLeaf(MyMatrix<T> const &G) {
 }
 
 template <typename T, typename Fleaf>
-std::vector<MyVector<T>> CopositiveMinimalZerosReduction(MyMatrix<T> const &G,
-                                                         Fleaf f_leaf) {
+std::vector<MyVector<T>>
+CopositiveMinimalZerosReduction(MyMatrix<T> const &G, Fleaf f_leaf,
+                                [[maybe_unused]] std::ostream &os) {
   static_assert(is_ring_field<T>::value,
                 "CopositiveMinimalZerosReduction: the Schur complement of "
                 "the pendant vertices needs a field");
@@ -2639,6 +2801,25 @@ std::vector<MyVector<T>> CopositiveMinimalZerosReduction(MyMatrix<T> const &G,
         }
       }
     }
+    // (g) The flat pairs with a rank one rest: the zeros are given by the
+    // stable sets of H of weight 1.
+    if (std::optional<FlatRankOneForm<T>> opt_form =
+            GetFlatRankOneForm(M, compat)) {
+      AllMaximumWeightStableSets<T> res =
+          GRAPH_AllMaximumWeightStableSets(opt_form->H, opt_form->weight, os);
+#ifdef SANITY_CHECK_COPOSITIVITY
+      if (res.weight > 1) {
+        std::cerr << "COP: CopositiveMinimalZerosReduction, a stable set of "
+                     "weight "
+                  << res.weight << " > 1 for a copositive matrix\n";
+        throw TerminalException{1};
+      }
+#endif
+      if (res.weight == 1)
+        for (auto &S : res.sets)
+          l_zero.push_back(FlatRankOneVector(M, *opt_form, S));
+      return l_zero;
+    }
     if (n_flat > 0) {
       auto f_stable = [&](std::vector<int> const &S) -> bool {
         append(self(self, principal(M, S)), S);
@@ -2688,7 +2869,7 @@ CopositiveZerosResult<Tint> CopositiveMinimalZeros(MyMatrix<T> const &eSymmMat,
      << "\n";
 #endif
   std::vector<MyVector<Tint>> l_zero =
-      normalize(CopositiveMinimalZerosReduction(eSymmMat, f_leaf));
+      normalize(CopositiveMinimalZerosReduction(eSymmMat, f_leaf, os));
 #ifdef METHOD_COMPARISON_COPOSITIVITY
   os << "|COP: CopositiveMinimalZerosReduction|=" << time
      << " |zeros|=" << l_zero.size() << "\n";
