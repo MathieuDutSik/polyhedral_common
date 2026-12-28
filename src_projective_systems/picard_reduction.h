@@ -58,7 +58,7 @@ inline GaussMat gauss_mul(GaussMat const &A, GaussMat const &B) {
     for (int j = 0; j < 3; j++) {
       GaussElt s{T(0), T(0)};
       for (int k = 0; k < 3; k++) {
-        s = ring.add(s, ring.mul(A[i][k], B[k][j]));
+        s = EAdd(s, EMul(A[i][k], B[k][j], ring), ring);
       }
       C[i][j] = s;
     }
@@ -82,7 +82,7 @@ inline GaussMat heisenberg(GaussElt const &beta, T const &r) {
   GaussMat N = gauss_identity();
   N[0][1] = beta;
   N[0][2] = {r, ring.norm(beta) / T(2)};
-  N[1][2] = ring.mul({T(0), T(1)}, ring.conj(beta));
+  N[1][2] = EMul({T(0), T(1)}, EApply(ring.conj, beta, ring), ring);
   return N;
 }
 
@@ -166,7 +166,7 @@ inline PicardReduction picard_cusp_reduction(ProjectiveRing const &ring, MyVecto
   std::vector<MyMatrix<Tint>> l_M;
   GaussElt one_plus_i{T(1), T(1)};
   int n_iter = 0;
-  while (!gring.is_zero(v[2])) {
+  while (!EIsZero(v[2], gring)) {
     n_iter += 1;
     if (n_iter > 1000) {
       std::cerr << "PSYS: picard_cusp_edge_path, the reduction does not end\n";
@@ -174,15 +174,15 @@ inline PicardReduction picard_cusp_reduction(ProjectiveRing const &ring, MyVecto
     }
     GaussElt n = v[0], p = v[1], q = v[2];
     // lambda in (1 + i) Z[i] nearest to p / q, beta = -i conj(lambda).
-    GaussElt z = gring.div(gring.div(p, q), one_plus_i);
+    GaussElt z = EMul(EMul(p, EInv(q, gring), gring), EInv(one_plus_i, gring), gring);
     GaussElt t{round_rational(z.first), round_rational(z.second)};
-    GaussElt lambda = gring.mul(one_plus_i, t);
-    GaussElt beta = gring.mul({T(0), T(-1)}, gring.conj(lambda));
+    GaussElt lambda = EMul(one_plus_i, t, gring);
+    GaussElt beta = EMul({T(0), T(-1)}, EApply(gring.conj, lambda, gring), gring);
     // n' = n + beta p + i |beta|^2 / 2 q, then r with |Re(n'' / q)| <= 1/2.
-    GaussElt n1 = gring.add(gring.add(n, gring.mul(beta, p)), gring.mul({T(0), gring.norm(beta) / T(2)}, q));
-    T r = -round_rational(gring.div(n1, q).first);
+    GaussElt n1 = EAdd(EAdd(n, EMul(beta, p, gring), gring), EMul({T(0), gring.norm(beta) / T(2)}, q, gring), gring);
+    T r = -round_rational(EMul(n1, EInv(q, gring), gring).first);
     GaussMat N = heisenberg(beta, r);
-    GaussMat N_inv = heisenberg(gring.neg(beta), -r);
+    GaussMat N_inv = heisenberg(ENeg(beta, gring), -r);
     // The edge A_k {e_1, e_3}, A_k = G_k^{-1} N^{-1}.
     l_M.push_back(realify_transpose(gauss_mul(G_inv, N_inv)));
     // v -> w N v, G^{-1} -> G^{-1} N^{-1} w^{-1}.
@@ -190,12 +190,12 @@ inline PicardReduction picard_cusp_reduction(ProjectiveRing const &ring, MyVecto
     for (int i = 0; i < 3; i++) {
       GaussElt s{T(0), T(0)};
       for (int k = 0; k < 3; k++) {
-        s = gring.add(s, gring.mul(N[i][k], v[k]));
+        s = EAdd(s, EMul(N[i][k], v[k], gring), gring);
       }
       v_new[i] = s;
     }
     // w (n, p, q) = (-q, p, n).
-    v = {gring.neg(v_new[2]), v_new[1], v_new[0]};
+    v = {ENeg(v_new[2], gring), v_new[1], v_new[0]};
     G_inv = gauss_mul(gauss_mul(G_inv, N_inv), w_inv);
     G = gauss_mul(gauss_mul(w, N), G);
   }

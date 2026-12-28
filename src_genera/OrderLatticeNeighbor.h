@@ -242,7 +242,6 @@ OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
     // the elements s of O_E / P, as polynomials in z
     uint64_t q = P.F.q;
     std::optional<FqElt> target;
-    int half = P.f / 2;
     if (P.type == PrimeIdealType::Inert || trivial) {
       // Tr(s lambda) = -h(w, w) / pi modulo P, and 2 s lambda = -h(w, w) /
       // pi for a quadratic lattice
@@ -255,7 +254,8 @@ OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
       FqElt s = FqDecode(code, P.F);
       if (target) {
         FqElt sl = EMul(s, lambda, P.F);
-        FqElt tr = EAdd(sl, trivial ? sl : EApply(FrobeniusPower{half}, sl, P.F), P.F);
+        // the trace of O_E / P over its fixed field
+        FqElt tr = EAdd(sl, EApply(*P.residue_conj, sl, P.F), P.F);
         if (!(tr == *target)) {
           continue;
         }

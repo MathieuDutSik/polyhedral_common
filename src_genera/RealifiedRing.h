@@ -83,7 +83,7 @@ template <typename T, typename Tint> struct RealifiedRing {
     std::vector<std::pair<T, T>> l_x;
     for (int j = 0; j < m; j++) {
       std::pair<T, T> x{v(j), v(m + j)};
-      if (!ring.is_zero(x)) {
+      if (!EIsZero(x, ring)) {
         l_x.push_back(x);
       }
     }
@@ -96,7 +96,7 @@ template <typename T, typename Tint> struct RealifiedRing {
     }
     MyVector<Tint> w(n());
     for (int j = 0; j < m; j++) {
-      std::pair<T, T> y = ring.div({v(j), v(m + j)}, *opt);
+      std::pair<T, T> y = EMul({v(j), v(m + j)}, EInv(*opt, ring), ring);
       w(j) = UniversalScalarConversion<Tint, T>(y.first);
       w(m + j) = UniversalScalarConversion<Tint, T>(y.second);
     }
@@ -138,7 +138,7 @@ MyMatrix<Tint> get_real_form(int const &m, Tint const &s, Tint const &p,
       for (int ki = 0; ki < 2; ki++) {
         for (int kj = 0; kj < 2; kj++) {
           std::pair<T, T> val =
-              ring.mul(ring.mul(l_basis[ki], h_ij), ring.conj(l_basis[kj]));
+              EMul(EMul(l_basis[ki], h_ij, ring), EApply(ring.conj, l_basis[kj], ring), ring);
           B(ki * m + i, kj * m + j) =
               UniversalScalarConversion<Tint, T>(ring.trace(val));
         }

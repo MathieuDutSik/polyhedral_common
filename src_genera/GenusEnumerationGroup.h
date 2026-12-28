@@ -470,7 +470,6 @@ void ProjectiveLineOrbitForEach(int n, T_small_prime p,
                                 std::vector<MyMatrix<Tint>> const &ListGen,
                                 ModMatrix const &form, T_residue form_mod,
                                 F f) {
-  PrimeField const F_p{p};
   size_t n_line = NumberProjectiveLines(n, p);
   std::vector<std::vector<T_residue>> ListGenRed;
   for (auto &eGen : ListGen) {
@@ -518,6 +517,7 @@ void ProjectiveLineOrbitForEach(int n, T_small_prime p,
   }
 #ifdef SANITY_CHECK_GENUS_ENUMERATION_GROUP
   // the coder against ProjectiveLineOfIndex and IndexOfProjectiveLine
+  PrimeField const F_p{p};
   for (size_t i_line = 0; i_line < std::min(n_line, size_t(1000)); i_line++) {
     coder.decode(i_line, v);
     ModVector v_ref = ProjectiveLineOfIndex(n, p, i_line);

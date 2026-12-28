@@ -115,7 +115,7 @@ template <typename T, typename Tint> struct SymbolGeometry {
   MyVector<T> scale(Elt const &u, MyVector<T> const &V) const {
     MyVector<T> W(n);
     for (int j = 0; j < field->m; j++) {
-      set_entry(W, j, ring->mul(u, get_entry(V, j)));
+      set_entry(W, j, EMul(u, get_entry(V, j), *ring));
     }
     return W;
   }
@@ -136,7 +136,7 @@ template <typename T, typename Tint> struct SymbolGeometry {
     }
     MyVector<T> Vprim(n);
     for (int j = 0; j < field->m; j++) {
-      set_entry(Vprim, j, ring->div(l_entry[j], *opt_g));
+      set_entry(Vprim, j, EMul(l_entry[j], EInv(*opt_g, *ring), *ring));
     }
     std::optional<MyVector<T>> best;
     for (auto &u : l_unit) {

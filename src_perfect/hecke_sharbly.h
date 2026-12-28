@@ -129,7 +129,7 @@ private:
       std::vector<std::vector<Elt>> l_rep(m);
       for (int i = 0; i < m; i++) {
         Elt x{f(i), f(m + i)};
-        if (ImagQuadRing<T>::is_zero(x)) {
+        if (EIsZero(x, *geom.ring)) {
           l_rep[i].push_back(x);
           continue;
         }
@@ -175,7 +175,7 @@ private:
         for (auto &u : geom.l_unit) {
           MyVector<T> cu(n2);
           for (int i = 0; i < m; i++) {
-            Elt q = geom.ring->mul(u, Elt{c(i), c(m + i)});
+            Elt q = EMul(u, Elt{c(i), c(m + i)}, *geom.ring);
             cu(i) = q.first;
             cu(m + i) = q.second;
           }

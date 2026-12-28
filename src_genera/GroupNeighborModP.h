@@ -470,7 +470,6 @@ IrreducibleTypes(int n, std::vector<ModMatrix> const &gens,
     // basis)
     IrreducibleType tp = IrreducibleTypeInModule(
         IrreducibleSubmodule(Rest, gens, p, rng), FullMod, p);
-    int k = tp.S0.space.basis.rows();
     std::vector<ModMatrix> theta_pow = ThetaPowers(tp, p);
     // the isotypic part
     ModMatrix iso_rows(0, n);
@@ -485,12 +484,13 @@ IrreducibleTypes(int n, std::vector<ModMatrix> const &gens,
                                    ModMatrix(Iso.basis.transpose()), p);
     tp.isotypic_isotropic = IsZeroMatrix(B);
 #ifdef DEBUG_GROUP_NEIGHBOR_MOD_P
-    std::cerr << "GROUP_NEIGHBOR: p=" << p << " type dim=" << k
+    std::cerr << "GROUP_NEIGHBOR: p=" << p << " type dim=" << tp.S0.space.basis.rows()
               << " f=" << tp.f << " m=" << tp.Phi.size()
               << " isotypic dim=" << Iso.basis.rows()
               << " isotropic=" << tp.isotypic_isotropic << "\n";
 #endif
 #ifdef SANITY_CHECK_GROUP_NEIGHBOR_MOD_P
+    int k = tp.S0.space.basis.rows();
     if (Iso.basis.rows() != k * UniversalScalarConversion<int, size_t>(tp.Phi.size())) {
       std::cerr << "GROUP_NEIGHBOR: the isotypic part has dimension "
                 << Iso.basis.rows() << " instead of " << k * tp.Phi.size()

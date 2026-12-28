@@ -8,6 +8,7 @@
 #include "RingAlgebra.h"
 #include "NumberFieldOrder.h"
 #include "PrimeType.h"
+#include "RingAutomorphism.h"
 #include "ResidueModInteger.h"
 #include "ScalarFiniteField.h"
 #include "ScalarPolynomialModQ.h"
@@ -64,7 +65,8 @@
 /*
   A prime P of O_E above ell: the residue field F = F_ell[x] / g with z ->
   x, the residues of the basis e, the Z-basis of P and of P^2 (rows, on e),
-  e and f over Q, the index of conj(P) and the type over K_0.
+  e and f over Q, the index of conj(P), the automorphism of O_E / P induced
+  by the involution when conj(P) = P, and the type over K_0.
  */
 
 template <typename Tint> struct PrimeIdeal {
@@ -78,6 +80,10 @@ template <typename Tint> struct PrimeIdeal {
   MyMatrix<Tint> ideal;
   MyMatrix<Tint> ideal_sq;
   size_t conj_index;
+  // when conj(P) = P, the automorphism of O_E / P induced by the
+  // involution, a power of the Frobenius: the identity at a ramified or
+  // Trivial prime, x -> x^(ell^(f/2)) at an inert one
+  std::optional<FrobeniusPower> residue_conj;
   PrimeIdealType type;
   std::string name;
   // P^1, P^2, ... as Z-bases, computed on demand by PrimeIdealPowerBasis,
@@ -657,12 +663,30 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
     }
 #endif
     P.conj_index = *opt_j;
+    if (*opt_j == i) {
+      // the residue x of z generates O_E / P, so the induced automorphism
+      // is the Frobenius power k with x^(ell^k) = res(conj(z))
+      FqElt x = PrimeIdealResidue(P, P.z);
+      FqElt cx = PrimeIdealResidue(P, EApply(ord.conj, P.z, ord));
+      for (int k = 0; k < P.f && !P.residue_conj; k++) {
+        if (EApply(FrobeniusPower{k}, x, P.F) == cx) {
+          P.residue_conj = FrobeniusPower{k};
+        }
+      }
+#ifdef SANITY_CHECK_PRIME_IDEAL
+      if (!P.residue_conj || !EAutIsInvolution(*P.residue_conj, P.F)) {
+        std::cerr << "PRIMEIDEAL: the involution does not induce an "
+                     "involution of the residue field\n";
+        throw TerminalException{1};
+      }
+#endif
+    }
     if (trivial_involution) {
       P.type = PrimeIdealType::Trivial;
     } else {
       // conj(P) = P is ramified over K_0 iff conj is trivial on O_E / P
-      bool ramified = PrimeIdealResidue(P, P.z) ==
-                      PrimeIdealResidue(P, EApply(ord.conj, P.z, ord));
+      bool ramified = P.residue_conj &&
+                      EAutIsIdentity(*P.residue_conj, P.F);
       P.type = PrimeTypeOverK0(*opt_j == i, ramified, P.f).type;
     }
     std::ostringstream os_name;

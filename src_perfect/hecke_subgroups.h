@@ -207,7 +207,7 @@ template <typename Tint> struct FiniteIndexSubgroup {
   std::pair<Tval, Tval> mul_k(std::pair<Tval, Tval> const &x, std::pair<Tval, Tval> const &y) const {
     ImagQuadRing<Tval> ring(UniversalScalarConversion<Tval, int64_t>(eSum_field),
                             UniversalScalarConversion<Tval, int64_t>(eProd_field));
-    return ring.mul(x, y);
+    return EMul(x, y, ring);
   }
 
   // The determinant over O_K of the realification g, by the expansion
