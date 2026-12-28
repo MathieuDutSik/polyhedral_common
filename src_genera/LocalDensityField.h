@@ -53,7 +53,7 @@ template <typename Tint>
 std::vector<PolyQFactor> FieldPrimeFactors(PolyZ<Tint> const &f,
                                          Tint const &p) {
   T_small_prime p_u = UniversalScalarConversion<T_small_prime, Tint>(p);
-  return FactorModQWithMultiplicity(PolyReduceSigned(f, p_u));
+  return FactorModQWithMultiplicity(PolyReduceSigned(f, MakePolyRingQ(p_u)), MakePolyRingQ(p_u));
 }
 
 // The prime of the factor i of f modulo p (any p), nothing when Z_p[theta]
@@ -79,7 +79,7 @@ template <typename T>
 std::vector<OddSquareClass> FieldOddSquareClasses(FieldGram<T> G,
                                                   PrimeIdealLocal<T> &P) {
   for (auto &x : G.entries) {
-    x = x * (T(1) / T(2));
+    x = EScale(T(1) / T(2), x, P.K);
   }
   std::vector<OddSquareClass> res;
   for (auto const &C : LocalJordanSplit(G, P, JordanForm::Quadratic)) {
@@ -92,7 +92,7 @@ std::vector<OddSquareClass> FieldOddSquareClasses(FieldGram<T> G,
       }
 #endif
       FqElt u = LocalResidue(LocalShift(piece(0, 0), C.s, P), P);
-      res.push_back({C.s, FqQuadraticCharacter(P.F, u)});
+      res.push_back({C.s, FqQuadraticCharacter(u, P.F)});
     }
   }
   return res;
@@ -467,7 +467,7 @@ std::optional<T> FieldCountingDensity(FieldGram<T> const &S, FieldGram<T> const 
       v_pieces += LocalVal(piece.determinant(K), P);
     }
     ElemE<T> det = Tg.determinant(K);
-    if (det.is_zero()) {
+    if (EIsZero(det, K)) {
       std::cerr << "LDFIELD: a degenerate T\n";
       throw TerminalException{1};
     }
@@ -492,12 +492,12 @@ std::optional<T> FieldCountingDensity(FieldGram<T> const &S, FieldGram<T> const 
   };
   for (auto const &x : S.entries) {
     note_den(x);
-    note_den(x * (T(1) / T(2)));
+    note_den(EScale(T(1) / T(2), x, K));
   }
   for (auto const &piece : pieces) {
     for (auto const &x : piece.entries) {
       note_den(x);
-      note_den(x * (T(1) / T(2)));
+      note_den(EScale(T(1) / T(2), x, K));
     }
   }
   int v2 = (ell == 2) ? e : 0;
@@ -551,7 +551,7 @@ std::optional<T> FieldCountingDensity(FieldGram<T> const &S, FieldGram<T> const 
     // the target: S_ii / 2, then S_ij for i < j
     std::vector<int64_t> tgt;
     for (int a = 0; a < m; a++) {
-      std::optional<int64_t> v = code_of(S(a, a) * (T(1) / T(2)));
+      std::optional<int64_t> v = code_of(EScale(T(1) / T(2), S(a, a), K));
       if (!v) {
         return {};
       }
@@ -573,7 +573,7 @@ std::optional<T> FieldCountingDensity(FieldGram<T> const &S, FieldGram<T> const 
       std::vector<int64_t> half(r);
       std::vector<std::vector<int64_t>> full(r, std::vector<int64_t>(r));
       for (int a = 0; a < r; a++) {
-        std::optional<int64_t> h = code_of(piece(a, a) * (T(1) / T(2)));
+        std::optional<int64_t> h = code_of(EScale(T(1) / T(2), piece(a, a), K));
         if (!h) {
           return {};
         }

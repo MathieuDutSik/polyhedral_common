@@ -6,6 +6,7 @@
 #include "MatrixUtilities.h"
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
+#include "RingDescription.h"
 #include "LocalDensity.h"
 #include "LocalDensityOverlattice.h"
 #include "LocalSymbol.h"
@@ -660,10 +661,11 @@ struct ModTerm {
 // odd, M symmetric, by a diagonalization W M W^T = diag(delta).
 inline std::optional<ModVector> IsotropicVectorFp(ModMatrix M,
                                                   T_small_prime p) {
+  PrimeField const F_p{p};
   int m = M.rows();
   ModMatrix W = ModMatrixIdentity(m);
   auto add_mul = [&](T_residue &x, T_residue f, T_residue y) -> void {
-    x = ResAdd(x, ResMul(f, y, p), p);
+    x = EAdd(x, EMul(f, y, F_p), F_p);
   };
   auto add_row = [&](int k, int j, T_residue f) -> void {
     // e_k <- e_k + f e_j
@@ -700,10 +702,10 @@ inline std::optional<ModVector> IsotropicVectorFp(ModMatrix M,
         M.col(k).swap(M.col(j_off));
       }
     }
-    T_residue inv = ResInv(M(k, k), p);
+    T_residue inv = EInv(M(k, k), F_p);
     for (int i = k + 1; i < m; i++) {
       if (M(i, k) != 0) {
-        add_row(i, k, ResNeg(ResMul(M(i, k), inv, p), p));
+        add_row(i, k, ENeg(EMul(M(i, k), inv, F_p), F_p));
       }
     }
     delta.push_back(M(k, k));
@@ -720,7 +722,7 @@ inline std::optional<ModVector> IsotropicVectorFp(ModMatrix M,
   };
   for (int i = 0; i < m; i++) {
     for (int j = i + 1; j < m; j++) {
-      T_residue r = ResMul(ResNeg(delta[i], p), ResInv(delta[j], p), p);
+      T_residue r = EMul(ENeg(delta[i], F_p), EInv(delta[j], F_p), F_p);
       std::optional<T_residue> root = ResSqrtPrime(r, p);
       if (root) {
         return combine({{i, 1}, {j, *root}});
@@ -729,11 +731,11 @@ inline std::optional<ModVector> IsotropicVectorFp(ModMatrix M,
   }
   if (m >= 3) {
     // delta_0 + delta_1 y^2 + delta_2 z^2 = 0 has a solution
-    T_residue inv2 = ResInv(delta[2], p);
+    T_residue inv2 = EInv(delta[2], F_p);
     for (T_residue y = 0; y < p; y++) {
-      T_residue val = ResAdd(delta[0], ResMul(delta[1], ResMul(y, y, p), p), p);
+      T_residue val = EAdd(delta[0], EMul(delta[1], EMul(y, y, F_p), F_p), F_p);
       std::optional<T_residue> root =
-          ResSqrtPrime(ResMul(ResNeg(val, p), inv2, p), p);
+          ResSqrtPrime(EMul(ENeg(val, F_p), inv2, F_p), p);
       if (root) {
         return combine({{0, 1}, {1, y}, {2, *root}});
       }
@@ -757,6 +759,7 @@ std::optional<ModVector> IsotropicRadicalVector(MyMatrix<T> const &G,
                                                 Tint const &p) {
   ModMatrix R = KernelBasisModP(G, p);
   T_small_prime p_s = UniversalScalarConversion<T_small_prime, Tint>(p);
+  PrimeField const F_p_s{p_s};
   int m = R.rows();
   int n = G.rows();
   if (m == 0) {
@@ -779,7 +782,7 @@ std::optional<ModVector> IsotropicRadicalVector(MyMatrix<T> const &G,
     ModVector y(n, 0);
     for (int i = 0; i < m; i++) {
       for (int j = 0; j < n; j++) {
-        y[j] = ResAdd(y[j], ResMul(c[i], R(i, j), p_s), p_s);
+        y[j] = EAdd(y[j], EMul(c[i], R(i, j), F_p_s), F_p_s);
       }
     }
     return y;
@@ -825,13 +828,14 @@ std::optional<ModVector> IsotropicRadicalVector(MyMatrix<T> const &G,
 
 // The index of the first non-zero coordinate, and y made 1 there.
 inline int NormalizeModVector(ModVector &y, T_small_prime p) {
+  PrimeField const F_p{p};
   int k = 0;
   while (y[k] == 0) {
     k++;
   }
-  T_residue inv = ResInv(y[k], p);
+  T_residue inv = EInv(y[k], F_p);
   for (auto &x : y) {
-    x = ResMul(x, inv, p);
+    x = EMul(x, inv, F_p);
   }
   return k;
 }
@@ -954,6 +958,7 @@ std::vector<ModVector> SublatticeForms(MyMatrix<T> const &G, Tint const &p,
                                        int weight) {
   int n = G.rows();
   T_small_prime p_s = UniversalScalarConversion<T_small_prime, Tint>(p);
+  PrimeField const F_p_s{p_s};
   auto [P, diag] = PadicAdaptedBasis<T, Tint>(G, p);
   MyMatrix<T> Q = Inverse(P);
   ModMatrix Qp(n, n);
@@ -976,7 +981,7 @@ std::vector<ModVector> SublatticeForms(MyMatrix<T> const &G, Tint const &p,
     ModVector f(n, 0);
     for (auto const &[i, l] : c) {
       for (int r = 0; r < n; r++) {
-        f[r] = ResAdd(f[r], ResMul(Qp(r, i), l, p_s), p_s);
+        f[r] = EAdd(f[r], EMul(Qp(r, i), l, F_p_s), F_p_s);
       }
     }
     if (std::all_of(f.begin(), f.end(), [](T_residue x) { return x == 0; })) {
@@ -997,7 +1002,7 @@ std::vector<ModVector> SublatticeForms(MyMatrix<T> const &G, Tint const &p,
         if (p != 2 && diag[i] != 0 && diag[j] != 0 && cls[i].val == cls[j].val) {
           T_residue u_i = ResModOf(cls[i].unit, p_s);
           T_residue u_j = ResModOf(cls[j].unit, p_s);
-          T_residue r = ResMul(ResNeg(u_i, p_s), ResInv(u_j, p_s), p_s);
+          T_residue r = EMul(ENeg(u_i, F_p_s), EInv(u_j, F_p_s), F_p_s);
           std::optional<T_residue> root = ResSqrtPrime(r, p_s);
           if (root) {
             ls.push_back(*root);
@@ -1127,6 +1132,7 @@ std::vector<int> SymbolKeyAt(MyMatrix<T> const &G, Tint const &p, int e) {
  */
 inline ModMatrix SublatticeGramModular(ModMatrix const &Gm, ModVector const &f,
                                        T_residue p, T_residue M) {
+  ResidueRing const R_M{M};
   int n = Gm.rows();
   int k = 0;
   while (f[k] == 0) {
@@ -1137,15 +1143,15 @@ inline ModMatrix SublatticeGramModular(ModMatrix const &Gm, ModVector const &f,
     for (int j = i; j < n; j++) {
       T_residue val;
       if (i == k && j == k) {
-        val = ResMul(ResMul(p, p, M), Gm(k, k), M);
+        val = EMul(EMul(p, p, R_M), Gm(k, k), R_M);
       } else if (i == k || j == k) {
         int o = (i == k) ? j : i;
-        val = ResMul(p, ResSub(Gm(o, k), ResMul(f[o], Gm(k, k), M), M), M);
+        val = EMul(p, ESub(Gm(o, k), EMul(f[o], Gm(k, k), R_M), R_M), R_M);
       } else {
-        T_residue sub = ResAdd(ResMul(f[j], Gm(i, k), M),
-                               ResMul(f[i], Gm(k, j), M), M);
-        T_residue add = ResMul(ResMul(f[i], f[j], M), Gm(k, k), M);
-        val = ResAdd(ResSub(Gm(i, j), sub, M), add, M);
+        T_residue sub = EAdd(EMul(f[j], Gm(i, k), R_M),
+                             EMul(f[i], Gm(k, j), R_M), R_M);
+        T_residue add = EMul(EMul(f[i], f[j], R_M), Gm(k, k), R_M);
+        val = EAdd(ESub(Gm(i, j), sub, R_M), add, R_M);
       }
       H(i, j) = val;
       H(j, i) = val;

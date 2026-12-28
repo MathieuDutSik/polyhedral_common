@@ -6,6 +6,7 @@
 #include "CheckedArithmetic.h"
 #include "MAT_MatrixModPrime.h"
 #include "ResidueArithmetic.h"
+#include "RingDescription.h"
 #include <vector>
 // clang-format on
 
@@ -74,12 +75,13 @@ struct MatrixAlgebraModP {
     return CoordinatesInRowSpaceModP(flat, FlattenModMatrix(X));
   }
   ModMatrix rep(ModVector const &a) const {
+    PrimeField const F_p{p};
     ModMatrix X = ZeroMatrix<T_residue>(k, k);
     for (int i = 0; i < dim; i++) {
       if (a[i] != 0) {
         for (int u = 0; u < k; u++) {
           for (int v = 0; v < k; v++) {
-            X(u, v) = ResAdd(X(u, v), ResMul(a[i], basis[i](u, v), p), p);
+            X(u, v) = EAdd(X(u, v), EMul(a[i], basis[i](u, v), F_p), F_p);
           }
         }
       }
@@ -162,6 +164,7 @@ template <typename Alg> ModMatrix RadicalModP(Alg const &alg) {
   T_residue pj = 1;
   while (pj <= UniversalScalarConversion<T_residue, int>(k) && K.rows() > 0) {
     T_residue q = CheckedMul<T_residue>(pj, p);
+    ResidueRing const R_q{q};
     // Tr(X~^{p^j}) modulo q = p^{j+1}, divided by p^j
     auto g = [&](ModVector const &w) -> T_residue {
       ModMatrix X = alg.rep(w);
@@ -174,7 +177,7 @@ template <typename Alg> ModMatrix RadicalModP(Alg const &alg) {
       }
       T_residue tr = 0;
       for (int u = 0; u < k; u++) {
-        tr = ResAdd(tr, X(u, u) % q, q);
+        tr = EAdd(tr, X(u, u) % q, R_q);
       }
 #ifdef SANITY_CHECK_MATRIX_ALGEBRA_MOD_P
       if (tr % pj != 0) {
@@ -241,6 +244,7 @@ std::vector<ModVector> CentralIdempotentsModP(Alg const &alg,
                                               ModMatrix const &J) {
   int n = alg.dim;
   T_small_prime p = alg.p;
+  PrimeField const F_p{p};
   // x in J iff x NJ^T = 0
   ModMatrix NJ = LeftNullspaceModP(MyMatrix<T_residue>(J.transpose()), p);
   int c = NJ.rows();
@@ -248,7 +252,7 @@ std::vector<ModVector> CentralIdempotentsModP(Alg const &alg,
     ModVector y(c, 0);
     for (int t = 0; t < c; t++) {
       for (int l = 0; l < n; l++) {
-        y[t] = ResAdd(y[t], ResMul(x[l], NJ(t, l), p), p);
+        y[t] = EAdd(y[t], EMul(x[l], NJ(t, l), F_p), F_p);
       }
     }
     return y;
@@ -264,7 +268,7 @@ std::vector<ModVector> CentralIdempotentsModP(Alg const &alg,
   auto sub = [&](ModVector const &a, ModVector const &b) -> ModVector {
     ModVector d(n);
     for (int l = 0; l < n; l++) {
-      d[l] = ResSub(a[l], b[l], p);
+      d[l] = ESub(a[l], b[l], F_p);
     }
     return d;
   };
@@ -298,7 +302,7 @@ std::vector<ModVector> CentralIdempotentsModP(Alg const &alg,
       for (T_residue cst = 0; cst < p; cst++) {
         ModVector d(n);
         for (int l = 0; l < n; l++) {
-          d[l] = ResSub(z[l], ResMul(cst, alg.one[l], p), p);
+          d[l] = ESub(z[l], EMul(cst, alg.one[l], F_p), F_p);
         }
         ModVector f = alg.mult(e, sub(alg.one, AlgebraPowerModP(alg, d, p - 1)));
         if (!in_J(f)) {

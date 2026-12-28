@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "MatrixUtilities.h"
+#include "RingDescription.h"
 #include "NumberFieldOrder.h"
 #include "PrimeType.h"
 #include "ResidueModInteger.h"
@@ -66,6 +67,7 @@ struct OrderResidueAlgebra {
   // mult[a][b * d + c]: the multiplication by e_a, row b column c, mod ell
   std::vector<ModVector> mult;
   ModVector product(ModVector const &x, ModVector const &y) const {
+    PrimeField const F_ell{ell};
     ModVector res(d, 0);
     for (int a = 0; a < d; a++) {
       if (x[a] == 0) {
@@ -75,10 +77,10 @@ struct OrderResidueAlgebra {
         if (y[b] == 0) {
           continue;
         }
-        T_residue coef = ResMul(x[a], y[b], ell);
+        T_residue coef = EMul(x[a], y[b], F_ell);
         for (int c = 0; c < d; c++) {
           res[c] =
-              ResAdd(res[c], ResMul(coef, mult[a][b * d + c], ell), ell);
+              EAdd(res[c], EMul(coef, mult[a][b * d + c], F_ell), F_ell);
         }
       }
     }
@@ -103,10 +105,11 @@ struct OrderResidueAlgebra {
     return res;
   }
   ModVector poly_at(PolyQ const &g, ModVector const &z) const {
+    PrimeField const F_ell{ell};
     ModVector res(d, 0);
     for (int k = g.degree(); k >= 0; k--) {
       res = product(res, z);
-      res[0] = ResAdd(res[0], g.coeff(k), ell);
+      res[0] = EAdd(res[0], g[UniversalScalarConversion<size_t, int>(k)], F_ell);
     }
     return res;
   }
@@ -148,12 +151,11 @@ template <typename Tint> struct PrimeIdeal {
 template <typename Tint>
 FqElt PrimeIdealResidueOfCoordinates(PrimeIdeal<Tint> const &P,
                                      std::vector<int64_t> const &l_c) {
-  FqElt res = FqZero();
+  FqElt res = FqElt();
   for (size_t k = 0; k < l_c.size(); k++) {
     if (l_c[k] != 0) {
-      FqElt term = FqMul(P.F, FqFromCoeffs(P.F, std::vector<int64_t>{l_c[k]}),
-                         P.res_basis[k]);
-      res = FqAdd(P.F, res, term);
+      FqElt term = EMul(FqFromCoeffs(std::vector<int64_t>{l_c[k]}, P.F), P.res_basis[k], P.F);
+      res = EAdd(res, term, P.F);
     }
   }
   return res;
@@ -291,7 +293,7 @@ PrimeIdealFindUniformizer(MyMatrix<Tint> const &B, PrimeIdeal<Tint> const &P,
       return false;
     }
     for (auto const &Q : l_other) {
-      if (PrimeIdealResidue(Q, a).is_zero()) {
+      if (EIsZero(PrimeIdealResidue(Q, a), Q.F)) {
         return false;
       }
     }
@@ -445,6 +447,7 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
   int d = ord.deg;
   // the decomposition is computed in the algebra O_E / ell O_E
   T_small_prime ell_u = UniversalScalarConversion<T_small_prime, Tint>(ell);
+  PrimeField const F_ell_u{ell_u};
   OrderResidueAlgebra A;
   A.ell = ell_u;
   A.d = d;
@@ -506,12 +509,12 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
           NullspaceMatMod(RowsToMatrix<Tint>(pows, d), ell);
       if (NSP.rows() > 0) {
         int k = UniversalScalarConversion<int, size_t>(pows.size()) - 1;
-        T_residue inv = ResInv(ResModOf(NSP(0, k), ell_u), ell_u);
+        T_residue inv = EInv(ResModOf(NSP(0, k), ell_u), F_ell_u);
         std::vector<T_residue> c(k + 1);
         for (int i = 0; i <= k; i++) {
-          c[i] = ResMul(ResModOf(NSP(0, i), ell_u), inv, ell_u);
+          c[i] = EMul(ResModOf(NSP(0, i), ell_u), inv, F_ell_u);
         }
-        return PolyQ(ell_u, c);
+        return PolyFromCoeffs(std::move(c), MakePolyRingQ(ell_u));
       }
     }
   };
@@ -519,9 +522,10 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
   auto primary_idempotent = [&](ModVector const &eps, ModVector const &z,
                                 PolyQ const &mu, PolyQ const &g,
                                 int mult) -> ModVector {
-    PolyQ gk = PolyPowQ(g, mult);
-    PolyQ rest = mu / gk;
-    PolyQ u = rest * PolyInverseModQ(rest % gk, gk);
+    PolyRingQ R = MakePolyRingQ(ell_u);
+    PolyQ gk = EPow(g, UniversalScalarConversion<uint64_t, int>(mult), R);
+    PolyQ rest = PolyDivRem(mu, gk, R).quo;
+    PolyQ u = EMul(rest, PolyInverseMod(PolyRem(rest, gk, R), gk, R), R);
     return A.product(eps, A.poly_at(u, z));
   };
   // The candidates come from a linear congruential generator of fixed seed,
@@ -581,10 +585,10 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
       for (int i = 0; i < NSP.rows() && !coef; i++) {
         T_residue lv = ResModOf(NSP(i, last), ell_u);
         if (lv != 0) {
-          T_residue inv = ResInv(ResNeg(lv, ell_u), ell_u);
+          T_residue inv = EInv(ENeg(lv, F_ell_u), F_ell_u);
           ModVector c(P.f);
           for (int k = 0; k < P.f; k++) {
-            c[k] = ResMul(ResModOf(NSP(i, k), ell_u), inv, ell_u);
+            c[k] = EMul(ResModOf(NSP(i, k), ell_u), inv, F_ell_u);
           }
           coef = c;
         }
@@ -595,7 +599,7 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
         throw TerminalException{1};
       }
 #endif
-      P.res_basis.push_back(FqFromCoeffs(P.F, *coef));
+      P.res_basis.push_back(FqFromCoeffs(*coef, P.F));
     }
     // P: the kernel of the residue map, and ell O_E
     std::vector<ModVector> res_rows;
@@ -621,7 +625,8 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
   for (int iter = 0; iter < max_iter && l_prime.empty(); iter++) {
     ModVector z = next_z();
     PolyQ mu = min_poly(A.one(), z);
-    std::vector<PolyQFactor> fac = FactorModQWithMultiplicity(mu);
+    std::vector<PolyQFactor> fac =
+        FactorModQWithMultiplicity(mu, MakePolyRingQ(ell_u));
     int tot = 0;
     for (auto &pr : fac) {
       tot += pr.factor.degree();
@@ -655,7 +660,7 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
       for (auto const &eps : open) {
         PolyQ mu = min_poly(eps, z);
         std::vector<PolyQFactor> fac =
-            FactorModQWithMultiplicity(mu);
+            FactorModQWithMultiplicity(mu, MakePolyRingQ(ell_u));
         for (auto &[g, mult] : fac) {
           ModVector sub = (fac.size() == 1)
                               ? eps
@@ -688,7 +693,7 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
       bool all = true;
       for (int r = 0; r < P.ideal.rows() && all; r++) {
         MyVector<Tint> c = ord.conjugate(GetMatrixRow(P.ideal, r));
-        all = PrimeIdealResidue(l_prime[j], c).is_zero();
+        all = EIsZero(PrimeIdealResidue(l_prime[j], c), l_prime[j].F);
       }
       if (all) {
         opt_j = j;

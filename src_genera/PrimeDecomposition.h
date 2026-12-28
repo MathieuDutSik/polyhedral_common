@@ -4,12 +4,14 @@
 
 // clang-format off
 #include "PolynomialUtilities.h"
+#include "RingDescription.h"
 #include "CheckedArithmetic.h"
 #include "MatrixUtilities.h"
 #include "ScalarFiniteField.h"
 #include "ScalarNumberField.h"
 #include "ScalarPolynomialModQ.h"
 #include "PrimeType.h"
+#include "ScalarAbelianField.h"
 #include "MAT_MatrixModPrime.h"
 #include "factorizations.h"
 #include "MAT_MatrixPolynomial.h"
@@ -261,7 +263,7 @@ FindLocalGenerator(MyMatrix<T> const &B,
 // The matrix of g(S) for g modulo q, its residues read as integers.
 template <typename T>
 inline MyMatrix<T> PolyOfMatrixQ(PolyQ const &g, MyMatrix<T> const &S) {
-  return EvaluatePolynomialMatrix(g.coeffs(), S);
+  return EvaluatePolynomialMatrix(g.c, S);
 }
 
 /*
@@ -274,10 +276,11 @@ inline PolyZ<Tint> AbelianPrimeIdempotentPoly(PolyZ<Tint> const &f,
                                         PolyQ const &g, int e, Tint const &q,
                                         int N) {
   Tint Q = MyPow<Tint>(q, N);
-  PolyQ fq = PolyReduceSigned(f, g.q);
-  PolyQ P = PolyPowQ(g, e);
-  PolyQ Qp = fq / P;
-  PolyQ e0 = Qp * PolyInverseModQ(Qp, P);
+  PolyRingQ R = MakePolyRingQ(UniversalScalarConversion<T_small_prime, Tint>(q));
+  PolyQ fq = PolyReduceSigned(f, R);
+  PolyQ P = EPow(g, UniversalScalarConversion<uint64_t, int>(e), R);
+  PolyQ Qp = PolyDivRem(fq, P, R).quo;
+  PolyQ e0 = EMul(Qp, PolyInverseMod(Qp, P, R), R);
   PolyZ<Tint> ez = PolyZOfPolyQ<Tint>(e0);
   ez = PolyZReduce(ez, f, Q);
   // the precision of the idempotent doubles at each step (from q to q^2,
@@ -412,7 +415,7 @@ ClearDenominators(ElemE<T> const &x) {
 template <typename T>
 inline int LocalVal(ElemE<T> const &x, PrimeIdealLocal<T> &P) {
   using Tint = typename underlying_z_ring<T>::ring_type;
-  if (x.is_zero()) {
+  if (EIsZero(x, P.K)) {
     return VALUATION_OF_ZERO;
   }
   auto [y, d] = ClearDenominators(x);
@@ -451,7 +454,8 @@ inline FqElt LocalResidue(ElemE<T> const &x, PrimeIdealLocal<T> &P) {
   Tint Q = qk * P.ell;
   PolyZ<Tint> z = PolyZReduce(PolyZMul(LocalEps(P, k + 1), y), P.K.Phi, Q);
   T_small_prime q_u = P.ell_u;
-  T_residue inv = ResInv(ResModOf(QuoInt(d, qk), q_u), q_u);
+  PrimeField const F_q_u{q_u};
+  T_residue inv = EInv(ResModOf(QuoInt(d, qk), q_u), F_q_u);
   std::vector<T_residue> res;
   for (auto const &c : z) {
 #ifdef SANITY_CHECK_PRIME_DECOMPOSITION
@@ -460,9 +464,9 @@ inline FqElt LocalResidue(ElemE<T> const &x, PrimeIdealLocal<T> &P) {
       throw TerminalException{1};
     }
 #endif
-    res.push_back(ResMul(ResModOf(QuoInt(c, qk), q_u), inv, q_u));
+    res.push_back(EMul(ResModOf(QuoInt(c, qk), q_u), inv, F_q_u));
   }
-  return FqFromPoly(P.F, PolyQ(q_u, std::move(res)));
+  return FqFromPoly(PolyFromCoeffs(std::move(res), MakePolyRingQ(q_u)), P.F);
 }
 
 // x pi^{-k}
@@ -493,21 +497,22 @@ PrimeIdealsLocalOverQ(LocalGenerator<T> const &lg,
                       int eK) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   T_small_prime q_u = UniversalScalarConversion<T_small_prime, Tint>(q);
+  PolyRingQ R = MakePolyRingQ(q_u);
   std::vector<PolyQFactor> fac =
-      FactorModQWithMultiplicity(PolyReduceSigned(lg.f, q_u));
+      FactorModQWithMultiplicity(PolyReduceSigned(lg.f, R), R);
   // the conjugate of the prime of g: the factor dividing g(conj(x)), with
   // c the conjugate of theta (q-integral) modulo q
   std::vector<T_residue> cc;
   for (auto const &x : lg.conj) {
     cc.push_back(ResModOfRational<T, Tint>(x, q_u));
   }
-  PolyQ c(q_u, std::move(cc));
-  PolyQ fq = PolyReduceSigned(lg.f, q_u);
+  PolyQ c = PolyFromCoeffs(std::move(cc), R);
+  PolyQ fq = PolyReduceSigned(lg.f, R);
   auto compose_conj = [&](PolyQ const &g) -> PolyQ {
     // g(c(x)) modulo f and q, by Horner
-    PolyQ res(q_u);
+    PolyQ res = EZero(R);
     for (size_t i = g.size(); i-- > 0;) {
-      res = (res * c) % fq + PolyQ(q_u, {g[i]});
+      res = EAdd(PolyRem(EMul(res, c, R), fq, R), PolyConstant(g[i], R), R);
     }
     return res;
   };
@@ -516,7 +521,7 @@ PrimeIdealsLocalOverQ(LocalGenerator<T> const &lg,
     PolyQ gc = compose_conj(fac[i].factor);
     size_t j = i;
     for (size_t u = 0; u < fac.size(); u++) {
-      if ((gc % fac[u].factor).is_zero()) {
+      if (EIsZero(PolyRem(gc, fac[u].factor, R), R)) {
         j = u;
         break;
       }
@@ -560,6 +565,7 @@ inline bool DedekindMaximalAt(PolyZ<Tint> const &f,
       prod = PolyZMul(prod, gz);
     }
   }
+  PolyRingQ R = MakePolyRingQ(UniversalScalarConversion<T_small_prime, Tint>(q));
   std::vector<T_residue> Fc;
   for (size_t k = 0; k < f.size(); k++) {
     Tint c = f[k];
@@ -568,13 +574,13 @@ inline bool DedekindMaximalAt(PolyZ<Tint> const &f,
     }
     // exact: f = prod modulo q
     Tint d = QuoInt(c, q);
-    Fc.push_back(ResModOf(d, g.q));
+    Fc.push_back(EFromInteger(d, R.base));
   }
-  PolyQ Fq(g.q, std::move(Fc));
-  if (Fq.is_zero()) {
+  PolyQ Fq = PolyFromCoeffs(std::move(Fc), R);
+  if (EIsZero(Fq, R)) {
     return false;
   }
-  return !(Fq % g).is_zero();
+  return !EIsZero(PolyRem(Fq, g, R), R);
 }
 
 /*
@@ -591,16 +597,19 @@ template <typename Tint>
 inline PolyZ<Tint> HenselPrimeFactor(PolyZ<Tint> const &f,
                                      std::vector<PolyQFactor> const &fac,
                                      size_t i, Tint const &ell, int N) {
-  T_small_prime q = fac[i].factor.q;
-  PolyQ G0 = PolyPowQ(fac[i].factor, fac[i].mult);
-  PolyQ H0(q, {1});
+  PolyRingQ R = MakePolyRingQ(UniversalScalarConversion<T_small_prime, Tint>(ell));
+  auto pow_factor = [&](PolyQFactor const &fa) -> PolyQ {
+    return EPow(fa.factor, UniversalScalarConversion<uint64_t, int>(fa.mult), R);
+  };
+  PolyQ G0 = pow_factor(fac[i]);
+  PolyQ H0 = EOne(R);
   for (size_t j = 0; j < fac.size(); j++) {
     if (j != i) {
-      H0 = H0 * PolyPowQ(fac[j].factor, fac[j].mult);
+      H0 = EMul(H0, pow_factor(fac[j]), R);
     }
   }
-  PolyQ t = PolyInverseModQ(H0, G0);
-  PolyQ s = (PolyQ(q, {1}) - t * H0) / G0;
+  PolyQ t = PolyInverseMod(H0, G0, R);
+  PolyQ s = PolyDivRem(ESub(EOne(R), EMul(t, H0, R), R), G0, R).quo;
   PolyZ<Tint> G = PolyZOfPolyQ<Tint>(G0);
   PolyZ<Tint> H = PolyZOfPolyQ<Tint>(H0);
   auto add_scaled = [](PolyZ<Tint> &A, PolyQ const &B, Tint const &pk) -> void {
@@ -621,7 +630,7 @@ inline PolyZ<Tint> HenselPrimeFactor(PolyZ<Tint> const &f,
         c -= GH[a];
       }
       // exact: f = G H modulo ell^k
-      Dc.push_back(ResModOf(QuoInt(c, pk), q));
+      Dc.push_back(EFromInteger(QuoInt(c, pk), R.base));
     }
 #ifdef SANITY_CHECK_PRIME_DECOMPOSITION
     for (size_t a = f.size(); a < GH.size(); a++) {
@@ -631,10 +640,10 @@ inline PolyZ<Tint> HenselPrimeFactor(PolyZ<Tint> const &f,
       }
     }
 #endif
-    PolyQ D(q, std::move(Dc));
-    PolyQDivision qr = PolyDivModQ(t * D, G0);
+    PolyQ D = PolyFromCoeffs(std::move(Dc), R);
+    PolyDivision<T_residue> qr = PolyDivRem(EMul(t, D, R), G0, R);
     add_scaled(G, qr.rem, pk);
-    add_scaled(H, s * D + qr.quo * H0, pk);
+    add_scaled(H, EAdd(EMul(s, D, R), EMul(qr.quo, H0, R), R), pk);
     pk *= ell;
     PolyZReduceCoefficients(G, pk);
     PolyZReduceCoefficients(H, pk);
@@ -726,7 +735,7 @@ bool IsIrreducibleOverQ(PolyZ<Tint> const &f, int n_prime = 10) {
     n_good++;
     T_small_prime p_s = UniversalScalarConversion<T_small_prime, Tint>(p);
     std::vector<PolyQFactor> fac =
-        FactorModQWithMultiplicity(PolyReduceSigned(f, p_s));
+        FactorModQWithMultiplicity(PolyReduceSigned(f, MakePolyRingQ(p_s)), MakePolyRingQ(p_s));
     if (fac.size() == 1) {
       return true;
     }
@@ -903,8 +912,9 @@ PrimeLocalGenerators(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega
       conj[1] = T(1);
     }
     LocalGenerator<T> lg{S, f, conj};
+    PolyRingQ R = MakePolyRingQ(q_u);
     std::vector<PolyQFactor> fac =
-        FactorModQWithMultiplicity(PolyReduceSigned(f, q_u));
+        FactorModQWithMultiplicity(PolyReduceSigned(f, R), R);
     for (auto const &[g, mult] : fac) {
       if (mult != e_ram || UniversalScalarConversion<int, size_t>(g.size()) - 1 != f_res ||
           !DedekindMaximalAt<Tint>(f, fac, g, mult, q)) {

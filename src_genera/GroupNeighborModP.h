@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "Basic_random.h"
+#include "RingDescription.h"
 #include "FiniteFieldProjective.h"
 #include "ScalarPolynomialModQ.h"
 #include "MassCyclotomicHermitian.h"
@@ -79,6 +80,7 @@ inline ModMatrix GroupAverageConjugate(ModMatrix const &X,
                                        std::vector<ModMatrix> const &ListElt,
                                        std::vector<ModMatrix> const &ListEltInv,
                                        T_residue mod) {
+  ResidueRing const R_mod{mod};
   int n = X.rows();
   ModMatrix E = ZeroMatrix<T_residue>(n, n);
   for (size_t ig = 0; ig < ListElt.size(); ig++) {
@@ -86,14 +88,14 @@ inline ModMatrix GroupAverageConjugate(ModMatrix const &X,
                                    ListElt[ig], mod);
     for (int i = 0; i < n; i++) {
       for (int j = 0; j < n; j++) {
-        E(i, j) = ResAdd(E(i, j), Y(i, j), mod);
+        E(i, j) = EAdd(E(i, j), Y(i, j), R_mod);
       }
     }
   }
-  T_residue inv = ResInv(ListElt.size() % mod, mod);
+  T_residue inv = EInv(ListElt.size() % mod, R_mod);
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < n; j++) {
-      E(i, j) = ResMul(E(i, j), inv, mod);
+      E(i, j) = EMul(E(i, j), inv, R_mod);
     }
   }
   return E;
@@ -152,6 +154,7 @@ inline RowSpaceModP SpinModule(ModMatrix const &V,
 inline std::vector<ModMatrix> HomGroupModules(GroupSubmodule const &S,
                                               GroupSubmodule const &T,
                                               T_small_prime p) {
+  PrimeField const F_p{p};
   int k = S.space.basis.rows();
   int l = T.space.basis.rows();
   int n_var = k * l;
@@ -166,10 +169,10 @@ inline std::vector<ModMatrix> HomGroupModules(GroupSubmodule const &S,
       for (int j = 0; j < l; j++) {
         // (a X - X b)(i, j) = sum_u a(i,u) X(u,j) - sum_v X(i,v) b(v,j)
         for (int u = 0; u < k; u++) {
-          M(u * l + j, e) = ResAdd(M(u * l + j, e), a(i, u), p);
+          M(u * l + j, e) = EAdd(M(u * l + j, e), a(i, u), F_p);
         }
         for (int v = 0; v < l; v++) {
-          M(i * l + v, e) = ResSub(M(i * l + v, e), b(v, j), p);
+          M(i * l + v, e) = ESub(M(i * l + v, e), b(v, j), F_p);
         }
         e++;
       }
@@ -192,6 +195,7 @@ inline std::vector<ModMatrix> HomGroupModules(GroupSubmodule const &S,
 // The minimal polynomial of a square matrix, by the first dependence of
 // its powers.
 inline PolyQ ModMinimalPolynomial(ModMatrix const &X, T_small_prime p) {
+  PrimeField const F_p{p};
   int k = X.rows();
   ModMatrix flat(0, k * k);
   ModMatrix pw = ModMatrixIdentity(k);
@@ -203,10 +207,10 @@ inline PolyQ ModMinimalPolynomial(ModMatrix const &X, T_small_prime p) {
         // X^d = sum_i sol_i X^i
         std::vector<T_residue> mu(d + 1, 0);
         for (int i = 0; i < d; i++) {
-          mu[i] = ResNeg((*sol)[i], p);
+          mu[i] = ENeg((*sol)[i], F_p);
         }
         mu[d] = 1;
-        return PolyQ(p, std::move(mu));
+        return PolyFromCoeffs(std::move(mu), MakePolyRingQ(p));
       }
     }
     AppendModRow(flat, v);
@@ -221,12 +225,13 @@ inline PolyQ ModMinimalPolynomial(ModMatrix const &X, T_small_prime p) {
 
 inline ModMatrix PolyOfMatrix(PolyQ const &f, ModMatrix const &X,
                               T_small_prime p) {
+  PrimeField const F_p{p};
   int k = X.rows();
   ModMatrix res = ZeroMatrix<T_residue>(k, k);
   for (size_t i = f.size(); i-- > 0;) {
     res = ModMatrixProduct(res, X, p);
     for (int j = 0; j < k; j++) {
-      res(j, j) = ResAdd(res(j, j), f[i] % p, p);
+      res(j, j) = EAdd(res(j, j), f[i] % p, F_p);
     }
   }
   return res;
@@ -269,6 +274,7 @@ struct CertifiedIrreducibleSubmodule {
 inline CertifiedIrreducibleSubmodule
 IrreducibleSubmodule(RowSpaceModP const &W, std::vector<ModMatrix> const &gens,
                      T_small_prime p, std::mt19937_64 &rng) {
+  PrimeField const F_p{p};
   int n = W.basis.cols();
   ModMatrix v(1, n);
   do {
@@ -279,12 +285,13 @@ IrreducibleSubmodule(RowSpaceModP const &W, std::vector<ModMatrix> const &gens,
       T_residue c = UniversalScalarConversion<T_residue, size_t>(random_index(
           rng, UniversalScalarConversion<size_t, T_small_prime>(p)));
       for (int j = 0; j < n; j++) {
-        v(0, j) = ResAdd(v(0, j), ResMul(c, W.basis(r, j), p), p);
+        v(0, j) = EAdd(v(0, j), EMul(c, W.basis(r, j), F_p), F_p);
       }
     }
   } while (IsZeroMatrix(v));
   RowSpaceModP S = SpinModule(v, gens, p);
-  PolyQ xpol = PolyQ::X(p);
+  PolyRingQ R = MakePolyRingQ(p);
+  PolyQ xpol = PolyMonomial(1, R);
   size_t iter = 0;
   while (true) {
     // a safety net: every iteration splits S or draws another element
@@ -298,7 +305,8 @@ IrreducibleSubmodule(RowSpaceModP const &W, std::vector<ModMatrix> const &gens,
     size_t d = End.size();
     int k = S.basis.rows();
     if (d == 1) {
-      return {sm, ModMatrixIdentity(k), PolyQ(p, {p - 1, 1})};
+      return {sm, ModMatrixIdentity(k),
+              PolyFromCoeffs(std::vector<T_residue>{p - 1, 1}, R)};
     }
     // a random element of End_G(S)
     ModMatrix x = ZeroMatrix<T_residue>(k, k);
@@ -307,12 +315,12 @@ IrreducibleSubmodule(RowSpaceModP const &W, std::vector<ModMatrix> const &gens,
           rng, UniversalScalarConversion<size_t, T_small_prime>(p)));
       for (int i = 0; i < k; i++) {
         for (int j = 0; j < k; j++) {
-          x(i, j) = ResAdd(x(i, j), ResMul(c, E(i, j), p), p);
+          x(i, j) = EAdd(x(i, j), EMul(c, E(i, j), F_p), F_p);
         }
       }
     }
     PolyQ mu = ModMinimalPolynomial(x, p);
-    bool irr = IsIrreducibleModP(mu);
+    bool irr = IsIrreducibleModP(mu, R);
     if (irr && mu.size() - 1 == d) {
       return {sm, x, mu};
     }
@@ -326,31 +334,31 @@ IrreducibleSubmodule(RowSpaceModP const &W, std::vector<ModMatrix> const &gens,
     auto frobenius_gcd = [&](size_t e) -> PolyQ {
       PolyQ y = xpol;
       for (size_t i = 0; i < e; i++) {
-        y = PolyPowModQ(y, p, mu);
+        y = PolyPowMod(y, p, mu, R);
       }
-      return PolyGcdQ(y - xpol, mu);
+      return PolyGcd(ESub(y, xpol, R), mu, R);
     };
-    PolyQ h(p);
+    PolyQ h = EZero(R);
     for (size_t e = 1; e <= mu.size() - 1; e++) {
       PolyQ g = frobenius_gcd(e);
       if (g.size() > 1 && g.size() < mu.size()) {
-        h = PolyMonicQ(g);
+        h = PolyMonic(g, R);
         break;
       }
     }
-    if (h.is_zero()) {
+    if (EIsZero(h, R)) {
       // mu squarefree with all its factors of one degree e, or mu = g^e:
       // the equal degree splitting of gcd(x^{p^e} - x, mu)
-      for (size_t e = 1; e < mu.size() && h.is_zero(); e++) {
+      for (size_t e = 1; e < mu.size() && EIsZero(h, R); e++) {
         PolyQ g = frobenius_gcd(e);
         if (g.size() > 1) {
           std::vector<PolyQ> fac =
-              EqualDegreeFactorization(PolyMonicQ(g), UniversalScalarConversion<int, size_t>(e));
+              EqualDegreeFactorization(PolyMonic(g, R), UniversalScalarConversion<int, size_t>(e), R);
           h = fac[0];
         }
       }
     }
-    if (h.is_zero()) {
+    if (EIsZero(h, R)) {
       continue;
     }
     ModMatrix hx = PolyOfMatrix(h, x, p);
@@ -384,11 +392,12 @@ inline ModMatrix EquivariantProjector(RowSpaceModP const &U,
 // The row space of I - E.
 inline RowSpaceModP ComplementOfProjector(ModMatrix const &E,
                                           T_small_prime p) {
+  PrimeField const F_p{p};
   int n = E.rows();
   ModMatrix C = ModMatrixIdentity(n);
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < n; j++) {
-      C(i, j) = ResSub(C(i, j), E(i, j), p);
+      C(i, j) = ESub(C(i, j), E(i, j), F_p);
     }
   }
   return ComputeRowSpaceModP(C, p);
@@ -507,6 +516,7 @@ inline ModMatrix HomOfPoint(IrreducibleType const &tp,
                             std::vector<ModMatrix> const &theta_pow,
                             std::vector<FqElt> const &alpha,
                             T_small_prime p) {
+  PrimeField const F_p{p};
   int k = tp.S0.space.basis.rows();
   int n = tp.Phi[0].cols();
   ModMatrix res = ZeroMatrix<T_residue>(k, n);
@@ -518,7 +528,7 @@ inline ModMatrix HomOfPoint(IrreducibleType const &tp,
         ModMatrix Y = ModMatrixProduct(theta_pow[a], tp.Phi[i], p);
         for (int u = 0; u < k; u++) {
           for (int v = 0; v < n; v++) {
-            res(u, v) = ResAdd(res(u, v), ResMul(c, Y(u, v), p), p);
+            res(u, v) = EAdd(res(u, v), EMul(c, Y(u, v), F_p), F_p);
           }
         }
       }
@@ -559,7 +569,7 @@ ActionOnHom(IrreducibleType const &tp, std::vector<ModMatrix> const &theta_pow,
       for (int a = 0; a < tp.f; a++) {
         cf[a] = (*sol)[j * tp.f + a];
       }
-      c[i][j] = FqFromCoeffs(F, cf);
+      c[i][j] = FqFromCoeffs(cf, F);
     }
   }
   return c;
@@ -572,9 +582,9 @@ ApplyActionOnHom(FiniteField const &F,
   size_t m = alpha.size();
   std::vector<FqElt> beta(m);
   for (size_t i = 0; i < m; i++) {
-    if (!alpha[i].is_zero()) {
+    if (!EIsZero(alpha[i], F)) {
       for (size_t j = 0; j < m; j++) {
-        beta[j] = FqAdd(F, beta[j], FqMul(F, alpha[i], c[i][j]));
+        beta[j] = EAdd(beta[j], EMul(alpha[i], c[i][j], F), F);
       }
     }
   }
@@ -605,7 +615,9 @@ LiftIsotropicSubmodule(ModMatrix const &S_rows, ModMatrix const &A,
                        std::vector<ModMatrix> const &ListElt2,
                        std::vector<ModMatrix> const &ListEltInv2,
                        T_small_prime p) {
+  PrimeField const F_p{p};
   T_residue p2 = ResiduePrimePower(p, 2);
+  ResidueRing const R_p2{p2};
   int n = A.rows();
   int k = S_rows.rows();
   std::vector<ModMatrix> ListElt, ListEltInv;
@@ -623,9 +635,8 @@ LiftIsotropicSubmodule(ModMatrix const &S_rows, ModMatrix const &A,
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < n; j++) {
       // 3 E^2 - 2 E^3
-      E2(i, j) = ResSub(ResMul(T_residue(3), E1sq(i, j), p2),
-                        ResMul(T_residue(2), E1cu(i, j), p2),
-                        p2);
+      E2(i, j) = ESub(EMul(T_residue(3), E1sq(i, j), R_p2),
+                      EMul(T_residue(2), E1cu(i, j), R_p2),R_p2);
     }
   }
   ModMatrix St = ModMatrixProduct(S.basis, E2, p2);
@@ -635,15 +646,16 @@ LiftIsotropicSubmodule(ModMatrix const &S_rows, ModMatrix const &A,
   // b(x, y) modulo mod for the rows x, y of matrices of residues
   auto bil = [&](ModMatrix const &X, int ix, ModMatrix const &Y, int iy,
                  T_residue mod) -> T_residue {
+    ResidueRing const R_mod{mod};
     T_residue sum = 0;
     for (int a = 0; a < n; a++) {
       T_residue x_a = X(ix, a) % mod;
       if (x_a != 0) {
         T_residue t = 0;
         for (int b = 0; b < n; b++) {
-          t = ResAdd(t, ResMul(A(a, b) % mod, Y(iy, b) % mod, mod), mod);
+          t = EAdd(t, EMul(A(a, b) % mod, Y(iy, b) % mod, R_mod), R_mod);
         }
-        sum = ResAdd(sum, ResMul(x_a, t, mod), mod);
+        sum = EAdd(sum, EMul(x_a, t, R_mod), R_mod);
       }
     }
     return sum;
@@ -704,10 +716,10 @@ LiftIsotropicSubmodule(ModMatrix const &S_rows, ModMatrix const &A,
    */
   ModMatrix psi = ZeroMatrix<T_residue>(k, k);
   if (p != 2) {
-    T_residue half = ResInv(T_residue(2), p);
+    T_residue half = EInv(T_residue(2), F_p);
     for (int i = 0; i < k; i++) {
       for (int j = 0; j < k; j++) {
-        psi(i, j) = ResNeg(ResMul(beta(i, j), half, p), p);
+        psi(i, j) = ENeg(EMul(beta(i, j), half, F_p), F_p);
       }
     }
   } else {
@@ -767,8 +779,8 @@ LiftIsotropicSubmodule(ModMatrix const &S_rows, ModMatrix const &A,
 #endif
     for (int l = 0; l < k; l++) {
       for (int c = 0; c < n; c++) {
-        T_residue add = p * ResMul((*x)[l], T.basis(l, c), p);
-        St(j, c) = ResAdd(St(j, c), add, p2);
+        T_residue add = p * EMul((*x)[l], T.basis(l, c), F_p);
+        St(j, c) = EAdd(St(j, c), add, R_p2);
       }
     }
   }

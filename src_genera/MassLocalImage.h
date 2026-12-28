@@ -7,6 +7,7 @@
 #include "ResidueArithmeticLegacy.h"
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
+#include "RingDescription.h"
 #include "GroupNeighborModP.h"
 #include "MAT_MatrixModPrime.h"
 #include "MAT_Matrix.h"
@@ -236,11 +237,12 @@ inline LiftError ComputeLiftError(ModRowsI64 const &g, ModRowsI64 const &A,
 // the lifts
 inline ModVector LiftRhsOfError(LiftError const &err, int64_t p) {
   T_residue const pu = ResModulusI64(p);
+  PrimeField const F_pu{pu};
   size_t m = err.Ered.size();
   ModVector rhs;
   for (size_t a = 0; a < m; a++) {
     for (size_t b = a; b < m; b++) {
-      rhs.push_back(ResNeg(ResModSigned(err.Ered[a][b], pu), pu));
+      rhs.push_back(ENeg(ResModSigned(err.Ered[a][b], pu), F_pu));
     }
   }
   return rhs;
@@ -257,6 +259,7 @@ struct LiftSystem {
 inline LiftSystem MakeLiftSystem(ModRowsI64 const &g, ModRowsI64 const &A, int64_t p,
                                  int64_t pj) {
   T_residue const pu = ResModulusI64(p);
+  PrimeField const F_pu{pu};
   size_t m = A.size();
   int const m_i = UniversalScalarConversion<int, size_t>(m);
   LiftError err = ComputeLiftError(g, A, p, pj);
@@ -272,10 +275,10 @@ inline LiftSystem MakeLiftSystem(ModRowsI64 const &g, ModRowsI64 const &A, int64
         size_t const b_s = UniversalScalarConversion<size_t, int>(b);
         T_residue const x = UniversalScalarConversion<T_residue, int64_t>(
             ResModInt128I64(err.Ag[c_s][b_s], p));
-        coef(row, c * m_i + a) = ResAdd(coef(row, c * m_i + a), x, pu);
+        coef(row, c * m_i + a) = EAdd(coef(row, c * m_i + a), x, F_pu);
         T_residue const y = UniversalScalarConversion<T_residue, int64_t>(
             ResModInt128I64(err.Ag[c_s][a_s], p));
-        coef(row, c * m_i + b) = ResAdd(coef(row, c * m_i + b), y, pu);
+        coef(row, c * m_i + b) = EAdd(coef(row, c * m_i + b), y, F_pu);
       }
       row++;
     }
@@ -1162,6 +1165,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
   size_t m = A.size();
   int t = (p == 2) ? 1 : 0;
   T_residue const pu = ResModulusI64(p);
+  PrimeField const F_pu{pu};
   size_t const p_sz = UniversalScalarConversion<size_t, int64_t>(p);
   // the points of F_p^m are encoded in a size_t; the orbits are kept in a
   // table of all the points when there are at most 2^24 of them, else in a
@@ -1449,7 +1453,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
         for (int k2 = 0; k2 < L.rows(); k2++) {
           T_residue acc = 0;
           for (size_t a = 0; a < rv.size(); a++) {
-            acc = ResAdd(acc, ResMul(L(k2, UniversalScalarConversion<int, size_t>(a)), rv[a], pu), pu);
+            acc = EAdd(acc, EMul(L(k2, UniversalScalarConversion<int, size_t>(a)), rv[a], F_pu), F_pu);
           }
           r[UniversalScalarConversion<size_t, int>(k2)] = acc;
         }
@@ -1479,13 +1483,13 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
             continue;
           }
           ModVector ci(dim, 0);
-          ci[i] = ResAdd(ci[i], T_residue(1), pu);
-          ci[k2] = ResAdd(ci[k2], T_residue(1), pu);
+          ci[i] = EAdd(ci[i], T_residue(1), F_pu);
+          ci[k2] = EAdd(ci[k2], T_residue(1), F_pu);
           ModVector rik = residual(ci);
           for (size_t a = 0; a < n_res; a++) {
             // rik - ri - rk + r0
-            T_residue d = ResSub(ResSub(rik[a], ri[i][a], pu), ri[k2][a], pu);
-            if (ResAdd(d, r0[a], pu) != 0) {
+            T_residue d = ESub(ESub(rik[a], ri[i][a], F_pu), ri[k2][a], F_pu);
+            if (EAdd(d, r0[a], F_pu) != 0) {
               affine_r = false;
             }
           }
@@ -1511,9 +1515,9 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
           int const a_i = UniversalScalarConversion<int, size_t>(a);
           for (size_t i = 0; i < dim; i++) {
             coef_r(a_i, UniversalScalarConversion<int, size_t>(i)) =
-                ResSub(ri[i][a], r0[a], pu);
+                ESub(ri[i][a], r0[a], F_pu);
           }
-          rhs_r[a] = ResNeg(r0[a], pu);
+          rhs_r[a] = ENeg(r0[a], F_pu);
         }
         good = AffineSolutionsModP(coef_r, rhs_r, pu);
         if (!good) {
@@ -2441,7 +2445,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
           ModVector const a = DigitsModP(s2, reps.size(), pu);
           for (size_t i = 0; i < reps.size(); i++) {
             for (size_t v = 0; v < dim; v++) {
-              coef[v] = ResAdd(coef[v], ResMul(a[i], reps[i][v], pu), pu);
+              coef[v] = EAdd(coef[v], EMul(a[i], reps[i][v], F_pu), F_pu);
             }
           }
           if (s2 == 0) {

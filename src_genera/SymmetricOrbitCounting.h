@@ -6,6 +6,7 @@
 #include "CheckedArithmetic.h"
 #include "SiegelSeries.h"
 #include "ResidueArithmetic.h"
+#include "RingDescription.h"
 #include "hash_functions.h"
 #include "ArithmeticFunctions.h"
 #include <algorithm>
@@ -51,6 +52,8 @@
 inline std::vector<int> SymmetricOrbitKey(std::vector<T_residue> a, int j,
                                           T_small_prime p, int k,
                                           T_residue mod) {
+  PrimeField const F_p{p};
+  ResidueRing const R_mod{mod};
   auto val = [&](T_residue x) -> int {
     x %= mod;
     if (x == 0) {
@@ -94,33 +97,33 @@ inline std::vector<int> SymmetricOrbitKey(std::vector<T_residue> a, int j,
       // column best_j to row and column i0
       int j0 = best_j;
       for (int c = 0; c < j; c++) {
-        a[i0 * j + c] = ResAdd(a[i0 * j + c], a[j0 * j + c], mod);
+        a[i0 * j + c] = EAdd(a[i0 * j + c], a[j0 * j + c], R_mod);
       }
       for (int r = 0; r < j; r++) {
-        a[r * j + i0] = ResAdd(a[r * j + i0], a[r * j + j0], mod);
+        a[r * j + i0] = EAdd(a[r * j + i0], a[r * j + j0], R_mod);
       }
     }
     T_residue piv = a[i0 * j + i0] % mod;
     int v = val(piv);
     T_residue pv = CheckedPow<T_residue>(p, v);
     T_residue u = piv / pv;
-    T_residue u_inv = ResInv(u, mod);
+    T_residue u_inv = EInv(u, R_mod);
     // the Schur complement: a_rs <- a_rs - (a_ri / a_ii) a_is
     for (int r = 0; r < j; r++) {
       if (!active[r] || r == i0) {
         continue;
       }
       T_residue ari = a[r * j + i0] % mod;
-      T_residue f = ResMul(ari / pv, u_inv, mod);
+      T_residue f = EMul(ari / pv, u_inv, R_mod);
       for (int c = 0; c < j; c++) {
         if (!active[c] || c == i0) {
           continue;
         }
-        a[r * j + c] = ResSub(a[r * j + c], ResMul(f, a[i0 * j + c], mod), mod);
+        a[r * j + c] = ESub(a[r * j + c], EMul(f, a[i0 * j + c], R_mod), R_mod);
       }
     }
     count[v]++;
-    prod[v] = ResMul(prod[v], u % p, p);
+    prod[v] = EMul(prod[v], u % p, F_p);
     active[i0] = false;
     n_active--;
   }
@@ -200,7 +203,7 @@ inline SymmetricOrbits BuildSymmetricOrbits(T_small_prime p, int k, int j) {
             }
           }
           if (minus) {
-            M[last * j + last] = ResMul(CheckedPow<T_residue>(p, v), nonres, so.mod);
+            M[last * j + last] = EMul(CheckedPow<T_residue>(p, v), nonres, ResidueRing{so.mod});
           }
         }
         std::vector<int> key = SymmetricOrbitKey(M, j, p, k, so.mod);
@@ -230,7 +233,8 @@ SymmetricOrbitTransitions(SymmetricOrbits &so, int e, T_residue u) {
   }
   int j = so.j;
   T_residue mod = so.mod;
-  T_residue c = (e >= so.k) ? 0 : ResMul(CheckedPow<T_residue>(so.p, e), u, mod);
+  ResidueRing const R_mod{mod};
+  T_residue c = (e >= so.k) ? 0 : EMul(CheckedPow<T_residue>(so.p, e), u, R_mod);
   int no = so.n_orbit();
   std::vector<std::vector<int64_t>> H(no, std::vector<int64_t>(no, 0));
   std::vector<T_residue> x(j, 0);
@@ -246,9 +250,9 @@ SymmetricOrbitTransitions(SymmetricOrbits &so, int e, T_residue u) {
       std::vector<T_residue> M = SC;
       if (c != 0) {
         for (int r = 0; r < j; r++) {
-          T_residue cx = ResMul(c, x[r], mod);
+          T_residue cx = EMul(c, x[r], R_mod);
           for (int s = 0; s < j; s++) {
-            M[r * j + s] = ResSub(M[r * j + s], ResMul(cx, x[s], mod), mod);
+            M[r * j + s] = ESub(M[r * j + s], EMul(cx, x[s], R_mod), R_mod);
           }
         }
       }

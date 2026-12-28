@@ -170,7 +170,7 @@ HermResolvePrime(HermPrimeCache<T, Tint> &cache, Tint const &ell,
   }
   MyVector<T> a_e = ord.to_e(ElemE<T>(elt));
   for (size_t j : l_rep) {
-    if (PrimeIdealResidueRat(l_prime[j], a_e).is_zero()) {
+    if (EIsZero(PrimeIdealResidueRat(l_prime[j], a_e), l_prime[j].F)) {
       return HermK0Ref<Tint>{ell, j};
     }
   }
@@ -386,6 +386,7 @@ MyMatrix<T> HermHyperplaneSublattice(OrderLattice<T, Tint> const &L,
   int64_t ell = ls.ell();
   uint64_t ell_u = ls.F.p;
   int f = ls.F.f;
+  FiniteFieldCodes C = MakeFiniteFieldCodes(ls.F);
   std::vector<std::vector<int64_t>> func;
   for (int k = 0; k < n; k++) {
     std::vector<int64_t> z(n, 0);
@@ -393,8 +394,7 @@ MyMatrix<T> HermHyperplaneSublattice(OrderLattice<T, Tint> const &L,
     std::vector<uint64_t> coord = ls.coordinates(z);
     uint64_t val = 0;
     for (int j = 0; j < ls.m; j++) {
-      val = FqCodeAdd(ls.F, val,
-                      FqCodeMul(ls.F, coord[j], c[j]));
+      val = EAdd(val, EMul(coord[j], c[j], C), C);
     }
     std::vector<int64_t> row(f, 0);
     for (int t = 0; t < f; t++) {
@@ -431,8 +431,7 @@ template <typename T, typename Tint> struct HermScaledResidue {
     for (int t = 0; t < n_mul; t++) {
       u = Mul * u;
     }
-    return FqEncode(primes[i_P].F,
-                    HermResidueAtP(lat.ord.get(), primes, i_P, u));
+    return FqEncode(HermResidueAtP(lat.ord.get(), primes, i_P, u), primes[i_P].F);
   }
 };
 
@@ -496,7 +495,8 @@ HermResidueFormMatrix(OrderLattice<T, Tint> const &L,
 // A reduced echelon basis (rows, codes) of the F_q-span of the vectors l_v.
 inline std::vector<std::vector<uint64_t>>
 HermFqSpanBasis(FiniteField const &F, std::vector<std::vector<uint64_t>> l_v) {
-  uint64_t minus_one = FqEncode(F, FqNeg(F, FqOne(F)));
+  FiniteFieldCodes C = MakeFiniteFieldCodes(F);
+  uint64_t minus_one = ENeg(EOne(C), C);
   std::vector<std::vector<uint64_t>> basis;
   std::vector<int> pivots;
   for (auto &col : l_v) {
@@ -504,9 +504,9 @@ HermFqSpanBasis(FiniteField const &F, std::vector<std::vector<uint64_t>> l_v) {
     for (size_t b = 0; b < basis.size(); b++) {
       uint64_t c = col[pivots[b]];
       if (c != 0) {
-        uint64_t f = FqCodeMul(F, c, minus_one);
+        uint64_t f = EMul(c, minus_one, C);
         for (int j = 0; j < m; j++) {
-          col[j] = FqCodeAdd(F, col[j], FqCodeMul(F, f, basis[b][j]));
+          col[j] = EAdd(col[j], EMul(f, basis[b][j], C), C);
         }
       }
     }
@@ -519,17 +519,17 @@ HermFqSpanBasis(FiniteField const &F, std::vector<std::vector<uint64_t>> l_v) {
     if (piv < 0) {
       continue;
     }
-    uint64_t inv = FqCodeInv(F, col[piv]);
+    uint64_t inv = EInv(col[piv], C);
     for (int j = 0; j < m; j++) {
-      col[j] = FqCodeMul(F, col[j], inv);
+      col[j] = EMul(col[j], inv, C);
     }
     // keep the basis reduced at the new pivot
     for (size_t b = 0; b < basis.size(); b++) {
       uint64_t c = basis[b][piv];
       if (c != 0) {
-        uint64_t f = FqCodeMul(F, c, minus_one);
+        uint64_t f = EMul(c, minus_one, C);
         for (int j = 0; j < m; j++) {
-          basis[b][j] = FqCodeAdd(F, basis[b][j], FqCodeMul(F, f, col[j]));
+          basis[b][j] = EAdd(basis[b][j], EMul(f, col[j], C), C);
         }
       }
     }
@@ -544,6 +544,7 @@ inline std::vector<ModVector>
 HermFqSpanLines(FiniteField const &F,
                 std::vector<std::vector<uint64_t>> const &basis,
                 size_t max_lines) {
+  FiniteFieldCodes C = MakeFiniteFieldCodes(F);
   std::vector<ModVector> res;
   int r = UniversalScalarConversion<int, size_t>(basis.size());
   if (r == 0) {
@@ -558,8 +559,7 @@ HermFqSpanLines(FiniteField const &F,
     for (int j = 0; j < m; j++) {
       uint64_t val = 0;
       for (int b = 0; b < r; b++) {
-        val = FqCodeAdd(F, val,
-                        FqCodeMul(F, a[b], basis[b][j]));
+        val = EAdd(val, EMul(a[b], basis[b][j], C), C);
       }
       c[j] = val;
     }
@@ -576,7 +576,8 @@ inline std::vector<std::vector<uint64_t>>
 HermFqLeftKernel(FiniteField const &F,
                  std::vector<std::vector<uint64_t>> const &R) {
   int m = UniversalScalarConversion<int, size_t>(R.size());
-  uint64_t minus_one = FqEncode(F, FqNeg(F, FqOne(F)));
+  FiniteFieldCodes C = MakeFiniteFieldCodes(F);
+  uint64_t minus_one = ENeg(EOne(C), C);
   // row reduction of [R | I]: the rows of I next to the zero rows of R
   int nc = m == 0 ? 0 : UniversalScalarConversion<int, size_t>(R[0].size());
   std::vector<std::vector<uint64_t>> A(m, std::vector<uint64_t>(nc + m, 0));
@@ -598,15 +599,15 @@ HermFqLeftKernel(FiniteField const &F,
       continue;
     }
     std::swap(A[row], A[piv]);
-    uint64_t inv = FqCodeInv(F, A[row][col]);
+    uint64_t inv = EInv(A[row][col], C);
     for (auto &x : A[row]) {
-      x = FqCodeMul(F, x, inv);
+      x = EMul(x, inv, C);
     }
     for (int j = 0; j < m; j++) {
       if (j != row && A[j][col] != 0) {
-        uint64_t f = FqCodeMul(F, A[j][col], minus_one);
+        uint64_t f = EMul(A[j][col], minus_one, C);
         for (int c = 0; c < nc + m; c++) {
-          A[j][c] = FqCodeAdd(F, A[j][c], FqCodeMul(F, f, A[row][c]));
+          A[j][c] = EAdd(A[j][c], EMul(f, A[row][c], C), C);
         }
       }
     }
@@ -678,6 +679,7 @@ HermBlockHyperplanes(OrderLattice<T, Tint> const &L, MyMatrix<T> const &A,
                      LocalSymbol const &sym) {
   PrimeIdeal<Tint> const &P = l_prime[i_P];
   FiniteField const &F = ls.F;
+  FiniteFieldCodes C = MakeFiniteFieldCodes(F);
   int n = L.n();
   int f = F.f;
   Tint const &ell = P.ell;
@@ -744,7 +746,7 @@ HermBlockHyperplanes(OrderLattice<T, Tint> const &L, MyMatrix<T> const &A,
       return HermLiftResidues<Tint>(lsW.vector_of_codes(c));
     };
     auto B = [&](ModVector const &x, ModVector const &y) -> FqElt {
-      return FqDecode(F, resW(vec_of(x), vec_of(y)));
+      return FqDecode(resW(vec_of(x), vec_of(y)), F);
     };
     auto unit = [&](int j) -> ModVector {
       ModVector e(mW, 0);
@@ -754,16 +756,16 @@ HermBlockHyperplanes(OrderLattice<T, Tint> const &L, MyMatrix<T> const &A,
     // x + lambda y
     auto axpy = [&](ModVector const &x, FqElt const &lambda,
                     ModVector const &y) -> ModVector {
-      uint64_t l = FqEncode(F, lambda);
+      uint64_t l = FqEncode(lambda, F);
       ModVector z = x;
       for (int j = 0; j < mW; j++) {
-        z[j] = FqCodeAdd(F, z[j], FqCodeMul(F, l, y[j]));
+        z[j] = EAdd(z[j], EMul(l, y[j], C), C);
       }
       return z;
     };
     auto is_radical = [&](ModVector const &x) -> bool {
       for (int j = 0; j < mW; j++) {
-        if (!B(unit(j), x).is_zero()) {
+        if (!EIsZero(B(unit(j), x), F)) {
           return false;
         }
       }
@@ -778,11 +780,11 @@ HermBlockHyperplanes(OrderLattice<T, Tint> const &L, MyMatrix<T> const &A,
     for (int j = 0; j < mW; j++) {
       ModVector u = unit(j);
       for (size_t i = 0; i < O.size(); i++) {
-        FqElt coef = FqMul(F, B(u, O[i]), FqInv(F, dO[i]));
-        u = axpy(u, FqNeg(F, coef), O[i]);
+        FqElt coef = EMul(B(u, O[i]), EInv(dO[i], F), F);
+        u = axpy(u, ENeg(coef, F), O[i]);
       }
       FqElt du = B(u, u);
-      if (!du.is_zero()) {
+      if (!EIsZero(du, F)) {
         O.push_back(u);
         dO.push_back(du);
       } else if (!iso && !is_radical(u)) {
@@ -794,19 +796,19 @@ HermBlockHyperplanes(OrderLattice<T, Tint> const &L, MyMatrix<T> const &A,
       l_v.push_back(O[0]);
     }
     if (ramified && !O.empty()) {
-      int cls0 = FqQuadraticCharacter(F, dO[0]);
+      int cls0 = FqQuadraticCharacter(dO[0], F);
       bool other = false;
       for (size_t i = 1; i < O.size() && !other; i++) {
-        if (FqQuadraticCharacter(F, dO[i]) != cls0) {
+        if (FqQuadraticCharacter(dO[i], F) != cls0) {
           l_v.push_back(O[i]);
           other = true;
         }
       }
       // O[0] + lambda O[1] takes the values d_0 + lambda^2 d_1
       for (uint64_t code = 1; O.size() >= 2 && !other && code < F.q; code++) {
-        ModVector x = axpy(O[0], FqDecode(F, code), O[1]);
+        ModVector x = axpy(O[0], FqDecode(code, F), O[1]);
         FqElt dx = B(x, x);
-        if (!dx.is_zero() && FqQuadraticCharacter(F, dx) != cls0) {
+        if (!EIsZero(dx, F) && FqQuadraticCharacter(dx, F) != cls0) {
           l_v.push_back(x);
           other = true;
         }
@@ -815,24 +817,24 @@ HermBlockHyperplanes(OrderLattice<T, Tint> const &L, MyMatrix<T> const &A,
     // an isotropic vector in the plane of O[0], O[1] (or the space of O[0],
     // O[1], O[2] at a ramified P)
     if (!iso && O.size() >= 2) {
-      FqElt c = FqNeg(F, FqMul(F, dO[0], FqInv(F, dO[1])));
+      FqElt c = ENeg(EMul(dO[0], EInv(dO[1], F), F), F);
       if (ramified) {
         // d_0 + lambda^2 d_1 = 0
-        std::optional<FqElt> r = FqSqrt(F, c);
+        std::optional<FqElt> r = FqSqrt(c, F);
         if (r) {
           ModVector x = axpy(O[0], *r, O[1]);
-          if (B(x, x).is_zero()) {
+          if (EIsZero(B(x, x), F)) {
             iso = x;
           }
         }
         // d_0 + lambda^2 d_1 + mu^2 d_2 = 0
         for (uint64_t code = 0; !iso && O.size() >= 3 && code < F.q; code++) {
-          ModVector x = axpy(O[0], FqDecode(F, code), O[1]);
-          FqElt e = FqNeg(F, FqMul(F, B(x, x), FqInv(F, dO[2])));
-          std::optional<FqElt> mu = FqSqrt(F, e);
+          ModVector x = axpy(O[0], FqDecode(code, F), O[1]);
+          FqElt e = ENeg(EMul(B(x, x), EInv(dO[2], F), F), F);
+          std::optional<FqElt> mu = FqSqrt(e, F);
           if (mu) {
             ModVector y = axpy(x, *mu, O[2]);
-            if (B(y, y).is_zero()) {
+            if (EIsZero(B(y, y), F)) {
               iso = y;
             }
           }
@@ -842,13 +844,13 @@ HermBlockHyperplanes(OrderLattice<T, Tint> const &L, MyMatrix<T> const &A,
         // the residue field of K_0, the square roots of c / N(mu) when they
         // are there (for half of the mu)
         for (uint64_t code = 1; !iso && code < F.q; code++) {
-          FqElt mu = FqDecode(F, code);
+          FqElt mu = FqDecode(code, F);
           ModVector mo = axpy(ModVector(mW, 0), mu, O[1]);
-          FqElt n_mu = FqMul(F, B(mo, mo), FqInv(F, dO[1]));
-          std::optional<FqElt> r = FqSqrt(F, FqMul(F, c, FqInv(F, n_mu)));
+          FqElt n_mu = EMul(B(mo, mo), EInv(dO[1], F), F);
+          std::optional<FqElt> r = FqSqrt(EMul(c, EInv(n_mu, F), F), F);
           if (r) {
-            ModVector x = axpy(O[0], FqMul(F, mu, *r), O[1]);
-            if (B(x, x).is_zero()) {
+            ModVector x = axpy(O[0], EMul(mu, *r, F), O[1]);
+            if (EIsZero(B(x, x), F)) {
               iso = x;
             }
           }
@@ -875,9 +877,9 @@ HermBlockHyperplanes(OrderLattice<T, Tint> const &L, MyMatrix<T> const &A,
       if (i0 == c.size()) {
         continue;
       }
-      uint64_t inv = FqCodeInv(F, c[i0]);
+      uint64_t inv = EInv(c[i0], C);
       for (auto &y : c) {
-        y = FqCodeMul(F, y, inv);
+        y = EMul(y, inv, C);
       }
       if (seen.insert(c).second) {
         res.push_back(c);
@@ -1078,9 +1080,10 @@ OrderSeedFromSpace(NumberFieldOrder<T, Tint> const &ord,
             while (a[i0] == 0) {
               i0++;
             }
-            uint64_t inv = FqCodeInv(ls.F, a[i0]);
+            FiniteFieldCodes C = MakeFiniteFieldCodes(ls.F);
+            uint64_t inv = EInv(a[i0], C);
             for (auto &x : a) {
-              x = FqCodeMul(ls.F, x, inv);
+              x = EMul(x, inv, C);
             }
             idx = IndexOfProjectiveLine(a, ls.F.q);
           }

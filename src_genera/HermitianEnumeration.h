@@ -99,11 +99,11 @@ NumberField<T> NumberFieldOfAbelianCM(AbelianField const &F) {
   int deg = UniversalScalarConversion<int, size_t>(reps.size());
   // sigma_c(Tr(beta)) for beta = sum_k b_k zeta^k
   auto conjugate = [&](std::vector<int64_t> const &beta, int64_t c) -> ElemE<T> {
-    ElemE<T> x(Z.deg, T(0));
+    ElemE<T> x = EZero(Z);
     for (int64_t h : F.H) {
       for (size_t k = 0; k < beta.size(); k++) {
         if (beta[k] != 0) {
-          x = x + UniversalScalarConversion<T, int64_t>(beta[k]) * EZetaPower(UniversalScalarConversion<int64_t, size_t>(k) * c * h, Z);
+          x = EAdd(x, EScale(UniversalScalarConversion<T, int64_t>(beta[k]), EZetaPower(UniversalScalarConversion<int64_t, size_t>(k) * c * h, Z), Z), Z);
         }
       }
     }
@@ -124,7 +124,7 @@ NumberField<T> NumberFieldOfAbelianCM(AbelianField const &F) {
     bool distinct = true;
     for (int i = 0; i < deg && distinct; i++) {
       for (int j = i + 1; j < deg && distinct; j++) {
-        distinct = !(l_conj[i] == l_conj[j]);
+        distinct = !EEqual(l_conj[i], l_conj[j], Z);
       }
     }
     if (!distinct) {
@@ -133,10 +133,10 @@ NumberField<T> NumberFieldOfAbelianCM(AbelianField const &F) {
     // prod_c (x - theta_c), coefficients in Q(zeta_n)
     std::vector<ElemE<T>> poly{EOne(Z)};
     for (auto const &tc : l_conj) {
-      std::vector<ElemE<T>> next(poly.size() + 1, ElemE<T>(Z.deg, T(0)));
+      std::vector<ElemE<T>> next(poly.size() + 1, EZero(Z));
       for (size_t k = 0; k < poly.size(); k++) {
-        next[k + 1] = next[k + 1] + poly[k];
-        next[k] = next[k] - EMul(poly[k], tc, Z);
+        next[k + 1] = EAdd(next[k + 1], poly[k], Z);
+        next[k] = ESub(next[k], EMul(poly[k], tc, Z), Z);
       }
       poly = next;
     }

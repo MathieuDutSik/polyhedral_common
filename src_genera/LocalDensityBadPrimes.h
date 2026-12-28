@@ -6,6 +6,7 @@
 #include "CheckedArithmetic.h"
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
+#include "RingDescription.h"
 #include "LocalDensityOddPrime.h"
 #include "SymmetricOrbitCounting.h"
 #include "hash_functions.h"
@@ -149,7 +150,7 @@ inline ResidueClasses BuildResidueClasses(T_small_prime p, int k) {
   for (int C = 0; C < nc; C++) {
     T_residue c0 = rc.rep[C];
     for (T_residue c1 = 0; c1 < rc.modulus; c1++) {
-      T_residue c2 = ResSub(c0, c1, rc.modulus);
+      T_residue c2 = ESub(c0, c1, ResidueRing{rc.modulus});
       rc.n_sum[rc.class_of[c1]][rc.class_of[c2]][C]++;
     }
   }
@@ -315,23 +316,24 @@ template <typename T, typename Tint>
 std::vector<T> BlockValueDistribution(ResidueClasses const &rc,
                                       SiegelJordanBlock<Tint> const &b) {
   T_residue M = rc.modulus;
+  ResidueRing const R_M{M};
   std::vector<int64_t> hist(M, 0);
   // p^e modulo M = p^k
   T_residue pe = (b.e >= rc.k) ? 0 : CheckedPow<T_residue>(rc.p, b.e);
   if (b.kind == SiegelBlockKind::Unit) {
-    T_residue pe_u = ResMul(pe, ResModOf(b.unit, M), M);
+    T_residue pe_u = EMul(pe, ResModOf(b.unit, M), R_M);
     for (T_residue x = 0; x < M; x++) {
-      hist[ResMul(pe_u, ResMul(x, x, M), M)]++;
+      hist[EMul(pe_u, EMul(x, x, R_M), R_M)]++;
     }
   } else {
     // 2^e x y, or 2^e (x^2 + x y + y^2)
     for (T_residue x = 0; x < M; x++) {
       for (T_residue y = 0; y < M; y++) {
-        T_residue q = ResMul(x, y, M);
+        T_residue q = EMul(x, y, R_M);
         if (b.kind == SiegelBlockKind::Y) {
-          q = ResAdd(ResAdd(q, ResMul(x, x, M), M), ResMul(y, y, M), M);
+          q = EAdd(EAdd(q, EMul(x, x, R_M), R_M), EMul(y, y, R_M), R_M);
         }
-        hist[ResMul(pe, q, M)]++;
+        hist[EMul(pe, q, R_M)]++;
       }
     }
   }
@@ -378,8 +380,8 @@ T CountRepresentationsModPk(ResidueClasses const &rc,
   if (a.val >= rc.k) {
     a_res = 0;
   } else {
-    a_res = ResMul(CheckedPow<T_residue>(rc.p, a.val),
-                   ResModOf(a.unit, rc.modulus), rc.modulus);
+    a_res = EMul(CheckedPow<T_residue>(rc.p, a.val),
+                 ResModOf(a.unit, rc.modulus), ResidueRing{rc.modulus});
     // a.unit is only known modulo UnitModulus(p), which is all the class
     // of a depends on
   }
@@ -592,8 +594,8 @@ std::optional<T> CountingDensity(std::vector<PadicClass<Tint>> const &Sigma,
       target[i * j + i] =
           (Sigma[i].val >= k)
               ? 0
-              : ResMul(CheckedPow<T_residue>(p_s, Sigma[i].val),
-                       ResModOf(Sigma[i].unit, so.mod), so.mod);
+              : EMul(CheckedPow<T_residue>(p_s, Sigma[i].val),
+                     ResModOf(Sigma[i].unit, so.mod), ResidueRing{so.mod});
     }
     T N = state[so.index.at(SymmetricOrbitKey(target, j, p_s, k, so.mod))];
     return N / MyPowSigned(p_T, k * (n * j - j * (j + 1) / 2));

@@ -326,8 +326,9 @@ HermitianJordanAtPrime(MyMatrix<T> const &B, MyMatrix<T> const &S,
   int f = MultiplicativeOrder(ql, dp);
   PolyZ<Tint> PhiD = CyclotomicPolynomial<Tint>(UniversalScalarConversion<int, int64_t>(d));
   PolyZ<Tint> PhiDp = CyclotomicPolynomial<Tint>(UniversalScalarConversion<int, int64_t>(dp));
+  PolyRingQ Rq = MakePolyRingQ(q_u);
   std::vector<PolyQ> gs =
-      EqualDegreeFactorization(PolyReduceSigned(PhiDp, q_u), f);
+      EqualDegreeFactorization(PolyReduceSigned(PhiDp, Rq), f, Rq);
   // the precision: beyond the exponent of the discriminant group at q
   int vdet = RationalValuation(DeterminantMat(B), q);
   int N = vdet + 4;
@@ -360,10 +361,10 @@ HermitianJordanAtPrime(MyMatrix<T> const &B, MyMatrix<T> const &S,
     if (done[i]) {
       continue;
     }
-    PolyQ gr = ReciprocalPolyQ(gs[i]);
+    PolyQ gr = ReciprocalPolyQ(gs[i], Rq);
     size_t j = i;
     for (size_t u = 0; u < gs.size(); u++) {
-      if (gs[u] == gr) {
+      if (EEqual(gs[u], gr, Rq)) {
         j = u;
       }
     }
@@ -492,7 +493,7 @@ template <typename T> struct GenericDyadic {
 
 template <typename T>
 inline int GDVal(ElemE<T> const &x, GenericDyadic<T> const &C) {
-  return x.is_zero() ? VALUATION_OF_ZERO : C.val(x);
+  return EIsZero(x, C.K) ? VALUATION_OF_ZERO : C.val(x);
 }
 
 template <typename T>
@@ -552,18 +553,15 @@ inline bool GDIsLocalNorm(ElemE<T> x, GenericDyadic<T> const &C) {
   sizes[0] -= 1;
   BlockIterationMultiple BlIter(sizes);
   for (std::vector<int> const &idx : BlIter) {
-    ElemE<T> y(K.deg, T(0));
+    ElemE<T> y = EZero(K);
     for (int i = 0; i < len; i++) {
       size_t i_rep = (i == 0) ? idx[i] + 1 : idx[i];
       if (i_rep == 0) {
         continue;
       }
-      ElemE<T> t = EMul(C.reps[i_rep], pipow[i], K);
-      for (int u = 0; u < K.deg; u++) {
-        y[u] += t[u];
-      }
+      y = EAdd(y, EMul(C.reps[i_rep], pipow[i], K), K);
     }
-    if (GDVal(x - EMul(y, EConj(y, K), K), C) >= 2 * C.d) {
+    if (GDVal(ESub(x, EMul(y, EConj(y, K), K), K), C) >= 2 * C.d) {
       return true;
     }
   }
@@ -630,7 +628,7 @@ inline FieldGram<T> GDSublattice(FieldGram<T> const &H,
     } else {
       U(i, i) = C.one;
       if (a[i] != 0) {
-        U(i, j) = -C.reps[a[i]];
+        U(i, j) = ENeg(C.reps[a[i]], C.K);
       }
     }
   }
@@ -731,17 +729,14 @@ inline T HermitianDyadicChainFactor(FieldGram<T> const &H,
     if (m % 2 == 1) {
       return T(1) / T(2);
     }
-    ElemE<T> det = H0.determinant(K);
+    ElemE<T> disc = H0.discriminant(K);
 #ifdef SANITY_CHECK_CYCLOTOMIC_HERMITIAN_MASS
-    if (det.is_zero()) {
+    if (EIsZero(disc, K)) {
       std::cerr << "CYCLO: degenerate Hermitian form\n";
       throw TerminalException{1};
     }
 #endif
-    if ((m * (m - 1) / 2) % 2 == 1) {
-      det = -det;
-    }
-    if (GDIsLocalNorm(det, C)) {
+    if (GDIsLocalNorm(disc, C)) {
       return T(1);
     }
     T qm = MyPow<T>(qK, m);
@@ -813,7 +808,7 @@ HermitianLocalFactorDyadic(MyMatrix<T> const &B,
     return ENormValuation(x, K, 2);
   };
   C.one = EZetaPower(0, C.K);
-  C.pi = C.one - EZetaPower(1, C.K);
+  C.pi = ESub(C.one, EZetaPower(1, C.K), C.K);
   C.pi_inv = EInv(C.pi, C.K);
   C.pipibar = EMul(C.pi, EConj(C.pi, C.K), C.K);
   C.pipibar_inv = EInv(C.pipibar, C.K);
@@ -847,12 +842,12 @@ inline T HermitianRamifiedOddFactor(FieldGram<T> const &H,
     int det = 0;
     if (comp.s % 2 == 0) {
       ElemE<T> u = LocalComponentDet(comp, K);
-      int w = u.is_zero() ? VALUATION_OF_ZERO : val(u);
+      int w = EIsZero(u, K) ? VALUATION_OF_ZERO : val(u);
       det = unit_class(UnitPartByPiPiBar(u, w, pipibar, pinv, K));
     }
     blocks.push_back({comp.s, comp.rank(), det});
   }
-  ElemE<T> neg_one = -EZetaPower(0, K);
+  ElemE<T> neg_one = ENeg(EZetaPower(0, K), K);
   return HermitianLocalFactorNonDyadic<T>(PrimeIdealType::Ramified, blocks, qK,
                                           unit_class(neg_one));
 }
@@ -878,7 +873,8 @@ HermitianLocalFactorRamified(MyMatrix<T> const &B,
   };
   // (1 - zeta)(1 - zeta^{-1}) = 2 - zeta - zeta^{-1}
   ElemE<T> one = EZetaPower(0, K);
-  ElemE<T> pipibar = one + one - EZetaPower(1, K) - EZetaPower(-1, K);
+  ElemE<T> pipibar =
+      ESub(ESub(EAdd(one, one, K), EZetaPower(1, K), K), EZetaPower(-1, K), K);
   auto unit_class = [&](ElemE<T> const &u) -> int {
     return LegendreModQ<Tint>(EResidue(u, q), q);
   };

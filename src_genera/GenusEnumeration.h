@@ -9,6 +9,7 @@
 #include "ArithmeticFunctions.h"
 #include "PrimeSets.h"
 #include "ResidueArithmetic.h"
+#include "RingDescription.h"
 #include "Boost_bitset.h"
 #include "MAT_Matrix.h"
 #include "MAT_MatrixInt.h"
@@ -379,11 +380,12 @@ GenusNeighborLineData(MyMatrix<Tint> const &G, ModVector const &v_line,
 template <typename Tint>
 T_residue GenusIsotropyCorrection(Tint const &q, Tint const &b,
                                   T_small_prime p) {
+  PrimeField const F_p{p};
   int e = (p == 2) ? 1 : 0;
   Tint p_T = UniversalScalarConversion<Tint, T_small_prime>(p);
   Tint q_red = q / MyPow<Tint>(p_T, e + 1);
   Tint twob_red = (Tint(2) * b) / MyPow<Tint>(p_T, e);
-  return ResMul(ResModOf(q_red, p), ResInv(ResModOf(twob_red, p), p), p);
+  return EMul(ResModOf(q_red, p), EInv(ResModOf(twob_red, p), F_p), F_p);
 }
 
 template <typename T, typename Tint>
@@ -425,13 +427,14 @@ GenusNeighborKernel(MyMatrix<Tint> const &G, ModVector const &v_line,
     the vectors e_i - c_i e_jpiv for i != jpiv, together with p e_jpiv. That is
     a triangular basis of determinant p, so the index is p as it must be.
    */
-  T_residue inv_pivot = ResInv(ResModOf(w(jpiv), p), p);
+  PrimeField const F_p{p};
+  T_residue inv_pivot = EInv(ResModOf(w(jpiv), p), F_p);
   MyMatrix<Tint> Bsub = ZeroMatrix<Tint>(n, n);
   for (int i = 0; i < n; i++) {
     if (i == jpiv) {
       Bsub(i, jpiv) = p_T;
     } else {
-      T_residue c = ResMul(ResModOf(w(i), p), inv_pivot, p);
+      T_residue c = EMul(ResModOf(w(i), p), inv_pivot, F_p);
       Bsub(i, i) = Tint(1);
       Bsub(i, jpiv) = -UniversalScalarConversion<Tint, T_residue>(c);
     }

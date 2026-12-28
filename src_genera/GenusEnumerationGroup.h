@@ -6,6 +6,7 @@
 #include "ArithmeticFunctions.h"
 #include "MatrixUtilities.h"
 #include "ResidueArithmetic.h"
+#include "RingDescription.h"
 #include "MatrixFiniteOrder.h"
 #include "GenusEnumeration.h"
 #include "LatticeOrbitSplitCanonical.h"
@@ -232,9 +233,11 @@ struct EigenspaceData {
 template <typename Tint>
 std::vector<EigenspaceData> ComputeEigenspaces(MyMatrix<Tint> const &P,
                                                T_small_prime p) {
+  PrimeField const F_p{p};
   std::vector<EigenspaceData> res;
   int n = P.rows();
   T_residue p2 = ResiduePrimePower(p, 2);
+  ResidueRing const R_p2{p2};
   if (IsScalarMatrix(P)) {
     // every vector is an eigenvector, for any p (p = 2 included)
     ModMatrix Id = ModMatrixIdentity(n);
@@ -246,31 +249,31 @@ std::vector<EigenspaceData> ComputeEigenspaces(MyMatrix<Tint> const &P,
   ModMatrix P2 = ModMatrixOfMatrix(P, p2);
   uint64_t m = UniversalScalarConversion<uint64_t, size_t>(FiniteMatrixOrder(P));
   for (T_residue lambda = 1; lambda < p; lambda++) {
-    if (ResPow(lambda, m, p) != 1) {
+    if (EPow(lambda, m, F_p) != 1) {
       continue;
     }
-    T_residue lambda2 = ResPow(lambda, p, p2);
+    T_residue lambda2 = EPow(lambda, p, R_p2);
     // R = (x^m - 1) / (x - lambda2) = sum_k r_k x^k, r_{m-1} = 1,
     // r_{k-1} = lambda2 r_k
     ModVector r(UniversalScalarConversion<size_t, uint64_t>(m), 0);
     r[m - 1] = 1;
     for (uint64_t k = m - 1; k >= 1; k--) {
-      r[k - 1] = ResMul(lambda2, r[k], p2);
+      r[k - 1] = EMul(lambda2, r[k], R_p2);
     }
     // R(P) by Horner
     ModMatrix RP = ZeroMatrix<T_residue>(n, n);
     for (uint64_t k = m; k-- > 0;) {
       RP = ModMatrixProduct(RP, P2, p2);
       for (int i = 0; i < n; i++) {
-        RP(i, i) = ResAdd(RP(i, i), r[k], p2);
+        RP(i, i) = EAdd(RP(i, i), r[k], R_p2);
       }
     }
-    T_residue Rlambda = ResMul(m % p2,
-                               ResPow(lambda2, m - 1, p2), p2);
-    T_residue inv = ResInv(Rlambda, p2);
+    T_residue Rlambda = EMul(m % p2,
+                             EPow(lambda2, m - 1, R_p2), R_p2);
+    T_residue inv = EInv(Rlambda, R_p2);
     for (int i = 0; i < n; i++) {
       for (int j = 0; j < n; j++) {
-        RP(i, j) = ResMul(RP(i, j), inv, p2);
+        RP(i, j) = EMul(RP(i, j), inv, R_p2);
       }
     }
     RowSpaceModP space = ComputeRowSpaceModP(RP, p);
@@ -341,15 +344,17 @@ template <typename Tint>
 std::optional<ModVector>
 EigenvectorNeighborVector(EigenspaceData const &ed, ModVector const &c,
                           MyMatrix<Tint> const &G, T_small_prime p) {
+  PrimeField const F_p{p};
   int n = G.rows();
   T_residue p2 = ResiduePrimePower(p, 2);
+  ResidueRing const R_p2{p2};
   int k = ed.space.basis.rows();
   ModVector x(n, 0);
   for (int i = 0; i < k; i++) {
     if (c[i] != 0) {
       T_residue c_i = c[i];
       for (int a = 0; a < n; a++) {
-        x[a] = ResAdd(x[a], ResMul(c_i, ed.space.basis(i, a), p), p);
+        x[a] = EAdd(x[a], EMul(c_i, ed.space.basis(i, a), F_p), F_p);
       }
     }
   }
@@ -358,7 +363,7 @@ EigenvectorNeighborVector(EigenspaceData const &ed, ModVector const &c,
     for (int a = 0; a < n; a++) {
       if (y[a] != 0) {
         for (int b = 0; b < n; b++) {
-          z[b] = ResAdd(z[b], ResMul(y[a], ed.E(a, b), p2), p2);
+          z[b] = EAdd(z[b], EMul(y[a], ed.E(a, b), R_p2), R_p2);
         }
       }
     }
@@ -428,9 +433,9 @@ EigenvectorNeighborVector(EigenspaceData const &ed, ModVector const &c,
     }
     T_residue a = GenusIsotropyCorrection(q, bvu, p);
     // a p u_i is below p^4, which 64 bits do not hold for every p
-    T_residue ap = ResMul(a, p, p2);
+    T_residue ap = EMul(a, p, R_p2);
     for (int i = 0; i < n; i++) {
-      v[i] = ResSub(v[i], ResMul(ap, (*opt_u)[i], p2), p2);
+      v[i] = ESub(v[i], EMul(ap, (*opt_u)[i], R_p2), R_p2);
     }
 #ifdef SANITY_CHECK_GENUS_ENUMERATION_GROUP
     Tint q_new = bilinear(v, v);
@@ -465,6 +470,7 @@ void ProjectiveLineOrbitForEach(int n, T_small_prime p,
                                 std::vector<MyMatrix<Tint>> const &ListGen,
                                 ModMatrix const &form, T_residue form_mod,
                                 F f) {
+  PrimeField const F_p{p};
   size_t n_line = NumberProjectiveLines(n, p);
   std::vector<std::vector<T_residue>> ListGenRed;
   for (auto &eGen : ListGen) {
@@ -521,7 +527,7 @@ void ProjectiveLineOrbitForEach(int n, T_small_prime p,
       for (int j = 0; j < n; j++) {
         T_residue sum = 0;
         for (int i = 0; i < n; i++) {
-          sum = ResAdd(sum, ResMul(v_ref[i], gred[i * n + j], p), p);
+          sum = EAdd(sum, EMul(v_ref[i], gred[i * n + j], F_p), F_p);
         }
         w_ref[j] = sum;
       }

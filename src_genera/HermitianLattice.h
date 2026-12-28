@@ -177,12 +177,12 @@ template <typename T> struct HermPrimeCuts {
 // The factors of Phi_m mod l (l prime to m), all of degree ord(l mod m).
 template <typename Tint>
 std::vector<PolyQ> HermCyclotomicFactorsModL(int64_t m, int64_t l) {
-  T_small_prime q = UniversalScalarConversion<T_small_prime, int64_t>(l);
+  PolyRingQ R = MakePolyRingQ(UniversalScalarConversion<T_small_prime, int64_t>(l));
   return EqualDegreeFactorization(
       PolyReduceSigned(
           CyclotomicPolynomial<Tint>(UniversalScalarConversion<int, int64_t>(m)),
-          q),
-      MultiplicativeOrder(l, m));
+          R),
+      MultiplicativeOrder(l, m), R);
 }
 
 template <typename T, typename Tint>

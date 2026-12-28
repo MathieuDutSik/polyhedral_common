@@ -596,13 +596,14 @@ PolyZ<Tint> HermMinimalPolynomial(NumberFieldOrder<T, Tint> const &ord,
 // (q a prime of the Dirichlet series, of the residue arithmetic).
 template <typename Tint>
 int HermRootCountModQ(PolyZ<Tint> const &f, T_small_prime q) {
-  PolyQ fq = PolyReduceSigned(f, q);
+  PolyRingQ R = MakePolyRingQ(q);
+  PolyQ fq = PolyReduceSigned(f, R);
   if (fq.degree() <= 0) {
     return 0;
   }
-  PolyQ x = PolyQ::X(q);
-  PolyQ xq = PolyPowModQ(x, q, fq);
-  PolyQ g = PolyGcdQ(xq - x, fq);
+  PolyQ x = PolyMonomial(1, R);
+  PolyQ xq = PolyPowMod(x, q, fq, R);
+  PolyQ g = PolyGcd(ESub(xq, x, R), fq, R);
   return std::max(0, g.degree());
 }
 

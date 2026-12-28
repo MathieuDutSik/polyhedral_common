@@ -30,7 +30,7 @@ template <typename T> struct FieldGram {
   FieldGram() = default;
   // The zero matrix of dimension dim over K.
   FieldGram(size_t dim, NumberField<T> const &K)
-      : n(dim), entries(dim * dim, ElemE<T>(K.deg, T(0))) {}
+      : n(dim), entries(dim * dim, EZero(K)) {}
   ElemE<T> &operator()(size_t i, size_t j) { return entries[i * n + j]; }
   ElemE<T> const &operator()(size_t i, size_t j) const {
     return entries[i * n + j];
@@ -41,10 +41,10 @@ template <typename T> struct FieldGram {
                     NumberField<T> const &K, bool hermitian) {
     ElemE<T> cc = hermitian ? EConj(c, K) : c;
     for (size_t u = 0; u < n; u++) {
-      (*this)(l, u) += EMul(c, (*this)(k, u), K);
+      (*this)(l, u) = EAdd((*this)(l, u), EMul(c, (*this)(k, u), K), K);
     }
     for (size_t u = 0; u < n; u++) {
-      (*this)(u, l) += EMul((*this)(u, k), cc, K);
+      (*this)(u, l) = EAdd((*this)(u, l), EMul((*this)(u, k), cc, K), K);
     }
   }
 
@@ -138,7 +138,7 @@ template <typename T> struct FieldGram {
   void subtract_row_multiple(size_t l, size_t k, ElemE<T> const &c,
                              NumberField<T> const &K, size_t j0) {
     for (size_t j = j0; j < n; j++) {
-      (*this)(l, j) -= EMul(c, (*this)(k, j), K);
+      (*this)(l, j) = ESub((*this)(l, j), EMul(c, (*this)(k, j), K), K);
     }
   }
 
@@ -155,22 +155,22 @@ template <typename T> struct FieldGram {
       return (*this)(0, 0);
     }
     if (n == 2) {
-      return EMul((*this)(0, 0), (*this)(1, 1), K) -
-             EMul((*this)(0, 1), (*this)(1, 0), K);
+      return ESub(EMul((*this)(0, 0), (*this)(1, 1), K),
+                  EMul((*this)(0, 1), (*this)(1, 0), K), K);
     }
     FieldGram G = *this;
     ElemE<T> det = EOne(K);
     for (size_t c = 0; c < n; c++) {
       size_t piv = c;
-      while (piv < n && G(piv, c).is_zero()) {
+      while (piv < n && EIsZero(G(piv, c), K)) {
         piv++;
       }
       if (piv == n) {
-        return ElemE<T>(K.deg, T(0));
+        return EZero(K);
       }
       if (piv != c) {
         G.swap_rows(piv, c);
-        det = -det;
+        det = ENeg(det, K);
       }
       det = EMul(det, G(c, c), K);
       ElemE<T> inv = EInv(G(c, c), K);
@@ -179,6 +179,12 @@ template <typename T> struct FieldGram {
       }
     }
     return det;
+  }
+
+  // The discriminant (-1)^{n(n-1)/2} det.
+  ElemE<T> discriminant(NumberField<T> const &K) const {
+    ElemE<T> det = determinant(K);
+    return ((n * (n - 1) / 2) % 2 == 1) ? ENeg(det, K) : det;
   }
 };
 
@@ -215,11 +221,11 @@ FieldGram<T> FieldGramCongruence(FieldGram<T> const &U, FieldGram<T> const &G,
   FieldGram<T> UG(n, K);
   for (size_t i = 0; i < n; i++) {
     for (size_t k = 0; k < n; k++) {
-      if (U(i, k).is_zero()) {
+      if (EIsZero(U(i, k), K)) {
         continue;
       }
       for (size_t j = 0; j < n; j++) {
-        UG(i, j) += EMul(U(i, k), G(k, j), K);
+        UG(i, j) = EAdd(UG(i, j), EMul(U(i, k), G(k, j), K), K);
       }
     }
   }
@@ -227,9 +233,10 @@ FieldGram<T> FieldGramCongruence(FieldGram<T> const &U, FieldGram<T> const &G,
   for (size_t i = 0; i < n; i++) {
     for (size_t j = 0; j < n; j++) {
       for (size_t k = 0; k < n; k++) {
-        if (!U(j, k).is_zero()) {
-          res(i, j) +=
-              EMul(UG(i, k), hermitian ? EConj(U(j, k), K) : U(j, k), K);
+        if (!EIsZero(U(j, k), K)) {
+          res(i, j) = EAdd(
+              res(i, j),
+              EMul(UG(i, k), hermitian ? EConj(U(j, k), K) : U(j, k), K), K);
         }
       }
     }

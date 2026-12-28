@@ -10,6 +10,7 @@
 #include "MassCyclotomicHermitian.h"
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
+#include "RingDescription.h"
 #include "MAT_Matrix.h"
 #include "MAT_MatrixInt.h"
 #include "NumberTheoryModular.h"
@@ -769,6 +770,7 @@ std::optional<std::vector<T_residue>>
 ReducedNormsModP(std::vector<MyMatrix<T>> const &O0,
                  std::vector<ModRowsI64> const &image_gens, int k,
                  T_small_prime p) {
+  PrimeField const F_p{p};
   // a primitive idempotent from an element with two distinct roots
   std::optional<ModMatrix> e;
   ModMatrix Id = ModMatrixIdentity(k);
@@ -793,8 +795,8 @@ ReducedNormsModP(std::vector<MyMatrix<T>> const &O0,
     for (int i = 0; i < n_o; i++) {
       for (int a = 0; a < k; a++) {
         for (int b = 0; b < k; b++) {
-          x(a, b) = ResAdd(x(a, b), ResMul(UniversalScalarConversion<T_residue, int>(cf[i]),
-                                           O0p[i](a, b), p), p);
+          x(a, b) = EAdd(x(a, b), EMul(UniversalScalarConversion<T_residue, int>(cf[i]),
+                                       O0p[i](a, b), F_p), F_p);
         }
       }
     }
@@ -813,21 +815,21 @@ ReducedNormsModP(std::vector<MyMatrix<T>> const &O0,
       continue;
     }
     T_residue tr = (*sol)[0];
-    T_residue nr = ResNeg((*sol)[1], p);
-    T_residue disc = ResSub(ResMul(tr, tr, p), ResMul(T_residue(4), nr, p), p);
+    T_residue nr = ENeg((*sol)[1], F_p);
+    T_residue disc = ESub(EMul(tr, tr, F_p), EMul(T_residue(4), nr, F_p), F_p);
     if (disc == 0 || ResKronecker(disc, p) != 1) {
       continue;
     }
     T_residue s = ResSqrtPrime(disc, p).value();
-    T_residue inv2 = ResInv(T_residue(2), p);
-    T_residue l1 = ResMul(ResAdd(tr, s, p), inv2, p);
-    T_residue l2 = ResMul(ResSub(tr, s, p), inv2, p);
-    T_residue inv12 = ResInv(ResSub(l1, l2, p), p);
+    T_residue inv2 = EInv(T_residue(2), F_p);
+    T_residue l1 = EMul(EAdd(tr, s, F_p), inv2, F_p);
+    T_residue l2 = EMul(ESub(tr, s, F_p), inv2, F_p);
+    T_residue inv12 = EInv(ESub(l1, l2, F_p), F_p);
     ModMatrix ee(k, k);
     for (int a = 0; a < k; a++) {
       for (int b = 0; b < k; b++) {
-        T_residue v = ResSub(x(a, b), (a == b) ? l2 : T_residue(0), p);
-        ee(a, b) = ResMul(v, inv12, p);
+        T_residue v = ESub(x(a, b), (a == b) ? l2 : T_residue(0), F_p);
+        ee(a, b) = EMul(v, inv12, F_p);
       }
     }
     if (ModMatrixProduct(ee, ee, p) == ee) {
@@ -855,7 +857,7 @@ ReducedNormsModP(std::vector<MyMatrix<T>> const &O0,
       for (int a = 0; a < k; a++) {
         T_residue sum = 0;
         for (int b = 0; b < k; b++) {
-          sum = ResAdd(sum, ResMul(g(a, b), W.basis(i, b), p), p);
+          sum = EAdd(sum, EMul(g(a, b), W.basis(i, b), F_p), F_p);
         }
         col[a] = sum;
       }

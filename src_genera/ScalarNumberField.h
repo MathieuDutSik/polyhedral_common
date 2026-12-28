@@ -7,12 +7,13 @@
 #include "ValuationOfZero.h"
 #include "CyclotomicArithmetic.h"
 #include "ArithmeticFunctions.h"
-#include "ResidueArithmetic.h"
+#include "RingDescription.h"
 #include "MAT_Matrix.h"
 #include "MAT_MatrixSolutionMat.h"
 #include <algorithm>
 #include <initializer_list>
 #include <optional>
+#include <type_traits>
 #include <cstdint>
 #include <utility>
 #include <vector>
@@ -40,9 +41,9 @@
 
 /*
   An element of E: its deg coordinates on the basis of the powers of theta
-  (zeta). The ring operations needing E (EMul, EInv, EConj, ...) take the
-  field; the sum, the difference and the product by a rational are
-  operators.
+  (zeta). It has no arithmetic of its own: the field is the description
+  (RingDescription.h) that every operation takes, last (EAdd, EMul, EInv,
+  EConj, the product EScale by a rational, ...).
  */
 template <typename T> struct ElemE {
   std::vector<T> c;
@@ -60,57 +61,7 @@ template <typename T> struct ElemE {
   auto end() { return c.end(); }
   auto begin() const { return c.begin(); }
   auto end() const { return c.end(); }
-  bool is_zero() const {
-    for (auto const &x : c) {
-      if (x != 0) {
-        return false;
-      }
-    }
-    return true;
-  }
-  ElemE &operator+=(ElemE const &b) {
-    for (size_t i = 0; i < c.size(); i++) {
-      c[i] += b.c[i];
-    }
-    return *this;
-  }
-  ElemE &operator-=(ElemE const &b) {
-    for (size_t i = 0; i < c.size(); i++) {
-      c[i] -= b.c[i];
-    }
-    return *this;
-  }
-  ElemE &operator*=(T const &x) {
-    for (auto &y : c) {
-      y *= x;
-    }
-    return *this;
-  }
-  bool operator==(ElemE const &b) const { return c == b.c; }
 };
-
-template <typename T> ElemE<T> operator+(ElemE<T> a, ElemE<T> const &b) {
-  return a += b;
-}
-template <typename T> ElemE<T> operator-(ElemE<T> a, ElemE<T> const &b) {
-  return a -= b;
-}
-template <typename T> ElemE<T> operator-(ElemE<T> a) {
-  for (auto &x : a) {
-    x = -x;
-  }
-  return a;
-}
-// T is read off the element, so that the scalar may be an expression of
-// the number type (as GMP's a / b) converted to T
-template <typename T>
-ElemE<T> operator*(ElemE<T> a, std::type_identity_t<T> const &x) {
-  return a *= x;
-}
-template <typename T>
-ElemE<T> operator*(std::type_identity_t<T> const &x, ElemE<T> a) {
-  return a *= x;
-}
 
 /*
   A number field E with an involution: d > 0 is Q(zeta_d) on the powers of
@@ -125,6 +76,8 @@ ElemE<T> operator*(std::type_identity_t<T> const &x, ElemE<T> a) {
  */
 template <typename T> struct NumberField {
   using Tint = typename underlying_z_ring<T>::ring_type;
+  using Elt = ElemE<T>;
+  static constexpr bool is_field = true;
   int64_t d;
   int deg;
   PolyZ<Tint> Phi;
@@ -136,6 +89,67 @@ inline ElemE<T> EReduce(std::vector<T> a, NumberField<T> const &K) {
   using Tint = typename NumberField<T>::Tint;
   return ElemE<T>(PolyReduceMonic(
       std::move(a), UniversalStdVectorScalarConversion<T, Tint>(K.Phi)));
+}
+
+template <typename T> ElemE<T> EZero(NumberField<T> const &K) {
+  return ElemE<T>(UniversalScalarConversion<size_t, int>(K.deg), T(0));
+}
+
+template <typename T>
+ElemE<T> EAdd(ElemE<T> a, ElemE<T> const &b, NumberField<T> const &) {
+  for (size_t i = 0; i < a.size(); i++) {
+    a[i] += b[i];
+  }
+  return a;
+}
+
+template <typename T>
+ElemE<T> ESub(ElemE<T> a, ElemE<T> const &b, NumberField<T> const &) {
+  for (size_t i = 0; i < a.size(); i++) {
+    a[i] -= b[i];
+  }
+  return a;
+}
+
+template <typename T> ElemE<T> ENeg(ElemE<T> a, NumberField<T> const &) {
+  for (auto &x : a.c) {
+    x = -x;
+  }
+  return a;
+}
+
+// s a, s a rational (T is read off the field, so that s may be an
+// expression of the number type, as GMP's a / b)
+template <typename T>
+ElemE<T> EScale(std::type_identity_t<T> const &s, ElemE<T> a,
+                NumberField<T> const &) {
+  for (auto &x : a.c) {
+    x *= s;
+  }
+  return a;
+}
+
+// the rational x as an element of E
+template <typename T>
+ElemE<T> EOfRational(std::type_identity_t<T> const &x, NumberField<T> const &K) {
+  ElemE<T> res = EZero(K);
+  res[0] = x;
+  return res;
+}
+
+template <typename T>
+bool EIsZero(ElemE<T> const &a, NumberField<T> const &) {
+  for (auto const &x : a.c) {
+    if (x != 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+template <typename T>
+bool EEqual(ElemE<T> const &a, ElemE<T> const &b, NumberField<T> const &) {
+  return a.c == b.c;
 }
 
 template <typename T>
@@ -231,7 +245,7 @@ inline ElemE<T> EInv(ElemE<T> const &a, NumberField<T> const &K) {
 template <typename T>
 inline int ENormValuation(ElemE<T> const &a, NumberField<T> const &K,
                           typename underlying_z_ring<T>::ring_type const &q) {
-  if (a.is_zero()) {
+  if (EIsZero(a, K)) {
     return VALUATION_OF_ZERO;
   }
   return RationalValuation(DeterminantMat(EMulMatrix(a, K)), q);
@@ -254,14 +268,9 @@ EResidue(ElemE<T> const &a, typename underlying_z_ring<T>::ring_type const &q) {
 }
 
 template <typename T>
-inline bool EIsOne(ElemE<T> const &a) {
-  ElemE<T> b = a;
-  b[0] -= 1;
-  return b.is_zero();
-}
-
-template <typename T>
 inline ElemE<T> EOne(NumberField<T> const &K) { return EZetaPower(0, K); }
+
+static_assert(FieldDescription<NumberField<mpq_class>>);
 
 // Whether theta -> K.conj defines an involution of K = Q(theta), K.d = 0:
 // Phi(conj) = 0 and conj(conj(theta)) = theta.
@@ -269,7 +278,7 @@ template <typename T> bool EIsInvolutionOfField(NumberField<T> const &K) {
   using Tint = typename NumberField<T>::Tint;
   ElemE<T> val = EEvalPolynomial(
       UniversalStdVectorScalarConversion<T, Tint>(K.Phi), K.conj, K);
-  return val.is_zero() && EConj(K.conj, K) == EZetaPower(1, K);
+  return EIsZero(val, K) && EEqual(EConj(K.conj, K), EZetaPower(1, K), K);
 }
 
 // Q(zeta_d) with the complex conjugation, zeta -> zeta^{-1}.

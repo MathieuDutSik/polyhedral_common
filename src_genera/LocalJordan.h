@@ -110,7 +110,7 @@ LocalJordanSplitVal(FieldGram<T> G, NumberField<T> const &K, Fval const &val,
       for (size_t l = k; l < n; l++) {
         if (l != i0) {
           // c = -G(l, i0) / G(i0, i0)
-          G.add_multiple(l, i0, -EMul(G(l, i0), ninv, K), K, hermitian);
+          G.add_multiple(l, i0, ENeg(EMul(G(l, i0), ninv, K), K), K, hermitian);
         }
       }
       return;
@@ -118,17 +118,17 @@ LocalJordanSplitVal(FieldGram<T> G, NumberField<T> const &K, Fval const &val,
     size_t i0 = idx[0], j0 = idx[1];
     ElemE<T> a11 = G(i0, i0), a12 = G(i0, j0), a21 = G(j0, i0),
              a22 = G(j0, j0);
-    ElemE<T> dinv = EInv(EMul(a11, a22, K) - EMul(a12, a21, K), K);
+    ElemE<T> dinv = EInv(ESub(EMul(a11, a22, K), EMul(a12, a21, K), K), K);
     for (size_t l = k; l < n; l++) {
       if (l == i0 || l == j0) {
         continue;
       }
       // (c_1, c_2) = (G(l, i0), G(l, j0)) times the inverse of the block
       ElemE<T> x1 = G(l, i0), x2 = G(l, j0);
-      ElemE<T> c1 = EMul(EMul(x1, a22, K) - EMul(x2, a21, K), dinv, K);
-      ElemE<T> c2 = EMul(EMul(x2, a11, K) - EMul(x1, a12, K), dinv, K);
-      G.add_multiple(l, i0, -c1, K, hermitian);
-      G.add_multiple(l, j0, -c2, K, hermitian);
+      ElemE<T> c1 = EMul(ESub(EMul(x1, a22, K), EMul(x2, a21, K), K), dinv, K);
+      ElemE<T> c2 = EMul(ESub(EMul(x2, a11, K), EMul(x1, a12, K), K), dinv, K);
+      G.add_multiple(l, i0, ENeg(c1, K), K, hermitian);
+      G.add_multiple(l, j0, ENeg(c2, K), K, hermitian);
     }
   };
   while (k < G.n) {

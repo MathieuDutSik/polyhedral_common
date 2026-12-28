@@ -5,6 +5,7 @@
 // clang-format off
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
+#include "RingDescription.h"
 #include "MatrixAlgebraModP.h"
 #include "MatrixCommutant.h"
 #include "MAT_Matrix.h"
@@ -109,6 +110,7 @@ MaximalOrderOfSpanAt(std::vector<MyMatrix<T>> const &mats, Tint const &p,
   }
   // p <= max_elt: the residue arithmetic starts here
   T_small_prime p_u = UniversalScalarConversion<T_small_prime, Tint>(p);
+  PrimeField const F_p_u{p_u};
   size_t n_elt = 1;
   for (int i = 0; i < dim; i++) {
     if (n_elt > max_elt / p_u) {
@@ -185,10 +187,10 @@ MaximalOrderOfSpanAt(std::vector<MyMatrix<T>> const &mats, Tint const &p,
             if (c[k] == 0) {
               continue;
             }
-            T_residue f = ResMul(c[j], c[k], p_u);
+            T_residue f = EMul(c[j], c[k], F_p_u);
             ModVector const &t = tri[(j * dim + i) * dim + k];
             for (int u = 0; u < dim; u++) {
-              acc[u] = ResAdd(acc[u], ResMul(f, t[u], p_u), p_u);
+              acc[u] = EAdd(acc[u], EMul(f, t[u], F_p_u), F_p_u);
             }
           }
         }
@@ -496,14 +498,15 @@ struct OrderModP {
   std::vector<ModMatrix> L;
   ModVector one;
   ModVector mult(ModVector const &a, ModVector const &b) const {
+    PrimeField const F_p{p};
     ModVector c(dim, 0);
     for (int i = 0; i < dim; i++) {
       if (a[i] != 0) {
         for (int j = 0; j < dim; j++) {
           if (b[j] != 0) {
-            T_residue f = ResMul(a[i], b[j], p);
+            T_residue f = EMul(a[i], b[j], F_p);
             for (int l = 0; l < dim; l++) {
-              c[l] = ResAdd(c[l], ResMul(f, Cp[i][j][l], p), p);
+              c[l] = EAdd(c[l], EMul(f, Cp[i][j][l], F_p), F_p);
             }
           }
         }
@@ -512,12 +515,13 @@ struct OrderModP {
     return c;
   }
   ModMatrix rep(ModVector const &a) const {
+    PrimeField const F_p{p};
     ModMatrix X = ZeroMatrix<T_residue>(dim, dim);
     for (int i = 0; i < dim; i++) {
       if (a[i] != 0) {
         for (int u = 0; u < dim; u++) {
           for (int v = 0; v < dim; v++) {
-            X(u, v) = ResAdd(X(u, v), ResMul(a[i], L[i](u, v), p), p);
+            X(u, v) = EAdd(X(u, v), EMul(a[i], L[i](u, v), F_p), F_p);
           }
         }
       }
@@ -570,6 +574,7 @@ inline std::vector<ModMatrix> MaximalIdealsModP(OrderModP const &om,
                                                 ModMatrix const &J) {
   int n = om.dim;
   T_small_prime pu = om.p;
+  PrimeField const F_pu{pu};
   std::vector<ModVector> idem = CentralIdempotentsModP(om, J);
   if (idem.size() <= 1) {
     return {};
@@ -578,7 +583,7 @@ inline std::vector<ModMatrix> MaximalIdealsModP(OrderModP const &om,
   for (auto const &e : idem) {
     ModVector f(n);
     for (int l = 0; l < n; l++) {
-      f[l] = ResSub(om.one[l], e[l], pu);
+      f[l] = ESub(om.one[l], e[l], F_pu);
     }
     ModMatrix Mi = J;
     for (int m = 0; m < n; m++) {

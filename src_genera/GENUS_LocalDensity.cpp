@@ -158,7 +158,7 @@ FieldGram<T> ReadFieldGram(std::istream &is, int n, NumberField<T> const &K,
   MyMatrix<T> R(n * d, n * d);
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < n; j++) {
-      if (G(i, j) != G(j, i)) {
+      if (!EEqual(G(i, j), G(j, i), K)) {
         std::cerr << "GENUS_LocalDensity: a Gram matrix over the field is "
                   << "not symmetric in " << FileIn << "\n";
         throw TerminalException{1};
@@ -183,7 +183,7 @@ void CheckFieldGramAtPrime(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
   bool dyadic = (P.ell == 2);
   for (size_t i = 0; i < G.n; i++) {
     for (size_t j = 0; j < G.n; j++) {
-      if (G(i, j).is_zero()) {
+      if (EIsZero(G(i, j), P.K)) {
         continue;
       }
       int v = LocalVal(G(i, j), P);

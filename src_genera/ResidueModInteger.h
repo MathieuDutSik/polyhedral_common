@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "ResidueArithmetic.h"
+#include "RingDescription.h"
 #include "MAT_MatrixMod.h"
 #include "MAT_MatrixModInt64.h"
 #include <cstdint>
@@ -42,8 +43,9 @@ template <typename T> int64_t order_residue_rat(T const &x, int64_t const &ell) 
   }
 #endif
   T_residue ell_u = UniversalScalarConversion<T_residue, int64_t>(ell);
-  T_residue inv = ResInv(UniversalScalarConversion<T_residue, int64_t>(den), ell_u);
-  return ResToSigned(ResMul(UniversalScalarConversion<T_residue, int64_t>(num), inv, ell_u));
+  PrimeField const F_ell_u{ell_u};
+  T_residue inv = EInv(UniversalScalarConversion<T_residue, int64_t>(den), F_ell_u);
+  return ResToSigned(EMul(UniversalScalarConversion<T_residue, int64_t>(num), inv, F_ell_u));
 }
 
 /*
@@ -70,13 +72,13 @@ inline void ResidueRowTimesMatrix(std::vector<Tres> const &z,
     return;
   }
   T_residue m_u = UniversalScalarConversion<T_residue, Tres>(m);
+  ResidueRing const R_m_u{m_u};
   for (int j = 0; j < n; j++) {
     T_residue sum = 0;
     for (int i = 0; i < n; i++) {
-      sum = ResAdd(sum,
-                   ResMul(UniversalScalarConversion<T_residue, Tres>(z[i]),
-                          UniversalScalarConversion<T_residue, Tres>(A[i * n + j]), m_u),
-                   m_u);
+      sum = EAdd(sum,
+                 EMul(UniversalScalarConversion<T_residue, Tres>(z[i]),
+                      UniversalScalarConversion<T_residue, Tres>(A[i * n + j]), R_m_u),R_m_u);
     }
     if constexpr (std::is_same_v<Tres, T_residue>) {
       w[j] = sum;

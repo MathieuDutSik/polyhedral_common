@@ -69,8 +69,6 @@ template <typename T>
 inline std::optional<QuadDiscriminantData<T>>
 QuadDiscriminantK(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega) {
   using Tint = typename underlying_z_ring<T>::ring_type;
-  int deg = UniversalScalarConversion<int, size_t>(Omega.size());
-  int m = B.rows() / deg;
   // a small prime, searched: any prime with a local generator will do
   Tint q0(2);
   std::optional<LocalGenerator<T>> lg = FindLocalGenerator(B, Omega, q0);
@@ -82,10 +80,7 @@ QuadDiscriminantK(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega) {
     lg = FindLocalGenerator(B, Omega, q0);
   }
   NumberField<T> K = NumberFieldOfPolynomial<T>(lg->f, lg->conj);
-  ElemE<T> d = LocalOKGram(B, *lg, q0).determinant(K);
-  if ((m * (m - 1) / 2) % 2 == 1) {
-    d = -d;
-  }
+  ElemE<T> d = LocalOKGram(B, *lg, q0).discriminant(K);
   return QuadDiscriminantData<T>{K, d};
 }
 
@@ -234,7 +229,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
   int deg = UniversalScalarConversion<int, size_t>(lg->f.size()) - 1;
   int r = B.rows();
   std::vector<PolyQFactor> fac =
-      FactorModQWithMultiplicity(PolyReduceSigned(lg->f, p));
+      FactorModQWithMultiplicity(PolyReduceSigned(lg->f, MakePolyRingQ(p)), MakePolyRingQ(p));
   {
     std::vector<PrimeIdealLocal<T>> aps = PrimeIdealsLocalOverQ(*lg, p_T, 1);
     for (size_t i = 0; i < aps.size(); i++) {
@@ -282,14 +277,14 @@ LocalImagePiAdic(MyMatrix<T> const &B,
     ElemE<T> pibar = EConj(P.pi, K);
     {
       ElemE<T> th = EZetaPower(1, K);
-      ElemE<T> d = EConj(th, K) - th;
-      if (!d.is_zero() && LocalVal(d, P) < 1) {
+      ElemE<T> d = ESub(EConj(th, K), th, K);
+      if (!EIsZero(d, K) && LocalVal(d, P) < 1) {
         return {};
       }
     }
     int s0 = ScaleValK(H, P);
     auto res_shift = [&](ElemE<T> const &x, int k) -> FqElt {
-      if (x.is_zero()) {
+      if (EIsZero(x, K)) {
         return {};
       }
       return LocalResidue(LocalShift(x, k, P), P);
@@ -312,7 +307,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
       for (int col = 0; col < m; col++) {
         int piv = -1;
         for (int a = col; a < m; a++) {
-          if (!G(a, col).is_zero()) {
+          if (!EIsZero(G(a, col), K)) {
             piv = a;
             break;
           }
@@ -331,18 +326,18 @@ LocalImagePiAdic(MyMatrix<T> const &B,
           Inv(col, b) = EMul(Inv(col, b), iv, K);
         }
         for (int a = 0; a < m; a++) {
-          if (a == col || G(a, col).is_zero()) {
+          if (a == col || EIsZero(G(a, col), K)) {
             continue;
           }
           ElemE<T> fct = G(a, col);
           for (int b = 0; b < m; b++) {
-            G(a, b) -= EMul(fct, G(col, b), K);
-            Inv(a, b) -= EMul(fct, Inv(col, b), K);
+            G(a, b) = ESub(G(a, b), EMul(fct, G(col, b), K), K);
+            Inv(a, b) = ESub(Inv(a, b), EMul(fct, Inv(col, b), K), K);
           }
         }
       }
       for (auto const &x : Inv.entries) {
-        if (!x.is_zero()) {
+        if (!EIsZero(x, K)) {
           eH = std::max(eH, -(LocalVal(x, P) + s0));
         }
       }
@@ -362,7 +357,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
       // column t: a x^t
       IMat M(fr, std::vector<int64_t>(fr, 0));
       for (int t = 0; t < fr; t++) {
-        std::vector<int64_t> v = coeffs(FqMul(F, a, FqXPower(F, t)));
+        std::vector<int64_t> v = coeffs(EMul(a, FqXPower(t, F), F));
         for (int u = 0; u < fr; u++) {
           M[u][t] = v[u];
         }
@@ -387,9 +382,9 @@ LocalImagePiAdic(MyMatrix<T> const &B,
       return AffineSolutionsModP(coef, rhs, p_u);
     };
     auto from_coeffs = [&](std::vector<int64_t> const &v, size_t off) -> FqElt {
-      return FqFromCoeffs(F, std::vector<int64_t>(
+      return FqFromCoeffs(std::vector<int64_t>(
                                  v.begin() + UniversalScalarConversion<std::ptrdiff_t, size_t>(off),
-                                 v.begin() + UniversalScalarConversion<std::ptrdiff_t, size_t>(off) + fr));
+                                 v.begin() + UniversalScalarConversion<std::ptrdiff_t, size_t>(off) + fr), F);
     };
     using Row = std::vector<FqElt>;
     // the affine space of the rows y with y Hn x_k^T = Hn_ik and x_k Hn
@@ -405,8 +400,8 @@ LocalImagePiAdic(MyMatrix<T> const &B,
           for (int b2 = 0; b2 < m; b2++) {
             FqElt v;
             for (int d2 = 0; d2 < m; d2++) {
-              v = (side == 0) ? FqAdd(F, v, FqMul(F, Hn[b2][d2], prefix[k][d2]))
-                              : FqAdd(F, v, FqMul(F, prefix[k][d2], Hn[d2][b2]));
+              v = (side == 0) ? EAdd(v, EMul(Hn[b2][d2], prefix[k][d2], F), F)
+                              : EAdd(v, EMul(prefix[k][d2], Hn[d2][b2], F), F);
             }
             w[b2] = v;
           }
@@ -435,7 +430,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
       FqElt v;
       for (int a = 0; a < m; a++) {
         for (int b = 0; b < m; b++) {
-          v = FqAdd(F, v, FqMul(F, FqMul(F, x[a], Hn[a][b]), y[b]));
+          v = EAdd(v, EMul(EMul(x[a], Hn[a][b], F), y[b], F), F);
         }
       }
       return v;
@@ -520,8 +515,8 @@ LocalImagePiAdic(MyMatrix<T> const &B,
       for (int a = 0; a < m; a++) {
         for (int b = 0; b < m; b++) {
           for (int d = 0; d < m; d++) {
-            if (!X(a, d).is_zero() && !Y(d, b).is_zero()) {
-              Z(a, b) += EMul(X(a, d), Y(d, b), K);
+            if (!EIsZero(X(a, d), K) && !EIsZero(Y(d, b), K)) {
+              Z(a, b) = EAdd(Z(a, b), EMul(X(a, d), Y(d, b), K), K);
             }
           }
         }
@@ -554,9 +549,9 @@ LocalImagePiAdic(MyMatrix<T> const &B,
       GMat E = matmul(matmul(gm, H), gs);
       for (int a = 0; a < m; a++) {
         for (int b = 0; b < m; b++) {
-          E(a, b) -= H(a, b);
+          E(a, b) = ESub(E(a, b), H(a, b), K);
 #ifdef SANITY_CHECK_ABELIAN_QUADRATIC_MASS
-          if (!E(a, b).is_zero() && LocalVal(E(a, b), P) < j + s0) {
+          if (!EIsZero(E(a, b), K) && LocalVal(E(a, b), P) < j + s0) {
             std::cerr << "ABQUAD: not a solution at level " << j << "\n";
             throw TerminalException{1};
           }
@@ -572,7 +567,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
           std::vector<IMat> coef(UniversalScalarConversion<size_t, int>(m * m));
           std::vector<bool> has(UniversalScalarConversion<size_t, int>(m * m), false);
           auto add = [&](int cidx, FqElt const &cf) {
-            if (cf.is_zero()) {
+            if (EIsZero(cf, F)) {
               return;
             }
             IMat Mm = mulmat(cf);
@@ -591,7 +586,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
             // Delta_{a d} A1_{d b}
             add(a * m + d, res_shift(A1(d, b), s0));
             // u_j A2_{a d} Delta_{b d}
-            add(b * m + d, FqMul(F, uj_res, res_shift(A2(a, d), s0)));
+            add(b * m + d, EMul(uj_res, res_shift(A2(a, d), s0), F));
           }
           std::vector<int64_t> rc = coeffs(res_shift(E(a, b), j + s0));
           for (int u = 0; u < fr; u++) {
@@ -627,8 +622,8 @@ LocalImagePiAdic(MyMatrix<T> const &B,
       for (int a = 0; a < m; a++) {
         for (int b = 0; b < m; b++) {
           FqElt dlt = from_coeffs(v, UniversalScalarConversion<size_t, int>((a * m + b) * fr));
-          if (!dlt.is_zero()) {
-            g2(a, b) += EMul(LiftResidue(dlt, K), pij, K);
+          if (!EIsZero(dlt, F)) {
+            g2(a, b) = EAdd(g2(a, b), EMul(LiftResidue(dlt, K), pij, K), K);
           }
         }
       }
@@ -780,7 +775,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
             cf[u] = UniversalScalarConversion<int64_t, size_t>(idx % p_sz);
             idx /= p_sz;
           }
-          y[b] = FqFromCoeffs(F, cf);
+          y[b] = FqFromCoeffs(cf, F);
         }
         return y;
       };
@@ -856,7 +851,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
         for (int b2 = 0; b2 < m; b2++) {
           FqElt v;
           for (int a2 = 0; a2 < m; a2++) {
-            v = FqAdd(F, v, FqMul(F, y[a2], g[a2][b2]));
+            v = EAdd(v, EMul(y[a2], g[a2][b2], F), F);
           }
           z[b2] = v;
         }
@@ -893,11 +888,11 @@ LocalImagePiAdic(MyMatrix<T> const &B,
         std::vector<Row> prefix(i);
         for (int k = 0; k < i; k++) {
           Row ek(m);
-          ek[k] = FqOne(F);
+          ek[k] = EOne(F);
           prefix[k] = ek;
         }
         Row ei(m);
-        ei[i] = FqOne(F);
+        ei[i] = EOne(F);
         std::vector<char> in_orbit(n_pts, 0);
         size_t orbit_len = 0;
         auto close = [&]() -> void {

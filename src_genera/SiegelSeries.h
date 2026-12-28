@@ -6,6 +6,7 @@
 #include "ScalarRationalFunctions.h"
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
+#include "RingDescription.h"
 #include "MAT_Matrix.h"
 #include "NumberTheoryModular.h"
 #include <algorithm>
@@ -529,7 +530,7 @@ TransJordanDec2(std::vector<TwoAdicItem> const &us) {
   std::vector<TwoAdicItem> rest(us.begin() + 3, us.end());
   std::vector<TwoAdicItem> l = TransJordanDec2(rest);
   if (DoesTwoAdicallyRepresentZero(u1, u2, u3)) {
-    l.push_back({false, ResNeg(u, T_residue(8)), SiegelBlockKind::Unit});
+    l.push_back({false, ENeg(u, ResidueRing{T_residue(8)}), SiegelBlockKind::Unit});
     l.push_back({true, 0, SiegelBlockKind::H});
   } else {
     l.push_back({false, (3 * u) % 8, SiegelBlockKind::Unit});

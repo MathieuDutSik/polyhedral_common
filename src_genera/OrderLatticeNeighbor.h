@@ -218,7 +218,7 @@ OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
     l_x.push_back(Mpi.transpose() * w);
   } else {
     MyVector<T> hww = L.form(w, w);
-    if (!PrimeIdealResidueRat(P, hww).is_zero()) {
+    if (!EIsZero(PrimeIdealResidueRat(P, hww), P.F)) {
       return {};
     }
     // a basis vector e_k with h(e_k, w) not in P
@@ -228,7 +228,7 @@ OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
       MyVector<Tint> ek = ZeroVector<Tint>(n);
       ek(k) = 1;
       FqElt r = PrimeIdealResidueRat(P, L.form(ek, w));
-      if (!r.is_zero()) {
+      if (!EIsZero(r, P.F)) {
         opt_k = k;
         lambda = r;
       }
@@ -248,14 +248,14 @@ OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
       // pi for a quadratic lattice
       MyMatrix<T> Mpi_e = UniversalMatrixConversion<T, Tint>(ord.mult_matrix(np.pi));
       MyVector<T> hww_pi = Inverse(Mpi_e).transpose() * hww;
-      target = FqNeg(P.F, PrimeIdealResidueRat(P, hww_pi));
+      target = ENeg(PrimeIdealResidueRat(P, hww_pi), P.F);
     }
     MyMatrix<Tint> Mz = L.mult_of(P.z);
     for (uint64_t code = 0; code < q; code++) {
-      FqElt s = FqDecode(P.F, code);
+      FqElt s = FqDecode(code, P.F);
       if (target) {
-        FqElt sl = FqMul(P.F, s, lambda);
-        FqElt tr = FqAdd(P.F, sl, trivial ? sl : FqFrobenius(P.F, sl, half));
+        FqElt sl = EMul(s, lambda, P.F);
+        FqElt tr = EAdd(sl, trivial ? sl : FqFrobenius(sl, half, P.F), P.F);
         if (!(tr == *target)) {
           continue;
         }

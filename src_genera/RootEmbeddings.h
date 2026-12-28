@@ -3,6 +3,7 @@
 #define SRC_GENERA_ROOTEMBEDDINGS_H_
 
 // clang-format off
+#include "MAT_MatrixFund.h"
 #include "SiegelSpecialValues.h"
 #include <algorithm>
 #include <compare>

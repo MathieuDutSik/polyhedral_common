@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "ArithmeticFunctions.h"
+#include "RingDescription.h"
 #include "CheckedArithmetic.h"
 #include "MatrixUtilities.h"
 #include "GenusEnumerationGroup.h"
@@ -84,6 +85,7 @@ inline std::vector<RowSpaceModP>
 IrreducibleSubmodulesBySpinning(RowSpaceModP const &W,
                                 std::vector<ModMatrix> const &gens,
                                 T_small_prime p) {
+  PrimeField const F_p{p};
   int k = W.basis.rows();
   int n = W.basis.cols();
   // keyed by the dimension, then the entries of the echelon basis (the
@@ -111,7 +113,7 @@ IrreducibleSubmodulesBySpinning(RowSpaceModP const &W,
     ModMatrix v = ZeroMatrix<T_residue>(1, n);
     for (int i = 0; i < k; i++) {
       for (int j = 0; j < n; j++) {
-        v(0, j) = ResAdd(v(0, j), ResMul(c[i], W.basis(i, j), p), p);
+        v(0, j) = EAdd(v(0, j), EMul(c[i], W.basis(i, j), F_p), F_p);
       }
     }
     RowSpaceModP rs = SpinModule(v, gens, p);

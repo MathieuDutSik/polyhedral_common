@@ -412,10 +412,11 @@ struct OrderLineSpace {
     if (ipos == m) {
       return {};
     }
-    uint64_t scal = FqCodeInv(F, c[ipos]);
+    FiniteFieldCodes C = MakeFiniteFieldCodes(F);
+    uint64_t scal = EInv(c[ipos], C);
     ModVector v(m);
     for (int j = 0; j < m; j++) {
-      v[j] = FqCodeMul(F, c[j], scal);
+      v[j] = EMul(c[j], scal, C);
     }
     return IndexOfProjectiveLine(v, F.q);
   }

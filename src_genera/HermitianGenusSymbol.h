@@ -95,7 +95,7 @@ MyVector<Tint> HermK0ElementIn(NumberFieldOrder<T, Tint> const &ord,
                                std::vector<PrimeIdeal<Tint>> const &l_other) {
   auto outside = [&](MyVector<Tint> const &a) -> bool {
     for (auto const &Q : l_other) {
-      if (PrimeIdealResidue(Q, a).is_zero()) {
+      if (EIsZero(PrimeIdealResidue(Q, a), Q.F)) {
         return false;
       }
     }
@@ -229,7 +229,7 @@ int HermDyadicNormClass(NumberFieldOrder<T, Tint> const &ord,
       w(c) = UniversalScalarConversion<Tint, int64_t>(t % diag[c]);
       t /= diag[c];
     }
-    if (PrimeIdealResidue(P, w).is_zero()) {
+    if (EIsZero(PrimeIdealResidue(P, w), P.F)) {
       continue;
     }
     MyVector<Tint> y = ord.product(Pv, w);
@@ -276,7 +276,7 @@ FqElt HermResidueAtP(NumberFieldOrder<T, Tint> const &ord,
   }
   FqElt num = PrimeIdealResidueRat(P, yu);
   FqElt den = PrimeIdealResidue(P, y);
-  return FqMul(P.F, num, FqInv(P.F, den));
+  return EMul(num, EInv(den, P.F), P.F);
 }
 
 /*
@@ -301,13 +301,13 @@ int HermUnitPartCharacter(NumberFieldOrder<T, Tint> const &ord,
   }
   FqElt r = HermResidueAtP(ord, l_prime, i_P, u);
 #ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
-  if (r.is_zero()) {
+  if (EIsZero(r, P.F)) {
     std::cerr << "HERMSYM: the unit part has a zero residue at a prime above "
               << P.ell << " (e=" << P.e << ", f=" << P.f << ")\n";
     throw TerminalException{1};
   }
 #endif
-  return FqQuadraticCharacter(P.F, r);
+  return FqQuadraticCharacter(r, P.F);
 }
 
 /*
@@ -390,17 +390,14 @@ ElemE<T> OrderLatticeDiscriminant(OrderLattice<T, Tint> const &L,
       G(i, j) = ord.to_theta(L.form(l_v[i], l_v[j]));
     }
   }
-  ElemE<T> det = G.determinant(K);
+  ElemE<T> disc = G.discriminant(K);
 #ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
-  if (det.is_zero()) {
+  if (EIsZero(disc, K)) {
     std::cerr << "HERMSYM: the form is degenerate on the local basis\n";
     throw TerminalException{1};
   }
 #endif
-  if ((m * (m - 1) / 2) % 2 == 1) {
-    det = -det;
-  }
-  return det;
+  return disc;
 }
 
 /*
@@ -451,14 +448,14 @@ QuadDyadicPrimeDataOf(NumberFieldOrder<T, Tint> const &ord,
     theta(i) = UniversalScalarConversion<Tint, int>(lg.c[i]);
   }
   std::vector<PolyQFactor> fac =
-      FactorModQWithMultiplicity(PolyReduceSigned(lg.f, T_small_prime(2)));
+      FactorModQWithMultiplicity(PolyReduceSigned(lg.f, MakePolyRingQ(T_small_prime(2))), MakePolyRingQ(T_small_prime(2)));
   for (auto const &[g, e] : fac) {
     // g(theta) on the basis e, e_0 = 1
     MyVector<Tint> y = ZeroVector<Tint>(ord.deg);
     for (int k = g.degree(); k >= 0; k--) {
       y = ord.product(y, theta);
       // a residue modulo 2
-      y(0) += UniversalScalarConversion<Tint, T_residue>(g.coeff(k));
+      y(0) += UniversalScalarConversion<Tint, T_residue>(g[UniversalScalarConversion<size_t, int>(k)]);
     }
     if (PrimeIdealVal(ord, Pq, UniversalVectorConversion<T, Tint>(y)) == 0) {
       continue;
@@ -560,7 +557,7 @@ LocalSymbol LocalSymbolOfOrderLattice(
     }
   }
   auto val = [&](ElemE<T> const &x) -> int {
-    return x.is_zero() ? VALUATION_OF_ZERO : PrimeIdealVal(ord, P, ord.to_e(x));
+    return EIsZero(x, K) ? VALUATION_OF_ZERO : PrimeIdealVal(ord, P, ord.to_e(x));
   };
   if (P.type == PrimeIdealType::Split) {
     /*
@@ -597,7 +594,7 @@ LocalSymbol LocalSymbolOfOrderLattice(
       ElemE<T> inv = EInv(M(bi, bj), K);
       // clear the column bj and the row bi, then remove them
       for (size_t i = 0; i < sz; i++) {
-        if (i == bi || M(i, bj).is_zero()) {
+        if (i == bi || EIsZero(M(i, bj), K)) {
           continue;
         }
         M.subtract_row_multiple(i, bi, EMul(M(i, bj), inv, K), K, 0);

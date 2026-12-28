@@ -72,7 +72,7 @@
 
 template <typename T>
 inline ElemE<T> LiftResidue(FqElt const &r, NumberField<T> const &K) {
-  ElemE<T> x(K.deg, T(0));
+  ElemE<T> x = EZero(K);
   for (size_t i = 0; i < r.size(); i++) {
     x[i] = UniversalScalarConversion<T, T_residue>(r[i]);
   }
@@ -93,7 +93,7 @@ inline ElemE<T> PiPower(int k, PrimeIdealLocal<T> const &P) {
 template <typename T>
 inline ElemE<T> ResidueSqrtLift(ElemE<T> const &x, PrimeIdealLocal<T> &P,
                                 FiniteField const &F) {
-  return LiftResidue(FqFrobenius(F, LocalResidue(x, P), F.f - 1), P.K);
+  return LiftResidue(FqFrobenius(LocalResidue(x, P), F.f - 1, F), P.K);
 }
 
 // The quadratic defect of a unit at a dyadic prime.
@@ -112,17 +112,15 @@ inline QuadUnitDefect<T> QuadDefectUnit(ElemE<T> a, PrimeIdealLocal<T> &P,
   ElemE<T> s = ResidueSqrtLift(a, P, F);
   a = EMul(a, EInv(EMul(s, s, K), K), K);
   auto val1 = [&](ElemE<T> const &x) -> int {
-    ElemE<T> y = x;
-    y[0] -= 1;
-    return y.is_zero() ? VALUATION_OF_ZERO : LocalVal(y, P);
+    ElemE<T> y = ESub(x, EOne(K), K);
+    return EIsZero(y, K) ? VALUATION_OF_ZERO : LocalVal(y, P);
   };
   int w = val1(a);
   int ee = 2 * P.e;
   while (w < ee && w % 2 == 0) {
-    ElemE<T> am1 = a;
-    am1[0] -= 1;
+    ElemE<T> am1 = ESub(a, EOne(K), K);
     ElemE<T> t = ResidueSqrtLift(LocalShift(am1, w, P), P, F);
-    ElemE<T> c = EOne(K) + EMul(t, PiPower(w / 2, P), K);
+    ElemE<T> c = EAdd(EOne(K), EMul(t, PiPower(w / 2, P), K), K);
     a = EMul(a, EInv(EMul(c, c, K), K), K);
     w = val1(a);
   }
@@ -130,10 +128,9 @@ inline QuadUnitDefect<T> QuadDefectUnit(ElemE<T> a, PrimeIdealLocal<T> &P,
     return {VALUATION_OF_ZERO, EOne(K)};
   }
   if (w == ee) {
-    ElemE<T> am1 = a;
-    am1[0] -= 1;
-    FqElt c = LocalResidue(am1 * (T(1) / T(4)), P);
-    if (FqTrace(F, c) == 0) {
+    ElemE<T> am1 = ESub(a, EOne(K), K);
+    FqElt c = LocalResidue(EScale(T(1) / T(4), am1, K), P);
+    if (FqTrace(c, F) == 0) {
       return {VALUATION_OF_ZERO, EOne(K)};
     }
   }
@@ -142,7 +139,7 @@ inline QuadUnitDefect<T> QuadDefectUnit(ElemE<T> a, PrimeIdealLocal<T> &P,
 
 template <typename T>
 inline int QuadDefect(ElemE<T> const &a, PrimeIdealLocal<T> &P, FiniteField const &F) {
-  if (a.is_zero()) {
+  if (EIsZero(a, P.K)) {
     return VALUATION_OF_ZERO;
   }
   int v = LocalVal(a, P);
@@ -165,7 +162,7 @@ inline int HilbertSymbolDyadic(ElemE<T> a, ElemE<T> b, PrimeIdealLocal<T> &P,
       std::swap(a, b);
       std::swap(v, w);
     } else {
-      a = -EMul(a, b, K);
+      a = ENeg(EMul(a, b, K), K);
       v += w;
     }
   }
@@ -177,19 +174,16 @@ inline int HilbertSymbolDyadic(ElemE<T> a, ElemE<T> b, PrimeIdealLocal<T> &P,
   b = LocalShift(b, 2 * wf, P);
   w -= 2 * wf;
   if (vd != VALUATION_OF_ZERO && vd % 2 != 0 && w == 0) {
-    ElemE<T> oma = -a;
-    oma[0] += 1;
+    ElemE<T> oma = ESub(EOne(K), a, K);
     b = LocalShift(EMul(oma, b, K), vd - 1, P);
     w = 1;
   }
   while (vd != VALUATION_OF_ZERO && vd % 2 != 0) {
     // t = b pi^{vd - 1}
     ElemE<T> t = LocalShift(b, 1 - vd, P);
-    ElemE<T> am1 = a;
-    am1[0] -= 1;
+    ElemE<T> am1 = ESub(a, EOne(K), K);
     ElemE<T> sq = ResidueSqrtLift(EMul(am1, EInv(t, K), K), P, F);
-    ElemE<T> fac = -EMul(EMul(sq, sq, K), t, K);
-    fac[0] += 1;
+    ElemE<T> fac = ESub(EOne(K), EMul(EMul(sq, sq, K), t, K), K);
     a = EMul(a, fac, K);
     QuadUnitDefect<T> pr = QuadDefectUnit(a, P, F);
     vd = pr.defect;
@@ -204,16 +198,16 @@ inline std::vector<ElemE<T>> DiagonalizeK(FieldGram<T> F, NumberField<T> const &
   size_t n = F.n;
   std::vector<ElemE<T>> res;
   for (size_t i = 0; i < n; i++) {
-    if (F(i, i).is_zero()) {
+    if (EIsZero(F(i, i), K)) {
       size_t j = i + 1;
-      while (j < n && F(j, j).is_zero()) {
+      while (j < n && EIsZero(F(j, j), K)) {
         j++;
       }
       if (j < n) {
         F.swap(i, j);
       } else {
         j = i + 1;
-        while (j < n && F(i, j).is_zero()) {
+        while (j < n && EIsZero(F(i, j), K)) {
           j++;
         }
 #ifdef SANITY_CHECK_QUADRATIC_DYADIC_SYMBOL
@@ -223,12 +217,12 @@ inline std::vector<ElemE<T>> DiagonalizeK(FieldGram<T> F, NumberField<T> const &
         }
 #endif
         // x_i <- x_i + c x_j, c = 1 / (2 F_ij)
-        F.add_multiple(i, j, EInv(F(i, j) * T(2), K), K, false);
+        F.add_multiple(i, j, EInv(EScale(T(2), F(i, j), K), K), K, false);
       }
     }
     ElemE<T> dinv = EInv(F(i, i), K);
     for (size_t t = i + 1; t < n; t++) {
-      F.add_multiple(t, i, -EMul(F(t, i), dinv, K), K, false);
+      F.add_multiple(t, i, ENeg(EMul(F(t, i), dinv, K), K), K, false);
     }
     res.push_back(F(i, i));
   }
@@ -261,13 +255,13 @@ inline int WittInvariantDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
   int n = UniversalScalarConversion<int, size_t>(D.size()) % 8;
   ElemE<T> c = EOne(K);
   if (n == 3 || n == 4) {
-    c = -d;
+    c = ENeg(d, K);
   } else if (n == 5 || n == 6) {
-    c = -EOne(K);
+    c = ENeg(EOne(K), K);
   } else if (n == 7 || n == 0) {
     c = d;
   }
-  return h * HilbertSymbolDyadic(-EOne(K), c, P, F);
+  return h * HilbertSymbolDyadic(ENeg(EOne(K), K), c, P, F);
 }
 
 /*
@@ -316,12 +310,12 @@ inline QuadKirschmerSymbol<T> KirschmerSymbolDyadic(FieldGram<T> const &G,
     for (int j = 0; j < t; j++) {
       for (auto const &x : Dc[j]) {
         D.push_back(j < i ? EMul(x, PiPower(2 * (S.sL[i] - S.sL[j]), P), K)
-                          : x);
+                    : x);
       }
     }
     int mv = VALUATION_OF_ZERO, pos = -1;
     for (size_t k = 0; k < D.size(); k++) {
-      int v = D[k].is_zero() ? VALUATION_OF_ZERO : LocalVal(D[k], P);
+      int v = EIsZero(D[k], K) ? VALUATION_OF_ZERO : LocalVal(D[k], P);
       if (v < mv) {
         mv = v;
         pos = UniversalScalarConversion<int, size_t>(k);
@@ -437,7 +431,7 @@ uint64_t DyadicSquareClassOf(ElemE<T> const &x,
   FiniteField const &F = P.F;
   int e = C.data.e, f = C.data.f;
 #ifdef SANITY_CHECK_QUADRATIC_DYADIC_SYMBOL
-  if (x.is_zero()) {
+  if (EIsZero(x, K)) {
     std::cerr << "QDYADIC: the square class of 0\n";
     throw TerminalException{1};
   }
@@ -446,22 +440,20 @@ uint64_t DyadicSquareClassOf(ElemE<T> const &x,
   uint64_t cls = (v % 2 != 0) ? uint64_t(1) : uint64_t(0);
   ElemE<T> a = LocalShift(x, v, P);
   auto am1_of = [&](ElemE<T> const &y) -> ElemE<T> {
-    ElemE<T> z = y;
-    z[0] -= 1;
-    return z;
+    return ESub(y, EOne(K), K);
   };
   // a = 1 modulo P
   ElemE<T> s = ResidueSqrtLift(a, P, F);
   a = EMul(a, EInv(EMul(s, s, K), K), K);
   while (true) {
     ElemE<T> am1 = am1_of(a);
-    int w = am1.is_zero() ? VALUATION_OF_ZERO : LocalVal(am1, P);
+    int w = EIsZero(am1, K) ? VALUATION_OF_ZERO : LocalVal(am1, P);
     if (w > 2 * e) {
       return cls;
     }
     if (w == 2 * e) {
-      FqElt c = LocalResidue(am1 * (T(1) / T(4)), P);
-      if (FqTrace(F, c) != 0) {
+      FqElt c = LocalResidue(EScale(T(1) / T(4), am1, K), P);
+      if (FqTrace(c, F) != 0) {
         cls |= uint64_t(1) << DyadicTraceBit(e, f);
         a = EMul(a, EInv(C.reps[DyadicTraceBit(e, f)], K), K);
         // now a = 1 + 4 c' with Tr(c') = 0 modulo P^{2e+1}: a square
@@ -470,7 +462,7 @@ uint64_t DyadicSquareClassOf(ElemE<T> const &x,
     }
     if (w % 2 == 0) {
       ElemE<T> t = ResidueSqrtLift(LocalShift(am1, w, P), P, F);
-      ElemE<T> c = EOne(K) + EMul(t, PiPower(w / 2, P), K);
+      ElemE<T> c = EAdd(EOne(K), EMul(t, PiPower(w / 2, P), K), K);
       a = EMul(a, EInv(EMul(c, c, K), K), K);
       continue;
     }
@@ -506,12 +498,13 @@ DyadicSquareClasses<T> MakeDyadicSquareClasses(PrimeIdealLocal<T> &P) {
   for (int k = 0; k < e; k++) {
     for (int j = 0; j < f; j++) {
       C.reps[DyadicLevelBit(f, k, j)] =
-          EOne(K) + EMul(LiftResidue(FqXPower(F, j), K), PiPower(2 * k + 1, P), K);
+          EAdd(EOne(K),
+               EMul(LiftResidue(FqXPower(j, F), K), PiPower(2 * k + 1, P), K), K);
     }
   }
   int j_tr = -1;
   for (int j = 0; j < f; j++) {
-    if (FqTrace(F, FqXPower(F, j)) != 0) {
+    if (FqTrace(FqXPower(j, F), F) != 0) {
       j_tr = j;
       break;
     }
@@ -523,7 +516,7 @@ DyadicSquareClasses<T> MakeDyadicSquareClasses(PrimeIdealLocal<T> &P) {
   }
 #endif
   C.reps[DyadicTraceBit(e, f)] =
-      EOne(K) + LiftResidue(FqXPower(F, j_tr), K) * T(4);
+      EAdd(EOne(K), EScale(T(4), LiftResidue(FqXPower(j_tr, F), K), K), K);
   C.data.hilbert.assign(dim, 0);
   for (int b = 0; b < dim; b++) {
     for (int c = b; c < dim; c++) {

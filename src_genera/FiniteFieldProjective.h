@@ -6,6 +6,7 @@
 #include "ScalarFiniteField.h"
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
+#include "RingDescription.h"
 #include "CheckedArithmetic.h"
 #include "MAT_MatrixModPrime.h"
 #include <cstdint>
@@ -118,6 +119,7 @@ inline ModVector ProjectiveLineOfIndex(int n, T_small_prime p, size_t index) {
 // The coordinates of v are in [0, p); over F_q with q not a prime v must be
 // normalized already.
 inline size_t IndexOfProjectiveLine(ModVector const &v, T_small_prime p) {
+  PrimeField const F_p{p};
   size_t p_s = UniversalScalarConversion<size_t, T_small_prime>(p);
   int n = UniversalScalarConversion<int, size_t>(v.size());
   int ipos = 0;
@@ -130,7 +132,7 @@ inline size_t IndexOfProjectiveLine(ModVector const &v, T_small_prime p) {
     throw TerminalException{1};
   }
 #endif
-  T_residue scal = (v[ipos] == 1) ? 1 : ResInv(v[ipos], p);
+  T_residue scal = (v[ipos] == 1) ? 1 : EInv(v[ipos], F_p);
   // start of the block: sum_{k < ipos} p^{n-k-1}
   size_t block = CheckedPow<size_t>(p_s, n - 1);
   size_t index = 0;
@@ -141,7 +143,7 @@ inline size_t IndexOfProjectiveLine(ModVector const &v, T_small_prime p) {
   // offset inside the block, little-endian in the normalized coordinates
   size_t mult = 1;
   for (int i = ipos + 1; i < n; i++) {
-    T_residue val = (scal == 1) ? v[i] : ResMul(v[i], scal, p);
+    T_residue val = (scal == 1) ? v[i] : EMul(v[i], scal, F_p);
     index += mult * UniversalScalarConversion<size_t, T_residue>(val);
     mult *= p_s;
   }
@@ -267,8 +269,9 @@ struct ProjectiveLineCoder {
       block_start[ipos + 1] = block_start[ipos] + block;
       block /= p;
     }
+    PrimeField const F_p{p};
     for (T_residue a = 1; a < p; a++) {
-      inv[a] = UniversalScalarConversion<T_coord, T_residue>(ResInv(a, p));
+      inv[a] = UniversalScalarConversion<T_coord, T_residue>(EInv(a, F_p));
     }
     size_t max_sum = UniversalScalarConversion<size_t, int>(n) * (p - 1) * (p - 1);
     small = (p <= 256 && max_sum < (size_t(1) << 24));
@@ -429,9 +432,9 @@ ProjectivePointFqOfIndex(FiniteField const &F, int m, size_t idx) {
     idx -= block[i];
   }
   std::vector<FqElt> x(m);
-  x[lead] = FqOne(F);
+  x[lead] = EOne(F);
   for (int j = m - 1; j > lead; j--) {
-    x[j] = FqDecode(F, idx % q);
+    x[j] = FqDecode(idx % q, F);
     idx /= q;
   }
   return x;
@@ -441,17 +444,17 @@ inline size_t IndexOfProjectivePointFq(FiniteField const &F, int m,
                                        std::vector<FqElt> x) {
   size_t q = UniversalScalarConversion<size_t, uint64_t>(F.q);
   int lead = 0;
-  while (lead < m && x[lead].is_zero()) {
+  while (lead < m && EIsZero(x[lead], F)) {
     lead++;
   }
-  FqElt inv = FqInv(F, x[lead]);
+  FqElt inv = EInv(x[lead], F);
   for (int j = lead; j < m; j++) {
-    x[j] = FqMul(F, x[j], inv);
+    x[j] = EMul(x[j], inv, F);
   }
   size_t offset = ProjectivePointBlockOffset(q, m, lead);
   size_t idx = 0;
   for (int j = lead + 1; j < m; j++) {
-    idx = idx * q + UniversalScalarConversion<size_t, uint64_t>(FqEncode(F, x[j]));
+    idx = idx * q + UniversalScalarConversion<size_t, uint64_t>(FqEncode(x[j], F));
   }
   return offset + idx;
 }
@@ -516,7 +519,7 @@ ActionOnHomCodes(FiniteField const &F,
   std::vector<int> cc(m * m);
   for (size_t i = 0; i < m; i++) {
     for (size_t j = 0; j < m; j++) {
-      cc[i * m + j] = UniversalScalarConversion<int, uint64_t>(FqEncode(F, c[i][j]));
+      cc[i * m + j] = UniversalScalarConversion<int, uint64_t>(FqEncode(c[i][j], F));
     }
   }
   return cc;

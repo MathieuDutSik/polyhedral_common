@@ -147,10 +147,10 @@ inline T AbelianLocalFactorRamified(MyMatrix<T> const &B,
   // the square class of a P-unit in the residue field F_q[x] / g
   auto unit_class = [&](ElemE<T> const &u) -> int {
     FqElt ur = LocalResidue(u, ap);
-    if (ur.is_zero()) {
+    if (EIsZero(ur, ap.F)) {
       return 0;
     }
-    return FqQuadraticCharacter(ap.F, ur);
+    return FqQuadraticCharacter(ur, ap.F);
   };
   auto val = [&](ElemE<T> const &x) -> int { return LocalVal(x, ap); };
   return HermitianRamifiedOddFactor(H, K, val, pipibar, qK, unit_class);
@@ -171,7 +171,6 @@ inline T AbelianLocalFactorDyadic(MyMatrix<T> const &B,
   C.K = ap.K;
   C.val = [&ap](ElemE<T> const &x) -> int { return LocalVal(x, ap); };
   NumberField<T> const &K = C.K;
-  int deg = K.deg;
   C.one = EZetaPower(0, K);
   C.pi = EPolyOfTheta(ap.g, K);
   C.pi_inv = EInv(C.pi, K);
@@ -180,13 +179,10 @@ inline T AbelianLocalFactorDyadic(MyMatrix<T> const &B,
   C.d = d;
   C.f = UniversalScalarConversion<int, size_t>(ap.g.size()) - 1;
   for (int64_t u = 0; u < (int64_t(1) << C.f); u++) {
-    ElemE<T> x(deg, T(0));
+    ElemE<T> x = EZero(K);
     for (int j = 0; j < C.f; j++) {
       if (u & (int64_t(1) << j)) {
-        ElemE<T> t = EZetaPower(j, K);
-        for (int k = 0; k < deg; k++) {
-          x[k] += t[k];
-        }
+        x = EAdd(x, EZetaPower(j, K), K);
       }
     }
     C.reps.push_back(x);
@@ -281,17 +277,18 @@ PrimeIdempotentsByRefinement(MyMatrix<T> const &B,
       if (f.empty()) {
         continue;
       }
-      PolyQ fq = PolyReduceSigned(f, q_u);
-      std::vector<PolyQFactor> fac = FactorModQWithMultiplicity(fq);
+      PolyRingQ Rq = MakePolyRingQ(q_u);
+      PolyQ fq = PolyReduceSigned(f, Rq);
+      std::vector<PolyQFactor> fac = FactorModQWithMultiplicity(fq, Rq);
       if (fac.size() <= 1) {
         continue;
       }
       std::vector<MyMatrix<T>> next;
       for (auto const &eps : idem) {
         for (auto const &[g, mult] : fac) {
-          PolyQ P = PolyPowQ(g, mult);
-          PolyQ Qp = fq / P;
-          PolyQ e0 = Qp * PolyInverseModQ(Qp, P);
+          PolyQ P = EPow(g, UniversalScalarConversion<uint64_t, int>(mult), Rq);
+          PolyQ Qp = PolyDivRem(fq, P, Rq).quo;
+          PolyQ e0 = EMul(Qp, PolyInverseMod(Qp, P, Rq), Rq);
           MyMatrix<T> Eg = lift_idempotent(
               MatrixResiduesModInteger(PolyOfMatrixQ(e0, S), Q));
           MyMatrix<T> prod = MatrixResiduesModInteger(MyMatrix<T>(eps * Eg), Q);

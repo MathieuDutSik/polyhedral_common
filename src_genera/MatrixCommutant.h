@@ -8,6 +8,7 @@
 #include "MAT_MatrixInt.h"
 #include "MAT_MatrixModPrime.h"
 #include "ResidueArithmetic.h"
+#include "RingDescription.h"
 #include <cstdint>
 #include <optional>
 #include <utility>
@@ -103,6 +104,7 @@ MyMatrix<Tint> IntegralKernelOfConditions(MyMatrix<Tint> const &Eq) {
   int n_cond = Eq.cols();
   // a prime below 2^31, so that the reconstruction below works in int64_t
   T_small_prime const p = 2147483629;
+  PrimeField const F_p{p};
   auto fallback = [&]() -> MyMatrix<Tint> {
     return NullspaceIntTrMat(MyMatrix<Tint>(Eq.transpose()));
   };
@@ -163,7 +165,7 @@ MyMatrix<Tint> IntegralKernelOfConditions(MyMatrix<Tint> const &Eq) {
   Tint D(1);
   for (int f = 0; f < d; f++) {
     for (size_t i = 0; i < pivcol.size(); i++) {
-      T_residue a = ResNeg(E(UniversalScalarConversion<int, size_t>(i), freecol[f]), p);
+      T_residue a = ENeg(E(UniversalScalarConversion<int, size_t>(i), freecol[f]), F_p);
       std::optional<Fraction> opt = reconstruct(a);
       if (!opt) {
         return fallback();

@@ -466,11 +466,12 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
     if (!is_bad && p_u > UniversalScalarConversion<T_small_prime, int>(2 * n)) {
       lp = GP.local(p_u);
     } else if (!is_bad) {
-      PolyQ fq = PolyReduceSigned(K.Phi, p_u);
-      PolyQ dq = PolyReduceSigned(dint, p_u);
-      for (auto const &[g, e] : FactorModQWithMultiplicity(fq)) {
+      PolyRingQ Rp = MakePolyRingQ(p_u);
+      PolyQ fq = PolyReduceSigned(K.Phi, Rp);
+      PolyQ dq = PolyReduceSigned(dint, Rp);
+      for (auto const &[g, e] : FactorModQWithMultiplicity(fq, Rp)) {
         FiniteField F = MakeFiniteField(p_u, g);
-        int chi = FqQuadraticCharacter(F, FqFromPoly(F, dq));
+        int chi = FqQuadraticCharacter(FqFromPoly(dq, F), F);
         lp.push_back({UniversalScalarConversion<int, size_t>(g.size()) - 1, chi, 0});
         (void)e;
       }
@@ -487,17 +488,14 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
       auto disc_of = [&](LocalGenerator<T> const &lg,
                          FieldGram<T> const &H) -> ElemE<T> {
         NumberField<T> Kp = NumberFieldOfPolynomial<T>(lg.f, lg.conj);
-        ElemE<T> dp = H.determinant(Kp);
-        if ((m * (m - 1) / 2) % 2 == 1) {
-          dp = -dp;
-        }
+        ElemE<T> dp = H.discriminant(Kp);
         return dp;
       };
       std::optional<LocalGenerator<T>> lg = FindLocalGenerator(B, Omega, p_T);
       if (lg) {
         ElemE<T> dp = disc_of(*lg, LocalOKGram(B, *lg, p_T));
         for (auto const &[g, e] :
-             FactorModQWithMultiplicity(PolyReduceSigned(lg->f, p_u))) {
+             FactorModQWithMultiplicity(PolyReduceSigned(lg->f, MakePolyRingQ(p_u)), MakePolyRingQ(p_u))) {
           bps.push_back({*lg, g, e, dp});
         }
       } else {
@@ -529,7 +527,7 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
             hp.chi = 0;
             hp.cond_exp = 1;
           } else {
-            hp.chi = FqQuadraticCharacter(P.F, LocalResidue(u, P));
+            hp.chi = FqQuadraticCharacter(LocalResidue(u, P), P.F);
           }
         } else {
           FiniteField const &F = P.F;

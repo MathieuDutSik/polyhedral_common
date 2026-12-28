@@ -6,6 +6,7 @@
 #include "CheckedArithmetic.h"
 #include "ArithmeticFunctions.h"
 #include "ResidueArithmetic.h"
+#include "RingDescription.h"
 #include "LocalDensityBadPrimes.h"
 #include "LocalJordanBlock.h"
 #include "MAT_MatrixInt.h"
@@ -265,6 +266,7 @@ LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, Tint const &p_T, int v_det) {
     return {};
   }
   T_small_prime p = UniversalScalarConversion<T_small_prime, Tint>(p_T);
+  PrimeField const F_p{p};
   int n = Gram.rows();
   int K = v_det + 5;
   T_residue M = 1;
@@ -274,6 +276,7 @@ LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, Tint const &p_T, int v_det) {
     }
     M *= p;
   }
+  ResidueRing const R_M{M};
   ModMatrix A(n, n);
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < n; j++) {
@@ -296,7 +299,7 @@ LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, Tint const &p_T, int v_det) {
   T_residue pe_div;
   std::vector<SiegelJordanBlock<int64_t>> blocks2;
   std::vector<PadicClass<int64_t>> classes;
-  T_residue inv2 = (p == 2) ? 0 : ResInv(T_residue(2), p);
+  T_residue inv2 = (p == 2) ? 0 : EInv(T_residue(2), F_p);
   while (!active.empty()) {
     int best_v = K + 1, bi = -1, bj = -1;
     for (int i : active) {
@@ -323,12 +326,12 @@ LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, Tint const &p_T, int v_det) {
       // x_i <- x_i + x_j makes the diagonal of valuation e
       int i = bi, j = bj;
       for (int k : active) {
-        A(i, k) = ResAdd(A(i, k), A(j, k), M);
+        A(i, k) = EAdd(A(i, k), A(j, k), R_M);
       }
       for (int k : active) {
         A(k, i) = (k == i) ? A(k, i) : A(i, k);
       }
-      A(i, i) = ResAdd(A(i, i), A(j, i), M);
+      A(i, i) = EAdd(A(i, i), A(j, i), R_M);
       bj = bi;
 #ifdef SANITY_CHECK_LOCAL_DENSITY_OVERLATTICE
       if (ResValuation(A(i, i), p, K) != e) {
@@ -341,18 +344,19 @@ LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, Tint const &p_T, int v_det) {
       int i = bi;
       T_residue u = A(i, i) / pe_div;
       T_residue Mq = M / pe_div;
-      T_residue uinv = ResInv(u, Mq);
+      ResidueRing const R_Mq{Mq};
+      T_residue uinv = EInv(u, R_Mq);
       remove(i);
       for (int j : active) {
-        T_residue fj = ResMul(A(j, i) / pe_div, uinv, Mq);
+        T_residue fj = EMul(A(j, i) / pe_div, uinv, R_Mq);
         for (int k : active) {
-          A(j, k) = ResSub(A(j, k), ResMul(fj, A(i, k), M), M);
+          A(j, k) = ESub(A(j, k), EMul(fj, A(i, k), R_M), R_M);
         }
       }
       if (p == 2) {
         blocks2.push_back({e - 1, SiegelBlockKind::Unit, ResToSigned(u % 8)});
       } else {
-        classes.push_back({e, ResToSigned(ResMul(u % p, inv2, p))});
+        classes.push_back({e, ResToSigned(EMul(u % p, inv2, F_p))});
       }
     } else {
       int i = bi, j = bj;
@@ -363,8 +367,9 @@ LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, Tint const &p_T, int v_det) {
       int64_t pe2 = ResToSigned(pe_div) * ResToSigned(pe_div);
       int64_t d = a * c - b * b;
       T_residue Mq = M / pe_div;
+      ResidueRing const R_Mq{Mq};
       T_residue d_red = ResModSigned(d / pe2, Mq);
-      T_residue dinv = ResInv(d_red, Mq);
+      T_residue dinv = EInv(d_red, R_Mq);
       remove(i);
       remove(j);
       // x_k <- x_k - on_i x_i - on_j x_j
@@ -377,16 +382,16 @@ LocalSymbolKeyModular(MyMatrix<Tval> const &Gram, Tint const &p_T, int v_det) {
         int64_t A_ik = ResToSigned(A(i, k)), A_jk = ResToSigned(A(j, k));
         int64_t num_a = c * A_ik - b * A_jk;
         int64_t num_b = a * A_jk - b * A_ik;
-        T_residue al = ResMul(ResModSigned(num_a / pe2, Mq), dinv, Mq);
-        T_residue be = ResMul(ResModSigned(num_b / pe2, Mq), dinv, Mq);
+        T_residue al = EMul(ResModSigned(num_a / pe2, Mq), dinv, R_Mq);
+        T_residue be = EMul(ResModSigned(num_b / pe2, Mq), dinv, R_Mq);
         coef.push_back({al, be});
       }
       for (size_t x = 0; x < active.size(); x++) {
         int kx = active[x];
         for (int l : active) {
-          T_residue sub = ResAdd(ResMul(coef[x].on_i, A(i, l), M),
-                                 ResMul(coef[x].on_j, A(j, l), M), M);
-          A(kx, l) = ResSub(A(kx, l), sub, M);
+          T_residue sub = EAdd(EMul(coef[x].on_i, A(i, l), R_M),
+                               EMul(coef[x].on_j, A(j, l), R_M), R_M);
+          A(kx, l) = ESub(A(kx, l), sub, R_M);
         }
       }
       bool is_y = (d_red % 8 == 3);
@@ -553,6 +558,7 @@ std::vector<ModVector> ProjectiveKernelModP(MyMatrix<T> const &G,
   int m = G.rows();
   ModMatrix basis = KernelBasisModP(G, p_T);
   T_small_prime p = UniversalScalarConversion<T_small_prime, Tint>(p_T);
+  PrimeField const F_p{p};
   int t = basis.rows();
   std::vector<ModVector> dirs;
   uint64_t total = CheckedPow<uint64_t>(p, t);
@@ -574,7 +580,7 @@ std::vector<ModVector> ProjectiveKernelModP(MyMatrix<T> const &G,
     for (int i = 0; i < t; i++) {
       if (coef[i] != 0) {
         for (int j = 0; j < m; j++) {
-          c[j] = ResAdd(c[j], ResMul(coef[i], basis(i, j), p), p);
+          c[j] = EAdd(c[j], EMul(coef[i], basis(i, j), F_p), F_p);
         }
       }
     }
@@ -1192,6 +1198,7 @@ std::optional<T> BruteForceDensity(MyMatrix<T> const &S, MyMatrix<T> const &Tgra
     // product overflows; Ti and Si are reduced modulo 2q once
     Tint q2_T = Tint(2) * UniversalScalarConversion<Tint, int64_t>(q);
     T_residue q2 = UniversalScalarConversion<T_residue, Tint>(q2_T);
+    ResidueRing const R_q2{q2};
     std::vector<T_residue> Ti(n * n), Si(m * m);
     for (int i = 0; i < n; i++) {
       for (int j = 0; j < n; j++) {
@@ -1217,15 +1224,14 @@ std::optional<T> BruteForceDensity(MyMatrix<T> const &S, MyMatrix<T> const &Tgra
           T_residue val = 0;
           for (int i = 0; i < n; i++) {
             for (int j = 0; j < n; j++) {
-              val = ResAdd(val,
-                           ResMul(ResMul(X[i * m + a], Ti[i * n + j], q2),
-                                  X[j * m + b], q2),
-                           q2);
+              val = EAdd(val,
+                         EMul(EMul(X[i * m + a], Ti[i * n + j], R_q2),
+                              X[j * m + b], R_q2),R_q2);
             }
           }
           T_residue mod =
               (a == b) ? q2 : UniversalScalarConversion<T_residue, int64_t>(q);
-          if (ResSub(val, Si[a * m + b], q2) % mod != 0) {
+          if (ESub(val, Si[a * m + b], R_q2) % mod != 0) {
             ok = false;
           }
         }

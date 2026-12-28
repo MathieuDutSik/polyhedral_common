@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "MatrixCommutant.h"
+#include "RingDescription.h"
 #include "ArithmeticFunctions.h"
 #include "ScalarAbelianField.h"
 #include "PrimeSets.h"
@@ -326,6 +327,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
     for (Tint const &p : primes) {
       // the x = sum a_i w_i / p in O^#: sum_i a_i Tr trd(w_i w_j) = 0 mod p
       T_small_prime p_u = UniversalScalarConversion<T_small_prime, Tint>(p);
+      PrimeField const F_p_u{p_u};
       ModMatrix Gm = ModMatrixOfMatrix(GramO, p_u);
       /*
         With O_K in O: an overorder O' at p has an x outside O with a x in
@@ -433,6 +435,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
       // p <= max_overorder, so p^2 fits in a residue; the products of the
       // residues modulo p^2 go through ResMul
       T_residue p2 = ResiduePrimePower(p_u, 2);
+      ResidueRing const R_p2{p2};
       // x = y / p, y = sum a_i w_i: two cheap necessary conditions in
       // integers, Tr trd(y^2) = 0 mod p^2 (x^2 is integral) and y^2 = 0
       // mod p O (p^2 x^2 is in p O'), from Tr trd(w_i w_j) and the
@@ -471,11 +474,12 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
       // a(i) a(j) Q(i, j) summed, modulo m
       auto quad_form = [&](ModVector const &a, auto const &Q,
                            T_residue m) -> T_residue {
+        ResidueRing const R_m{m};
         T_residue v = 0;
         for (int i = 0; i < d; i++) {
           if (a[i] != 0) {
             for (int j = 0; j < d; j++) {
-              v = ResAdd(v, ResMul(ResMul(a[i], a[j], m), Q(i, j), m), m);
+              v = EAdd(v, EMul(EMul(a[i], a[j], R_m), Q(i, j), R_m), R_m);
             }
           }
         }
@@ -508,8 +512,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
         for (int i = 0; i < d; i++) {
           T_residue ai = 0;
           for (size_t j = 0; j < n_ker; j++) {
-            ai = ResAdd(ai, ResMul(coef[j], ker(UniversalScalarConversion<int, size_t>(j), i), p_u),
-                        p_u);
+            ai = EAdd(ai, EMul(coef[j], ker(UniversalScalarConversion<int, size_t>(j), i), F_p_u),F_p_u);
           }
           a[i] = ai;
         }
@@ -540,7 +543,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
             for (int i = 0; i < d; i++) {
               if (a[i] != 0) {
                 for (int t2 = 0; t2 < d; t2++) {
-                  vk[kk][t2] = ResAdd(vk[kk][t2], ResMul(a[i], C2[i][kk][t2], p2), p2);
+                  vk[kk][t2] = EAdd(vk[kk][t2], EMul(a[i], C2[i][kk][t2], R_p2), R_p2);
                 }
               }
             }
@@ -550,13 +553,13 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
             ModVector Tv(d, 0);
             for (int u = 0; u < d; u++) {
               for (int v = 0; v < d; v++) {
-                Tv[u] = ResAdd(Tv[u], ResMul(Tij[u][v], vk[k1][v], p2), p2);
+                Tv[u] = EAdd(Tv[u], EMul(Tij[u][v], vk[k1][v], R_p2), R_p2);
               }
             }
             for (int k2 = 0; k2 < d && pair_zero; k2++) {
               T_residue w = 0;
               for (int u = 0; u < d; u++) {
-                w = ResAdd(w, ResMul(vk[k2][u], Tv[u], p2), p2);
+                w = EAdd(w, EMul(vk[k2][u], Tv[u], R_p2), R_p2);
               }
               if (w != 0) {
                 pair_zero = false;

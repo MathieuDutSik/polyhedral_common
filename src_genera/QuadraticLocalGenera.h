@@ -143,20 +143,20 @@ FieldGram<T> QuadUnimodularGramDyadic(PrimeIdealLocal<T> &P,
     return QuadRankOneGram(U.d, K);
   }
   [[maybe_unused]] int e = P.e;
-  ElemE<T> zero(K.deg, T(0));
+  ElemE<T> zero = EZero(K);
   ElemE<T> D = C.reps[DyadicTraceBit(C.data.e, C.data.f)];
-  ElemE<T> rho = (EOne(K) - D) * (T(1) / T(4));
+  ElemE<T> rho = EScale(T(1) / T(4), ESub(EOne(K), D, K), K);
   ElemE<T> pw = PiPower(U.w, P);
   ElemE<T> pw_inv = EInv(pw, K);
   std::vector<FieldGram<T>> mats;
   if (m % 2 != 0) {
     int r = (m - 1) / 2;
-    ElemE<T> sgn = (r % 2 == 0) ? EOne(K) : -EOne(K);
+    ElemE<T> sgn = (r % 2 == 0) ? EOne(K) : ENeg(EOne(K), K);
     if (U.witt == 1) {
       mats.push_back(QuadBinaryGram(pw, zero, K));
       mats.push_back(QuadRankOneGram(EMul(sgn, U.d, K), K));
     } else {
-      mats.push_back(QuadBinaryGram(pw, EMul(rho * T(4), pw_inv, K), K));
+      mats.push_back(QuadBinaryGram(pw, EMul(EScale(T(4), rho, K), pw_inv, K), K));
       mats.push_back(QuadRankOneGram(EMul(EInv(D, K), EMul(sgn, U.d, K), K), K));
     }
     for (int i = 0; i < r - 1; i++) {
@@ -165,8 +165,8 @@ FieldGram<T> QuadUnimodularGramDyadic(PrimeIdealLocal<T> &P,
     return FieldGramBlockDiagonal(mats, K);
   }
   int r = m / 2;
-  ElemE<T> dd = (m % 4 == 0 || m % 4 == 1) ? U.d : -U.d;
-  ElemE<T> gamma = QuadDefectUnit(dd, P, F).unit - EOne(K);
+  ElemE<T> dd = (m % 4 == 0 || m % 4 == 1) ? U.d : ENeg(U.d, K);
+  ElemE<T> gamma = ESub(QuadDefectUnit(dd, P, F).unit, EOne(K), K);
   ElemE<T> ainv = EInv(U.alpha, K);
   int va = LocalVal(U.alpha, P);
   if ((va + U.w) % 2 == 0) {
@@ -176,20 +176,21 @@ FieldGram<T> QuadUnimodularGramDyadic(PrimeIdealLocal<T> &P,
       throw TerminalException{1};
     }
 #endif
-    mats.push_back(QuadBinaryGram(U.alpha, -EMul(gamma, ainv, K), K));
+    mats.push_back(QuadBinaryGram(U.alpha, ENeg(EMul(gamma, ainv, K), K), K));
     for (int i = 0; i < r - 1; i++) {
       mats.push_back(QuadBinaryGram(zero, zero, K));
     }
   } else if (r == 1) {
-    mats.push_back(QuadBinaryGram(U.alpha, -EMul(gamma, ainv, K), K));
+    mats.push_back(QuadBinaryGram(U.alpha, ENeg(EMul(gamma, ainv, K), K), K));
   } else {
-    ElemE<T> opg = EOne(K) + gamma;
+    ElemE<T> opg = EAdd(EOne(K), gamma, K);
     if (U.witt == HilbertSymbolDyadic(U.alpha, opg, P, F)) {
-      mats.push_back(QuadBinaryGram(U.alpha, -EMul(gamma, ainv, K), K));
+      mats.push_back(QuadBinaryGram(U.alpha, ENeg(EMul(gamma, ainv, K), K), K));
       mats.push_back(QuadBinaryGram(pw, zero, K));
     } else {
-      mats.push_back(QuadBinaryGram(U.alpha, -EMul(gamma - rho * T(4), ainv, K), K));
-      mats.push_back(QuadBinaryGram(pw, EMul(rho * T(4), pw_inv, K), K));
+      mats.push_back(QuadBinaryGram(
+          U.alpha, ENeg(EMul(ESub(gamma, EScale(T(4), rho, K), K), ainv, K), K), K));
+      mats.push_back(QuadBinaryGram(pw, EMul(EScale(T(4), rho, K), pw_inv, K), K));
     }
     for (int i = 0; i < r - 2; i++) {
       mats.push_back(QuadBinaryGram(zero, zero, K));
@@ -230,7 +231,7 @@ QuadUnimodularBlocksDyadic(PrimeIdealLocal<T> &P,
     }
     ElemE<T> D = C.reps[DyadicTraceBit(SD.e, SD.f)];
     ElemE<T> invD = EInv(D, K);
-    ElemE<T> sgn = (r % 2 == 0) ? EOne(K) : -EOne(K);
+    ElemE<T> sgn = (r % 2 == 0) ? EOne(K) : ENeg(EOne(K), K);
     for (int w : weights) {
       for (auto const &[cls, d] : U) {
         res.push_back({w, EMul(sgn, d, K), d, 1});
@@ -258,9 +259,9 @@ QuadUnimodularBlocksDyadic(PrimeIdealLocal<T> &P,
     ElemE<T> pn = PiPower(n, P);
     for (int w : weights) {
       for (auto const &[cls_d, d] : U) {
-        ElemE<T> dis = (m % 4 == 0 || m % 4 == 1) ? d : -d;
-        ElemE<T> gamma = QuadDefectUnit(dis, P, F).unit - EOne(K);
-        if (!gamma.is_zero() && LocalVal(gamma, P) < w + n) {
+        ElemE<T> dis = (m % 4 == 0 || m % 4 == 1) ? d : ENeg(d, K);
+        ElemE<T> gamma = ESub(QuadDefectUnit(dis, P, F).unit, EOne(K), K);
+        if (!EIsZero(gamma, K) && LocalVal(gamma, P) < w + n) {
           continue;
         }
 #ifdef SANITY_CHECK_QUADRATIC_LOCAL_GENERA
@@ -271,7 +272,7 @@ QuadUnimodularBlocksDyadic(PrimeIdealLocal<T> &P,
 #endif
         // the norm generators pi^n u up to d(a / b) >= w - n and the same
         // (a, -a dis) (Hecke.jl: _representatives_for_equivalence_and_witt)
-        uint64_t c_cls = DyadicSquareClassOf(-dis, C, P);
+        uint64_t c_cls = DyadicSquareClassOf(ENeg(dis, K), C, P);
         uint64_t pn_cls = (n % 2 != 0) ? uint64_t(1) : uint64_t(0);
         // the classes of the norm generators kept, with their Hilbert
         // symbols
@@ -301,7 +302,7 @@ QuadUnimodularBlocksDyadic(PrimeIdealLocal<T> &P,
           int hi = kept[k].hilbert;
           bool odd = (n + w) % 2 != 0;
           if (r == 1 && odd) {
-            bool ok = (w == e) || (e > w && !gamma.is_zero() &&
+            bool ok = (w == e) || (e > w && !EIsZero(gamma, K) &&
                                    w == LocalVal(gamma, P) - n);
             if (!ok) {
               continue;

@@ -149,12 +149,12 @@ StandardQuadraticMassAbelian(AbelianField const &FK, int m, bool disc_square,
 template <typename T>
 inline int ResidueSquareClass(FqElt const &u, PrimeIdealLocal<T> const &P) {
 #ifdef SANITY_CHECK_ABELIAN_QUADRATIC_MASS
-  if (u.is_zero()) {
+  if (EIsZero(u, P.F)) {
     std::cerr << "ABQUAD: the square class of zero\n";
     throw TerminalException{1};
   }
 #endif
-  return FqQuadraticCharacter(P.F, u);
+  return FqQuadraticCharacter(u, P.F);
 }
 
 // q^k for a signed exponent k, an int64_t of the exponent formulas.
@@ -188,27 +188,27 @@ inline FqMat FqLeftKernel(FiniteField const &F, FqMat const &M, size_t nr, size_
     for (size_t j = 0; j < nc; j++) {
       A[i][j] = M[i][j];
     }
-    A[i][nc + i] = FqOne(F);
+    A[i][nc + i] = EOne(F);
   }
   size_t row = 0;
   for (size_t col = 0; col < nc && row < nr; col++) {
     size_t piv = row;
-    while (piv < nr && A[piv][col].is_zero()) {
+    while (piv < nr && EIsZero(A[piv][col], F)) {
       piv++;
     }
     if (piv == nr) {
       continue;
     }
     std::swap(A[piv], A[row]);
-    FqElt inv = FqInv(F, A[row][col]);
+    FqElt inv = EInv(A[row][col], F);
     for (auto &x : A[row]) {
-      x = FqMul(F, x, inv);
+      x = EMul(x, inv, F);
     }
     for (size_t i = 0; i < nr; i++) {
-      if (i != row && !A[i][col].is_zero()) {
+      if (i != row && !EIsZero(A[i][col], F)) {
         FqElt c = A[i][col];
         for (size_t j = 0; j < nc + nr; j++) {
-          A[i][j] = FqAdd(F, A[i][j], FqNeg(F, FqMul(F, c, A[row][j])));
+          A[i][j] = EAdd(A[i][j], ENeg(EMul(c, A[row][j], F), F), F);
         }
       }
     }
@@ -225,12 +225,12 @@ inline FqElt FqBil(FiniteField const &F, std::vector<FqElt> const &x, FqMat cons
                    std::vector<FqElt> const &y) {
   FqElt res;
   for (size_t i = 0; i < x.size(); i++) {
-    if (x[i].is_zero()) {
+    if (EIsZero(x[i], F)) {
       continue;
     }
     for (size_t j = 0; j < y.size(); j++) {
-      if (!y[j].is_zero() && !Q[i][j].is_zero()) {
-        res = FqAdd(F, res, FqMul(F, FqMul(F, x[i], Q[i][j]), y[j]));
+      if (!EIsZero(y[j], F) && !EIsZero(Q[i][j], F)) {
+        res = EAdd(res, EMul(EMul(x[i], Q[i][j], F), y[j], F), F);
       }
     }
   }
@@ -258,13 +258,13 @@ inline QuadFormTypeCharTwo QuadFormTypeChar2(FqMat const &Q, FiniteField const &
   FqMat Bf(n, std::vector<FqElt>(n));
   for (size_t i = 0; i < n; i++) {
     for (size_t j = 0; j < n; j++) {
-      Bf[i][j] = FqAdd(F, Q[i][j], Q[j][i]);
+      Bf[i][j] = EAdd(Q[i][j], Q[j][i], F);
     }
   }
   FqMat N = FqLeftKernel(F, Bf, n, n);
   bool qzero = true;
   for (auto const &v : N) {
-    if (!FqBil(F, v, Q, v).is_zero()) {
+    if (!EIsZero(FqBil(F, v, Q, v), F)) {
       qzero = false;
     }
   }
@@ -278,7 +278,7 @@ inline QuadFormTypeCharTwo QuadFormTypeChar2(FqMat const &Q, FiniteField const &
   FqMat comp;
   for (size_t k = 0; k < n && basis.size() < n; k++) {
     std::vector<FqElt> e(n);
-    e[k] = FqOne(F);
+    e[k] = EOne(F);
     FqMat test = basis;
     test.push_back(e);
     // independent iff the left kernel of test (as rows) is trivial
@@ -292,7 +292,7 @@ inline QuadFormTypeCharTwo QuadFormTypeChar2(FqMat const &Q, FiniteField const &
   while (!comp.empty()) {
     std::vector<FqElt> x = comp[0];
     size_t j = 1;
-    while (j < comp.size() && FqBil(F, x, Bf, comp[j]).is_zero()) {
+    while (j < comp.size() && EIsZero(FqBil(F, x, Bf, comp[j]), F)) {
       j++;
     }
 #ifdef SANITY_CHECK_ABELIAN_QUADRATIC_MASS
@@ -301,13 +301,13 @@ inline QuadFormTypeCharTwo QuadFormTypeChar2(FqMat const &Q, FiniteField const &
       throw TerminalException{1};
     }
 #endif
-    FqElt c = FqInv(F, FqBil(F, x, Bf, comp[j]));
+    FqElt c = EInv(FqBil(F, x, Bf, comp[j]), F);
     std::vector<FqElt> y = comp[j];
     for (auto &t : y) {
-      t = FqMul(F, t, c);
+      t = EMul(t, c, F);
     }
     // b(x, y) = 1
-    arf = FqAdd(F, arf, FqMul(F, FqBil(F, x, Q, x), FqBil(F, y, Q, y)));
+    arf = EAdd(arf, EMul(FqBil(F, x, Q, x), FqBil(F, y, Q, y), F), F);
     FqMat rest;
     for (size_t k = 1; k < comp.size(); k++) {
       if (k == j) {
@@ -317,13 +317,13 @@ inline QuadFormTypeCharTwo QuadFormTypeChar2(FqMat const &Q, FiniteField const &
       // z <- z + b(z, y) x + b(z, x) y (char 2)
       FqElt a1 = FqBil(F, z, Bf, y), a2 = FqBil(F, z, Bf, x);
       for (size_t u = 0; u < n; u++) {
-        z[u] = FqAdd(F, z[u], FqAdd(F, FqMul(F, a1, x[u]), FqMul(F, a2, y[u])));
+        z[u] = EAdd(z[u], EAdd(EMul(a1, x[u], F), EMul(a2, y[u], F), F), F);
       }
       rest.push_back(z);
     }
     comp = rest;
   }
-  return {mi, (FqTrace(F, arf) == 0) ? 1 : -1};
+  return {mi, (FqTrace(arf, F) == 0) ? 1 : -1};
 }
 
 /*
@@ -346,8 +346,7 @@ inline int DyadicUnramifiedSquareClass(ElemE<T> const &d, PrimeIdealLocal<T> &P,
   ElemE<T> u = LocalShift(d, v, P);
   ElemE<T> w = ResidueSqrtLift(u, P, F);
   ElemE<T> x = EMul(u, EInv(EMul(w, w, K), K), K);
-  ElemE<T> x1 = x;
-  x1[0] -= 1;
+  ElemE<T> x1 = ESub(x, EOne(K), K);
   int vx = LocalVal(x1, P);
   if (vx == 1) {
     return 2;
@@ -356,7 +355,7 @@ inline int DyadicUnramifiedSquareClass(ElemE<T> const &d, PrimeIdealLocal<T> &P,
     return 0;
   }
   FqElt t = LocalResidue(LocalShift(x1, 2, P), P);
-  return (FqTrace(F, t) == 0) ? 0 : -1;
+  return (FqTrace(t, F) == 0) ? 0 : -1;
 }
 
 /*
@@ -423,30 +422,30 @@ inline T LocalFactorCho(FieldGram<T> const &H, PrimeIdealLocal<T> &P) {
     }
     FqMat Bk = FqLeftKernel(F, Dcol, m, 1);
     size_t nb = Bk.size();
-    std::vector<std::vector<ElemE<T>>> BK(nb, std::vector<ElemE<T>>(m, ElemE<T>(K.deg, T(0))));
+    std::vector<std::vector<ElemE<T>>> BK(nb, std::vector<ElemE<T>>(m, EZero(K)));
     for (size_t i = 0; i < nb; i++) {
       for (int a = 0; a < m; a++) {
-        BK[i][a] = LiftResidue(FqFrobenius(F, Bk[i][a], F.f - 1), K);
+        BK[i][a] = LiftResidue(FqFrobenius(Bk[i][a], F.f - 1, F), K);
       }
     }
     FqMat Q(nb, std::vector<FqElt>(nb));
     for (size_t i = 0; i < nb; i++) {
       for (size_t j = i; j < nb; j++) {
-        ElemE<T> val(K.deg, T(0));
+        ElemE<T> val = EZero(K);
         for (int a = 0; a < m; a++) {
-          if (BK[i][a].is_zero()) {
+          if (EIsZero(BK[i][a], K)) {
             continue;
           }
           for (int b = 0; b < m; b++) {
-            if (BK[j][b].is_zero() || AG(a, b).is_zero()) {
+            if (EIsZero(BK[j][b], K) || EIsZero(AG(a, b), K)) {
               continue;
             }
-            val += EMul(EMul(BK[i][a], AG(a, b), K), BK[j][b], K);
+            val = EAdd(val, EMul(EMul(BK[i][a], AG(a, b), K), BK[j][b], K), K);
           }
         }
-        val *= pow2(-(s + 1));
+        val = EScale(pow2(-(s + 1)), val, K);
         if (i < j) {
-          val *= T(2);
+          val = EScale(T(2), val, K);
         }
         Q[i][j] = LocalResidue(val, P);
       }
@@ -523,7 +522,7 @@ inline T LocalFactorCho(FieldGram<T> const &H, PrimeIdealLocal<T> &P) {
       d = EMul(d, LocalComponentDet(C, K), K);
     }
     if ((m * (m - 1) / 2) % 2 == 1) {
-      d = -d;
+      d = ENeg(d, K);
     }
     int sc = DyadicUnramifiedSquareClass(d, P, F);
     if (sc == 0) {
@@ -595,10 +594,7 @@ inline T LocalFactorMaximalDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
     return T(1);
   }
   int w = WittInvariantDyadic(G, P, F);
-  ElemE<T> d = G.determinant(K);
-  if ((m * (m - 1) / 2) % 2 == 1) {
-    d = -d;
-  }
+  ElemE<T> d = G.discriminant(K);
   T q = UniversalScalarConversion<T, typename underlying_z_ring<T>::ring_type>(P.qf);
   int vd = LocalVal(d, P);
   if (m % 2 == 1) {
@@ -632,7 +628,7 @@ inline std::vector<std::vector<FqElt>> FqAllProjectivePoints(FiniteField const &
   FqCheckCodes(F);
   int64_t qf = ResToSigned(F.q);
   for (int64_t u = 0; u < qf; u++) {
-    elts.push_back(FqDecode(F, UniversalScalarConversion<uint64_t, int64_t>(u)));
+    elts.push_back(FqDecode(UniversalScalarConversion<uint64_t, int64_t>(u), F));
   }
   std::vector<std::vector<FqElt>> res;
   for (int lead = 0; lead < m; lead++) {
@@ -640,7 +636,7 @@ inline std::vector<std::vector<FqElt>> FqAllProjectivePoints(FiniteField const &
     int64_t tot = CheckedPow<int64_t>(qf, nfree);
     for (int64_t u = 0; u < tot; u++) {
       std::vector<FqElt> v(m);
-      v[lead] = FqOne(F);
+      v[lead] = EOne(F);
       int64_t t = u;
       for (int i = lead + 1; i < m; i++) {
         v[i] = elts[t % qf];
@@ -661,7 +657,7 @@ inline FieldGram<T> SuperlatticeGram(FieldGram<T> const &G,
   size_t n = G.n;
   FieldGram<T> Tm(n, K);
   size_t lead = 0;
-  while (c[lead].is_zero()) {
+  while (EIsZero(c[lead], P.F)) {
     lead++;
   }
   ElemE<T> pinv = EInv(P.pi, K);
@@ -686,7 +682,7 @@ inline FieldGram<T> SublatticeGram(FieldGram<T> const &G,
   size_t n = G.n;
   FieldGram<T> Tm(n, K);
   size_t lead = 0;
-  while (lambda[lead].is_zero()) {
+  while (EIsZero(lambda[lead], P.F)) {
     lead++;
   }
   for (size_t i = 0; i < n; i++) {
@@ -694,7 +690,7 @@ inline FieldGram<T> SublatticeGram(FieldGram<T> const &G,
       Tm(i, i) = P.pi;
     } else {
       Tm(i, i) = EOne(K);
-      Tm(i, lead) = -LiftResidue(lambda[i], K);
+      Tm(i, lead) = ENeg(LiftResidue(lambda[i], K), K);
     }
   }
   return FieldGramCongruence(Tm, G, K, false);
@@ -714,25 +710,25 @@ inline std::optional<FieldGram<T>> IntegralOverlattice(FieldGram<T> const &G,
       cl.push_back(LiftResidue(x, K));
     }
     bool ok = true;
-    ElemE<T> Qy(K.deg, T(0));
+    ElemE<T> Qy = EZero(K);
     for (size_t j = 0; j < n && ok; j++) {
-      ElemE<T> bj(K.deg, T(0));
+      ElemE<T> bj = EZero(K);
       for (size_t i = 0; i < n; i++) {
-        if (!cl[i].is_zero()) {
-          bj += EMul(cl[i], G(i, j), K);
+        if (!EIsZero(cl[i], K)) {
+          bj = EAdd(bj, EMul(cl[i], G(i, j), K), K);
         }
       }
-      if (!bj.is_zero() && LocalVal(bj, P) < 1 - P.e) {
+      if (!EIsZero(bj, K) && LocalVal(bj, P) < 1 - P.e) {
         ok = false;
       }
-      if (!cl[j].is_zero()) {
-        Qy += EMul(bj, cl[j], K);
+      if (!EIsZero(cl[j], K)) {
+        Qy = EAdd(Qy, EMul(bj, cl[j], K), K);
       }
     }
     if (!ok) {
       continue;
     }
-    if (!Qy.is_zero() && LocalVal(Qy, P) < 2) {
+    if (!EIsZero(Qy, K) && LocalVal(Qy, P) < 2) {
       continue;
     }
     return SuperlatticeGram(G, c, P);
@@ -874,7 +870,7 @@ inline T LocalFactorUnimodularDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &
     int r = d / 2;
     ElemE<T> disc = S.dets[0];
     if (r % 2 == 1) {
-      disc = -disc;
+      disc = ENeg(disc, K);
     }
     int c = QuadDefect(disc, P, F);
     T rh = UniversalScalarConversion<T, int>(r) - T(1) / T(2);
@@ -962,7 +958,7 @@ inline T LocalFactorUnimodularDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &
            QPowRat(q, (r + 1) * (e - b - 1));
     }
   }
-  ElemE<T> two = EOne(K) * T(2);
+  ElemE<T> two = EOfRational(T(2), K);
   return LocalFactorMaximalDyadic(G.scaled(two, K), P, F) * lf;
 }
 
@@ -1084,7 +1080,7 @@ LocalDensityDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
   int st = comps.back().s - s0;
   int imax = st + e;
   auto val = [&](ElemE<T> const &x) -> int {
-    return x.is_zero() ? VALUATION_OF_ZERO : LocalVal(x, P);
+    return EIsZero(x, K) ? VALUATION_OF_ZERO : LocalVal(x, P);
   };
   std::vector<int> lambda(imax + 1), nu(imax + 1), om(imax + 1);
   std::vector<QuadFormTypeCharTwo> V(imax + 1);
@@ -1167,7 +1163,7 @@ LocalDensityDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
     // the form g_i / 2 on B_i / pi B_i, upper triangular
     FqMat Q(n, std::vector<FqElt>(n));
     for (int a = 0; a < n; a++) {
-      Q[a][a] = LocalResidue(M(a, a) * (T(1) / T(2)), P);
+      Q[a][a] = LocalResidue(EScale(T(1) / T(2), M(a, a), K), P);
       for (int b = a + 1; b < n; b++) {
         Q[a][b] = LocalResidue(M(a, b), P);
       }
@@ -1275,7 +1271,7 @@ inline T LocalFactorDyadic(FieldGram<T> const &H, PrimeIdealLocal<T> &P) {
   if (n % 2 == 0) {
     ElemE<T> Delta = H.determinant(K);
     if (r % 2 == 1) {
-      Delta = -Delta;
+      Delta = ENeg(Delta, K);
     }
     int vd = LocalVal(Delta, P);
     int dD, chi;
@@ -1376,7 +1372,8 @@ QuadLocalFactorsByIdempotents(MyMatrix<T> const &B,
       }
     }
     MyMatrix<T> Gq = R * B * R.transpose();
-    PrimeIdealLocal<T> P = MakePrimeIdealLocal(lgQ, PolyQ::X(q_u), 1, q);
+    PrimeIdealLocal<T> P =
+        MakePrimeIdealLocal(lgQ, PolyMonomial(1, MakePolyRingQ(q_u)), 1, q);
     FieldGram<T> H(m, P.K);
     for (int i = 0; i < m; i++) {
       for (int j = 0; j < m; j++) {
@@ -1443,8 +1440,9 @@ QuadLocalFactorAtPrime(MyMatrix<T> const &B,
     return QuadLocalFactorsByPrimeGenerators(B, Omega, q, *dK);
   }
   using Tint = typename underlying_z_ring<T>::ring_type;
+  PolyRingQ Rq = MakePolyRingQ(UniversalScalarConversion<T_small_prime, Tint>(q));
   std::vector<PolyQFactor> fac =
-      FactorModQWithMultiplicity(PolyReduceSigned(lg->f, UniversalScalarConversion<T_small_prime, Tint>(q)));
+      FactorModQWithMultiplicity(PolyReduceSigned(lg->f, Rq), Rq);
   int m = B.rows() / (UniversalScalarConversion<int, size_t>(lg->f.size()) - 1);
   if (m == 1) {
     return T(1);
@@ -1527,7 +1525,7 @@ template <typename T>
 inline std::optional<ElemE<T>> SqrtInK(ElemE<T> const &d, NumberField<T> const &K) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   int n = K.deg;
-  if (d.is_zero()) {
+  if (EIsZero(d, K)) {
     return d;
   }
   auto [dz, den] = ClearDenominators(d);
@@ -1600,9 +1598,9 @@ inline std::optional<ElemE<T>> SqrtInK(ElemE<T> const &d, NumberField<T> const &
       yi /= DT;
       y[i] = yi;
     }
-    if (EMul(y, y, K) == dd) {
+    if (EEqual(EMul(y, y, K), dd, K)) {
       T inv_den = T(1) / UniversalScalarConversion<T, Tint>(den);
-      return y * inv_den;
+      return EScale(inv_den, y, K);
     }
   }
   return {};
@@ -1672,7 +1670,7 @@ RationalQuadraticTwist(AbelianField const &FK, ElemE<T> const &d,
       if (D == 1 || (negative_only && D > 0)) {
         continue;
       }
-      if (!SqrtInK(d * UniversalScalarConversion<T, Tint>(D), K)) {
+      if (!SqrtInK(EScale(UniversalScalarConversion<T, Tint>(D), d, K), K)) {
         continue;
       }
       // the character group modulo N = lcm(n, |D|) is listed
@@ -1717,12 +1715,7 @@ RationalQuadraticTwist(AbelianField const &FK, ElemE<T> const &d,
 template <typename T>
 ElemE<T> EApplyAut(ElemE<T> const &x, ElemE<T> const &g,
                    NumberField<T> const &K) {
-  ElemE<T> res(K.deg, T(0));
-  for (int i = K.deg - 1; i >= 0; i--) {
-    res = EMul(res, g, K);
-    res[0] += x[i];
-  }
-  return res;
+  return EEvalPolynomial(x.c, g, K);
 }
 
 template <typename T>
@@ -1731,12 +1724,9 @@ std::vector<ElemE<T>> AutomorphismsTotallyReal(NumberField<T> const &K,
   using Tint = typename underlying_z_ring<T>::ring_type;
   int n = K.deg;
   auto is_root = [&](ElemE<T> const &g) -> bool {
-    ElemE<T> v(n, T(0));
-    for (int i = UniversalScalarConversion<int, size_t>(K.Phi.size()) - 1; i >= 0; i--) {
-      v = EMul(v, g, K);
-      v[0] += UniversalScalarConversion<T, Tint>(K.Phi[i]);
-    }
-    return v.is_zero();
+    return EIsZero(
+        EEvalPolynomial(UniversalStdVectorScalarConversion<T, Tint>(K.Phi), g, K),
+        K);
   };
   std::vector<T> poly = UniversalStdVectorScalarConversion<T, Tint>(K.Phi);
   for (int prec : {256, 512, 1024, 2048, 4096}) {
@@ -1783,7 +1773,9 @@ std::vector<ElemE<T>> AutomorphismsTotallyReal(NumberField<T> const &K,
           g[k] = -c;
         }
         if (is_root(g)) {
-          if (std::find(res.begin(), res.end(), g) == res.end()) {
+          if (std::none_of(res.begin(), res.end(), [&](ElemE<T> const &h) -> bool {
+                return EEqual(h, g, K);
+              })) {
             res.push_back(g);
           }
           break;
@@ -1818,7 +1810,7 @@ bool IsAbelianQuadraticExtension(ElemE<T> const &d, NumberField<T> const &K,
     for (size_t b = a + 1; b < auts.size(); b++) {
       ElemE<T> lhs = EMul(EApplyAut(sv[b], auts[a], K), sv[a], K);
       ElemE<T> rhs = EMul(EApplyAut(sv[a], auts[b], K), sv[b], K);
-      if (lhs != rhs) {
+      if (!EEqual(lhs, rhs, K)) {
         return false;
       }
     }
@@ -1949,18 +1941,15 @@ std::optional<AbelianField> AbelianQuadraticExtensionFieldPrimes(
       continue;
     }
     NumberField<T> Kl = NumberFieldOfPolynomial<T>(lg->f, lg->conj);
-    ElemE<T> dl = LocalOKGram(B, *lg, l_T).determinant(Kl);
-    if ((m * (m - 1) / 2) % 2 == 1) {
-      dl = -dl;
-    }
+    ElemE<T> dl = LocalOKGram(B, *lg, l_T).discriminant(Kl);
     std::vector<PolyQFactor> fac =
-        FactorModQWithMultiplicity(PolyReduceSigned(lg->f, l));
+        FactorModQWithMultiplicity(PolyReduceSigned(lg->f, MakePolyRingQ(l)), MakePolyRingQ(l));
     PrimeIdealLocal<T> P = MakePrimeIdealLocal(*lg, fac[0].factor, 1, l_T);
     if (LocalVal(dl, P) != 0) {
       continue;
     }
     FqElt res = LocalResidue(dl, P);
-    bool split = (FqQuadraticCharacter(P.F, res) == 1);
+    bool split = (FqQuadraticCharacter(res, P.F) == 1);
     std::vector<std::vector<int64_t>> next;
     for (auto const &Hp : cands) {
       bool in = std::binary_search(Hp.begin(), Hp.end(), l % N);
