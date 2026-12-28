@@ -1393,6 +1393,103 @@ CopositiveShortestVector_Kernel(MyMatrix<T> const &eSymmMat,
 }
 
 /*
+  The maximal stable sets of a graph H on n vertices, as the maximal cliques
+  of its complement, by the algorithm of Bron and Kerbosch with the pivot of
+  Tomita, Tanaka and Takahashi; there are at most 3^(n/3) of them (Moon and
+  Moser). compat[i][j] = 1 if i != j and {i, j} is not an edge of H.
+  f_stable is called on each maximal stable set and returns false to stop the
+  enumeration; the function returns false if it was stopped.
+ */
+template <typename Fstable>
+bool EnumerateMaximalStableSets(
+    std::vector<std::vector<uint8_t>> const &compat, Fstable f_stable) {
+  int n = compat.size();
+  // R is the current stable set, P the vertices that can extend it, X those
+  // that can extend it but were already treated.
+  auto bron_kerbosch = [&](auto &self_bk, std::vector<int> &R,
+                           std::vector<int> P,
+                           std::vector<int> X) -> bool {
+    if (P.empty()) {
+      if (X.empty())
+        return f_stable(R);
+      return true;
+    }
+    // The pivot u maximizes the number of its neighbors in P: those are not
+    // branched on.
+    int u = -1;
+    size_t best = 0;
+    auto consider = [&](int w) -> void {
+      size_t cnt = 0;
+      for (auto &v : P)
+        cnt += compat[w][v];
+      if (u == -1 || cnt > best) {
+        u = w;
+        best = cnt;
+      }
+    };
+    for (auto &w : P)
+      consider(w);
+    for (auto &w : X)
+      consider(w);
+    std::vector<int> l_branch;
+    for (auto &v : P)
+      if (compat[u][v] == 0)
+        l_branch.push_back(v);
+    for (auto &v : l_branch) {
+      std::vector<int> Pn, Xn;
+      for (auto &w : P)
+        if (compat[v][w] == 1)
+          Pn.push_back(w);
+      for (auto &w : X)
+        if (compat[v][w] == 1)
+          Xn.push_back(w);
+      R.push_back(v);
+      if (!self_bk(self_bk, R, std::move(Pn), std::move(Xn)))
+        return false;
+      R.pop_back();
+      P.erase(std::find(P.begin(), P.end(), v));
+      X.push_back(v);
+    }
+    return true;
+  };
+  std::vector<int> R, P;
+  for (int i = 0; i < n; i++)
+    P.push_back(i);
+  return bron_kerbosch(bron_kerbosch, R, std::move(P), {});
+}
+
+/*
+  The matrices G = c B with c > 0 and B symmetric with entries in {-1, 0, 1}
+  and unit diagonal: returns c, or nothing if G is not of that form.
+  Hoffman and Pereira (1973) characterized their copositivity: G is
+  copositive if and only if B(i,k) = 1 for every path i - j - k of entries
+  B(i,j) = B(j,k) = -1 with i != k. The condition is necessary since
+  B[e_i + e_j + e_k] = 2 B(i,k) - 1. It is sufficient by the flat pairs of
+  CopositivityReduction: every entry 1 is a flat pair, and on a stable set S
+  of the graph of the entries 1 the condition leaves no path of entries -1,
+  so those form a matching and G[S] is the direct sum of blocks
+  c [[1, -1], [-1, 1]] and c (1), positive semidefinite. The same argument
+  gives the minimal zeros of a copositive G: the e_i + e_j with B(i,j) = -1.
+ */
+template <typename T>
+std::optional<T> HoffmanPereiraScale(MyMatrix<T> const &G) {
+  int n = G.rows();
+  if (n == 0)
+    return {};
+  T c = G(0, 0);
+  if (c <= 0)
+    return {};
+  for (int i = 0; i < n; i++) {
+    if (G(i, i) != c)
+      return {};
+    for (int j = 0; j < n; j++)
+      if (j != i && G(i, j) != 0 && G(i, j) != c && G(i, j) != -c)
+        return {};
+  }
+  return c;
+}
+
+/*
   The reductions of the copositive minimum.
 
   For a strictly copositive G, mu(G) = min { G[v] : v in N^n - {0} } and its
@@ -1569,53 +1666,11 @@ CopositiveMinimumReduction(MyMatrix<T> const &G, Fleaf f_leaf) {
       return res;
     }
     std::optional<Toutcome> cur;
-    // Bron-Kerbosch on the complement of H, as in CopositivityReduction.
-    auto bron_kerbosch = [&](auto &self_bk, std::vector<int> &R,
-                             std::vector<int> P,
-                             std::vector<int> X) -> void {
-      if (P.empty()) {
-        if (X.empty())
-          merge(cur, self(self, principal(M, R)), R, n);
-        return;
-      }
-      int u = -1;
-      size_t best = 0;
-      auto consider = [&](int w) -> void {
-        size_t cnt = 0;
-        for (auto &v : P)
-          cnt += compat[w][v];
-        if (u == -1 || cnt > best) {
-          u = w;
-          best = cnt;
-        }
-      };
-      for (auto &w : P)
-        consider(w);
-      for (auto &w : X)
-        consider(w);
-      std::vector<int> l_branch;
-      for (auto &v : P)
-        if (compat[u][v] == 0)
-          l_branch.push_back(v);
-      for (auto &v : l_branch) {
-        std::vector<int> Pn, Xn;
-        for (auto &w : P)
-          if (compat[v][w] == 1)
-            Pn.push_back(w);
-        for (auto &w : X)
-          if (compat[v][w] == 1)
-            Xn.push_back(w);
-        R.push_back(v);
-        self_bk(self_bk, R, std::move(Pn), std::move(Xn));
-        R.pop_back();
-        P.erase(std::find(P.begin(), P.end(), v));
-        X.push_back(v);
-      }
+    auto f_stable = [&](std::vector<int> const &R) -> bool {
+      merge(cur, self(self, principal(M, R)), R, n);
+      return true;
     };
-    std::vector<int> R, P;
-    for (int i = 0; i < n; i++)
-      P.push_back(i);
-    bron_kerbosch(bron_kerbosch, R, std::move(P), {});
+    EnumerateMaximalStableSets(compat, f_stable);
     // The closure along the equality pairs.
     std::unordered_set<MyVector<Tint>> set_vect(cur->vectors.begin(),
                                                 cur->vectors.end());
@@ -2017,6 +2072,10 @@ TestStrictCopositivity_Tree(MyMatrix<T> const &eSymmMat,
       Bron and Kerbosch with the pivot of Tomita, Tanaka and Takahashi;
       there are at most 3^(n/3) of them (Moon and Moser). The enumeration
       stops at the first S for which G[S] is not copositive.
+  (f) The matrices c B with B of entries in {-1, 0, 1} and unit diagonal,
+      decided in time O(n^3) by the criterion of Hoffman and Pereira (see
+      HoffmanPereiraScale), instead of the enumeration of the stable sets of
+      (e). It is tried after (b), before (c).
 
   The matrices of the stability number, t (I + A_Gamma) - J for a graph Gamma
   with alpha(Gamma) <= t, are the extreme case of (e): the flat pairs are the
@@ -2114,6 +2173,29 @@ CopositivityReduction(MyMatrix<T> const &eSymmMat,
     }
     // Every row has a negative entry from now on, so n >= 2 and the
     // diagonal is positive by (a).
+    // (f) The {-1, 0, 1} matrices, by the criterion of Hoffman and Pereira.
+    if (std::optional<T> opt_c = HoffmanPereiraScale(G)) {
+      T const &c = *opt_c;
+      auto sum_units = [&](std::vector<int> const &l_idx) -> MyVector<T> {
+        MyVector<T> x = ZeroVector<T>(n);
+        for (auto &i : l_idx)
+          x(i) = 1;
+        return x;
+      };
+      for (int j = 0; j < n; j++) {
+        for (int i = 0; i < n; i++) {
+          if (i == j || G(i, j) != -c)
+            continue;
+          // A zero e_i + e_j: not strictly copositive.
+          if (strict)
+            return {sum_units({i, j}), "Hoffman-Pereira zero"};
+          for (int k = i + 1; k < n; k++)
+            if (k != j && G(j, k) == -c && G(i, k) != c)
+              return {sum_units({i, j, k}), "Hoffman-Pereira path"};
+        }
+      }
+      return {{}, "Hoffman-Pereira criterion"};
+    }
     // (c) A pendant vertex.
     for (int i = 0; i < n; i++) {
       int j_found = -1;
@@ -2198,59 +2280,7 @@ CopositivityReduction(MyMatrix<T> const &eSymmMat,
         failure = Toutcome{lift_zero(*res.violation, S, n), res.nature};
         return false;
       };
-      // Bron-Kerbosch on the complement of H. R is the current stable set of
-      // H, P the vertices that can extend it, X those that can extend it but
-      // were already treated. Returns false when the enumeration has to stop.
-      auto bron_kerbosch = [&](auto &self_bk, std::vector<int> &R,
-                               std::vector<int> P,
-                               std::vector<int> X) -> bool {
-        if (P.empty()) {
-          if (X.empty())
-            return test_stable_set(R);
-          return true;
-        }
-        // The pivot u maximizes the number of its neighbors in P: those are
-        // not branched on.
-        int u = -1;
-        size_t best = 0;
-        auto consider = [&](int w) -> void {
-          size_t cnt = 0;
-          for (auto &v : P)
-            cnt += compat[w][v];
-          if (u == -1 || cnt > best) {
-            u = w;
-            best = cnt;
-          }
-        };
-        for (auto &w : P)
-          consider(w);
-        for (auto &w : X)
-          consider(w);
-        std::vector<int> l_branch;
-        for (auto &v : P)
-          if (compat[u][v] == 0)
-            l_branch.push_back(v);
-        for (auto &v : l_branch) {
-          std::vector<int> Pn, Xn;
-          for (auto &w : P)
-            if (compat[v][w] == 1)
-              Pn.push_back(w);
-          for (auto &w : X)
-            if (compat[v][w] == 1)
-              Xn.push_back(w);
-          R.push_back(v);
-          if (!self_bk(self_bk, R, std::move(Pn), std::move(Xn)))
-            return false;
-          R.pop_back();
-          P.erase(std::find(P.begin(), P.end(), v));
-          X.push_back(v);
-        }
-        return true;
-      };
-      std::vector<int> R, P;
-      for (int i = 0; i < n; i++)
-        P.push_back(i);
-      if (!bron_kerbosch(bron_kerbosch, R, std::move(P), {}))
+      if (!EnumerateMaximalStableSets(compat, test_stable_set))
         return *failure;
       return {{}, nature_reduction};
     }
@@ -2347,6 +2377,352 @@ TestStrictCopositivity(MyMatrix<T> const &eSymmMat,
      << "\n";
 #endif
   return res;
+}
+
+/*
+  The minimal zeros of a copositive matrix.
+
+  A zero of a copositive A is a vector x >= 0, x != 0 with A[x] = 0. It is
+  minimal if no zero has a support strictly contained in its own. For a zero
+  x of support I, x_I is a minimum of A_I in the interior of the orthant of
+  I, so A_I x_I = 0 and A_I is positive semidefinite; conversely every
+  x_I > 0 in the kernel of a positive semidefinite A_I is a zero. Hence I is
+  the support of a minimal zero if and only if A_I is positive semidefinite
+  with a kernel of dimension one spanned by a positive vector (a kernel of
+  larger dimension contains a zero of smaller support), and that zero is
+  unique up to scaling (Hildebrand). They are finitely many.
+
+  The leaf. For the support J of a minimal zero and k its largest index,
+  A_{J - k} is positive definite: a kernel vector of it, extended by 0, would
+  be a zero of A_J vanishing at k. So the depth first search over the sets I
+  of increasing indices with A_I positive definite, which keeps the inverse
+  of A_I, finds every minimal zero once, as I + {k} with k > max(I), the
+  Schur complement s = A(k,k) - b^T A_I^{-1} b of b = A_{I,k} being zero and
+  w = A_I^{-1} b being negative: the zero is (-w, 1). Its cost is the number
+  of positive definite principal submatrices.
+
+  The reductions, for a copositive G. They are those of CopositivityReduction:
+  (b) A non-negative row i: if G(i,i) > 0, then G[x] >= G(i,i) x_i^2 shows
+      that i is in the support of no zero; if G(i,i) = 0, e_i is a minimal
+      zero and the other minimal zeros are those of G[-i].
+  (c) A pendant vertex i, the only non-zero off-diagonal entry of its row
+      being G(i,j) < 0: G[x] = G(i,i) (x_i + G(i,j) x_j / G(i,i))^2 + G'[x']
+      with G' the Schur complement, so the zeros of G are the lifts of those
+      of G' with x_i = -G(i,j) x_j / G(i,i), a bijection that keeps the
+      inclusions of the supports. This rule carries over to the zeros,
+      unlike to the copositive minimum.
+  (d) The components of the graph of the negative entries: a zero is a sum
+      of zeros of the components, so a minimal zero lies in one of them.
+  (e) The flat pairs, G(i,j) > 0 and G(i,j)^2 >= G(i,i) G(j,j). The diagonal
+      is positive after (b). If a zero x has x_i, x_j > 0, take
+      d = a e_i - b e_j with a = sqrt(G(j,j)) and b = sqrt(G(i,i)): the
+      function s -> G[x + s d] is non-negative near 0 where it vanishes, so
+      G[d] >= 0, while G[d] = 2 b a (b a - G(i,j)) <= 0. For a strict
+      inequality this is a contradiction. For an equality the function is
+      zero on the segment where x + s d >= 0, whose end point is a zero
+      (non-zero as the diagonal is positive) of smaller support. So the
+      supports of the minimal zeros are stable sets of the graph H of the
+      flat pairs, and the minimal zeros of G are those of the G[S] for the
+      maximal stable sets S of H.
+  (f) The matrices c B with B of entries in {-1, 0, 1} and unit diagonal: the
+      minimal zeros are the e_i + e_j with B(i,j) = -1 (see
+      HoffmanPereiraScale).
+
+  The matrices t (I + A_Gamma) - J at t = alpha(Gamma) are the case of (e):
+  on a maximal stable set S, the matrix alpha I - J is positive semidefinite
+  if |S| = alpha, singular with the kernel spanned by 1_S, and positive
+  definite if |S| < alpha. So the minimal zeros are the indicators of the
+  maximum stable sets (de Klerk and Pasechnik).
+ */
+template <typename Tint> struct CopositiveZerosResult {
+  bool is_copositive;
+  // If the matrix is not copositive, a vector v >= 0 with A[v] < 0.
+  MyVector<Tint> violation;
+  // The minimal zeros as primitive integral vectors, sorted.
+  std::vector<MyVector<Tint>> zeros;
+};
+
+template <typename T>
+std::vector<MyVector<T>> CopositiveMinimalZerosLeaf(MyMatrix<T> const &G) {
+  int n = G.rows();
+  std::vector<MyVector<T>> l_zero;
+  std::vector<int> I;
+  auto dfs = [&](auto &self, MyMatrix<T> const &Ainv) -> void {
+    int m = I.size();
+    int k_start = m == 0 ? 0 : I.back() + 1;
+    MyVector<T> b(m), w(m);
+    for (int k = k_start; k < n; k++) {
+      for (int a = 0; a < m; a++)
+        b(a) = G(I[a], k);
+      T s = G(k, k);
+      for (int a = 0; a < m; a++) {
+        T val(0);
+        for (int c = 0; c < m; c++)
+          val += Ainv(a, c) * b(c);
+        w(a) = val;
+        s -= b(a) * val;
+      }
+      if (s > 0) {
+        MyMatrix<T> AinvN(m + 1, m + 1);
+        for (int a = 0; a < m; a++) {
+          for (int c = 0; c < m; c++)
+            AinvN(a, c) = Ainv(a, c) + w(a) * w(c) / s;
+          AinvN(a, m) = -w(a) / s;
+          AinvN(m, a) = -w(a) / s;
+        }
+        AinvN(m, m) = 1 / s;
+        I.push_back(k);
+        self(self, AinvN);
+        I.pop_back();
+      } else if (s == 0) {
+        bool is_negative = true;
+        for (int a = 0; a < m; a++)
+          if (w(a) >= 0)
+            is_negative = false;
+        if (is_negative) {
+          MyVector<T> x = ZeroVector<T>(n);
+          for (int a = 0; a < m; a++)
+            x(I[a]) = -w(a);
+          x(k) = 1;
+          l_zero.push_back(x);
+        }
+      }
+    }
+  };
+  dfs(dfs, MyMatrix<T>(0, 0));
+  return l_zero;
+}
+
+template <typename T, typename Fleaf>
+std::vector<MyVector<T>> CopositiveMinimalZerosReduction(MyMatrix<T> const &G,
+                                                         Fleaf f_leaf) {
+  static_assert(is_ring_field<T>::value,
+                "CopositiveMinimalZerosReduction: the Schur complement of "
+                "the pendant vertices needs a field");
+  using Tlist = std::vector<MyVector<T>>;
+  auto principal = [](MyMatrix<T> const &M,
+                      std::vector<int> const &S) -> MyMatrix<T> {
+    return SelectColumn(SelectRow(M, S), S);
+  };
+  auto lift_zero = [](MyVector<T> const &y, std::vector<int> const &S,
+                      int n) -> MyVector<T> {
+    MyVector<T> x = ZeroVector<T>(n);
+    for (size_t a = 0; a < S.size(); a++)
+      x(S[a]) = y(a);
+    return x;
+  };
+  auto solve = [&](auto &self, MyMatrix<T> const &M) -> Tlist {
+    int n = M.rows();
+    Tlist l_zero;
+    auto append = [&](Tlist const &part, std::vector<int> const &S) -> void {
+      for (auto &y : part)
+        l_zero.push_back(lift_zero(y, S, n));
+    };
+    // (b) The non-negative rows, removed until none is left.
+    std::vector<uint8_t> removed(n, 0);
+    bool has_removed = false;
+    while (true) {
+      bool changed = false;
+      for (int i = 0; i < n; i++) {
+        if (removed[i] == 1)
+          continue;
+        bool is_nonneg = true;
+        for (int j = 0; j < n; j++)
+          if (j != i && removed[j] == 0 && M(i, j) < 0)
+            is_nonneg = false;
+        if (is_nonneg) {
+          removed[i] = 1;
+          changed = true;
+          has_removed = true;
+        }
+      }
+      if (!changed)
+        break;
+    }
+    if (has_removed) {
+      std::vector<int> S;
+      for (int i = 0; i < n; i++) {
+        if (removed[i] == 0) {
+          S.push_back(i);
+        } else if (M(i, i) == 0) {
+          MyVector<T> x = ZeroVector<T>(n);
+          x(i) = 1;
+          l_zero.push_back(x);
+        }
+      }
+      if (!S.empty())
+        append(self(self, principal(M, S)), S);
+      return l_zero;
+    }
+    // (f) The {-1, 0, 1} matrices.
+    if (std::optional<T> opt_c = HoffmanPereiraScale(M)) {
+      for (int i = 0; i < n; i++) {
+        for (int j = i + 1; j < n; j++) {
+          if (M(i, j) == -*opt_c) {
+            MyVector<T> x = ZeroVector<T>(n);
+            x(i) = 1;
+            x(j) = 1;
+            l_zero.push_back(x);
+          }
+        }
+      }
+      return l_zero;
+    }
+    // (c) A pendant vertex. After (b) its entry is negative.
+    for (int i = 0; i < n; i++) {
+      int j_found = -1;
+      int n_nonzero = 0;
+      for (int j = 0; j < n; j++) {
+        if (j != i && M(i, j) != 0) {
+          n_nonzero++;
+          j_found = j;
+        }
+      }
+      if (n_nonzero == 1) {
+        int j = j_found;
+        std::vector<int> S;
+        for (int k = 0; k < n; k++)
+          if (k != i)
+            S.push_back(k);
+        int j_red = j < i ? j : j - 1;
+        MyMatrix<T> Mred = principal(M, S);
+        Mred(j_red, j_red) -= M(i, j) * M(i, j) / M(i, i);
+        for (auto &y : self(self, Mred)) {
+          MyVector<T> x = lift_zero(y, S, n);
+          x(i) = -M(i, j) * x(j) / M(i, i);
+          l_zero.push_back(x);
+        }
+        return l_zero;
+      }
+    }
+    // (d) The components of the graph of the negative entries.
+    std::vector<int> comp(n, -1);
+    int n_comp = 0;
+    for (int i = 0; i < n; i++) {
+      if (comp[i] != -1)
+        continue;
+      std::vector<int> stack{i};
+      comp[i] = n_comp;
+      while (!stack.empty()) {
+        int u = stack.back();
+        stack.pop_back();
+        for (int v = 0; v < n; v++) {
+          if (comp[v] == -1 && M(u, v) < 0) {
+            comp[v] = n_comp;
+            stack.push_back(v);
+          }
+        }
+      }
+      n_comp++;
+    }
+    if (n_comp > 1) {
+      for (int c = 0; c < n_comp; c++) {
+        std::vector<int> S;
+        for (int i = 0; i < n; i++)
+          if (comp[i] == c)
+            S.push_back(i);
+        append(self(self, principal(M, S)), S);
+      }
+      return l_zero;
+    }
+    // (e) The flat pairs.
+    std::vector<std::vector<uint8_t>> compat(n, std::vector<uint8_t>(n, 0));
+    size_t n_flat = 0;
+    for (int i = 0; i < n; i++) {
+      for (int j = i + 1; j < n; j++) {
+        T const &b = M(i, j);
+        if (b > 0 && b * b >= M(i, i) * M(j, j)) {
+          n_flat++;
+        } else {
+          compat[i][j] = 1;
+          compat[j][i] = 1;
+        }
+      }
+    }
+    if (n_flat > 0) {
+      auto f_stable = [&](std::vector<int> const &S) -> bool {
+        append(self(self, principal(M, S)), S);
+        return true;
+      };
+      EnumerateMaximalStableSets(compat, f_stable);
+      return l_zero;
+    }
+    return f_leaf(M);
+  };
+  return solve(solve, G);
+}
+
+template <typename T, typename Tint>
+CopositiveZerosResult<Tint> CopositiveMinimalZeros(MyMatrix<T> const &eSymmMat,
+                                                   std::ostream &os) {
+  int n = eSymmMat.rows();
+  CopositivityTestResult<Tint> res_test =
+      TestCopositivity<T, Tint>(eSymmMat, IdentityMat<Tint>(n), os);
+  if (!res_test.test)
+    return {false, res_test.eVectResult1, {}};
+  // The primitive integral vectors, without repetition (the maximal stable
+  // sets of (e) overlap), in lexicographic order.
+  auto normalize = [](std::vector<MyVector<T>> const &l_zero)
+      -> std::vector<MyVector<Tint>> {
+    std::unordered_set<MyVector<Tint>> set_vect;
+    for (auto &x : l_zero)
+      set_vect.insert(UniversalVectorConversion<Tint, T>(RemoveFractionVector(x)));
+    std::vector<MyVector<Tint>> l_vect(set_vect.begin(), set_vect.end());
+    auto f_less = [](MyVector<Tint> const &x, MyVector<Tint> const &y) -> bool {
+      for (int i = 0; i < x.size(); i++) {
+        if (x(i) != y(i))
+          return x(i) < y(i);
+      }
+      return false;
+    };
+    std::sort(l_vect.begin(), l_vect.end(), f_less);
+    return l_vect;
+  };
+  auto f_leaf = [](MyMatrix<T> const &M) -> std::vector<MyVector<T>> {
+    return CopositiveMinimalZerosLeaf(M);
+  };
+#ifdef METHOD_COMPARISON_COPOSITIVITY
+  MicrosecondTime time;
+  size_t n_leaf = normalize(CopositiveMinimalZerosLeaf(eSymmMat)).size();
+  os << "|COP: CopositiveMinimalZerosLeaf|=" << time << " |zeros|=" << n_leaf
+     << "\n";
+#endif
+  std::vector<MyVector<Tint>> l_zero =
+      normalize(CopositiveMinimalZerosReduction(eSymmMat, f_leaf));
+#ifdef METHOD_COMPARISON_COPOSITIVITY
+  os << "|COP: CopositiveMinimalZerosReduction|=" << time
+     << " |zeros|=" << l_zero.size() << "\n";
+#endif
+#ifdef SANITY_CHECK_COPOSITIVITY
+  for (auto &x : l_zero) {
+    std::vector<int> S;
+    for (int i = 0; i < n; i++) {
+      if (x(i) < 0) {
+        std::cerr << "COP: CopositiveMinimalZeros, a negative coordinate\n";
+        throw TerminalException{1};
+      }
+      if (x(i) > 0)
+        S.push_back(i);
+    }
+    MyMatrix<T> A_S = SelectColumn(SelectRow(eSymmMat, S), S);
+    if (S.empty() || EvaluationQuadForm<T, Tint>(eSymmMat, x) != 0 ||
+        NullspaceMat(A_S).rows() != 1 || !IsPositiveSemiDefinite(A_S, os)) {
+      std::cerr << "COP: CopositiveMinimalZeros, not a minimal zero\n";
+      throw TerminalException{1};
+    }
+  }
+#endif
+#ifdef SANITY_CHECK_COPOSITIVITY_EXTENSIVE
+  std::cerr << "COP: SANITY_CHECK_COPOSITIVITY_EXTENSIVE, comparing the "
+               "reductions and the search over the whole matrix for the "
+               "minimal zeros\n";
+  if (normalize(CopositiveMinimalZerosLeaf(eSymmMat)) != l_zero) {
+    std::cerr << "COP: the two computations of the minimal zeros disagree\n";
+    throw TerminalException{1};
+  }
+  std::cerr << "COP: SANITY_CHECK_COPOSITIVITY_EXTENSIVE, done\n";
+#endif
+  return {true, {}, std::move(l_zero)};
 }
 
 template <typename T, typename Tint>

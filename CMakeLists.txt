@@ -639,6 +639,7 @@ endfunction()
 set(
   COPOS_PROGRAMS
   CP_CopositiveMin
+  CP_CopositiveZeros
   CP_CopositiveListCone
   CP_TestCompletePositivity
   CP_CopositiveKernelMin

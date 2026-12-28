@@ -2622,6 +2622,48 @@ end;
 
 
 
+copositive_minimal_zeros:=function(arg)
+    local eMat, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, U, runtime_str, list_arg, status;
+    eMat:=arg[1];
+    arith:=DefaultArithmetic(GetBinaryFilename("CP_CopositiveZeros"), "gmp");
+    print_info:=false;
+    if Length(arg) >= 2 then
+        options:=arg[2];
+        if IsBound(options.arith) then
+            arith:=options.arith;
+        fi;
+        if IsBound(options.print_info) and options.print_info then
+            print_info:=true;
+        fi;
+    fi;
+    TmpDir:=DirectoryTemporary();
+    FileI:=Filename(TmpDir, "Test.in");
+    FileO:=Filename(TmpDir, "Test.out");
+    FileE:=Filename(TmpDir, "Test.err");
+    WriteMatrixFile(FileI, eMat);
+    #
+    eProg:=GetBinaryFilename("CP_CopositiveZeros");
+    list_arg:=[arith, FileI, "GAP", FileO];
+    status:=run_binary(eProg, list_arg, FileE);
+    if status <> 0 then
+        return binary_failure(eProg, list_arg, status, FileE);
+    fi;
+    if print_info then
+        runtime_str:=extract_runtime_from_log(FileE);
+        Print("  eMat=", Length(eMat), "x", Length(eMat[1]), " arith=", arith, " command=CP_CopositiveZeros runtime=", runtime_str, "\n");
+    fi;
+    if IsExistingFile(FileO)=false then
+        return "program failure: CP_CopositiveZeros did not return anything";
+    fi;
+    U:=ReadAsFunction(FileO)();
+    RemoveFile(FileI);
+    RemoveFile(FileO);
+    RemoveFile(FileE);
+    return U;
+end;
+
+
+
 get_matrix_group_mod_information:=function(arg)
     local ListGen, p_val, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, U, runtime_str, list_arg, status;
     ListGen:=arg[1];
