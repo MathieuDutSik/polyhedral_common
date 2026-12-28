@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-The tiers of the test cases (Tiers.sh, CI_TierCases of ../common.g), from
+The tiers of the test cases (CI_TierCases of ../common.g), from
 the times of a run under the SANITY_CHECK build.
 
 Input: logs of runs, their lines "CI_CASE_TIME FAMILY seconds name" (printed
-by Tiers.sh and by ../common.g; a line may carry a prefix, such as a time
+by CI_CaseStart and CI_CaseEnd of ../common.g; a line may carry a prefix, such as a time
 stamp, before CI_CASE_TIME). The run is that of the correctness build, all
 the cases (CI_TIER=all), one process, on an otherwise quiet machine.
 
@@ -17,7 +17,7 @@ Output: tiers/FAMILY.txt for every family of the logs, the lines
 and sel "a" for the selection of the tier, one case per kind (the fastest,
 the first in the order of the run at equal time), "-" otherwise. The kind
 of a case is the case itself (every case is selected), except for the
-tables of RunCharPolyTests.sh (case "LAT sig"):
+tables of charpoly_tables.g (case "LAT sig"):
   - a characteristic polynomial prod_d Phi_d^{b_d} (sig d1pb1_d2pb2...):
     the lattice, the set of the d, and whether one b_d is larger than 1;
   - a group (gG_m1_..._mk, kM1_M2_M3_M4): the lattice, the group, the set of

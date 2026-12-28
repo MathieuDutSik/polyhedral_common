@@ -610,7 +610,7 @@ taken up to the centralizers of the g_i (`IsometryGlue.h`). In the
 enumerate mode each genus of pairs met is enumerated by its mass; since the
 genus of a glued pair depends only on the genera of the pieces and the
 local glue, this gives all the classes of pairs whose pieces lie in the
-genera of the (L_i, g_i). `RunGlueIsometryTests.sh` checks it. `CI_tests/15B_GenusEnumeration/RunEnumerateIsometryTests.sh`
+genera of the (L_i, g_i). `TestGlueIsometry.g` checks it. `CI_tests/15B_GenusEnumeration/TestEnumerateIsometry.g`
 checks the even unimodular genus of rank 16 with -1, a root reflection and
 an element of order 3, and the genus of rank 8 and determinant 25 with -1
 and a root reflection.

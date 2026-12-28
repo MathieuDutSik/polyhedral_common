@@ -19,7 +19,7 @@
 #   at split and inert primes, checked by amf_checks.g (the rows sum to the
 #   number of neighbors, q + 1 in rank 3 and (q + 1)^2 for I_4, q the norm
 #   of the prime, self-adjoint, commuting); the classes are those of
-#   RunQuadraticEnumeration.sh.
+#   TestQuadraticEnumeration.g of 15B.
 return [
   rec( name := "the ternary genus of discriminant 11 over Q", poly := [-1, 1], forms := [[[2, 0, -1], [0, 2, 0], [-1, 0, 6]]], primes := [3, 5, 7], n_class := 2, auts := [ 8, 12 ], n_state := 2, operators := [ [ "(3,0)", 4, [ -4, -3, 1 ] ], [ "(5,0)", 6, [ 6, -7, 1 ] ], [ "(7,0)", 8, [ -16, -6, 1 ] ] ], eigenvalues := [[4, -1], [6, 1], [8, -2]], mpi := false ),
   rec( name := "E8 over Q", poly := [-1, 1], forms := [[[2, -1, 0, 0, 0, 0, 0, 0], [-1, 2, -1, 0, 0, 0, 0, 0], [0, -1, 2, -1, 0, 0, 0, -1], [0, 0, -1, 2, -1, 0, 0, 0], [0, 0, 0, -1, 2, -1, 0, 0], [0, 0, 0, 0, -1, 2, -1, 0], [0, 0, 0, 0, 0, -1, 2, 0], [0, 0, -1, 0, 0, 0, 0, 2]]], primes := [3, 5], n_class := 1, auts := [ 696729600 ], n_state := 1, operators := [ [ "(3,0)", 1120, [ -1120, 1 ] ], [ "(5,0)", 19656, [ -19656, 1 ] ] ], mpi := false ),

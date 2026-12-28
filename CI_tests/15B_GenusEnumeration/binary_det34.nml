@@ -1,0 +1,8 @@
+&DATA
+ GenusSymbol = "I[{1}^{1}{2}^{1}]_{2}{17}^{1}"
+/
+
+&METHOD
+ strategy = "out_prime"
+ prime = 0
+/

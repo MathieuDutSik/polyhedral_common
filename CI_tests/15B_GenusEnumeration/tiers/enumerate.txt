@@ -6,6 +6,8 @@ run_case I12_odd 3	10sec	a	0.3
 run_case spinor_two 3	10sec	a	0.1
 run_case spinor_two_jumps 3	10sec	a	0.0
 run_case spinor_four_jumps 38	10sec	a	9.6
+run_case binary_det31 2	10sec	a	0.0
+run_case binary_det34 2	10sec	a	0.0
 spinor_disconnected	10sec	a	0.0
 run_case_no_mass E8 1	10sec	a	0.1
 run_case_no_mass rank8_det25 3	10sec	a	0.2

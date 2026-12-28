@@ -4,7 +4,8 @@ on:
   # One time every two months, alternating with ci_15A
   schedule:
     - cron: "0 0 15 2,4,6,8,10,12 *"
-  # Manually triggered, with the tiers of the cases (Tiers.sh) to run
+  # Manually triggered, with the tiers of the cases to run (CI_TierCases
+  # of CI_tests/common.g)
   workflow_dispatch:
     inputs:
       tier:
@@ -66,49 +67,49 @@ jobs:
       - name: The genus enumeration
         env:
           CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
-        run: CI_tests/15B_GenusEnumeration/RunSuite.sh RunTests
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestEnumerate TestQuadraticEnumeration
 
       - name: The masses of a genus with an isometry
         env:
           CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
-        run: CI_tests/15B_GenusEnumeration/RunSuite.sh RunIsometryMassTests
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestIsometryMass
 
       - name: The enumeration of the lattices with an isometry
         env:
           CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
-        run: CI_tests/15B_GenusEnumeration/RunSuite.sh RunEnumerateIsometryTests
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestEnumerateIsometry
 
       - name: The seeds of the lattices with an isometry by gluing
         env:
           CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
-        run: CI_tests/15B_GenusEnumeration/RunSuite.sh RunGlueIsometryTests
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestGlueIsometry
 
       - name: The modes and options of the programs
         env:
           CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
           # GENUS_MPI_Enumerate over two MPI processes (mpirun)
           GENUS_MODES_MPI: "2"
-        run: CI_tests/15B_GenusEnumeration/RunSuite.sh RunProgramModesTests
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestProgramModes
 
       - name: The genera of pairs by characteristic polynomial
         env:
           CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
-        run: CI_tests/15B_GenusEnumeration/RunSuite.sh CharPoly
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestCharPoly
 
       - name: The genera of pairs of finite groups (GroupOracle.g)
         env:
           CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
-        run: CI_tests/15B_GenusEnumeration/RunSuite.sh Group
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestGroup
 
       - name: The target masses computed in C++ (target=auto)
         env:
           CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
-        run: CI_tests/15B_GenusEnumeration/RunSuite.sh HomCount
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestHomCount
 
       - name: The pairs that reach the checks of the gluing
         env:
           CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
-        run: CI_tests/15B_GenusEnumeration/RunSuite.sh Sanity
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestSanity
 
       - name: The local densities
         env:
@@ -149,17 +150,10 @@ jobs:
           EXTENSIVE=$(grep -rhoE 'SANITY_CHECK_[A-Z0-9_]+_EXTENSIVE' src_genera/*.h src_genera/*.cpp | sort -u | sed 's/^/-D/' | tr '\n' ' ')
           echo "$EXTENSIVE"
           make -C src_genera -B CDEFS="-DGMP_POOL -DSANITY_CHECK $EXTENSIVE"
-          CI_tests/15B_GenusEnumeration/RunSuite.sh RunTests RunIsometryMassTests RunEnumerateIsometryTests RunGlueIsometryTests
+          CI_tests/15B_GenusEnumeration/RunSuite.sh TestEnumerate TestQuadraticEnumeration TestIsometryMass TestEnumerateIsometry TestGlueIsometry
 
       # last, as it rebuilds the programs with the boost types as well
       - name: Test the programs of the pairs with every arithmetic
         run: |
           make -C src_genera -B ENABLE_BOOST_TYPES=1 GENUS_IsometryMass GENUS_ComponentMass GENUS_EnumerateIsometry
-          cd CI_tests/15B_GenusEnumeration
-          rm -f CI_CONCLUSION
-          ./RunArithmeticTests.sh
-          if [ ! -f "CI_CONCLUSION" ]; then
-            echo "The arithmetic test has not created the expected file" >&2
-            exit 1
-          fi
-          cd ../..
+          CI_tests/15B_GenusEnumeration/RunSuite.sh TestArithmetic

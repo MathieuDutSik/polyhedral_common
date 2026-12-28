@@ -90,7 +90,9 @@ end;
 # during a GAP session is therefore not seen before the next session.
 GetBinaryFilename_Cache:=rec();
 
-GetBinaryFilename:=function(FileName)
+# The path of the program FileName, or fail when it is neither built in the
+# tree nor in the PATH.
+FindBinaryFilename:=function(FileName)
     local TmpDir, read_first_line, path, TmpFileB, command, eProg, FullProg, TmpFile;
     if IsBound(GetBinaryFilename_Cache.(FileName)) then
         return GetBinaryFilename_Cache.(FileName);
@@ -133,21 +135,31 @@ GetBinaryFilename:=function(FileName)
         GetBinaryFilename_Cache.(FileName):=eProg;
         return eProg;
     fi;
-    Print("We failed to find the program ", FileName, "\n");
-    Print("We did not find it in the source code tree nor in the PATH\n");
-    Error("Please make it available by compiling it");
+    return fail;
+end;
+
+GetBinaryFilename:=function(FileName)
+    local eProg;
+    eProg:=FindBinaryFilename(FileName);
+    if eProg = fail then
+        Print("We failed to find the program ", FileName, "\n");
+        Print("We did not find it in the source code tree nor in the PATH\n");
+        Error("Please make it available by compiling it");
+    fi;
+    return eProg;
 end;
 
 
-# The tiers of the cases (15B_GenusEnumeration/Tiers.sh for the shell
-# scripts, the same scheme): a case of the family FAMILY, named by its
+# The tiers of the cases: a case of the family FAMILY, named by its
 # field name, has its time under the SANITY_CHECK build in tiers/FAMILY.txt
 # of the directory of the test (MakeTiers.py), the lines
 # "name<TAB>tier<TAB>sel<TAB>seconds", tier 10sec, 30sec, 5min or long, sel
 # "a" for the selection of the tier. The environment variable CI_TIER, a
 # comma separated list ("10sec_a", "10sec", ..., "all", the default)
 # chooses the cases; CI_QUICK=1 without CI_TIER is CI_TIER=10sec. A case
-# without a time (a new one) is always taken, and reported.
+# without a time (a new one) is always taken, and reported. The cases of
+# the file named by CI_EXCLUDE (CI_ExcludedNames) are left out. A case
+# beyond the bound of its tier is reported by a line CI_BEYOND_TIER.
 #
 # In a test:
 #   ListCase:=CI_TierCases("FAMILY", ReadAsFunction("cases.g")());
@@ -166,6 +178,13 @@ CI_PrintLine:=function(arg)
     SetPrintFormattingStatus("*stdout*", false);
     CallFuncList(Print, arg);
     SetPrintFormattingStatus("*stdout*", status);
+end;
+
+# The data lines of a file of the cases: its nonempty lines that are not a
+# comment (starting with #).
+CI_DataLines:=function(FileName)
+    return Filtered(SplitString(StringFile(FileName), "\n"),
+                    x -> Length(x) > 0 and x[1] <> '#');
 end;
 
 CI_TierWanted:=function()
@@ -197,17 +216,66 @@ CI_TierTable:=function(family)
     return table;
 end;
 
+# The cases excluded by the file of the environment variable CI_EXCLUDE,
+# the lines "FAMILY<TAB>name": the list of these names for the family. A
+# file that cannot be read is an error, since it would run the cases it
+# leaves out.
+CI_ExcludedNames:=function(family)
+    local env, line, w, ListName;
+    env:=GAPInfo.SystemEnvironment;
+    ListName:=[];
+    if not IsBound(env.CI_EXCLUDE) or env.CI_EXCLUDE = "" then
+        return ListName;
+    fi;
+    if not IsExistingFile(env.CI_EXCLUDE) then
+        Error("CI_ExcludedNames: cannot read CI_EXCLUDE=", env.CI_EXCLUDE);
+    fi;
+    for line in SplitString(StringFile(env.CI_EXCLUDE), "\n") do
+        if Length(line) > 0 and line[1] <> '#' then
+            w:=SplitString(line, "\t");
+            if Length(w) = 2 and w[1] = family then
+                Add(ListName, w[2]);
+            fi;
+        fi;
+    od;
+    return ListName;
+end;
+
+# The bound in seconds of a tier, fail for "long".
+CI_TierBound:=function(tier)
+    if tier = "10sec" then
+        return 10;
+    elif tier = "30sec" then
+        return 30;
+    elif tier = "5min" then
+        return 300;
+    fi;
+    return fail;
+end;
+
+# The bounds of the tiers of the cases chosen, by family and name, for the
+# report of a case beyond its tier in CI_CaseEnd.
+CI_CaseBounds:=rec();
+
 CI_TierCases:=function(family, ListCase)
-    local wanted, table, ListRet, eCase, pos, tier, sel;
+    local wanted, table, excluded, ListRet, eCase, pos, tier, sel, n_untimed, n_excluded;
     wanted:=CI_TierWanted();
     table:=CI_TierTable(family);
+    excluded:=CI_ExcludedNames(family);
+    CI_CaseBounds.(family):=rec();
     ListRet:=[];
+    n_untimed:=0;
+    n_excluded:=0;
     for eCase in ListCase do
         pos:=Position(table.names, eCase.name);
-        if pos = fail then
+        if eCase.name in excluded then
+            CI_PrintLine("CI_EXCLUDED ", family, " ", eCase.name, "\n");
+            n_excluded:=n_excluded + 1;
+        elif pos = fail then
             if wanted <> ["all"] then
                 CI_PrintLine("CI_UNTIMED ", family, " ", eCase.name, "\n");
             fi;
+            n_untimed:=n_untimed + 1;
             Add(ListRet, eCase);
         else
             tier:=table.entries[pos][1];
@@ -215,22 +283,35 @@ CI_TierCases:=function(family, ListCase)
             if "all" in wanted or tier in wanted
                or (sel = "a" and Concatenation(tier, "_a") in wanted) then
                 Add(ListRet, eCase);
+                CI_CaseBounds.(family).(eCase.name):=CI_TierBound(tier);
             fi;
         fi;
     od;
     CI_PrintLine("CI_TIER ", JoinStringsWithSeparator(wanted, ","), ": ", Length(ListRet),
-          " cases of ", family, " run, ", Length(ListCase) - Length(ListRet), " skipped\n");
+          " cases of ", family, " run (", n_untimed, " untimed), ",
+          Length(ListCase) - Length(ListRet), " skipped (", n_excluded, " excluded)\n");
     return ListRet;
 end;
 
 CI_CaseCurrent:=rec();
 
+# A case beyond the bound of its tier is reported (the times vary with the
+# machine), to be timed again (MakeTiers.py).
 CI_CaseEnd:=function()
-    local sec;
+    local sec, family, name, bound;
     if IsBound(CI_CaseCurrent.name) then
         sec:=(NanosecondsSinceEpoch() - CI_CaseCurrent.start) / 10^8;
-        CI_PrintLine("CI_CASE_TIME ", CI_CaseCurrent.family, " ",
-              Int(sec / 10), ".", Int(sec) mod 10, " ", CI_CaseCurrent.name, "\n");
+        family:=CI_CaseCurrent.family;
+        name:=CI_CaseCurrent.name;
+        CI_PrintLine("CI_CASE_TIME ", family, " ",
+              Int(sec / 10), ".", Int(sec) mod 10, " ", name, "\n");
+        if IsBound(CI_CaseBounds.(family)) and IsBound(CI_CaseBounds.(family).(name)) then
+            bound:=CI_CaseBounds.(family).(name);
+            if bound <> fail and sec > 10 * bound then
+                CI_PrintLine("CI_BEYOND_TIER ", family, " ", Int(sec / 10), ".",
+                      Int(sec) mod 10, " > ", bound, " ", name, "\n");
+            fi;
+        fi;
         Unbind(CI_CaseCurrent.name);
     fi;
 end;

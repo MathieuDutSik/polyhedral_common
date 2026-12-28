@@ -1,22 +1,23 @@
 #!/bin/bash
 # The tests of src_genera (15B_GenusEnumeration and 19B_AlgebraicModularForms)
-# on the cases of the tiers chosen by CI_TIER (Tiers.sh; default all):
+# on the cases of the tiers chosen by CI_TIER (CI_TierCases of ../common.g;
+# default all):
 #   CI_TIER=10sec_a ./RunSuite.sh            the correctness suite
 #   CI_TIER=30sec,5min,long ./RunSuite.sh    the benchmark suite
-#   ./RunSuite.sh RunTests TestHermitianGenera   some tests only
+#   ./RunSuite.sh TestEnumerate TestHermitianGenera   some tests only
 # with the programs built as the suite wants them (the correctness suite:
 # make -C src_genera CDEFS="-DGMP_POOL -DSANITY_CHECK", the build under
 # which the tiers were timed; the benchmark suite: the default build).
 # Every test is run, each must leave its CI_CONCLUSION; the failures are
-# listed at the end (exit status 1). The tests:
-TESTS_15B="RunTests RunIsometryMassTests RunEnumerateIsometryTests
-RunGlueIsometryTests RunProgramModesTests CharPoly Group HomCount Sanity
-TestIndefiniteRepresentatives TestHermitianIndefinite TestHermitianEnumeration
+# listed at the end (exit status 1). The test T is the GAP file T.g:
+TESTS_15B="TestEnumerate TestQuadraticEnumeration TestIsometryMass
+TestEnumerateIsometry TestGlueIsometry TestProgramModes TestCharPoly TestGroup
+TestHomCount TestSanity TestIndefiniteRepresentatives TestHermitianIndefinite TestHermitianEnumeration
 TestHermitianGenera TestLocalDensity"
 TESTS_19B="TestAlgebraicModularForms TestHermitianAlgebraicModularForms
 TestQuadraticAlgebraicModularForms"
-# RunArithmeticTests.sh is not in it: it wants the build with every
-# arithmetic (ENABLE_BOOST_TYPES=1).
+# TestArithmetic is not in it: it wants the build with every arithmetic
+# (ENABLE_BOOST_TYPES=1).
 #
 # GAP is ../../gap.sh (the CI), else gap.sh of the PATH.
 cd "$(dirname "$0")"
@@ -39,15 +40,11 @@ for t in $LIST; do
     rm -f CI_CONCLUSION
     echo "=== $t (CI_TIER=$CI_TIER) ==="
     start=$(date +%s)
-    case "$t" in
-        CharPoly) bash RunCharPolyTests.sh charpoly_tests_ci.txt ;;
-        Group) bash RunCharPolyTests.sh group_tests_ci.txt ;;
-        HomCount) bash RunCharPolyTests.sh homcount_tests.txt ;;
-        Sanity) bash RunCharPolyTests.sh sanity_tests.txt ;;
-        Run*) bash "$t.sh" ;;
-        Test*) "$GAP" < "$t.g" ;;
-        *) echo "unknown test $t" >&2 ;;
-    esac
+    if [ -f "$t.g" ]; then
+        "$GAP" < "$t.g"
+    else
+        echo "unknown test $t" >&2
+    fi
     elapsed=$(( $(date +%s) - start ))
     if [ -f CI_CONCLUSION ]; then
         status=ok

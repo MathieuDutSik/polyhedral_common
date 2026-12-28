@@ -4,7 +4,8 @@ on:
   # One time every two months, alternating with ci_19A
   schedule:
     - cron: "0 0 19 2,4,6,8,10,12 *"
-  # Manually triggered, with the tiers of the cases (Tiers.sh) to run
+  # Manually triggered, with the tiers of the cases to run (CI_TierCases
+  # of CI_tests/common.g)
   workflow_dispatch:
     inputs:
       tier:

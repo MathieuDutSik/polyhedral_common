@@ -31,7 +31,7 @@ those of SageMath's spinor kernel; the representatives of the genera with
 non-isometric).
 
 The modes and options of the programs that the other scripts do not use
-(RunProgramModesTests.sh): the symbol of a lattice, the report of the spinor
+(TestProgramModes.g): the symbol of a lattice, the report of the spinor
 genera, the enumeration over MPI, by isomorphism and by random walks, the
 files of Hermitian pieces, the GAP output of the gluing and of the
 enumeration of pairs, the list modes of GENUS_GenusSymbols (the even and
@@ -45,7 +45,7 @@ bad_glue_factors.txt, bad_hermitian_symbols.txt and bad_hermitian_genera.txt.
 
 The fallbacks of the local image search (the option local_image of
 GENUS_IsometryMass and GENUS_GlueIsometry, generators by default, listing
-or bounds) are forced on a few cases of RunIsometryMassTests.sh; setting
+or bounds) are forced on a few cases of TestIsometryMass.g; setting
 MASS_LOCAL_IMAGE runs the whole isometry and gluing suites with one of
 them.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 The data of the tests of GENUS_GlueIsometry factors for a finite group G,
-abelian or not (RunCharPolyTests.sh with the table group_tests.txt).
+abelian or not (TestGroup.g with the table group_tests.txt).
 
 For every genus LAT and group G with an oracle table
 group/oracle_LAT_G.txt (GroupOracle.g: a comment line with the degrees of
@@ -31,7 +31,7 @@ S4 = [(1,2,3,4),(1,2)]:
        InFile:="charpoly/genus_LAT.g";; OutFile:="group/oracle_LAT_S3.txt";;
        GroupGens:=[(1,2,3),(1,2)];; Read("GroupOracle.g");
   3. python3 MakeGroupTests.py LAT_G ...
-  4. RunCharPolyTests.sh group_tests.txt
+  4. CI_TABLE=group_tests.txt gap.sh < TestGroup.g
 """
 import sys
 

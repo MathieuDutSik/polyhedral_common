@@ -1,4 +1,4 @@
-# Quadratic lattices for samegenus_case (RunQuadraticEnumeration.sh): a line
+# Quadratic lattices for samegenus_case (TestQuadraticEnumeration.g): a line
 # CASE c_0,...,c_d m h_0 ... h_{d-1} (the m x m matrices of h = sum_k theta^k h_k,
 # row by row) per lattice, and the line expect CASE g_1 ... g_k, g_i the index of
 # the first lattice in the genus of the i-th, as GENUS_GenusSymbols same_genus

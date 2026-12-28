@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-The data of the tests of GENUS_GlueIsometry factors (RunCharPolyTests.sh).
+The data of the tests of GENUS_GlueIsometry factors (TestCharPoly.g).
 
 For every genus LAT with an oracle table charpoly/oracle_LAT.txt (lines
 "sig mass" from CharPolyOracle.g, sig = d1^b1,d2^b2,...) and a Gram matrix
@@ -40,8 +40,8 @@ groups, e.g. from GENUS_Enumerate and LATT_Automorphism):
      a few minutes), or julia HermitianPieces.jl --jobs charpoly/jobs.txt
      (Hecke.jl, the files of the tests; a file already made can be left
      out of the jobs)
-  4. RunCharPolyTests.sh charpoly_tests.txt, and charpoly_tests_ci.txt the
-     fast cases.
+  4. CI_TABLE=charpoly_tests.txt gap.sh < TestCharPoly.g (the table of the
+     CI, charpoly_tests_ci.txt, holds the fast cases).
 """
 import sys
 from fractions import Fraction

@@ -1,0 +1,8 @@
+&DATA
+ GenusSymbol = "I{1}^{2}_{0}{31}^{1}"
+/
+
+&METHOD
+ strategy = "out_prime"
+ prime = 0
+/

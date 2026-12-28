@@ -1,6 +1,6 @@
 # The numbers of even genera (norm in 2 O_K) and of odd genera of positive
 # definite integral quadratic lattices over K = Q(theta), for parity_case of
-# RunQuadraticEnumeration.sh (GENUS_GenusSymbols count and countodd over
+# TestQuadraticEnumeration.g (GENUS_GenusSymbols count and countodd over
 # K): a line NAME c_0,...,c_d m nmin nmax PARITY N_nmin ... N_nmax, the
 # counts of the determinants n O_K, n from nmin to nmax.
 # The even counts are those of quadratic_genera of Hecke.jl (a cross-check;

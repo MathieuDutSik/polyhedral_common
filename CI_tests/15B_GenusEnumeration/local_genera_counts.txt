@@ -1,6 +1,6 @@
 # The numbers of local genera of quadratic lattices over a totally real field
 # (GENUS_GenusSymbols local_genera, max_scale = dv) for localgen_case of
-# RunQuadraticEnumeration.sh: a line NAME c_0,...,c_d p m dv N_1 ... N_k, the
+# TestQuadraticEnumeration.g: a line NAME c_0,...,c_d p m dv N_1 ... N_k, the
 # numbers at the primes over p in increasing order. They are those of
 # quadratic_local_genera of Hecke.jl (a cross-check), except in rank 3 at a
 # prime over 2 with e = 1 (dv = 0 and 3), where Hecke.jl misses the

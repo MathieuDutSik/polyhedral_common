@@ -7,7 +7,7 @@ on:
   schedule:
     - cron: "0 0 20 2,4,6,8,10,12 *"
   # Manually triggered, when working on performance, with the tiers of the
-  # cases (Tiers.sh) to run
+  # cases (CI_TierCases of CI_tests/common.g) to run
   workflow_dispatch:
     inputs:
       tier:
@@ -67,49 +67,49 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
-        run: CI_tests/15B_GenusEnumeration/RunSuite.sh RunTests
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestEnumerate TestQuadraticEnumeration
 
       - name: The masses of a genus with an isometry
         if: ${{ !cancelled() }}
         env:
           CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
-        run: CI_tests/15B_GenusEnumeration/RunSuite.sh RunIsometryMassTests
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestIsometryMass
 
       - name: The enumeration of the lattices with an isometry
         if: ${{ !cancelled() }}
         env:
           CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
-        run: CI_tests/15B_GenusEnumeration/RunSuite.sh RunEnumerateIsometryTests
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestEnumerateIsometry
 
       - name: The seeds of the lattices with an isometry by gluing
         if: ${{ !cancelled() }}
         env:
           CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
-        run: CI_tests/15B_GenusEnumeration/RunSuite.sh RunGlueIsometryTests
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestGlueIsometry
 
       - name: The genera of pairs by characteristic polynomial
         if: ${{ !cancelled() }}
         env:
           CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
-        run: CI_tests/15B_GenusEnumeration/RunSuite.sh CharPoly
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestCharPoly
 
       - name: The genera of pairs of finite groups
         if: ${{ !cancelled() }}
         env:
           CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
-        run: CI_tests/15B_GenusEnumeration/RunSuite.sh Group
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestGroup
 
       - name: The target masses computed in C++
         if: ${{ !cancelled() }}
         env:
           CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
-        run: CI_tests/15B_GenusEnumeration/RunSuite.sh HomCount
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestHomCount
 
       - name: The pairs that reach the checks of the gluing
         if: ${{ !cancelled() }}
         env:
           CI_TIER: ${{ github.event.inputs.tier || '30sec,5min,long' }}
-        run: CI_tests/15B_GenusEnumeration/RunSuite.sh Sanity
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestSanity
 
       - name: The local densities
         if: ${{ !cancelled() }}
@@ -170,4 +170,4 @@ jobs:
           CI_TIER: "10sec_a"
         run: |
           make -C src_genera -B GENUS_IsometryMass GENUS_ComponentMass GENUS_MaximalOrder GENUS_GlueIsometry GENUS_HermitianPieces GENUS_HermitianEnumerate GENUS_MPI_AlgebraicModularForms CDEFS="-DGMP_POOL -DSANITY_CHECK -DSANITY_CHECK_ORDER_LATTICE_MASS_EXTENSIVE -DSANITY_CHECK_MAXIMAL_ORDERS_EXTENSIVE -DSANITY_CHECK_HOWELL_FORM_EXTENSIVE -DSANITY_CHECK_LOCAL_IMAGE_EXTENSIVE -DSANITY_CHECK_ISOMETRY_GLUE_FACTORS_EXTENSIVE -DSANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_EXTENSIVE -DSANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_Z_EXTENSIVE"
-          CI_tests/15B_GenusEnumeration/RunSuite.sh RunIsometryMassTests RunGlueIsometryTests Sanity TestHermitianEnumeration TestAlgebraicModularForms
+          CI_tests/15B_GenusEnumeration/RunSuite.sh TestIsometryMass TestGlueIsometry TestSanity TestHermitianEnumeration TestAlgebraicModularForms

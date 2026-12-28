@@ -120,7 +120,9 @@
   How the neighbor primes are scheduled.
 
   OutPrime: one prime for the whole run -- the one given, or the smallest
-  prime NOT dividing the determinant. At such a prime the neighbor graph
+  prime NOT dividing the determinant (below rank 3 none is known to connect
+  the genus, and the program takes the schedule of Iterate instead, see
+  ReadGenusEnumerationInput). At such a prime the neighbor graph
   is connected on the spinor genus (Kneser), so the enumeration terminates
   with the full list; the cost is that an even determinant forces p >= 5
   and the projective space grows as p^{n-1}.
@@ -2045,8 +2047,9 @@ iterate: the primes 2, 3, 5, ... in order, including those dividing det,\n\
 random_walk: every new class is first treated by random neighbors (the\n\
   RANDOM_WALK block), then the expansion of iterate";
     ListIntValues_doc["prime"] = "Default: 0\n\
-The prime of out_prime, 0 for the smallest prime not dividing det. Ignored\n\
-by the other strategies";
+The prime of out_prime, 0 for the smallest prime not dividing det (below\n\
+rank 3, where no prime is known to connect the genus, 0 means the schedule\n\
+of iterate). Ignored by the other strategies";
     ListIntValues_doc["jump_draws"] = "Default: 100\n\
 With two_plus_jumps, the number of random neighbors of a round of jumps\n\
 before the next jump prime comes in for full expansions";

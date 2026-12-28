@@ -68,7 +68,7 @@ whole job adds the installation of the dependencies (nauty, GAP, ...).
   GitHub CI: build and run 7 min, whole job 10 min, 2026-11-13.
 * `15A_LinearProgramming` -- `ci_15A_linear_programming`: Linear programming and LinearDetermineByInequalities.
   GitHub CI: build and run 54 s, whole job 4 min, 2026-11-15.
-* `15B_GenusEnumeration` -- `ci_15B_genus_enumeration`: Genus enumeration by Kneser neighbours, checked by the mass. The correctness suite of `src_genera`: the SANITY_CHECK build, the cases of the tier `CI_TIER=10sec_a` (`15B_GenusEnumeration/Tiers.sh`, `RunSuite.sh`).
+* `15B_GenusEnumeration` -- `ci_15B_genus_enumeration`: Genus enumeration by Kneser neighbours, checked by the mass. The correctness suite of `src_genera`: the SANITY_CHECK build, the cases of the tier `CI_TIER=10sec_a` (`CI_TierCases` of `common.g`, `15B_GenusEnumeration/RunSuite.sh`).
   GitHub CI: build and run 2 min, whole job 3 min, 2026-10-15.
 * `16A_EquivDualDesc` -- `ci_16A_equiv_dual_desc`: Equivariant computation of dual description.
   GitHub CI: build and run 3 min, whole job 6 min, 2026-11-16.

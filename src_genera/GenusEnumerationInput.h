@@ -137,6 +137,19 @@ ReadGenusEnumerationInput(FullNamelist const &eFull, std::ostream &os) {
         GenusSymbolOfGram<mpq_class, mpz_class>(G_enum), G_enum);
   }
   Tint prime = spec.prime;
+  // Below rank 3 no single prime is known to connect the genus: the
+  // p-neighbors of a binary lattice L are in the classes [L] [P]^2 and
+  // [L] [P]^-2, P a prime over p of the order of discriminant -det, so an
+  // inert p gives no neighbor at all and a split one reaches the whole
+  // genus only if [P]^2 generates it (the binary genus of determinant 31,
+  // whose 2 classes are not 3-neighbors, 3 being inert). The prime left to
+  // the program is then the iterate schedule, which brings in primes until
+  // the mass closes; it does since the [P]^2 of all the primes generate the
+  // squares of the class group.
+  if (spec.strategy == NeighborStrategy::OutPrime && prime == Tint(0) &&
+      !spinor) {
+    spec.strategy = NeighborStrategy::Iterate;
+  }
   std::optional<bool> out_prime_connects;
   if (spec.strategy == NeighborStrategy::OutPrime && prime == Tint(0)) {
     prime = ChooseNeighborPrime<T, Tint>(det_enum);

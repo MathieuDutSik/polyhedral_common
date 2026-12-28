@@ -10,13 +10,22 @@ is_error:=function(input)
     return test;
 end;
 
+# The exit status of a program from the value of Process, which is fail for
+# the status 255 (that of a main returning -1).
+process_status:=function(status)
+    if status = fail then
+        return 255;
+    fi;
+    return status;
+end;
+
 # Runs binary with the arguments list_arg (a list of strings) and its
 # standard error redirected to FileE, and returns its exit status. The
 # arguments are passed as such, not through a shell command line, so
 # that paths may contain spaces.
 run_binary:=function(binary, list_arg, FileE)
-    return Process(DirectoryCurrent(), "/bin/sh", InputTextNone(), OutputTextUser(),
-        Concatenation(["-c", "f=\"$1\"; shift; exec \"$@\" 2> \"$f\"", "sh", FileE, binary], list_arg));
+    return process_status(Process(DirectoryCurrent(), "/bin/sh", InputTextNone(), OutputTextUser(),
+        Concatenation(["-c", "f=\"$1\"; shift; exec \"$@\" 2> \"$f\"", "sh", FileE, binary], list_arg)));
 end;
 
 # The "program failure" string (see is_error) for a run of binary that
@@ -3918,4 +3927,172 @@ two_dim_lorentzian_cases:=function(Mode, FileCases)
     RemoveFile(FileO);
     RemoveFile(FileE);
     return U;
+end;
+
+# The program prog (a name for GetBinaryFilename) with the arguments
+# list_before, then "Summary FileO", then list_after (such as "target=..."),
+# killed after tmax seconds: the record of its exit status (status), of the
+# lines "key = value" of the summary it wrote in FileO (summary: the key with
+# its spaces replaced by "_"; a line of several keys, such as those of the
+# genera of pairs, is not read), of these lines (lines) and of the message
+# of a failure (error, for a status nonzero).
+run_program_summary:=function(prog, list_before, list_after, tmax)
+    local TmpDir, FileO, FileE, eProg, list_arg, status, U, lines, line, pos, key, R;
+    TmpDir:=DirectoryTemporary();
+    FileO:=Filename(TmpDir, "Program.out");
+    FileE:=Filename(TmpDir, "Program.err");
+    eProg:=GetBinaryFilename(prog);
+    list_arg:=Concatenation(["-s", "KILL", String(tmax), eProg], list_before,
+                            ["Summary", FileO], list_after);
+    status:=run_binary("timeout", list_arg, FileE);
+    U:=rec();
+    lines:=[];
+    if IsExistingFile(FileO) then
+        lines:=SplitString(StringFile(FileO), "\n");
+        RemoveFile(FileO);
+    fi;
+    for line in lines do
+        pos:=PositionSublist(line, " = ");
+        if pos <> fail and PositionSublist(line, " = ", pos) = fail then
+            key:=ReplacedString(line{[1..pos-1]}, " ", "_");
+            U.(key):=line{[pos+3..Length(line)]};
+        fi;
+    od;
+    R:=rec(status:=status, summary:=U, lines:=lines);
+    if status <> 0 then
+        R.error:=binary_failure(eProg, list_arg, status, FileE);
+    fi;
+    if IsExistingFile(FileE) then
+        RemoveFile(FileE);
+    fi;
+    return R;
+end;
+
+# The summary of run_program_summary, or the error string of a failure (a
+# status nonzero, the time exceeded).
+get_program_summary:=function(prog, list_before, list_after, tmax)
+    local R;
+    R:=run_program_summary(prog, list_before, list_after, tmax);
+    if R.status <> 0 then
+        return R.error;
+    fi;
+    return R.summary;
+end;
+
+# The summary of GENUS_GlueIsometry (get_program_summary). The environment
+# variable MASS_LOCAL_IMAGE (listing or bounds), when set, is the
+# local_image of the masses, so that the fallbacks of the image search run
+# on all the cases.
+get_glue_isometry:=function(list_before, list_after, tmax)
+    local env;
+    env:=GAPInfo.SystemEnvironment;
+    if IsBound(env.MASS_LOCAL_IMAGE) and env.MASS_LOCAL_IMAGE <> "" then
+        list_after:=Concatenation(list_after,
+                                  [Concatenation("local_image=", env.MASS_LOCAL_IMAGE)]);
+    fi;
+    return get_program_summary("GENUS_GlueIsometry", list_before, list_after, tmax);
+end;
+
+# A line of a summary of get_program_summary, "" when the program did not
+# write it.
+summary_field:=function(R, key)
+    if IsBound(R.(key)) then
+        return R.(key);
+    fi;
+    return "";
+end;
+
+# GENUS_GlueIsometry factors on the genus of the lattice of FileGram with the
+# factors of FileSpec, with the target total mass target (a string "NUM/DEN",
+# or "auto" for the target computed by the program), killed after tmax
+# seconds (get_glue_isometry).
+get_glue_isometry_factors:=function(FileGram, FileSpec, target, tmax)
+    return get_glue_isometry(["factors", FileGram, FileSpec],
+                             [Concatenation("target=", target)], tmax);
+end;
+
+# The program of path eProg with the arguments list_arg, its standard input
+# empty: the record of its exit status (status), of the lines of its
+# standard output (lines) and of its standard error (err, a string), and of
+# the message of a failure (error, for a status nonzero).
+run_program_output:=function(eProg, list_arg)
+    local TmpDir, FileO, FileE, status, R;
+    TmpDir:=DirectoryTemporary();
+    FileO:=Filename(TmpDir, "Program.out");
+    FileE:=Filename(TmpDir, "Program.err");
+    status:=process_status(Process(DirectoryCurrent(), "/bin/sh", InputTextNone(), OutputTextUser(),
+        Concatenation(["-c", "o=\"$1\"; e=\"$2\"; shift 2; exec \"$@\" > \"$o\" 2> \"$e\" < /dev/null",
+                       "sh", FileO, FileE, eProg], list_arg)));
+    R:=rec(status:=status, lines:=[], err:="");
+    if status <> 0 then
+        R.error:=binary_failure(eProg, list_arg, status, FileE);
+    fi;
+    if IsExistingFile(FileO) then
+        R.lines:=SplitString(StringFile(FileO), "\n");
+        RemoveFile(FileO);
+    fi;
+    if IsExistingFile(FileE) then
+        R.err:=StringFile(FileE);
+        RemoveFile(FileE);
+    fi;
+    return R;
+end;
+
+# The standard output of the program prog (a name for GetBinaryFilename)
+# with the arguments list_arg, as a list of lines, or the error string of
+# a failure.
+get_program_output_lines:=function(prog, list_arg)
+    local R;
+    R:=run_program_output(GetBinaryFilename(prog), list_arg);
+    if R.status <> 0 then
+        return R.error;
+    fi;
+    return R.lines;
+end;
+
+# The programs of masses GENUS_IsometryMass and GENUS_ComponentMass on the
+# namelist written from the key=value strings of list_kv: the keys go to
+# their block (DATA, METHOD, SYSTEM) by name, the integer ones unquoted;
+# OutFile is stdout unless given (GENUS_IsometryMass only has the SYSTEM
+# block). The environment variable MASS_LOCAL_IMAGE (listing or bounds),
+# when set, is the local_image of every call of GENUS_IsometryMass that
+# does not give one, so that the fallbacks of the image search run on all
+# the cases. The result is that of run_program_output.
+get_mass_program_output:=function(prog, list_kv)
+    local env, data, method, system, kv, pos, k, v, val, TmpDir, FileN, str, R;
+    env:=GAPInfo.SystemEnvironment;
+    if prog = "GENUS_IsometryMass" and IsBound(env.MASS_LOCAL_IMAGE) and env.MASS_LOCAL_IMAGE <> ""
+       and not ForAny(list_kv, x -> StartsWith(x, "local_image=")) then
+        list_kv:=Concatenation(list_kv, [Concatenation("local_image=", env.MASS_LOCAL_IMAGE)]);
+    fi;
+    data:="";
+    method:="";
+    system:=" OutFile = \"stdout\"\n";
+    for kv in list_kv do
+        pos:=Position(kv, '=');
+        k:=kv{[1..pos-1]};
+        v:=kv{[pos+1..Length(kv)]};
+        if k in ["n", "rank", "hecke_X", "hecke_prec_bits"] then
+            val:=v;
+        else
+            val:=Concatenation("\"", v, "\"");
+        fi;
+        if k in ["mode", "check_kind", "lvalue", "local_image", "output", "hecke_X", "hecke_prec_bits"] then
+            Append(method, Concatenation(" ", k, " = ", val, "\n"));
+        elif k = "OutFile" then
+            system:=Concatenation(" OutFile = ", val, "\n");
+        else
+            Append(data, Concatenation(" ", k, " = ", val, "\n"));
+        fi;
+    od;
+    str:=Concatenation("&DATA\n", data, "/\n\n&METHOD\n", method, "/\n");
+    if prog = "GENUS_IsometryMass" then
+        Append(str, Concatenation("\n&SYSTEM\n", system, "/\n"));
+    fi;
+    TmpDir:=DirectoryTemporary();
+    FileN:=Filename(TmpDir, "MassProgram.nml");
+    WriteStringFile(FileN, str);
+    R:=run_program_output(GetBinaryFilename(prog), [FileN]);
+    RemoveFile(FileN);
+    return R;
 end;
