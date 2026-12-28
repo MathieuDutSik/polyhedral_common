@@ -199,6 +199,55 @@ rank-14 genus is checked class by class against a certified complete list
 (21 classes, every `|Aut|` known), which is how both bugs listed above were
 found.
 
+## Theta series
+
+`GENUS_ThetaSeries` gives the theta series of positive definite integral
+lattices (`ThetaSeries.h`), for a list of Gram matrices, up to a norm N:
+
+    GENUS_ThetaSeries FileListGram N [degree] [OutFormat] [FileO]
+
+of degree 1, the numbers r(k) of the vectors x with x^T G x = k, and of
+degree 2, the numbers of the pairs (x, y) of Gram matrix [[a, b], [b, c]] for
+the reduced 0 <= 2b <= a <= c <= N (as `theta_series` of Hecke.jl and
+`theta_series`, `theta_series_degree_2` of SageMath). The test
+`theta_series` of `TestLocalDensity.g` checks every coefficient against the
+vectors listed by GAP, and, over the classes of enumerated genera, Siegel's
+theorem: the average of the coefficients weighted by 1 / |Aut| is the
+`mass_ratio` of `GENUS_LocalDensity` at S = [k] or [[a, b], [b, c]].
+
+## Indefinite binary lattices
+
+`GENUS_IndefiniteRepresentatives` treats the rank 2 too
+(`BinaryIndefinite.h`), where a spinor genus may hold several classes: by
+the reduction theory of the indefinite binary forms (Gauss; Cohen, Section
+5.6), the classes of discriminant -4 det G are listed by the cycles of
+their reduced forms (the forms (0, s, C), 0 <= C < s, when the discriminant
+is a square s^2), and those with the genus symbol of G are kept. The counts
+agree with `Genus(G).representatives()` of SageMath on 242 lattices (the
+cases of `indefinite_cases.g` are a sample of them).
+
+## Discriminant forms, overlattices, unimodular embeddings
+
+`GENUS_DiscriminantForm` (`DiscriminantForm.h`) gives, for an integral
+lattice of any signature:
+
+* `form`: the discriminant group L^# / L by the Smith normal form, its
+  generators and the matrix of b and q on them;
+* `isometric`: whether two even lattices have isometric discriminant forms,
+  by adding even unimodular lattices to reach the same signature and
+  comparing the genera (Nikulin 1.3.1 and 1.9.4);
+* `overlattices`: the even (or integral) overlattices, the isotropic
+  subgroups of D, for |D| up to a bound given;
+* `unimodular_embedding`: the genus of the orthogonal complement of a
+  primitive embedding into an even unimodular lattice of a given signature
+  (Nikulin 1.6.1), when that complement is definite; it is unique when it
+  exists, since the signature and the discriminant form give the genus.
+
+`TestDiscriminantForm.g` checks them against GAP (the Smith normal form, a
+search of the isometries of the discriminant forms, the isotropic
+subspaces of GF(p)^r) and against SageMath (the normal forms of the
+discriminant forms, `genera()`).
+
 ## The mass of a genus of lattices with an isometry
 
 `GENUS_IsometryMass` computes, for an even positive definite L and an

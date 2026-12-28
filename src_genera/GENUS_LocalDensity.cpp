@@ -5,6 +5,7 @@
 # include "NumberTheoryFlint.h"
 #endif
 #include "LocalDensity.h"
+#include "MatrixUtilities.h"
 #include "parsing.h"
 #include "Mass.h"
 #include "LocalDensityOverlattice.h"
@@ -62,7 +63,8 @@
                             value: alpha_p(S, T) by exhaustive counting at
                                    the levels k - 1 and k, or fail when
                                    they differ
-    mass_ratio              record: n T m S      (n even, m < n)
+    mass_ratio              record: n T m S      (n even, m < n, T and S
+                                                  even, positive definite)
                             value: M_S / mass of the genus of T
     root_embedding          record: R T          (ADE type names, e.g.
                                                   A1+A2+E6, 0 for none)
@@ -82,7 +84,8 @@
                                    it would overflow)
     genus_mass              record: n T          (T even, positive)
                             value: the mass of the genus of T
-    full_rank_mass          record: n T S        (S of rank n)
+    full_rank_mass          record: n T S        (S of rank n, T and S
+                                                  even, positive definite)
                             value: M_S itself (not divided by the mass):
                                    the number of even overlattices of S in
                                    the genus of T
@@ -132,6 +135,24 @@ template <typename T> MyMatrix<T> ReadSquareMatrixEntries(std::istream &is, int 
     }
   }
   return S;
+}
+
+/*
+  The Gram matrices T and S of mass_ratio and full_rank_mass: those of even
+  positive definite lattices, which the local densities by the Siegel
+  series of Katsurada need (an odd S at the prime 2 gave a negative power
+  of X and a crash).
+ */
+template <typename T>
+void CheckEvenPositiveGram(MyMatrix<T> const &M, std::string const &name,
+                           std::string const &task, std::string const &FileIn) {
+  if (!IsSymmetricMatrix(M) || !IsEvenIntegralGram(M) ||
+      !IsPositiveDefinite(M, std::cerr)) {
+    std::cerr << "GENUS_LocalDensity: " << task << ", the Gram matrix " << name
+              << " is not symmetric, even, integral and positive definite in "
+              << FileIn << "\n";
+    throw TerminalException{1};
+  }
 }
 
 // A Gram matrix over K = Q(theta), given by deg matrices of n*n entries,
@@ -410,6 +431,8 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
       MyMatrix<T> Tg = ReadSquareMatrixEntries<T>(is, n);
       is >> m;
       MyMatrix<T> S = ReadSquareMatrixEntries<T>(is, m);
+      CheckEvenPositiveGram(Tg, "T", task, FileIn);
+      CheckEvenPositiveGram(S, "S", task, FileIn);
       if (n - m < 1) {
         std::cerr << "GENUS_LocalDensity: mass_ratio needs n - m >= 1, got n="
                   << n << " m=" << m << "\n";
@@ -499,6 +522,8 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
       is >> n;
       MyMatrix<T> Tg = ReadSquareMatrixEntries<T>(is, n);
       MyMatrix<T> S = ReadSquareMatrixEntries<T>(is, n);
+      CheckEvenPositiveGram(Tg, "T", task, FileIn);
+      CheckEvenPositiveGram(S, "S", task, FileIn);
       push(FullRankRepresentationMass<T, Tint>(S, Tg, full_rank_cache));
     } else if (task == "field_density" || task == "field_counting") {
       auto [K, p] = ReadFieldAndPrime<T, Tint>(is, FileIn);

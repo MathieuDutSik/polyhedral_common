@@ -3351,6 +3351,58 @@ get_genus_local_density:=function(arith, task, ListRecord)
     return ListVal;
 end;
 
+# The theta series of degree 1 or 2 up to the norm N of the lattices of
+# Gram matrices ListGram (GENUS_ThetaSeries): for degree 1 a list
+# [r(0), ..., r(N)] per lattice, for degree 2 a list of [a, b, c, r] per
+# lattice, 0 <= 2 b <= a <= c <= N.
+get_genus_theta_series:=function(arith, ListGram, N, degree)
+    local TmpDir, FileI, FileO, FileE, eProg, list_arg, status, ListVal;
+    TmpDir:=DirectoryTemporary();
+    FileI:=Filename(TmpDir, "Theta.in");
+    FileO:=Filename(TmpDir, "Theta.out");
+    FileE:=Filename(TmpDir, "Theta.err");
+    WriteListMatrixFile(FileI, ListGram);
+    eProg:=GetBinaryFilename("GENUS_ThetaSeries");
+    list_arg:=[Concatenation("arithmetic=", arith), FileI, String(N), String(degree), "GAP", FileO];
+    status:=run_binary(eProg, list_arg, FileE);
+    if status <> 0 then
+        return binary_failure(eProg, list_arg, status, FileE);
+    fi;
+    ListVal:=ReadAsFunction(FileO)();
+    RemoveFile(FileI);
+    RemoveFile(FileO);
+    RemoveFile(FileE);
+    return ListVal;
+end;
+
+# GENUS_DiscriminantForm on the Gram matrices ListGram (written to files),
+# for the task and the extra arguments ListArg: the GAP value it returns.
+get_genus_discriminant_form:=function(arith, task, ListGram, ListArg)
+    local TmpDir, ListFile, FileO, FileE, eProg, list_arg, status, i, eFile, Val;
+    TmpDir:=DirectoryTemporary();
+    ListFile:=[];
+    for i in [1..Length(ListGram)] do
+        eFile:=Filename(TmpDir, Concatenation("Disc", String(i), ".in"));
+        WriteMatrixFile(eFile, ListGram[i]);
+        Add(ListFile, eFile);
+    od;
+    FileO:=Filename(TmpDir, "Disc.out");
+    FileE:=Filename(TmpDir, "Disc.err");
+    eProg:=GetBinaryFilename("GENUS_DiscriminantForm");
+    list_arg:=Concatenation([Concatenation("arithmetic=", arith), task], ListFile, ListArg, ["GAP", FileO]);
+    status:=run_binary(eProg, list_arg, FileE);
+    if status <> 0 then
+        return binary_failure(eProg, list_arg, status, FileE);
+    fi;
+    Val:=ReadAsFunction(FileO)();
+    for eFile in ListFile do
+        RemoveFile(eFile);
+    od;
+    RemoveFile(FileO);
+    RemoveFile(FileE);
+    return Val;
+end;
+
 # The algebraic modular forms over Z (GENUS_MPI_AlgebraicModularForms) of
 # the genus whose classes are ListGram (all of them: the mass is checked),
 # at the Hecke primes ListPrime, with the level structure at the prime

@@ -882,6 +882,8 @@ set(
   GENUS_IndefiniteRepresentatives
   GENUS_HermitianGenera
   GENUS_HermitianIndefinite
+  GENUS_ThetaSeries
+  GENUS_DiscriminantForm
 )
 foreach(target IN LISTS GENERA_PROGRAMS)
   add_polyhedral_binary(

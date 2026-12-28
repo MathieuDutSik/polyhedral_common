@@ -2,6 +2,7 @@
 // clang-format off
 #include "NumberTheory.h"
 #include "GenusIndefinite.h"
+#include "BinaryIndefinite.h"
 #include "Arithmetic_dispatch_types.h"
 #include <optional>
 #include <string>
@@ -9,8 +10,9 @@
 
 /*
   GENUS_IndefiniteRepresentatives: representatives of the classes of the
-  genus of an indefinite lattice over Z of rank >= 3, one per improper
-  spinor genus (GenusIndefinite.h).
+  genus of an indefinite lattice over Z: of rank >= 3, one per improper
+  spinor genus (GenusIndefinite.h); of rank 2, by the reduction theory of
+  the binary forms (BinaryIndefinite.h).
     GENUS_IndefiniteRepresentatives [GramFile] [OutFormat] [OutFile]
   GramFile holds the Gram matrix of a lattice of the genus. OutFormat is
   GAP (a record with the number of classes, the signature, the Gram
@@ -38,21 +40,23 @@ void process(std::string const &GramFile, std::string const &OutFormat,
                  "(GENUS_Enumerate enumerates the definite genera)\n";
     throw TerminalException{1};
   }
-  if (n < 3) {
-    std::cerr << "GENUS_IndefiniteRepresentatives: binary forms are not "
-                 "treated (their classes are not the spinor genera)\n";
-    throw TerminalException{1};
-  }
   MyMatrix<Tint> G = UniversalMatrixConversion<Tint, T>(G_T);
-  std::optional<GenusIndefiniteResult<T, Tint>> opt =
-      GenusIndefiniteRepresentatives<T, Tint>(G, std::cerr);
-  if (!opt) {
-    std::cerr << "GENUS_IndefiniteRepresentatives: for some prime l, no "
-                 "l-neighbor was found among the "
-              << GENUS_INDEFINITE_MAX_LINES << " lines tried\n";
-    throw TerminalException{1};
+  GenusIndefiniteResult<T, Tint> res;
+  if (n == 2) {
+    // the binary forms: by their reduction theory, no neighbor
+    res.l_gram = BinaryIndefiniteGenusRepresentatives<T, Tint>(G);
+    res.n_class = res.l_gram.size();
+  } else {
+    std::optional<GenusIndefiniteResult<T, Tint>> opt =
+        GenusIndefiniteRepresentatives<T, Tint>(G, std::cerr);
+    if (!opt) {
+      std::cerr << "GENUS_IndefiniteRepresentatives: for some prime l, no "
+                   "l-neighbor was found among the "
+                << GENUS_INDEFINITE_MAX_LINES << " lines tried\n";
+      throw TerminalException{1};
+    }
+    res = *opt;
   }
-  GenusIndefiniteResult<T, Tint> const &res = *opt;
   std::cerr << "GENUS_IndefiniteRepresentatives: signature (" << sig.n_plus
             << "," << sig.n_minus << "), " << res.n_class << " classes\n";
   auto f = [&](std::ostream &os) -> void {

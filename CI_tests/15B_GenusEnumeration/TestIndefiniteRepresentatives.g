@@ -2,7 +2,8 @@ Read("../common.g");
 Read("../access_points.g");
 Print("Beginning of TestIndefiniteRepresentatives\n");
 
-# GENUS_IndefiniteRepresentatives on the cases of indefinite_cases.g: the
+# GENUS_IndefiniteRepresentatives on the cases of indefinite_cases.g (rank 2
+# and rank >= 3): the
 # number of classes of the genus is the expected one, there are as many
 # representatives, the first is the given lattice, and the representatives
 # are symmetric of the determinant of the given lattice (their genus is

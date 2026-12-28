@@ -13,7 +13,7 @@
 TESTS_15B="TestEnumerate TestQuadraticEnumeration TestIsometryMass
 TestEnumerateIsometry TestGlueIsometry TestProgramModes TestCharPoly TestGroup
 TestHomCount TestSanity TestIndefiniteRepresentatives TestHermitianIndefinite TestHermitianEnumeration
-TestHermitianGenera TestLocalDensity"
+TestHermitianGenera TestLocalDensity TestDiscriminantForm"
 TESTS_19B="TestAlgebraicModularForms TestHermitianAlgebraicModularForms
 TestQuadraticAlgebraicModularForms"
 # TestArithmetic is not in it: it wants the build with every arithmetic

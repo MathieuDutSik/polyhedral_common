@@ -1,0 +1,178 @@
+# name	tier	sel	seconds: the cases of discriminant by their time under the SANITY_CHECK build (MakeTiers.py)
+form A1	10sec	a	0.0
+overlattices A1	10sec	a	0.0
+form A2	10sec	a	0.0
+overlattices A2	10sec	a	0.0
+form E6	10sec	a	0.0
+overlattices E6	10sec	a	0.0
+form E7	10sec	a	0.0
+overlattices E7	10sec	a	0.0
+form D4	10sec	a	0.0
+overlattices D4	10sec	a	0.0
+form A3	10sec	a	0.0
+overlattices A3	10sec	a	0.0
+form A7	10sec	a	0.0
+overlattices A7	10sec	a	0.0
+form D4+D4	10sec	a	0.0
+overlattices D4+D4	10sec	a	0.0
+form A1^6	10sec	a	0.0
+overlattices A1^6	10sec	a	0.1
+form A1^7	10sec	a	0.0
+overlattices A1^7	10sec	a	0.7
+form A2^4	10sec	a	0.0
+overlattices A2^4	10sec	a	0.0
+form A4+A4	10sec	a	0.0
+overlattices A4+A4	10sec	a	0.0
+form A2+E6	10sec	a	0.0
+overlattices A2+E6	10sec	a	0.0
+form A3+A3	10sec	a	0.0
+overlattices A3+A3	10sec	a	0.0
+form U(2)	10sec	a	0.0
+overlattices U(2)	10sec	a	0.0
+form U(4)	10sec	a	0.0
+overlattices U(4)	10sec	a	0.0
+form [[2,1],[1,-2]]	10sec	a	0.0
+overlattices [[2,1],[1,-2]]	10sec	a	0.0
+form [[4,0],[0,-6]]	10sec	a	0.0
+overlattices [[4,0],[0,-6]]	10sec	a	0.0
+form diag(1,4)	10sec	a	0.0
+overlattices diag(1,4)	10sec	a	0.0
+form diag(2,2,2,2)	10sec	a	0.0
+overlattices diag(2,2,2,2)	10sec	a	0.0
+form diag(1,1,9)	10sec	a	0.0
+overlattices diag(1,1,9)	10sec	a	0.0
+form diag(3,-3)	10sec	a	0.0
+overlattices diag(3,-3)	10sec	a	0.0
+form diag(2,2,2,2,2,2)	10sec	a	0.0
+overlattices diag(2,2,2,2,2,2)	10sec	a	0.1
+isometric A1 E7(-1)	10sec	a	0.0
+isometric A2 E6(-1)	10sec	a	0.0
+isometric A4 A4(-1)	10sec	a	0.0
+isometric D4 D4(-1)	10sec	a	0.0
+isometric A1+A1 D6(-1)	10sec	a	0.0
+isometric A1 A1	10sec	a	0.0
+isometric A2 A2	10sec	a	0.0
+isometric A1+A1 A3	10sec	a	0.0
+isometric A3 D5(-1)	10sec	a	0.0
+isometric A2+A2 A2+A2(-1)	10sec	a	0.0
+isometric A1+A2 A5	10sec	a	0.0
+isometric A7 A7	10sec	a	0.0
+isometric E6 A2	10sec	a	0.0
+embedding A1 (8,0)	10sec	a	0.0
+embedding A1 (16,0)	10sec	a	0.0
+embedding A1 (24,0)	10sec	a	0.2
+embedding A2 (8,0)	10sec	a	0.0
+embedding A2 (16,0)	10sec	a	0.1
+embedding A2 (24,0)	10sec	a	0.4
+embedding A3 (8,0)	10sec	a	0.0
+embedding A3 (16,0)	10sec	a	0.0
+embedding A3 (24,0)	10sec	a	0.2
+embedding A4 (8,0)	10sec	a	0.0
+embedding A4 (16,0)	10sec	a	0.0
+embedding A4 (24,0)	10sec	a	0.3
+embedding A5 (8,0)	10sec	a	0.0
+embedding A5 (16,0)	10sec	a	0.0
+embedding A5 (24,0)	10sec	a	0.3
+embedding A6 (8,0)	10sec	a	0.0
+embedding A6 (16,0)	10sec	a	0.0
+embedding A6 (24,0)	10sec	a	0.2
+embedding A7 (8,0)	10sec	a	0.0
+embedding A7 (16,0)	10sec	a	0.0
+embedding A7 (24,0)	10sec	a	0.3
+embedding D4 (8,0)	10sec	a	0.0
+embedding D4 (16,0)	10sec	a	0.0
+embedding D4 (24,0)	10sec	a	0.1
+embedding D5 (8,0)	10sec	a	0.0
+embedding D5 (16,0)	10sec	a	0.0
+embedding D5 (24,0)	10sec	a	0.1
+embedding D6 (8,0)	10sec	a	0.0
+embedding D6 (16,0)	10sec	a	0.0
+embedding D6 (24,0)	10sec	a	0.1
+embedding D7 (8,0)	10sec	a	0.0
+embedding D7 (16,0)	10sec	a	0.0
+embedding D7 (24,0)	10sec	a	0.1
+embedding E6 (8,0)	10sec	a	0.0
+embedding E6 (16,0)	10sec	a	0.0
+embedding E6 (24,0)	10sec	a	0.2
+embedding E7 (8,0)	10sec	a	0.0
+embedding E7 (16,0)	10sec	a	0.0
+embedding E7 (24,0)	10sec	a	0.1
+embedding E8 (8,0)	10sec	a	0.0
+embedding E8 (16,0)	10sec	a	0.0
+embedding E8 (24,0)	10sec	a	0.1
+embedding A1+A1 (8,0)	10sec	a	0.0
+embedding A1+A1 (16,0)	10sec	a	0.0
+embedding A1+A1 (24,0)	10sec	a	0.2
+embedding A1+A2 (8,0)	10sec	a	0.0
+embedding A1+A2 (16,0)	10sec	a	0.1
+embedding A1+A2 (24,0)	10sec	a	0.3
+embedding A2+A2 (8,0)	10sec	a	0.0
+embedding A2+A2 (16,0)	10sec	a	0.0
+embedding A2+A2 (24,0)	10sec	a	0.3
+embedding A1+A1+A1 (8,0)	10sec	a	0.0
+embedding A1+A1+A1 (16,0)	10sec	a	0.0
+embedding A1+A1+A1 (24,0)	10sec	a	0.2
+embedding A1+A3 (8,0)	10sec	a	0.0
+embedding A1+A3 (16,0)	10sec	a	0.0
+embedding A1+A3 (24,0)	10sec	a	0.1
+embedding A2+A2+A2 (8,0)	10sec	a	0.0
+embedding A2+A2+A2 (16,0)	10sec	a	0.2
+embedding A2+A2+A2 (24,0)	10sec	a	0.9
+embedding A4+A4 (8,0)	10sec	a	0.0
+embedding A4+A4 (16,0)	10sec	a	0.1
+embedding A4+A4 (24,0)	10sec	a	0.5
+embedding D4+A1 (8,0)	10sec	a	0.0
+embedding D4+A1 (16,0)	10sec	a	0.0
+embedding D4+A1 (24,0)	10sec	a	0.1
+embedding A3+A3 (8,0)	10sec	a	0.0
+embedding A3+A3 (16,0)	10sec	a	0.1
+embedding A3+A3 (24,0)	10sec	a	0.6
+embedding A1+A1+A1+A1 (8,0)	10sec	a	0.0
+embedding A1+A1+A1+A1 (16,0)	10sec	a	0.1
+embedding A1+A1+A1+A1 (24,0)	10sec	a	0.5
+embedding E6+A2 (8,0)	10sec	a	0.0
+embedding E6+A2 (16,0)	10sec	a	0.1
+embedding E6+A2 (24,0)	10sec	a	0.5
+embedding A1^2 (8,0)	10sec	a	0.0
+embedding A1^2 (16,0)	10sec	a	0.0
+embedding A1^3 (8,0)	10sec	a	0.0
+embedding A1^3 (16,0)	10sec	a	0.0
+embedding A1^4 (8,0)	10sec	a	0.0
+embedding A1^4 (16,0)	10sec	a	0.1
+embedding A1^5 (8,0)	10sec	a	0.0
+embedding A1^5 (16,0)	10sec	a	0.1
+embedding A1^6 (8,0)	10sec	a	0.0
+embedding A1^6 (16,0)	10sec	a	0.3
+embedding A1^7 (8,0)	10sec	a	0.0
+embedding A1^7 (16,0)	10sec	a	0.4
+embedding A1^8 (8,0)	10sec	a	0.0
+embedding A1^8 (16,0)	10sec	a	0.9
+embedding A2^2 (8,0)	10sec	a	0.1
+embedding A2^2 (16,0)	10sec	a	0.1
+embedding A2^3 (8,0)	10sec	a	0.0
+embedding A2^3 (16,0)	10sec	a	0.2
+embedding A2^4 (8,0)	10sec	a	0.0
+embedding A2^4 (16,0)	10sec	a	0.3
+embedding [[2,1],[1,4]] (8,0)	10sec	a	0.0
+embedding [[2,1],[1,4]] (16,0)	10sec	a	0.1
+embedding [[4]] (8,0)	10sec	a	0.0
+embedding [[4]] (16,0)	10sec	a	0.1
+embedding [[4]] (1,9)	10sec	a	0.0
+embedding [[6]] (8,0)	10sec	a	0.0
+embedding [[6]] (16,0)	10sec	a	0.1
+embedding [[6]] (1,9)	10sec	a	0.0
+embedding [[2,0],[0,6]] (8,0)	10sec	a	0.0
+embedding [[2,0],[0,6]] (16,0)	10sec	a	0.3
+embedding [[4,2],[2,4]] (8,0)	10sec	a	0.0
+embedding [[4,2],[2,4]] (16,0)	10sec	a	0.3
+embedding [[2,1,0],[1,2,1],[0,1,4]] (8,0)	10sec	a	0.0
+embedding [[2,1,0],[1,2,1],[0,1,4]] (16,0)	10sec	a	0.1
+embedding U(2) (9,1)	10sec	a	0.0
+embedding U(2) (1,9)	10sec	a	0.0
+embedding U(2) (17,1)	10sec	a	0.1
+embedding U(3) (9,1)	10sec	a	0.0
+embedding U(3) (1,9)	10sec	a	0.0
+embedding U(3) (17,1)	10sec	a	0.3
+embedding [[2,1],[1,-2]] (9,1)	10sec	a	0.0
+embedding [[2,1],[1,-2]] (1,9)	10sec	a	0.0
+embedding [[2,1],[1,-2]] (17,1)	10sec	a	0.2

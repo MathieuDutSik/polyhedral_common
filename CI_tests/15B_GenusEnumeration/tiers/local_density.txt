@@ -10,6 +10,7 @@ rank_one_density gmp	10sec	a	1.7
 unit_chain gmp	10sec	a	1.0
 certified_mass_ratio gmp	10sec	a	0.2
 enumerated_genera gmp	10sec	a	8.6
+theta_series gmp	10sec	a	2.4
 reduction_vs_counting gmp	long	a	325.9
 overlattice_vs_brute_force gmp	30sec	a	18.4
 overlattice_vs_reduction gmp	10sec	a	0.9
@@ -39,6 +40,7 @@ rank_one_density flint	10sec	a	0.1
 unit_chain flint	10sec	a	0.0
 certified_mass_ratio flint	10sec	a	0.0
 enumerated_genera flint	10sec	a	4.3
+theta_series flint	10sec	a	2.4
 reduction_vs_counting flint	5min	a	115.8
 overlattice_vs_brute_force flint	10sec	a	8.1
 overlattice_vs_reduction flint	10sec	a	0.1

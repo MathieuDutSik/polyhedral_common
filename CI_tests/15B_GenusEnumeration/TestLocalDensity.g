@@ -548,6 +548,113 @@ test_enumerated_genera:=function(arith)
     return n_error;
 end;
 
+# The theta series of degree 1 (up to the norm 8) and 2 (up to 4) of the
+# classes of enumerated genera (GENUS_ThetaSeries), two checks:
+# - every coefficient of every class against the vectors listed by the
+#   ShortestVectors of GAP, with their opposites: r(k) the number of them
+#   of norm k, r([[a, b], [b, c]]) the number of the ordered pairs (x, y)
+#   of norms a and c with x G y = b;
+# - Siegel's theorem: the average of the coefficient over the genus,
+#   weighted by 1 / |Aut|, is the mass_ratio of S = [k] or
+#   [[a, b], [b, c]] (S even and positive definite, of rank below that of
+#   the genus).
+theta_series_gap:=function(G, N1, N2)
+    local SV, V, ListNorm, r1, i, ListVa, a, b, c, P, r2, pos;
+    SV:=ShortestVectors(G, N1);
+    V:=Concatenation(SV.vectors, -SV.vectors);
+    ListNorm:=Concatenation(SV.norms, SV.norms);
+    r1:=ListWithIdenticalEntries(N1 + 1, 0);
+    r1[1]:=1;
+    for i in [1..Length(V)]
+    do
+        r1[ListNorm[i] + 1]:=r1[ListNorm[i] + 1] + 1;
+    od;
+    ListVa:=List([1..N2], k->V{Filtered([1..Length(V)], i->ListNorm[i] = k)});
+    r2:=[[0, 0, 0, 1]];
+    for c in [1..N2]
+    do
+        Add(r2, [0, 0, c, r1[c + 1]]);
+    od;
+    for a in [1..N2]
+    do
+        for c in [a..N2]
+        do
+            if Length(ListVa[a]) > 0 and Length(ListVa[c]) > 0 then
+                P:=Flat(ListVa[a] * G * TransposedMat(ListVa[c]));
+            else
+                P:=[];
+            fi;
+            for b in [0..Int(a / 2)]
+            do
+                Add(r2, [a, b, c, Number(P, x->x = b)]);
+            od;
+        od;
+    od;
+    return rec(deg1:=r1, deg2:=r2);
+end;
+
+test_theta_series:=function(arith)
+    local n_error, n_checked, N1, N2, name, R, n, Theta1, Theta2, j, ListS, ListVal, i, S, avg, e, gap;
+    n_error:=0;
+    n_checked:=0;
+    N1:=8;
+    N2:=4;
+    for name in ["rank4_det116", "rank4_det120", "rank4_det129", "rank8_det9", "rank8_det25", "rank8_det8"]
+    do
+        R:=enumerate_genus(name);
+        if R.complete <> true then
+            Print("  ", name, ": the enumeration is not complete\n");
+            return 1;
+        fi;
+        n:=Length(R.ListGram[1]);
+        Theta1:=get_genus_theta_series(arith, R.ListGram, N1, 1);
+        Theta2:=get_genus_theta_series(arith, R.ListGram, N2, 2);
+        if is_error(Theta1) or is_error(Theta2) then
+            return n_error + 1;
+        fi;
+        for j in [1..Length(R.ListGram)]
+        do
+            gap:=theta_series_gap(R.ListGram[j], N1, N2);
+            if Theta1[j] <> gap.deg1 or Theta2[j] <> gap.deg2 then
+                Print("  ", name, ", class ", j, ": the theta series differs from the count of GAP\n");
+                n_error:=n_error + 1;
+            fi;
+        od;
+        # Siegel's formula for the even positive definite S of rank below n
+        # (the classes are even, their odd coefficients are 0)
+        ListS:=List(Filtered([1..N1], IsEvenInt), k->[[k]]);
+        Append(ListS, List(Filtered(Theta2[1], e->e[1] > 0 and IsEvenInt(e[1]) and IsEvenInt(e[3])
+                                               and e[1] * e[3] > e[2]^2 and n > 2),
+                           e->[[e[1], e[2]], [e[2], e[3]]]));
+        ListVal:=get_genus_local_density(arith, "mass_ratio",
+            List(ListS, S->Concatenation([n], Concatenation(R.ListGram[1]), [Length(S)], Concatenation(S))));
+        if is_error(ListVal) then
+            return n_error + 1;
+        fi;
+        for i in [1..Length(ListS)]
+        do
+            if ListVal[i] = fail then
+                continue;
+            fi;
+            S:=ListS[i];
+            if Length(S) = 1 then
+                avg:=Sum([1..Length(R.ListGram)], j->Theta1[j][S[1][1] + 1] / R.ListAutOrder[j]);
+            else
+                avg:=Sum([1..Length(R.ListGram)],
+                         j->First(Theta2[j], e->e{[1..3]} = [S[1][1], S[1][2], S[2][2]])[4] / R.ListAutOrder[j]);
+            fi;
+            avg:=avg / R.accumulated_mass;
+            n_checked:=n_checked + 1;
+            if ListVal[i] <> avg then
+                Print("  ", name, ", S=", S, ": theta average ", avg, " predicted ", ListVal[i], "\n");
+                n_error:=n_error + 1;
+            fi;
+        od;
+    od;
+    Print("  theta series: ", n_checked, " averages checked against Siegel's formula\n");
+    return n_error;
+end;
+
 
 #
 # The reduction formula against counting, two independent computations of
@@ -1666,6 +1773,7 @@ ListTest:=[["bernoulli", test_bernoulli],
           ["unit_chain", test_unit_chain],
           ["certified_mass_ratio", test_certified_mass_ratio],
           ["enumerated_genera", test_enumerated_genera],
+          ["theta_series", test_theta_series],
           ["reduction_vs_counting", test_reduction_vs_counting],
           ["reduction_vs_counting_small", test_reduction_vs_counting_small],
           ["overlattice_vs_brute_force", test_overlattice_vs_brute_force],
