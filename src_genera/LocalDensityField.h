@@ -7,6 +7,7 @@
 #include "LocalDensityBadPrimes.h"
 #include "LocalJordan.h"
 #include "CheckedArithmetic.h"
+#include "RingDescription.h"
 #include <algorithm>
 #include <optional>
 #include <type_traits>
@@ -137,9 +138,12 @@ T FieldOddDensity(FieldGram<T> const &S, FieldGram<T> const &Tg,
   prime P over ell (HenselPrimeFactor), of degree d_P = e f, Z_ell[theta]
   maximal at P: the elements are their d_P coefficients modulo ell^c,
   encoded as integers in [0, ell^{c d_P}) (base ell^c). The residues are
-  below 2^31, so that a product of two fits in int64_t.
+  below 2^31, so that a product of two fits in int64_t. It is a ring
+  description (RingDescription.h) on the codes: EAdd, EMul, ...
  */
 struct FieldResidueRing {
+  using Elt = int64_t;
+  static constexpr bool is_field = false;
   int64_t mod;
   int dP;
   std::vector<int64_t> F;
@@ -151,23 +155,8 @@ struct FieldResidueRing {
     }
     return idx;
   }
-  // the arithmetic on the codes, d_P at most MAX_DP
+  // the products on the codes need d_P at most MAX_DP
   static constexpr int MAX_DP = 32;
-  int64_t add_code(int64_t x, int64_t y) const {
-    if (dP == 1) {
-      int64_t z = x + y;
-      return (z >= mod) ? z - mod : z;
-    }
-    int64_t res = 0, pw = 1;
-    for (int a = 0; a < dP; a++) {
-      int64_t z = x % mod + y % mod;
-      x /= mod;
-      y /= mod;
-      res += pw * ((z >= mod) ? z - mod : z);
-      pw *= mod;
-    }
-    return res;
-  }
   // the multiplication table, when there are at most MAX_TABLE_ELT = 2^12
   // elements (2^24 entries of int32_t, 64 MB)
   static constexpr int64_t MAX_TABLE_ELT = int64_t(1) << 12;
@@ -186,12 +175,6 @@ struct FieldResidueRing {
       }
     }
     mul_table = std::move(tab);
-  }
-  int64_t mul_code(int64_t x, int64_t y) const {
-    if (!mul_table.empty()) {
-      return mul_table[x * n_elt + y];
-    }
-    return mul_code_direct(x, y);
   }
   int64_t mul_code_direct(int64_t x, int64_t y) const {
     if (dP == 1) {
@@ -229,6 +212,55 @@ struct FieldResidueRing {
     return res;
   }
 };
+
+inline int64_t EZero(FieldResidueRing const &) { return 0; }
+// the code of the constant 1 (the coefficient 1 of x^0, the lowest digit)
+inline int64_t EOne(FieldResidueRing const &R) { return (R.mod == 1) ? 0 : 1; }
+inline bool EIsZero(int64_t x, FieldResidueRing const &) { return x == 0; }
+inline bool EEqual(int64_t x, int64_t y, FieldResidueRing const &) {
+  return x == y;
+}
+
+// digit by digit, the digits in [0, mod)
+inline int64_t EAdd(int64_t x, int64_t y, FieldResidueRing const &R) {
+  if (R.dP == 1) {
+    int64_t z = x + y;
+    return (z >= R.mod) ? z - R.mod : z;
+  }
+  int64_t res = 0, pw = 1;
+  for (int a = 0; a < R.dP; a++) {
+    int64_t z = x % R.mod + y % R.mod;
+    x /= R.mod;
+    y /= R.mod;
+    res += pw * ((z >= R.mod) ? z - R.mod : z);
+    pw *= R.mod;
+  }
+  return res;
+}
+
+inline int64_t ENeg(int64_t x, FieldResidueRing const &R) {
+  int64_t res = 0, pw = 1;
+  for (int a = 0; a < R.dP; a++) {
+    int64_t z = x % R.mod;
+    x /= R.mod;
+    res += pw * ((z == 0) ? 0 : R.mod - z);
+    pw *= R.mod;
+  }
+  return res;
+}
+
+inline int64_t ESub(int64_t x, int64_t y, FieldResidueRing const &R) {
+  return EAdd(x, ENeg(y, R), R);
+}
+
+inline int64_t EMul(int64_t x, int64_t y, FieldResidueRing const &R) {
+  if (!R.mul_table.empty()) {
+    return R.mul_table[x * R.n_elt + y];
+  }
+  return R.mul_code_direct(x, y);
+}
+
+static_assert(RingDescription<FieldResidueRing>);
 
 /*
   The image in O_P / ell^c of the elements of K = Q(theta), from F modulo
@@ -311,11 +343,11 @@ FieldCountAtLevel(FieldResidueRing const &R, int m,
   }
   auto add_state = [&](int64_t s1, int64_t s2) -> int64_t {
     if (M == 1) {
-      return R.add_code(s1, s2);
+      return EAdd(s1, s2, R);
     }
     int64_t res = 0, pw = 1;
     for (int a = 0; a < M; a++) {
-      res += pw * R.add_code(s1 % n_elt, s2 % n_elt);
+      res += pw * EAdd(s1 % n_elt, s2 % n_elt, R);
       s1 /= n_elt;
       s2 /= n_elt;
       pw *= n_elt;
@@ -352,9 +384,9 @@ FieldCountAtLevel(FieldResidueRing const &R, int m,
         int64_t q = 0;
         for (int a = 0; a < r; a++) {
           int64_t ya = Y[a * m + ii];
-          q = R.add_code(q, R.mul_code(half[a], R.mul_code(ya, ya)));
+          q = EAdd(q, EMul(half[a], EMul(ya, ya, R), R), R);
           for (int b = a + 1; b < r; b++) {
-            q = R.add_code(q, R.mul_code(full[a][b], R.mul_code(ya, Y[b * m + ii])));
+            q = EAdd(q, EMul(full[a][b], EMul(ya, Y[b * m + ii], R), R), R);
           }
         }
         vals[pos++] = q;
@@ -364,8 +396,9 @@ FieldCountAtLevel(FieldResidueRing const &R, int m,
           int64_t bv = 0;
           for (int a = 0; a < r; a++) {
             for (int b = 0; b < r; b++) {
-              bv = R.add_code(bv, R.mul_code(full[a][b],
-                                             R.mul_code(Y[a * m + ii], Y[b * m + jj])));
+              bv = EAdd(bv,
+                        EMul(full[a][b], EMul(Y[a * m + ii], Y[b * m + jj], R), R),
+                        R);
             }
           }
           vals[pos++] = bv;

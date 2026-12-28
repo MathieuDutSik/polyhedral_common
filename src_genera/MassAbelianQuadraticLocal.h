@@ -6,6 +6,7 @@
 #include "PolynomialUtilities.h"
 #include "CheckedArithmetic.h"
 #include "MAT_MatrixModPrime.h"
+#include "MAT_MatrixRing.h"
 #include "ScalarNumberField.h"
 #include "ScalarAbelianField.h"
 #include "LocalGramOverOK.h"
@@ -180,49 +181,13 @@ inline T LocalFactorOddGram(FieldGram<T> const &H, PrimeIdealLocal<T> &P) {
 // The matrices over a residue field F (ScalarFiniteField.h).
 using FqMat = std::vector<std::vector<FqElt>>;
 
-// A basis of {v : v M = 0} for M with nr rows.
-inline FqMat FqLeftKernel(FiniteField const &F, FqMat const &M, size_t nr, size_t nc) {
-  // row reduce [M | I]
-  FqMat A(nr, std::vector<FqElt>(nc + nr));
-  for (size_t i = 0; i < nr; i++) {
-    for (size_t j = 0; j < nc; j++) {
-      A[i][j] = M[i][j];
-    }
-    A[i][nc + i] = EOne(F);
-  }
-  size_t row = 0;
-  for (size_t col = 0; col < nc && row < nr; col++) {
-    size_t piv = row;
-    while (piv < nr && EIsZero(A[piv][col], F)) {
-      piv++;
-    }
-    if (piv == nr) {
-      continue;
-    }
-    std::swap(A[piv], A[row]);
-    FqElt inv = EInv(A[row][col], F);
-    for (auto &x : A[row]) {
-      x = EMul(x, inv, F);
-    }
-    for (size_t i = 0; i < nr; i++) {
-      if (i != row && !EIsZero(A[i][col], F)) {
-        FqElt c = A[i][col];
-        for (size_t j = 0; j < nc + nr; j++) {
-          A[i][j] = EAdd(A[i][j], ENeg(EMul(c, A[row][j], F), F), F);
-        }
-      }
-    }
-    row++;
-  }
-  FqMat res;
-  for (size_t i = row; i < nr; i++) {
-    res.push_back(std::vector<FqElt>(A[i].begin() + nc, A[i].end()));
-  }
-  return res;
+// A basis (rows) of {v : v M = 0}, M with nc columns.
+inline FqMat FqLeftKernel(FqMat const &M, size_t nc, FiniteField const &F) {
+  return RowsOfRingMatrix(FieldLeftKernel(RingMatrixOfRows(M, nc, F), F));
 }
 
-inline FqElt FqBil(FiniteField const &F, std::vector<FqElt> const &x, FqMat const &Q,
-                   std::vector<FqElt> const &y) {
+inline FqElt FqBil(std::vector<FqElt> const &x, FqMat const &Q,
+                   std::vector<FqElt> const &y, FiniteField const &F) {
   FqElt res;
   for (size_t i = 0; i < x.size(); i++) {
     if (EIsZero(x[i], F)) {
@@ -261,10 +226,10 @@ inline QuadFormTypeCharTwo QuadFormTypeChar2(FqMat const &Q, FiniteField const &
       Bf[i][j] = EAdd(Q[i][j], Q[j][i], F);
     }
   }
-  FqMat N = FqLeftKernel(F, Bf, n, n);
+  FqMat N = FqLeftKernel(Bf, n, F);
   bool qzero = true;
   for (auto const &v : N) {
-    if (!EIsZero(FqBil(F, v, Q, v), F)) {
+    if (!EIsZero(FqBil(v, Q, v, F), F)) {
       qzero = false;
     }
   }
@@ -282,7 +247,7 @@ inline QuadFormTypeCharTwo QuadFormTypeChar2(FqMat const &Q, FiniteField const &
     FqMat test = basis;
     test.push_back(e);
     // independent iff the left kernel of test (as rows) is trivial
-    if (FqLeftKernel(F, test, test.size(), n).empty()) {
+    if (FqLeftKernel(test, n, F).empty()) {
       basis = test;
       comp.push_back(e);
     }
@@ -292,7 +257,7 @@ inline QuadFormTypeCharTwo QuadFormTypeChar2(FqMat const &Q, FiniteField const &
   while (!comp.empty()) {
     std::vector<FqElt> x = comp[0];
     size_t j = 1;
-    while (j < comp.size() && EIsZero(FqBil(F, x, Bf, comp[j]), F)) {
+    while (j < comp.size() && EIsZero(FqBil(x, Bf, comp[j], F), F)) {
       j++;
     }
 #ifdef SANITY_CHECK_ABELIAN_QUADRATIC_MASS
@@ -301,13 +266,13 @@ inline QuadFormTypeCharTwo QuadFormTypeChar2(FqMat const &Q, FiniteField const &
       throw TerminalException{1};
     }
 #endif
-    FqElt c = EInv(FqBil(F, x, Bf, comp[j]), F);
+    FqElt c = EInv(FqBil(x, Bf, comp[j], F), F);
     std::vector<FqElt> y = comp[j];
     for (auto &t : y) {
       t = EMul(t, c, F);
     }
     // b(x, y) = 1
-    arf = EAdd(arf, EMul(FqBil(F, x, Q, x), FqBil(F, y, Q, y), F), F);
+    arf = EAdd(arf, EMul(FqBil(x, Q, x, F), FqBil(y, Q, y, F), F), F);
     FqMat rest;
     for (size_t k = 1; k < comp.size(); k++) {
       if (k == j) {
@@ -315,7 +280,7 @@ inline QuadFormTypeCharTwo QuadFormTypeChar2(FqMat const &Q, FiniteField const &
       }
       std::vector<FqElt> z = comp[k];
       // z <- z + b(z, y) x + b(z, x) y (char 2)
-      FqElt a1 = FqBil(F, z, Bf, y), a2 = FqBil(F, z, Bf, x);
+      FqElt a1 = FqBil(z, Bf, y, F), a2 = FqBil(z, Bf, x, F);
       for (size_t u = 0; u < n; u++) {
         z[u] = EAdd(z[u], EAdd(EMul(a1, x[u], F), EMul(a2, y[u], F), F), F);
       }
@@ -420,7 +385,7 @@ inline T LocalFactorCho(FieldGram<T> const &H, PrimeIdealLocal<T> &P) {
     for (int a = 0; a < m; a++) {
       Dcol[a][0] = LocalResidue(AG(a, a) * pow2(-s), P);
     }
-    FqMat Bk = FqLeftKernel(F, Dcol, m, 1);
+    FqMat Bk = FqLeftKernel(Dcol, 1, F);
     size_t nb = Bk.size();
     std::vector<std::vector<ElemE<T>>> BK(nb, std::vector<ElemE<T>>(m, EZero(K)));
     for (size_t i = 0; i < nb; i++) {
@@ -623,7 +588,7 @@ inline T LocalFactorMaximalDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
 }
 
 // The vectors of k^m with first nonzero coordinate 1.
-inline std::vector<std::vector<FqElt>> FqAllProjectivePoints(FiniteField const &F, int m) {
+inline std::vector<std::vector<FqElt>> FqAllProjectivePoints(int m, FiniteField const &F) {
   std::vector<FqElt> elts;
   FqCheckCodes(F);
   int64_t qf = ResToSigned(F.q);
@@ -703,7 +668,7 @@ inline std::optional<FieldGram<T>> IntegralOverlattice(FieldGram<T> const &G,
                                                       FiniteField const &F) {
   NumberField<T> const &K = P.K;
   size_t n = G.n;
-  for (auto const &c : FqAllProjectivePoints(F, UniversalScalarConversion<int, size_t>(n))) {
+  for (auto const &c : FqAllProjectivePoints(UniversalScalarConversion<int, size_t>(n), F)) {
     // y G: the products B(y, b_j)
     std::vector<ElemE<T>> cl;
     for (auto const &x : c) {
@@ -989,13 +954,13 @@ inline T LocalFactorDyadicRamified(FieldGram<T> const &H, PrimeIdealLocal<T> &P)
     QuadKirschmerSymbol<T> Si = KirschmerSymbolDyadic(chain[i], P, F);
     QuadKirschmerSymbol<T> Sn = KirschmerSymbolDyadic(chain[i + 1], P, F);
     int64_t n_sub = 0, n_super = 0;
-    for (auto const &lam : FqAllProjectivePoints(F, m)) {
+    for (auto const &lam : FqAllProjectivePoints(m, F)) {
       FieldGram<T> M = SublatticeGram(chain[i + 1], lam, P);
       if (IsLocallyIsometricDyadic(Si, KirschmerSymbolDyadic(M, P, F), P, F)) {
         n_sub++;
       }
     }
-    for (auto const &c : FqAllProjectivePoints(F, m)) {
+    for (auto const &c : FqAllProjectivePoints(m, F)) {
       FieldGram<T> M = SuperlatticeGram(chain[i], c, P);
       if (IsLocallyIsometricDyadic(Sn, KirschmerSymbolDyadic(M, P, F), P, F)) {
         n_super++;

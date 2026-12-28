@@ -414,7 +414,7 @@ inline size_t ProjectivePointBlockOffset(size_t q, int m, int lead) {
 }
 
 inline std::vector<FqElt>
-ProjectivePointFqOfIndex(FiniteField const &F, int m, size_t idx) {
+ProjectivePointFqOfIndex(int m, size_t idx, FiniteField const &F) {
   // the blocks in the order i = m-1 (one point) up to i = 0
   size_t q = UniversalScalarConversion<size_t, uint64_t>(F.q);
   std::vector<size_t> block(m);
@@ -440,8 +440,8 @@ ProjectivePointFqOfIndex(FiniteField const &F, int m, size_t idx) {
   return x;
 }
 
-inline size_t IndexOfProjectivePointFq(FiniteField const &F, int m,
-                                       std::vector<FqElt> x) {
+inline size_t IndexOfProjectivePointFq(int m, std::vector<FqElt> x,
+                                       FiniteField const &F) {
   size_t q = UniversalScalarConversion<size_t, uint64_t>(F.q);
   int lead = 0;
   while (lead < m && EIsZero(x[lead], F)) {
@@ -466,8 +466,8 @@ inline size_t IndexOfProjectivePointFq(FiniteField const &F, int m,
  */
 
 // The point of index idx as codes, x of size m.
-inline void ProjectivePointCodesOfIndex(FqTables const &tb, int m, size_t idx,
-                                        std::vector<int> &x) {
+inline void ProjectivePointCodesOfIndex(int m, size_t idx, std::vector<int> &x,
+                                        FqTables const &tb) {
   size_t q = UniversalScalarConversion<size_t, uint64_t>(tb.q);
   size_t pw = 1;
   // the block of the lead i holds q^{m-1-i} points, in the order i = m-1
@@ -492,16 +492,16 @@ inline void ProjectivePointCodesOfIndex(FqTables const &tb, int m, size_t idx,
 }
 
 // The index of the point of codes x, which is normalized in place.
-inline size_t IndexOfProjectivePointCodes(FqTables const &tb, int m,
-                                          std::vector<int> &x) {
+inline size_t IndexOfProjectivePointCodes(int m, std::vector<int> &x,
+                                          FqTables const &tb) {
   size_t q = UniversalScalarConversion<size_t, uint64_t>(tb.q);
   int lead = 0;
   while (lead < m && x[lead] == 0) {
     lead++;
   }
-  int inv = tb.inv[x[lead]];
+  int inv = EInv(x[lead], tb);
   for (int j = lead; j < m; j++) {
-    x[j] = tb.mul[x[j] * tb.q + inv];
+    x[j] = EMul(x[j], inv, tb);
   }
   size_t offset = ProjectivePointBlockOffset(q, m, lead);
   size_t idx = 0;
@@ -513,8 +513,8 @@ inline size_t IndexOfProjectivePointCodes(FqTables const &tb, int m,
 
 // The action of ApplyActionOnHom in codes: cc[i * m + j] the code of c[i][j].
 inline std::vector<int>
-ActionOnHomCodes(FiniteField const &F,
-                 std::vector<std::vector<FqElt>> const &c) {
+ActionOnHomCodes(std::vector<std::vector<FqElt>> const &c,
+                 FiniteField const &F) {
   size_t m = c.size();
   std::vector<int> cc(m * m);
   for (size_t i = 0; i < m; i++) {
@@ -525,21 +525,19 @@ ActionOnHomCodes(FiniteField const &F,
   return cc;
 }
 
-inline void ApplyActionOnHomCodes(FqTables const &tb, int m,
-                                  std::vector<int> const &cc,
+inline void ApplyActionOnHomCodes(int m, std::vector<int> const &cc,
                                   std::vector<int> const &alpha,
-                                  std::vector<int> &beta) {
+                                  std::vector<int> &beta, FqTables const &tb) {
   for (int j = 0; j < m; j++) {
-    beta[j] = 0;
+    beta[j] = EZero(tb);
   }
   for (int i = 0; i < m; i++) {
-    if (alpha[i] == 0) {
+    if (EIsZero(alpha[i], tb)) {
       continue;
     }
-    size_t row = i * m;
-    uint64_t mul_a = alpha[i] * tb.q;
+    size_t row = UniversalScalarConversion<size_t, int>(i * m);
     for (int j = 0; j < m; j++) {
-      beta[j] = tb.add[beta[j] * tb.q + tb.mul[mul_a + cc[row + j]]];
+      beta[j] = EAdd(beta[j], EMul(alpha[i], cc[row + j], tb), tb);
     }
   }
 }

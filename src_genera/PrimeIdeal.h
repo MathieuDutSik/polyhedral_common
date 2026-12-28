@@ -5,6 +5,7 @@
 // clang-format off
 #include "MatrixUtilities.h"
 #include "RingDescription.h"
+#include "RingAlgebra.h"
 #include "NumberFieldOrder.h"
 #include "PrimeType.h"
 #include "ResidueModInteger.h"
@@ -59,61 +60,6 @@
     6.2.8, the splitting of separable F_p-algebras, and Algorithm 6.2.9, the
     decomposition of primes)
  */
-
-// The algebra O_E / ell O_E on the basis e of the order.
-struct OrderResidueAlgebra {
-  T_small_prime ell;
-  int d;
-  // mult[a][b * d + c]: the multiplication by e_a, row b column c, mod ell
-  std::vector<ModVector> mult;
-  ModVector product(ModVector const &x, ModVector const &y) const {
-    PrimeField const F_ell{ell};
-    ModVector res(d, 0);
-    for (int a = 0; a < d; a++) {
-      if (x[a] == 0) {
-        continue;
-      }
-      for (int b = 0; b < d; b++) {
-        if (y[b] == 0) {
-          continue;
-        }
-        T_residue coef = EMul(x[a], y[b], F_ell);
-        for (int c = 0; c < d; c++) {
-          res[c] =
-              EAdd(res[c], EMul(coef, mult[a][b * d + c], F_ell), F_ell);
-        }
-      }
-    }
-    return res;
-  }
-  ModVector one() const { return unit(0); }
-  // the basis element e_a
-  ModVector unit(int a) const {
-    ModVector v(d, 0);
-    v[a] = 1;
-    return v;
-  }
-  ModVector power(ModVector x, uint64_t e) const {
-    ModVector res = one();
-    while (e > 0) {
-      if (e & 1) {
-        res = product(res, x);
-      }
-      x = product(x, x);
-      e >>= 1;
-    }
-    return res;
-  }
-  ModVector poly_at(PolyQ const &g, ModVector const &z) const {
-    PrimeField const F_ell{ell};
-    ModVector res(d, 0);
-    for (int k = g.degree(); k >= 0; k--) {
-      res = product(res, z);
-      res[0] = EAdd(res[0], g[UniversalScalarConversion<size_t, int>(k)], F_ell);
-    }
-    return res;
-  }
-};
 
 /*
   A prime P of O_E above ell: the residue field F = F_ell[x] / g with z ->
@@ -448,18 +394,23 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
   // the decomposition is computed in the algebra O_E / ell O_E
   T_small_prime ell_u = UniversalScalarConversion<T_small_prime, Tint>(ell);
   PrimeField const F_ell_u{ell_u};
-  OrderResidueAlgebra A;
-  A.ell = ell_u;
-  A.d = d;
+  // the algebra O_E / ell O_E on the basis e of the order: e_a e_b has
+  // the coordinates ord.mult[a](b, .), the unit is e_0
+  size_t d_s = UniversalScalarConversion<size_t, int>(d);
+  std::vector<ModVector> table(d_s * d_s, ModVector(d_s));
   for (int a = 0; a < d; a++) {
-    ModVector M(d * d);
     for (int b = 0; b < d; b++) {
       for (int c = 0; c < d; c++) {
-        M[b * d + c] = ResModOf(ord.mult[a](b, c), ell_u);
+        table[UniversalScalarConversion<size_t, int>(a * d + b)]
+             [UniversalScalarConversion<size_t, int>(c)] =
+            ResModOf(ord.mult[a](b, c), ell_u);
       }
     }
-    A.mult.push_back(M);
   }
+  ModVector one(d_s, 0);
+  one[0] = 1;
+  StructureConstantAlgebra<PrimeField> const A =
+      MakeStructureConstantAlgebra(F_ell_u, d_s, std::move(table), std::move(one));
   // the radical: the kernel of the Frobenius power
   uint64_t qj = ell_u;
   while (qj < UniversalScalarConversion<uint64_t, int>(d)) {
@@ -467,8 +418,8 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
   }
   std::vector<ModVector> frob;
   for (int a = 0; a < d; a++) {
-    ModVector ea = A.unit(a);
-    frob.push_back(A.power(ea, qj));
+    ModVector ea = AlgebraBasisElement(a, A);
+    frob.push_back(EPow(ea, qj, A));
   }
   MyMatrix<Tint> Rad = NullspaceMatMod(RowsToMatrix<Tint>(frob, d), ell);
   int dim_ss = d - UniversalScalarConversion<int, Eigen::Index>(Rad.rows());
@@ -492,11 +443,11 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
   auto ss_dim = [&](ModVector const &eps) -> int {
     std::vector<ModVector> rows_r;
     for (auto const &r : rad_rows) {
-      rows_r.push_back(A.product(eps, r));
+      rows_r.push_back(EMul(eps, r, A));
     }
     std::vector<ModVector> rows = rows_r;
     for (int a = 0; a < d; a++) {
-      rows.push_back(A.product(eps, A.unit(a)));
+      rows.push_back(EMul(eps, AlgebraBasisElement(a, A), A));
     }
     return rank_of(rows) - rank_of(rows_r);
   };
@@ -504,7 +455,7 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
   auto min_poly = [&](ModVector const &eps, ModVector const &z) -> PolyQ {
     std::vector<ModVector> pows{eps};
     while (true) {
-      pows.push_back(A.product(pows.back(), z));
+      pows.push_back(EMul(pows.back(), z, A));
       MyMatrix<Tint> NSP =
           NullspaceMatMod(RowsToMatrix<Tint>(pows, d), ell);
       if (NSP.rows() > 0) {
@@ -526,7 +477,7 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
     PolyQ gk = EPow(g, UniversalScalarConversion<uint64_t, int>(mult), R);
     PolyQ rest = PolyDivRem(mu, gk, R).quo;
     PolyQ u = EMul(rest, PolyInverseMod(PolyRem(rest, gk, R), gk, R), R);
-    return A.product(eps, A.poly_at(u, z));
+    return EMul(eps, AlgebraEvalPolynomial(u, z, A), A);
   };
   // The candidates come from a linear congruential generator of fixed seed,
   // so that every process of an MPI computation gets the same primes, in
@@ -551,7 +502,7 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
     // eps A, of dimension e f
     std::vector<ModVector> rows;
     for (int a = 0; a < d; a++) {
-      rows.push_back(A.product(eps, A.unit(a)));
+      rows.push_back(EMul(eps, AlgebraBasisElement(a, A), A));
     }
     int dim_loc = rank_of(rows);
     PrimeIdeal<Tint> P;
@@ -563,21 +514,21 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
     // eps R, then the residues: a eps = sum_k c_k z^k eps + (eps R)
     std::vector<ModVector> eps_rad;
     for (auto const &r : rad_rows) {
-      eps_rad.push_back(A.product(eps, r));
+      eps_rad.push_back(EMul(eps, r, A));
     }
     std::vector<ModVector> zk_eps;
-    ModVector zk = A.one();
+    ModVector zk = EOne(A);
     for (int k = 0; k < P.f; k++) {
-      zk_eps.push_back(A.product(zk, eps));
-      zk = A.product(zk, z);
+      zk_eps.push_back(EMul(zk, eps, A));
+      zk = EMul(zk, z, A);
     }
     for (int a = 0; a < d; a++) {
-      ModVector ea = A.unit(a);
+      ModVector ea = AlgebraBasisElement(a, A);
       std::vector<ModVector> sys = zk_eps;
       for (auto &r : eps_rad) {
         sys.push_back(r);
       }
-      sys.push_back(A.product(ea, eps));
+      sys.push_back(EMul(ea, eps, A));
       MyMatrix<Tint> NSP =
           NullspaceMatMod(RowsToMatrix<Tint>(sys, d), ell);
       int last = UniversalScalarConversion<int, size_t>(sys.size()) - 1;
@@ -624,7 +575,7 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
   // degree dim A / R in its minimal polynomial, one per prime.
   for (int iter = 0; iter < max_iter && l_prime.empty(); iter++) {
     ModVector z = next_z();
-    PolyQ mu = min_poly(A.one(), z);
+    PolyQ mu = min_poly(EOne(A), z);
     std::vector<PolyQFactor> fac =
         FactorModQWithMultiplicity(mu, MakePolyRingQ(ell_u));
     int tot = 0;
@@ -636,7 +587,7 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
     }
     for (auto &[g, mult] : fac) {
       l_prime.push_back(
-          make_prime(primary_idempotent(A.one(), z, mu, g, mult), z, g));
+          make_prime(primary_idempotent(EOne(A), z, mu, g, mult), z, g));
     }
   }
   // There is none when more primes of residue degree f lie above ell than
@@ -645,7 +596,7 @@ std::vector<PrimeIdeal<Tint>> PrimeIdealsAbove(NumberFieldOrder<T, Tint> const &
   // refined block by block, each block with its own z, until each block of
   // A / R is a field generated by its z.
   if (l_prime.empty()) {
-    std::vector<ModVector> open{A.one()};
+    std::vector<ModVector> open{EOne(A)};
     // a block that is a field: its idempotent eps, generated by z of
     // minimal polynomial g
     struct FieldBlock {

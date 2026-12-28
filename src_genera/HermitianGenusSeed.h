@@ -6,6 +6,7 @@
 #include "HermitianGenusSymbol.h"
 #include "HermitianGenusSeed_parsing.h"
 #include "Basic_random.h"
+#include "MAT_MatrixRing.h"
 #include <algorithm>
 #include <compare>
 #include <limits>
@@ -492,58 +493,22 @@ HermResidueFormMatrix(OrderLattice<T, Tint> const &L,
   return R;
 }
 
-// A reduced echelon basis (rows, codes) of the F_q-span of the vectors l_v.
+// The reduced echelon basis (rows, codes) of the F_q-span of the vectors l_v.
 inline std::vector<std::vector<uint64_t>>
-HermFqSpanBasis(FiniteField const &F, std::vector<std::vector<uint64_t>> l_v) {
-  FiniteFieldCodes C = MakeFiniteFieldCodes(F);
-  uint64_t minus_one = ENeg(EOne(C), C);
-  std::vector<std::vector<uint64_t>> basis;
-  std::vector<int> pivots;
-  for (auto &col : l_v) {
-    int m = UniversalScalarConversion<int, size_t>(col.size());
-    for (size_t b = 0; b < basis.size(); b++) {
-      uint64_t c = col[pivots[b]];
-      if (c != 0) {
-        uint64_t f = EMul(c, minus_one, C);
-        for (int j = 0; j < m; j++) {
-          col[j] = EAdd(col[j], EMul(f, basis[b][j], C), C);
-        }
-      }
-    }
-    int piv = -1;
-    for (int j = 0; j < m && piv < 0; j++) {
-      if (col[j] != 0) {
-        piv = j;
-      }
-    }
-    if (piv < 0) {
-      continue;
-    }
-    uint64_t inv = EInv(col[piv], C);
-    for (int j = 0; j < m; j++) {
-      col[j] = EMul(col[j], inv, C);
-    }
-    // keep the basis reduced at the new pivot
-    for (size_t b = 0; b < basis.size(); b++) {
-      uint64_t c = basis[b][piv];
-      if (c != 0) {
-        uint64_t f = EMul(c, minus_one, C);
-        for (int j = 0; j < m; j++) {
-          basis[b][j] = EAdd(basis[b][j], EMul(f, col[j], C), C);
-        }
-      }
-    }
-    basis.push_back(col);
-    pivots.push_back(piv);
+HermFqSpanBasis(std::vector<std::vector<uint64_t>> const &l_v,
+                FiniteField const &F) {
+  if (l_v.empty()) {
+    return {};
   }
-  return basis;
+  FiniteFieldCodes C = MakeFiniteFieldCodes(F);
+  return RowsOfRingMatrix(
+      FieldReducedRowEchelon(RingMatrixOfRows(l_v, l_v[0].size(), C), C).rows);
 }
 
 // The lines of the span of the rows of basis (codes): their vectors.
 inline std::vector<ModVector>
-HermFqSpanLines(FiniteField const &F,
-                std::vector<std::vector<uint64_t>> const &basis,
-                size_t max_lines) {
+HermFqSpanLines(std::vector<std::vector<uint64_t>> const &basis,
+                size_t max_lines, FiniteField const &F) {
   FiniteFieldCodes C = MakeFiniteFieldCodes(F);
   std::vector<ModVector> res;
   int r = UniversalScalarConversion<int, size_t>(basis.size());
@@ -570,54 +535,17 @@ HermFqSpanLines(FiniteField const &F,
 
 /*
   The left kernel of R over F_q: the a with sum_j a_j R[j][k] = 0 for every
-  k, as an echelon basis (rows, codes).
+  k, as a reduced echelon basis (rows, codes).
  */
 inline std::vector<std::vector<uint64_t>>
-HermFqLeftKernel(FiniteField const &F,
-                 std::vector<std::vector<uint64_t>> const &R) {
-  int m = UniversalScalarConversion<int, size_t>(R.size());
+HermFqLeftKernel(std::vector<std::vector<uint64_t>> const &R,
+                 FiniteField const &F) {
+  if (R.empty()) {
+    return {};
+  }
   FiniteFieldCodes C = MakeFiniteFieldCodes(F);
-  uint64_t minus_one = ENeg(EOne(C), C);
-  // row reduction of [R | I]: the rows of I next to the zero rows of R
-  int nc = m == 0 ? 0 : UniversalScalarConversion<int, size_t>(R[0].size());
-  std::vector<std::vector<uint64_t>> A(m, std::vector<uint64_t>(nc + m, 0));
-  for (int j = 0; j < m; j++) {
-    for (int k = 0; k < nc; k++) {
-      A[j][k] = R[j][k];
-    }
-    A[j][nc + j] = 1;
-  }
-  int row = 0;
-  for (int col = 0; col < nc && row < m; col++) {
-    int piv = -1;
-    for (int j = row; j < m && piv < 0; j++) {
-      if (A[j][col] != 0) {
-        piv = j;
-      }
-    }
-    if (piv < 0) {
-      continue;
-    }
-    std::swap(A[row], A[piv]);
-    uint64_t inv = EInv(A[row][col], C);
-    for (auto &x : A[row]) {
-      x = EMul(x, inv, C);
-    }
-    for (int j = 0; j < m; j++) {
-      if (j != row && A[j][col] != 0) {
-        uint64_t f = EMul(A[j][col], minus_one, C);
-        for (int c = 0; c < nc + m; c++) {
-          A[j][c] = EAdd(A[j][c], EMul(f, A[row][c], C), C);
-        }
-      }
-    }
-    row++;
-  }
-  std::vector<std::vector<uint64_t>> ker;
-  for (int j = row; j < m; j++) {
-    ker.push_back(std::vector<uint64_t>(A[j].begin() + nc, A[j].end()));
-  }
-  return HermFqSpanBasis(F, ker);
+  RingMatrix<uint64_t> K = FieldLeftKernel(RingMatrixOfRows(R, R[0].size(), C), C);
+  return RowsOfRingMatrix(FieldReducedRowEchelon(std::move(K), C).rows);
 }
 
 /*
@@ -651,7 +579,7 @@ HermFormHyperplanes(OrderLattice<T, Tint> const &L,
     }
     l_col.push_back(col);
   }
-  return HermFqSpanLines(ls.F, HermFqSpanBasis(ls.F, l_col), max_forms);
+  return HermFqSpanLines(HermFqSpanBasis(l_col, ls.F), max_forms, ls.F);
 }
 
 /*
@@ -1059,8 +987,7 @@ OrderSeedFromSpace(NumberFieldOrder<T, Tint> const &ord,
                 HermResidueFormMatrix(L, l_prime, j, ls, sc, split);
             size_t max_lines =
                 split ? size_t(1) : std::numeric_limits<size_t>::max();
-            l_radical = HermFqSpanLines(ls.F, HermFqLeftKernel(ls.F, R),
-                                        max_lines);
+            l_radical = HermFqSpanLines(HermFqLeftKernel(R, ls.F), max_lines, ls.F);
           }
         }
         size_t n_cand =

@@ -486,63 +486,22 @@ CommutativeMaximalOrder(std::vector<MyMatrix<T>> const &O0) {
 
 /*
   An order Lambda of alg (rows Bo, coordinates on the basis of alg) modulo
-  p, as an algebra of MatrixAlgebraModP.h: the structure constants on Bo,
-  integral, as residues (Cp), the regular representation (L[i] the matrix
-  of the left multiplication by the i-th basis element, L[i](l, k) =
-  Cp[i][k](l)), and the unit.
+  p, as an algebra of MatrixAlgebraModP.h: its structure constants on Bo,
+  integral, as residues, and the unit.
  */
-struct OrderModP {
-  int dim;
-  T_small_prime p;
-  std::vector<std::vector<ModVector>> Cp;
-  std::vector<ModMatrix> L;
-  ModVector one;
-  ModVector mult(ModVector const &a, ModVector const &b) const {
-    PrimeField const F_p{p};
-    ModVector c(dim, 0);
-    for (int i = 0; i < dim; i++) {
-      if (a[i] != 0) {
-        for (int j = 0; j < dim; j++) {
-          if (b[j] != 0) {
-            T_residue f = EMul(a[i], b[j], F_p);
-            for (int l = 0; l < dim; l++) {
-              c[l] = EAdd(c[l], EMul(f, Cp[i][j][l], F_p), F_p);
-            }
-          }
-        }
-      }
-    }
-    return c;
-  }
-  ModMatrix rep(ModVector const &a) const {
-    PrimeField const F_p{p};
-    ModMatrix X = ZeroMatrix<T_residue>(dim, dim);
-    for (int i = 0; i < dim; i++) {
-      if (a[i] != 0) {
-        for (int u = 0; u < dim; u++) {
-          for (int v = 0; v < dim; v++) {
-            X(u, v) = EAdd(X(u, v), EMul(a[i], L[i](u, v), F_p), F_p);
-          }
-        }
-      }
-    }
-    return X;
-  }
-};
-
 template <typename T>
-OrderModP OrderModPOf(AlgebraOnBasis<T> const &alg, MyMatrix<T> const &Bo,
-                      MyVector<T> const &one0, T_small_prime pu) {
+StructureConstantAlgebra<PrimeField>
+OrderModPOf(AlgebraOnBasis<T> const &alg, MyMatrix<T> const &Bo,
+            MyVector<T> const &one0, T_small_prime pu) {
   int n = alg.dim;
+  size_t n_s = UniversalScalarConversion<size_t, int>(n);
   MyMatrix<T> BoinvT = MyMatrix<T>(Inverse(Bo).transpose());
-  OrderModP om{n, pu,
-               std::vector<std::vector<ModVector>>(n, std::vector<ModVector>(n)),
-               std::vector<ModMatrix>(n, ModMatrix(n, n)), ModVector(n, 0)};
+  std::vector<ModVector> table(n_s * n_s, ModVector(n_s, 0));
   for (int i = 0; i < n; i++) {
     for (int k = 0; k < n; k++) {
       MyVector<T> c =
           BoinvT * alg.mult(GetMatrixRow(Bo, i), GetMatrixRow(Bo, k));
-      om.Cp[i][k] = ModVector(n, 0);
+      ModVector &t = table[UniversalScalarConversion<size_t, int>(i * n + k)];
       for (int l = 0; l < n; l++) {
 #ifdef SANITY_CHECK_MAXIMAL_ORDERS
         if (!IsInteger(c(l))) {
@@ -550,17 +509,19 @@ OrderModP OrderModPOf(AlgebraOnBasis<T> const &alg, MyMatrix<T> const &Bo,
           throw TerminalException{1};
         }
 #endif
-        T_residue v = ResModOf(GetNumerator_z(c(l)), pu);
-        om.L[i](l, k) = v;
-        om.Cp[i][k][l] = v;
+        t[UniversalScalarConversion<size_t, int>(l)] =
+            ResModOf(GetNumerator_z(c(l)), pu);
       }
     }
   }
   MyVector<T> c1 = BoinvT * one0;
+  ModVector one(n_s, 0);
   for (int l = 0; l < n; l++) {
-    om.one[l] = ResModOf(GetNumerator_z(c1(l)), pu);
+    one[UniversalScalarConversion<size_t, int>(l)] =
+        ResModOf(GetNumerator_z(c1(l)), pu);
   }
-  return om;
+  return MakeStructureConstantAlgebra(PrimeField{pu}, n_s, std::move(table),
+                                      std::move(one));
 }
 
 /*
@@ -570,26 +531,21 @@ OrderModP OrderModPOf(AlgebraOnBasis<T> const &alg, MyMatrix<T> const &Bo,
   components, M_i = J + (1 - e_i) A for the primitive central idempotents
   e_i of A / J (CentralIdempotentsModP). Empty when A / J is simple.
  */
-inline std::vector<ModMatrix> MaximalIdealsModP(OrderModP const &om,
-                                                ModMatrix const &J) {
-  int n = om.dim;
-  T_small_prime pu = om.p;
-  PrimeField const F_pu{pu};
+inline std::vector<ModMatrix>
+MaximalIdealsModP(StructureConstantAlgebra<PrimeField> const &om,
+                  ModMatrix const &J) {
   std::vector<ModVector> idem = CentralIdempotentsModP(om, J);
   if (idem.size() <= 1) {
     return {};
   }
   std::vector<ModMatrix> res;
   for (auto const &e : idem) {
-    ModVector f(n);
-    for (int l = 0; l < n; l++) {
-      f[l] = ESub(om.one[l], e[l], F_pu);
-    }
+    ModVector f = ESub(EOne(om), e, om);
     ModMatrix Mi = J;
-    for (int m = 0; m < n; m++) {
-      AppendModRow(Mi, om.mult(f, ModUnitVector(n, m)));
+    for (size_t m = 0; m < om.dim; m++) {
+      AppendModRow(Mi, EMul(f, AlgebraBasisElement(m, om), om));
     }
-    res.push_back(ComputeRowSpaceModP(Mi, pu).basis);
+    res.push_back(ComputeRowSpaceModP(Mi, om.base.p).basis);
   }
   return res;
 }
@@ -635,7 +591,7 @@ MaximalOrderOfSpanRadicalAt(std::vector<MyMatrix<T>> const &mats,
     return T_abs(DeterminantMat(B)) < T_abs(DeterminantMat(Bo));
   };
   while (true) {
-    OrderModP om = OrderModPOf(alg, Bo, one0, pu);
+    StructureConstantAlgebra<PrimeField> om = OrderModPOf(alg, Bo, one0, pu);
     ModMatrix J = RadicalModP(om);
     MyMatrix<T> B = IdealizerAt(alg, Bo, lift(J), pu, true);
     if (larger(B)) {

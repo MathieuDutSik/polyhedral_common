@@ -299,44 +299,15 @@ LocalImagePiAdic(MyMatrix<T> const &B,
     int eH = 0;
     {
       // (H / pi^{s0})^{-1} = pi^{s0} H^{-1}
-      FieldGram<T> G = H;
-      FieldGram<T> Inv(m, K);
-      for (int a = 0; a < m; a++) {
-        Inv(a, a) = EZetaPower(0, K);
-      }
-      for (int col = 0; col < m; col++) {
-        int piv = -1;
-        for (int a = col; a < m; a++) {
-          if (!EIsZero(G(a, col), K)) {
-            piv = a;
-            break;
-          }
-        }
+      std::optional<RingMatrix<ElemE<T>>> Inv =
+          FieldInverse(RingMatrixOfFieldGram(H), K);
 #ifdef SANITY_CHECK_ABELIAN_QUADRATIC_MASS
-        if (piv < 0) {
-          std::cerr << "ABQUAD: a degenerate local form\n";
-          throw TerminalException{1};
-        }
-#endif
-        G.swap_rows(piv, col);
-        Inv.swap_rows(piv, col);
-        ElemE<T> iv = EInv(G(col, col), K);
-        for (int b = 0; b < m; b++) {
-          G(col, b) = EMul(G(col, b), iv, K);
-          Inv(col, b) = EMul(Inv(col, b), iv, K);
-        }
-        for (int a = 0; a < m; a++) {
-          if (a == col || EIsZero(G(a, col), K)) {
-            continue;
-          }
-          ElemE<T> fct = G(a, col);
-          for (int b = 0; b < m; b++) {
-            G(a, b) = ESub(G(a, b), EMul(fct, G(col, b), K), K);
-            Inv(a, b) = ESub(Inv(a, b), EMul(fct, Inv(col, b), K), K);
-          }
-        }
+      if (!Inv) {
+        std::cerr << "ABQUAD: a degenerate local form\n";
+        throw TerminalException{1};
       }
-      for (auto const &x : Inv.entries) {
+#endif
+      for (auto const &x : Inv->entries) {
         if (!EIsZero(x, K)) {
           eH = std::max(eH, -(LocalVal(x, P) + s0));
         }
@@ -495,7 +466,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
             Mrows.push_back(yy);
           }
           Mrows.push_back(y);
-          if (!FqLeftKernel(F, Mrows, Mrows.size(), UniversalScalarConversion<size_t, int>(m)).empty()) {
+          if (!FqLeftKernel(Mrows, UniversalScalarConversion<size_t, int>(m), F).empty()) {
             continue;
           }
           ys.push_back(y);
@@ -806,7 +777,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
           if (hn_form(y, y) == Hn[i][i]) {
             FqMat Mrows(prefix.begin(), prefix.end());
             Mrows.push_back(y);
-            if (FqLeftKernel(F, Mrows, Mrows.size(), UniversalScalarConversion<size_t, int>(m))
+            if (FqLeftKernel(Mrows, UniversalScalarConversion<size_t, int>(m), F)
                     .empty() &&
                 f(y)) {
               return;

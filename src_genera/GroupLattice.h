@@ -218,7 +218,7 @@ IrreducibleSubmodulesOf(RowSpaceModP const &W_in,
   if (J.rows() > 0) {
     ModMatrix Jcat(k, k * J.rows());
     for (int t = 0; t < J.rows(); t++) {
-      Jcat.block(0, t * k, k, k) = alg.rep(ModRow(J, t));
+      Jcat.block(0, t * k, k, k) = AlgebraRepresentationModP(ModRow(J, t), alg);
     }
     soc = LeftNullspaceModP(Jcat, p);
   }
@@ -227,7 +227,7 @@ IrreducibleSubmodulesOf(RowSpaceModP const &W_in,
   for (auto const &e : CentralIdempotentsModP(alg, J)) {
     // the isotypic part soc e, in the ambient coordinates
     RowSpaceModP C = ComputeRowSpaceModP(
-        ModMatrixProduct(ModMatrixProduct(soc, alg.rep(e), p), W.basis, p),
+        ModMatrixProduct(ModMatrixProduct(soc, AlgebraRepresentationModP(e, alg), p), W.basis, p),
         p);
     if (C.basis.rows() == 0) {
       continue;
@@ -250,7 +250,7 @@ IrreducibleSubmodulesOf(RowSpaceModP const &W_in,
     size_t n_point = NumberProjectivePointsFq(mdim, F.q);
     for (size_t idx = 0; idx < n_point; idx++) {
       ModMatrix S_rows =
-          HomOfPoint(tp, theta_pow, ProjectivePointFqOfIndex(F, mdim, idx), p);
+          HomOfPoint(tp, theta_pow, ProjectivePointFqOfIndex(mdim, idx, F), p);
       res.push_back(
           ComputeRowSpaceModP(ModMatrixProduct(S_rows, C.basis, p), p));
     }

@@ -576,9 +576,8 @@ ActionOnHom(IrreducibleType const &tp, std::vector<ModMatrix> const &theta_pow,
 }
 
 inline std::vector<FqElt>
-ApplyActionOnHom(FiniteField const &F,
-                 std::vector<std::vector<FqElt>> const &c,
-                 std::vector<FqElt> const &alpha) {
+ApplyActionOnHom(std::vector<std::vector<FqElt>> const &c,
+                 std::vector<FqElt> const &alpha, FiniteField const &F) {
   size_t m = alpha.size();
   std::vector<FqElt> beta(m);
   for (size_t i = 0; i < m; i++) {

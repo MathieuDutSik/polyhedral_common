@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "ScalarNumberField.h"
+#include "MAT_MatrixRing.h"
 #include <algorithm>
 #include <utility>
 #include <vector>
@@ -158,27 +159,7 @@ template <typename T> struct FieldGram {
       return ESub(EMul((*this)(0, 0), (*this)(1, 1), K),
                   EMul((*this)(0, 1), (*this)(1, 0), K), K);
     }
-    FieldGram G = *this;
-    ElemE<T> det = EOne(K);
-    for (size_t c = 0; c < n; c++) {
-      size_t piv = c;
-      while (piv < n && EIsZero(G(piv, c), K)) {
-        piv++;
-      }
-      if (piv == n) {
-        return EZero(K);
-      }
-      if (piv != c) {
-        G.swap_rows(piv, c);
-        det = ENeg(det, K);
-      }
-      det = EMul(det, G(c, c), K);
-      ElemE<T> inv = EInv(G(c, c), K);
-      for (size_t r = c + 1; r < n; r++) {
-        G.subtract_row_multiple(r, c, EMul(G(r, c), inv, K), K, c);
-      }
-    }
-    return det;
+    return RingDeterminant(RingMatrixOfFieldGram(*this), K);
   }
 
   // The discriminant (-1)^{n(n-1)/2} det.
@@ -187,6 +168,16 @@ template <typename T> struct FieldGram {
     return ((n * (n - 1) / 2) % 2 == 1) ? ENeg(det, K) : det;
   }
 };
+
+// The matrix as a matrix over the field (MAT_MatrixRing.h).
+template <typename T>
+RingMatrix<ElemE<T>> RingMatrixOfFieldGram(FieldGram<T> const &G) {
+  RingMatrix<ElemE<T>> M;
+  M.n_rows = G.n;
+  M.n_cols = G.n;
+  M.entries = G.entries;
+  return M;
+}
 
 // The block diagonal matrix of the blocks l, in order.
 template <typename T>

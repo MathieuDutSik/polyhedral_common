@@ -1718,32 +1718,29 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
       if (tables) {
         tb = BuildFqTables(F);
         for (auto const &act : ListAct) {
-          ListActCodes.push_back(ActionOnHomCodes(F, act));
+          ListActCodes.push_back(ActionOnHomCodes(act, F));
         }
       }
       std::vector<int> x_codes(mdim), y_codes(mdim);
       auto image = [&](size_t i_gen, size_t idx) -> size_t {
         if (tables) {
-          ProjectivePointCodesOfIndex(tb, mdim, idx, x_codes);
-          ApplyActionOnHomCodes(tb, mdim, ListActCodes[i_gen], x_codes,
-                                y_codes);
-          return IndexOfProjectivePointCodes(tb, mdim, y_codes);
+          ProjectivePointCodesOfIndex(mdim, idx, x_codes, tb);
+          ApplyActionOnHomCodes(mdim, ListActCodes[i_gen], x_codes, y_codes, tb);
+          return IndexOfProjectivePointCodes(mdim, y_codes, tb);
         }
         std::vector<FqElt> alpha =
-            ProjectivePointFqOfIndex(F, mdim, idx);
-        return IndexOfProjectivePointFq(
-            F, mdim, ApplyActionOnHom(F, ListAct[i_gen], alpha));
+            ProjectivePointFqOfIndex(mdim, idx, F);
+        return IndexOfProjectivePointFq(mdim, ApplyActionOnHom(ListAct[i_gen], alpha, F), F);
       };
 #ifdef SANITY_CHECK_GENUS_ENUMERATION_GROUP
       // the tables against the action on F_q, on the first points (checking
       // every image costs the computation without the tables)
       if (tables) {
         for (size_t idx = 0; idx < std::min(n_point, size_t(1000)); idx++) {
-          std::vector<FqElt> alpha = ProjectivePointFqOfIndex(F, mdim, idx);
+          std::vector<FqElt> alpha = ProjectivePointFqOfIndex(mdim, idx, F);
           for (size_t i_gen = 0; i_gen < ListAct.size(); i_gen++) {
             if (image(i_gen, idx) !=
-                IndexOfProjectivePointFq(
-                    F, mdim, ApplyActionOnHom(F, ListAct[i_gen], alpha))) {
+                IndexOfProjectivePointFq(mdim, ApplyActionOnHom(ListAct[i_gen], alpha, F), F)) {
               std::cerr << "GENUS_GROUP: the tables of F_q disagree\n";
               throw TerminalException{1};
             }
@@ -1760,7 +1757,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
         n_orbit++;
 #endif
         std::vector<FqElt> alpha =
-            ProjectivePointFqOfIndex(F, mdim, idx);
+            ProjectivePointFqOfIndex(mdim, idx, F);
         ModMatrix S_rows = HomOfPoint(tp, theta_pow, alpha, p);
         if (!tp.isotypic_isotropic) {
           if (p == 2) {
