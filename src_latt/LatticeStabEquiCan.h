@@ -348,11 +348,14 @@ MyMatrix<Tint> ComputeCanonicalForm_inner(std::vector<MyMatrix<T>> const &ListMa
   its canonical sign. It spans the same lattice as the whole family, so the
   Hermite normal form built from it is the same.
  */
-template <typename Tval, typename Tint>
+// The weights are computed from ListMat_w, the forms ListMat over Tweight
+// (int64_t when the scalar products fit), the lifts from ListMat.
+template <typename Tval, typename Tint, typename Tweight = Tval>
 std::optional<MyMatrix<Tint>> CanonicallyReorder_SHV_AbsTrick_kernel(
-    std::vector<MyMatrix<Tval>> const &ListMat, MyMatrix<Tint> const &SHVhalf,
-    std::ostream &os) {
-  using T = Tval;
+    std::vector<MyMatrix<Tval>> const &ListMat,
+    std::vector<MyMatrix<Tweight>> const &ListMat_w,
+    MyMatrix<Tint> const &SHVhalf, std::ostream &os) {
+  using T = Tweight;
   using Tgr = GraphListAdj;
   using Tidx = uint32_t;
   using Tidx_value = int32_t;
@@ -363,7 +366,7 @@ std::optional<MyMatrix<Tint>> CanonicallyReorder_SHV_AbsTrick_kernel(
   int n = SHVhalf.cols();
   WeightMatrixAbs<std::vector<T>, Tidx_value> WMatAbs =
       T_TranslateToMatrixAntipodal_AbsTrick_ListMat_SHV<T, Tint, Tidx_value>(
-          ListMat, SHVhalf, os);
+          ListMat_w, SHVhalf, os);
 #ifdef TIMINGS_LATTICE_STAB_EQUI_CAN
   os << "|LSEC: WMatAbs|=" << time << "\n";
 #endif
@@ -373,7 +376,7 @@ std::optional<MyMatrix<Tint>> CanonicallyReorder_SHV_AbsTrick_kernel(
 #ifdef TIMINGS_LATTICE_STAB_EQUI_CAN
   os << "|LSEC: GetGroupCanonicalizationVector_Kernel|=" << time << "\n";
 #endif
-  if (!AbsTrick_TestLiftGenerators_ListMat<std::vector<T>, T, Tint, Tidx,
+  if (!AbsTrick_TestLiftGenerators_ListMat<std::vector<T>, Tval, Tint, Tidx,
                                            Tidx_value>(
           WMatAbs, ePair.second, nbPair, SHVhalf, ListMat)) {
 #ifdef DEBUG_LATTICE_STAB_EQUI_CAN
@@ -439,11 +442,33 @@ std::optional<MyMatrix<Tint>> CanonicallyReorder_SHV_AbsTrick(
     if (IsIntegralListMat(ListMat)) {
       std::vector<MyMatrix<Tring>> ListMat_ring =
           ConvertListMatToRing<T, Tring>(ListMat);
-      return CanonicallyReorder_SHV_AbsTrick_kernel<Tring, Tint>(ListMat_ring,
-                                                                 SHVhalf, os);
+      // over int64_t when the scalar products fit, as for
+      // CanonicallyReorder_SHV: the weights compare in the same way
+      if constexpr (is_implementation_of_Z<Tring>::value &&
+                    !std::is_same_v<Tring, int64_t>) {
+        if (ScalarProductsFitInt64(ListMat_ring, SHVhalf)) {
+          std::vector<MyMatrix<int64_t>> ListMat_i64 =
+              ConvertListMatToRing<Tring, int64_t>(ListMat_ring);
+          std::optional<MyMatrix<Tint>> opt =
+              CanonicallyReorder_SHV_AbsTrick_kernel<Tring, Tint, int64_t>(
+                  ListMat_ring, ListMat_i64, SHVhalf, os);
+#ifdef SANITY_CHECK_LATTICE_STAB_EQUI_CAN
+          if (opt != CanonicallyReorder_SHV_AbsTrick_kernel<Tring, Tint>(
+                         ListMat_ring, ListMat_ring, SHVhalf, os)) {
+            std::cerr << "LSEC: CanonicallyReorder_SHV_AbsTrick, the "
+                         "orderings over int64_t and over the ring differ\n";
+            throw TerminalException{1};
+          }
+#endif
+          return opt;
+        }
+      }
+      return CanonicallyReorder_SHV_AbsTrick_kernel<Tring, Tint>(
+          ListMat_ring, ListMat_ring, SHVhalf, os);
     }
   }
-  return CanonicallyReorder_SHV_AbsTrick_kernel<T, Tint>(ListMat, SHVhalf, os);
+  return CanonicallyReorder_SHV_AbsTrick_kernel<T, Tint>(ListMat, ListMat,
+                                                         SHVhalf, os);
 }
 
 /*
@@ -460,13 +485,16 @@ std::optional<MyMatrix<Tint>> CanonicallyReorder_SHV_AbsTrick(
   not connected enough to determine the lift; the caller then computes the
   automorphisms from the whole family as before.
  */
-template <typename Tval, typename Tint, typename Tgroup>
+// The weights from ListMat_w, the lifts from ListMat, as for
+// CanonicallyReorder_SHV_AbsTrick_kernel.
+template <typename Tval, typename Tint, typename Tgroup, typename Tweight = Tval>
 std::optional<
     StabGeneratorsOrder<typename Tgroup::Telt::Tidx, typename Tgroup::Tint>>
 GetListGenAutomorphism_AbsTrick_kernel(
-    std::vector<MyMatrix<Tval>> const &ListMat, MyMatrix<Tint> const &SHVhalf,
-    std::ostream &os) {
-  using T = Tval;
+    std::vector<MyMatrix<Tval>> const &ListMat,
+    std::vector<MyMatrix<Tweight>> const &ListMat_w,
+    MyMatrix<Tint> const &SHVhalf, std::ostream &os) {
+  using T = Tweight;
   using Tgr = GraphListAdj;
   using Telt = typename Tgroup::Telt;
   using Tidx = typename Telt::Tidx;
@@ -477,12 +505,12 @@ GetListGenAutomorphism_AbsTrick_kernel(
   size_t nbPair = SHVhalf.rows();
   WeightMatrixAbs<std::vector<T>, Tidx_value> WMatAbs =
       T_TranslateToMatrixAntipodal_AbsTrick_ListMat_SHV<T, Tint, Tidx_value>(
-          ListMat, SHVhalf, os);
+          ListMat_w, SHVhalf, os);
   GraphGeneratorsOrder<Tidx> gens_order =
       GetStabilizerWeightMatrix_KernelGraph<std::vector<T>, Tgr, Tidx,
                                             Tidx_value, true>(WMatAbs.WMat, os);
   std::optional<AbsTrickLift<Tidx>> opt =
-      AbsTrick_LiftGenerators_ListMat<std::vector<T>, T, Tint, Tidx,
+      AbsTrick_LiftGenerators_ListMat<std::vector<T>, Tval, Tint, Tidx,
                                       Tidx_value>(
           WMatAbs, gens_order.ListGen, nbPair, SHVhalf, ListMat);
 #ifdef TIMINGS_LATTICE_STAB_EQUI_CAN
@@ -523,12 +551,22 @@ GetListGenAutomorphism_AbsTrick(std::vector<MyMatrix<T>> const &ListMat,
     if (IsIntegralListMat(ListMat)) {
       std::vector<MyMatrix<Tring>> ListMat_ring =
           ConvertListMatToRing<T, Tring>(ListMat);
+      if constexpr (is_implementation_of_Z<Tring>::value &&
+                    !std::is_same_v<Tring, int64_t>) {
+        if (ScalarProductsFitInt64(ListMat_ring, SHVhalf)) {
+          std::vector<MyMatrix<int64_t>> ListMat_i64 =
+              ConvertListMatToRing<Tring, int64_t>(ListMat_ring);
+          return GetListGenAutomorphism_AbsTrick_kernel<Tring, Tint, Tgroup,
+                                                        int64_t>(
+              ListMat_ring, ListMat_i64, SHVhalf, os);
+        }
+      }
       return GetListGenAutomorphism_AbsTrick_kernel<Tring, Tint, Tgroup>(
-          ListMat_ring, SHVhalf, os);
+          ListMat_ring, ListMat_ring, SHVhalf, os);
     }
   }
-  return GetListGenAutomorphism_AbsTrick_kernel<T, Tint, Tgroup>(ListMat,
-                                                                 SHVhalf, os);
+  return GetListGenAutomorphism_AbsTrick_kernel<T, Tint, Tgroup>(
+      ListMat, ListMat, SHVhalf, os);
 }
 
 /*

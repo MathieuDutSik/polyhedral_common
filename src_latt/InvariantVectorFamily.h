@@ -16,6 +16,7 @@
 #include <vector>
 #include <utility>
 #include <map>
+#include <memory>
 // clang-format on
 
 #ifdef TIMINGS
@@ -1970,144 +1971,227 @@ CharacteristicVectorSetCV(MyMatrix<T> const &GramMat, bool const &spanning,
                           bool const &antipodal_half,
                           CharVectSet_Budget const &budget, std::ostream &os);
 
+/*
+  What an attempt of V_cv that ran out of its budget leaves to the next one
+  on the same matrix: the computation is deterministic, so a part that was
+  completed is the same in every attempt, and the attempt resumes after it.
+  The projection (B_1, the solver on Gram_1, B_2, Gram_2) does not depend on
+  the budget; V_wr-cv(A_1) and the V_cv of the projection are kept once
+  complete, the latter with its own cache for its own resumption; the loop
+  over the rows of V_2 keeps the rows done and the vectors they gave.
+
+  The race of GetCanonicVectorFamily_kernel restarts V_cv with a doubled
+  budget: without the cache every attempt redid the projection, whose
+  saturation alone (IntegralSpaceSaturation, a Hermite normal form) was 15%
+  of the enumeration of the identity of rank 4 over the cubic field of
+  discriminant 229, a Z-lattice of rank 12.
+ */
+template <typename T, typename Tint> struct CharVectSetCV_Cache {
+  // the solver on the Gram matrix and its minimal vectors, when the cache
+  // owns them (the levels of the recursion)
+  std::optional<CVPSolver<T, Tint>> solver;
+  MyMatrix<Tint> SHV;
+  // the rank of the minimal vectors, and the result once complete
+  std::optional<int> r;
+  std::optional<MyMatrix<Tint>> result;
+  // the projection
+  bool has_projection = false;
+  MyMatrix<Tint> B1;
+  MyMatrix<T> B1_T;
+  MyMatrix<T> Gram1;
+  std::optional<CVPSolver<T, Tint>> solver1;
+  MyMatrix<Tint> C;
+  MyMatrix<T> Gram1inv;
+  MyMatrix<T> B2;
+  MyMatrix<T> Gram2_rec;
+  MyMatrix<Tint> FullBasis;
+  // the parts completed
+  bool has_wr = false;
+  std::unique_ptr<CharVectSetCV_Cache<T, Tint>> child;
+  std::optional<MyMatrix<Tint>> V2;
+  int i_row = 0;
+  CharVectSet_Accumulator<Tint> acc;
+};
+
 template <typename T, typename Tint>
-std::optional<MyMatrix<Tint>> CharacteristicVectorSetCV_solver(
+std::optional<MyMatrix<Tint>> CharacteristicVectorSetCV_cache(
     MyMatrix<T> const &GramMat, CVPSolver<T, Tint> const &solver,
     MyMatrix<Tint> const &SHV, bool const &spanning, bool const &antipodal_half,
-    CharVectSet_Budget const &budget, std::ostream &os) {
+    CharVectSet_Budget const &budget, CharVectSetCV_Cache<T, Tint> &cache,
+    std::ostream &os) {
+  if (cache.result) {
+    return cache.result;
+  }
 #ifdef TIMINGS_INVARIANT_VECTOR_FAMILY
   MicrosecondTime time;
 #endif
   int n = GramMat.rows();
-  int r = RankMat(SHV);
+  if (!cache.r) {
+    cache.r = RankMat(SHV);
+  }
+  int r = *cache.r;
 #ifdef DEBUG_INVARIANT_VECTOR_FAMILY
   os << "IVF: CV n=" << n << " |Min|=" << SHV.rows() << " r=" << r << "\n";
 #endif
   if (r == n) {
     // A is well-rounded, the recursion stops.
-    return CharacteristicVectorSetWellRoundedCV_min<T, Tint>(
+    cache.result = CharacteristicVectorSetWellRoundedCV_min<T, Tint>(
         GramMat, SHV, spanning, antipodal_half, budget, os);
+    return cache.result;
   }
-  CharVectSet_Accumulator<Tint> acc;
+  CharVectSet_Accumulator<Tint> &acc = cache.acc;
   acc.antipodal_half = antipodal_half;
-  // B_1 is a Z-basis of L_1 = satspan(Min(A)), r x n.
-  MyMatrix<Tint> B1 = IntegralSpaceSaturation(GetZbasis(SHV));
-  MyMatrix<T> B1_T = UniversalMatrixConversion<T, Tint>(B1);
-  /*
-    For an integral form over the rationals, the products of the projection
-    are computed over the integer ring of T: Gram1 = B1 A B1^T, its adjugate
-    adj1 = det1 Gram1^{-1}, the scaled projection B2s = det1 B2 = det1 C -
-    (C A B1^T) adj1 B1, and Gram2 = B2s A B2s^T / det1^2, whose primitive
-    integral multiple is the form of the recursion. The values are those of
-    the field computation, without the normalization of a fraction at every
-    operation.
-   */
-  bool integral = false;
-  if constexpr (use_integer_ring_detour<T>::value) {
-    integral = IsIntegralMatrix(GramMat);
-  }
-  MyMatrix<T> Gram1;
-  if constexpr (use_integer_ring_detour<T>::value) {
-    if (integral) {
-      using Tring = typename underlying_ring<T>::ring_type;
-      MyMatrix<Tring> B1_ring = UniversalMatrixConversion<Tring, Tint>(B1);
-      MyMatrix<Tring> G_ring = UniversalMatrixConversion<Tring, T>(GramMat);
-      Gram1 = UniversalMatrixConversion<T, Tring>(B1_ring * G_ring *
-                                                  B1_ring.transpose());
-    }
-  }
-  if (!integral) {
-    Gram1 = B1_T * GramMat * B1_T.transpose();
-  }
-  // One solver on Gram1, for its minimal vectors and for the closest
-  // vectors below.
-  CVPSolver<T, Tint> solver1(Gram1, os);
-  MyMatrix<Tint> SHV1 = CharVectSet_MinimalVectors<T, Tint>(solver1);
-  std::optional<MyMatrix<Tint>> opt_wr =
-      CharacteristicVectorSetWellRoundedCV_min<T, Tint>(
-          Gram1, SHV1, spanning, antipodal_half, budget, os);
-  if (!opt_wr) {
-    return {};
-  }
-  // B_1 V_wr-cv(A_1), that is the rows y of Vwr sent to y B_1.
-  acc.insert_rows((*opt_wr) * B1);
-  // C completes B_1 to a Z-basis of Z^n, and B_2 = proj(C) is a basis of
-  // L_2 = proj(Z^n) since proj has kernel L_1 on Z^n, L_1 being saturated.
-  MyMatrix<Tint> C = SubspaceCompletionInt(B1, n);
-  MyMatrix<T> C_T = UniversalMatrixConversion<T, Tint>(C);
-  // The recursion runs on the primitive integral multiple Gram2_rec of
-  // Gram2 = B2 A B2^T, which has the same argmin sets: its solvers then
-  // reduce an integral form and enumerate over the ring (see
-  // CVPSolver::request_ring). Since V_cv only depends on argmin sets, it is
-  // invariant under a positive scaling of the Gram matrix.
-  MyMatrix<T> Gram1inv, B2, Gram2_rec;
-  if constexpr (use_integer_ring_detour<T>::value) {
-    if (integral) {
-      using Tring = typename underlying_ring<T>::ring_type;
-      MyMatrix<Tring> G_ring = UniversalMatrixConversion<Tring, T>(GramMat);
-      MyMatrix<Tring> B1_ring = UniversalMatrixConversion<Tring, Tint>(B1);
-      MyMatrix<Tring> C_ring = UniversalMatrixConversion<Tring, Tint>(C);
-      std::pair<MyMatrix<Tring>, Tring> adj1 =
-          AdjugateDeterminant(UniversalMatrixConversion<Tring, T>(Gram1));
-      Tring const &det1 = adj1.second;
-      MyMatrix<Tring> B2s = C_ring * det1 - C_ring * G_ring *
-                                                B1_ring.transpose() *
-                                                adj1.first * B1_ring;
-      T det1_T = UniversalScalarConversion<T, Tring>(det1);
-      Gram1inv = UniversalMatrixConversion<T, Tring>(adj1.first) / det1_T;
-      B2 = UniversalMatrixConversion<T, Tring>(B2s) / det1_T;
-      Gram2_rec = RemoveFractionMatrix(UniversalMatrixConversion<T, Tring>(
-          MyMatrix<Tring>(B2s * G_ring * B2s.transpose())));
-    }
-  }
-  if (!integral) {
-    MyMatrix<T> CrossGram = C_T * GramMat * B1_T.transpose();
-    Gram1inv = Inverse(Gram1);
-    MyMatrix<T> Coeff = CrossGram * Gram1inv;
-    B2 = C_T - Coeff * B1_T;
-    Gram2_rec = B2 * GramMat * B2.transpose();
+  if (!cache.has_projection) {
+    // B_1 is a Z-basis of L_1 = satspan(Min(A)), r x n.
+    MyMatrix<Tint> B1 = IntegralSpaceSaturation(GetZbasis(SHV));
+    MyMatrix<T> B1_T = UniversalMatrixConversion<T, Tint>(B1);
+    /*
+      For an integral form over the rationals, the products of the projection
+      are computed over the integer ring of T: Gram1 = B1 A B1^T, its adjugate
+      adj1 = det1 Gram1^{-1}, the scaled projection B2s = det1 B2 = det1 C -
+      (C A B1^T) adj1 B1, and Gram2 = B2s A B2s^T / det1^2, whose primitive
+      integral multiple is the form of the recursion. The values are those of
+      the field computation, without the normalization of a fraction at every
+      operation.
+     */
+    bool integral = false;
     if constexpr (use_integer_ring_detour<T>::value) {
-      Gram2_rec = RemoveFractionMatrix(Gram2_rec);
+      integral = IsIntegralMatrix(GramMat);
     }
-  }
+    MyMatrix<T> Gram1;
+    if constexpr (use_integer_ring_detour<T>::value) {
+      if (integral) {
+        using Tring = typename underlying_ring<T>::ring_type;
+        MyMatrix<Tring> B1_ring = UniversalMatrixConversion<Tring, Tint>(B1);
+        MyMatrix<Tring> G_ring = UniversalMatrixConversion<Tring, T>(GramMat);
+        Gram1 = UniversalMatrixConversion<T, Tring>(B1_ring * G_ring *
+                                                    B1_ring.transpose());
+      }
+    }
+    if (!integral) {
+      Gram1 = B1_T * GramMat * B1_T.transpose();
+    }
+    // One solver on Gram1, for its minimal vectors and for the closest
+    // vectors below.
+    cache.solver1.emplace(Gram1, os);
+    // C completes B_1 to a Z-basis of Z^n, and B_2 = proj(C) is a basis of
+    // L_2 = proj(Z^n) since proj has kernel L_1 on Z^n, L_1 being saturated.
+    MyMatrix<Tint> C = SubspaceCompletionInt(B1, n);
+    MyMatrix<T> C_T = UniversalMatrixConversion<T, Tint>(C);
+    // The recursion runs on the primitive integral multiple Gram2_rec of
+    // Gram2 = B2 A B2^T, which has the same argmin sets: its solvers then
+    // reduce an integral form and enumerate over the ring (see
+    // CVPSolver::request_ring). Since V_cv only depends on argmin sets, it is
+    // invariant under a positive scaling of the Gram matrix.
+    MyMatrix<T> Gram1inv, B2, Gram2_rec;
+    if constexpr (use_integer_ring_detour<T>::value) {
+      if (integral) {
+        using Tring = typename underlying_ring<T>::ring_type;
+        MyMatrix<Tring> G_ring = UniversalMatrixConversion<Tring, T>(GramMat);
+        MyMatrix<Tring> B1_ring = UniversalMatrixConversion<Tring, Tint>(B1);
+        MyMatrix<Tring> C_ring = UniversalMatrixConversion<Tring, Tint>(C);
+        std::pair<MyMatrix<Tring>, Tring> adj1 =
+            AdjugateDeterminant(UniversalMatrixConversion<Tring, T>(Gram1));
+        Tring const &det1 = adj1.second;
+        MyMatrix<Tring> B2s = C_ring * det1 - C_ring * G_ring *
+                                                  B1_ring.transpose() *
+                                                  adj1.first * B1_ring;
+        T det1_T = UniversalScalarConversion<T, Tring>(det1);
+        Gram1inv = UniversalMatrixConversion<T, Tring>(adj1.first) / det1_T;
+        B2 = UniversalMatrixConversion<T, Tring>(B2s) / det1_T;
+        Gram2_rec = RemoveFractionMatrix(UniversalMatrixConversion<T, Tring>(
+            MyMatrix<Tring>(B2s * G_ring * B2s.transpose())));
+      }
+    }
+    if (!integral) {
+      MyMatrix<T> CrossGram = C_T * GramMat * B1_T.transpose();
+      Gram1inv = Inverse(Gram1);
+      MyMatrix<T> Coeff = CrossGram * Gram1inv;
+      B2 = C_T - Coeff * B1_T;
+      Gram2_rec = B2 * GramMat * B2.transpose();
+      if constexpr (use_integer_ring_detour<T>::value) {
+        Gram2_rec = RemoveFractionMatrix(Gram2_rec);
+      }
+    }
 #ifdef SANITY_CHECK_INVARIANT_VECTOR_FAMILY
-  MyMatrix<T> Ortho = B2 * GramMat * B1_T.transpose();
-  if (!IsZeroMatrix(Ortho)) {
-    std::cerr << "IVF: the projection B2 is not A-orthogonal to L_1\n";
-    throw TerminalException{1};
-  }
-  if constexpr (use_integer_ring_detour<T>::value) {
-    MyMatrix<T> Gram2 = B2 * GramMat * B2.transpose();
-    if (Gram2_rec != RemoveFractionMatrix(Gram2) ||
-        Gram1inv != Inverse(Gram1)) {
-      std::cerr << "IVF: the projected form over the ring differs\n";
+    MyMatrix<T> Ortho = B2 * GramMat * B1_T.transpose();
+    if (!IsZeroMatrix(Ortho)) {
+      std::cerr << "IVF: the projection B2 is not A-orthogonal to L_1\n";
       throw TerminalException{1};
     }
-  }
+    if constexpr (use_integer_ring_detour<T>::value) {
+      MyMatrix<T> Gram2 = B2 * GramMat * B2.transpose();
+      if (Gram2_rec != RemoveFractionMatrix(Gram2) ||
+          Gram1inv != Inverse(Gram1)) {
+        std::cerr << "IVF: the projected form over the ring differs\n";
+        throw TerminalException{1};
+      }
+    }
 #endif
+    // In the basis (B_1, C) of Z^n the projection of B_1 is 0 and that of C
+    // is B_2 (see below).
+    MyMatrix<Tint> FullBasis(n, n);
+    for (int i = 0; i < r; i++) {
+      FullBasis.row(i) = B1.row(i);
+    }
+    for (int i = 0; i < n - r; i++) {
+      FullBasis.row(r + i) = C.row(i);
+    }
+    cache.B1 = std::move(B1);
+    cache.B1_T = std::move(B1_T);
+    cache.Gram1 = std::move(Gram1);
+    cache.C = std::move(C);
+    cache.Gram1inv = std::move(Gram1inv);
+    cache.B2 = std::move(B2);
+    cache.Gram2_rec = std::move(Gram2_rec);
+    cache.FullBasis = std::move(FullBasis);
+    cache.has_projection = true;
+  }
+  MyMatrix<Tint> const &B1 = cache.B1;
+  MyMatrix<T> const &B1_T = cache.B1_T;
+  MyMatrix<T> const &Gram1inv = cache.Gram1inv;
+  MyMatrix<T> const &B2 = cache.B2;
+  MyMatrix<Tint> const &FullBasis = cache.FullBasis;
+  CVPSolver<T, Tint> const &solver1 = *cache.solver1;
+  if (!cache.has_wr) {
+    MyMatrix<Tint> SHV1 = CharVectSet_MinimalVectors<T, Tint>(solver1);
+    std::optional<MyMatrix<Tint>> opt_wr =
+        CharacteristicVectorSetWellRoundedCV_min<T, Tint>(
+            cache.Gram1, SHV1, spanning, antipodal_half, budget, os);
+    if (!opt_wr) {
+      return {};
+    }
+    // B_1 V_wr-cv(A_1), that is the rows y of Vwr sent to y B_1.
+    acc.insert_rows((*opt_wr) * B1);
+    cache.has_wr = true;
+  }
   /*
     The recursion may return one vector per pair. That loses nothing: the
     closest vectors to -v are the negatives of those to v, so the two
     contribute the same set once the signs are normalized.
    */
-  std::optional<MyMatrix<Tint>> opt_V2 = CharacteristicVectorSetCV<T, Tint>(
-      Gram2_rec, spanning, antipodal_half, budget, os);
-  if (!opt_V2) {
-    return {};
+  if (!cache.V2) {
+    if (!cache.child) {
+      cache.child = std::make_unique<CharVectSetCV_Cache<T, Tint>>();
+      cache.child->solver.emplace(cache.Gram2_rec, os);
+      cache.child->SHV =
+          CharVectSet_MinimalVectors<T, Tint>(*cache.child->solver);
+    }
+    CharVectSetCV_Cache<T, Tint> &ch = *cache.child;
+    cache.V2 = CharacteristicVectorSetCV_cache<T, Tint>(
+        cache.Gram2_rec, *ch.solver, ch.SHV, spanning, antipodal_half, budget,
+        ch, os);
+    if (!cache.V2) {
+      return {};
+    }
+    cache.child.reset();
   }
-  MyMatrix<Tint> const &V2 = *opt_V2;
+  MyMatrix<Tint> const &V2 = *cache.V2;
   // Projection of Z^n onto L_2 written in the B_2 coordinates, that is
   // x |-> x - (x A B_1^T) Gram1^{-1} B_1 followed by the B_2 coordinates.
   // In the basis (B_1, C) of Z^n the projection of B_1 is 0 and that of C
   // is B_2, so the B_2 coordinate of proj(x) is the C part of x.
-  MyMatrix<Tint> FullBasis(n, n);
-  for (int i = 0; i < r; i++) {
-    FullBasis.row(i) = B1.row(i);
-  }
-  for (int i = 0; i < n - r; i++) {
-    FullBasis.row(r + i) = C.row(i);
-  }
-  for (int i_row = 0; i_row < V2.rows(); i_row++) {
+  for (int &i_row = cache.i_row; i_row < V2.rows(); i_row++) {
     // Two closest-vector computations per element of V2.
     if (budget.expired() || budget.too_big(acc.size())) {
       return {};
@@ -2147,8 +2231,21 @@ std::optional<MyMatrix<Tint>> CharacteristicVectorSetCV_solver(
 #ifdef DEBUG_INVARIANT_VECTOR_FAMILY
   os << "IVF: CV |V_cv|=" << RetMat.rows() << "\n";
 #endif
+  cache.result = RetMat;
   return RetMat;
 }
+
+template <typename T, typename Tint>
+std::optional<MyMatrix<Tint>> CharacteristicVectorSetCV_solver(
+    MyMatrix<T> const &GramMat, CVPSolver<T, Tint> const &solver,
+    MyMatrix<Tint> const &SHV, bool const &spanning, bool const &antipodal_half,
+    CharVectSet_Budget const &budget, std::ostream &os) {
+  CharVectSetCV_Cache<T, Tint> cache;
+  return CharacteristicVectorSetCV_cache<T, Tint>(
+      GramMat, solver, SHV, spanning, antipodal_half, budget, cache, os);
+}
+
+
 
 template <typename T, typename Tint>
 std::optional<MyMatrix<Tint>>
@@ -2304,11 +2401,29 @@ GetCanonicVectorFamily_kernel(MyMatrix<Tfield> const &GramMat,
   // by every attempt of V_cv, which is restarted after each shell.
   CVPSolver<T, Tint> solver(GramMat, os);
   MyMatrix<Tint> SHVmin = CharVectSet_MinimalVectors<T, Tint>(solver);
+  // the attempts of V_cv resume from what the previous ones completed
+  CharVectSetCV_Cache<T, Tint> cv_cache;
   auto f_cv = [&](int64_t const &ns,
                   size_t const &sz) -> std::optional<MyMatrix<Tint>> {
     CharVectSet_Budget budget(ns, sz);
-    return CharacteristicVectorSetCV_solver<T, Tint>(
-        GramMat, solver, SHVmin, false, antipodal_half, budget, os);
+    std::optional<MyMatrix<Tint>> opt =
+        CharacteristicVectorSetCV_cache<T, Tint>(GramMat, solver, SHVmin, false,
+                                                 antipodal_half, budget,
+                                                 cv_cache, os);
+#ifdef SANITY_CHECK_INVARIANT_VECTOR_FAMILY
+    if (opt) {
+      std::optional<MyMatrix<Tint>> opt_fresh =
+          CharacteristicVectorSetCV_solver<T, Tint>(
+              GramMat, solver, SHVmin, false, antipodal_half,
+              CharVectSet_Budget(), os);
+      if (!opt_fresh || *opt_fresh != *opt) {
+        std::cerr << "IVF: the resumed V_cv differs from the one computed at "
+                     "once\n";
+        throw TerminalException{1};
+      }
+    }
+#endif
+    return opt;
   };
   auto f_ret = [&](MyMatrix<Tint> &&SHV,
                    [[maybe_unused]] std::string const &who)

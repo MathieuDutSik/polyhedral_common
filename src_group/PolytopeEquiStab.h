@@ -19,6 +19,7 @@
  */
 
 // clang-format off
+#include "MAT_MatrixInt.h"
 #include "Timings.h"
 #include "WeightMatrix.h"
 #include "WeightMatrixLimited.h"
@@ -1959,6 +1960,116 @@ AbsTrick_LiftGenerators(WeightMatrixAbs<T, Tidx_value> const &WMatAbs,
 }
 
 /*
+  What the linear lifts of all the generators share: the solver on the
+  family over the field, the family and the forms there, and, over the
+  rationals, the family and the forms over the integers (each form up to a
+  positive multiple, which the test A M A^T = M ignores), for the checks of
+  the lifts without the normalization of a fraction at every operation: they
+  were 12% of the enumeration of the identity of rank 4 over the cubic field
+  of discriminant 229, on the forms of rank 12.
+ */
+template <typename Tfield> struct AbsTrickLinearData {
+  using Tring = typename underlying_ring<Tfield>::ring_type;
+  // SHV_f before the solver, which refers to it: the struct does not move
+  MyMatrix<Tfield> SHV_f;
+  FindTransformationSolver<Tfield> solver;
+  std::vector<MyMatrix<Tfield>> ListMat_f;
+  MyMatrix<Tring> SHV_r;
+  std::vector<MyMatrix<Tring>> ListMat_r;
+  template <typename Tint, typename Tval>
+  AbsTrickLinearData(MyMatrix<Tint> const &SHVhalf,
+                     std::vector<MyMatrix<Tval>> const &ListMat)
+      : SHV_f(UniversalMatrixConversion<Tfield, Tint>(SHVhalf)),
+        solver(SHV_f) {
+    for (auto &M : ListMat) {
+      ListMat_f.push_back(UniversalMatrixConversion<Tfield, Tval>(M));
+    }
+    if constexpr (is_implementation_of_Q<Tfield>::value) {
+      SHV_r = UniversalMatrixConversion<Tring, Tint>(SHVhalf);
+      for (auto &M_f : ListMat_f) {
+        ListMat_r.push_back(RemoveFractionMatrixPlusCoeffRing(M_f).TheMat);
+      }
+    }
+  }
+  AbsTrickLinearData(AbsTrickLinearData const &) = delete;
+  AbsTrickLinearData &operator=(AbsTrickLinearData const &) = delete;
+};
+
+/*
+  Whether the matrix A maps the family SHV to W and preserves the forms,
+  over the integers for the rationals: with A = A_r / m, SHV_r A_r = m W_r
+  and A_r M_r A_r^T = m^2 M_r, row by row with an exit at the first
+  mismatch.
+ */
+template <typename Tfield>
+bool AbsTrickLinearCheck(AbsTrickLinearData<Tfield> const &data,
+                         MyMatrix<Tfield> const &A, MyMatrix<Tfield> const &W,
+                         std::vector<bool> const &negated,
+                         std::vector<size_t> const &img) {
+  if constexpr (is_implementation_of_Q<Tfield>::value) {
+    using Tring = typename underlying_ring<Tfield>::ring_type;
+    FractionMatrixRing<Tfield> fa = RemoveFractionMatrixPlusCoeffRing(A);
+    MyMatrix<Tring> const &A_r = fa.TheMat;
+    // A_r = TheMult * A, with TheMult = TheMult_num / TheMult_den
+    Tring m_num = GetNumerator_z(fa.TheMult);
+    Tring m_den = GetDenominator_z(fa.TheMult);
+    size_t nbRow = data.SHV_r.rows();
+    int n = A_r.cols();
+    MyVector<Tring> row(n);
+    for (size_t i = 0; i < nbRow; i++) {
+      // the row i of SHV_r A_r, against m W_i = m (+-) SHV_r.row(img[i])
+      for (int j = 0; j < n; j++) {
+        Tring sum(0);
+        for (int k = 0; k < n; k++) {
+          sum += data.SHV_r(i, k) * A_r(k, j);
+        }
+        Tring target = data.SHV_r(img[i], j) * m_num;
+        if (negated[i]) {
+          target = -target;
+        }
+        if (sum * m_den != target) {
+          return false;
+        }
+      }
+    }
+    Tring m2_num = m_num * m_num;
+    Tring m2_den = m_den * m_den;
+    for (auto const &M_r : data.ListMat_r) {
+      MyMatrix<Tring> P = A_r * M_r * A_r.transpose();
+      for (int i = 0; i < n; i++) {
+        for (int j = 0; j < n; j++) {
+          if (P(i, j) * m2_den != M_r(i, j) * m2_num) {
+            return false;
+          }
+        }
+      }
+    }
+#ifdef SANITY_CHECK_POLYTOPE_EQUI_STAB
+    bool field_ok = data.SHV_f * A == W;
+    for (auto const &M : data.ListMat_f) {
+      field_ok = field_ok && A * M * A.transpose() == M;
+    }
+    if (!field_ok) {
+      std::cerr << "PES: AbsTrickLinearCheck, the check over the ring "
+                   "accepts a lift that the field rejects\n";
+      throw TerminalException{1};
+    }
+#endif
+    return true;
+  } else {
+    if (data.SHV_f * A != W) {
+      return false;
+    }
+    for (auto const &M : data.ListMat_f) {
+      if (A * M * A.transpose() != M) {
+        return false;
+      }
+    }
+    return true;
+  }
+}
+
+/*
   The lift of a generator by linear algebra, for a family SHVhalf of full rank
   together with its forms ListMat. AbsTrick_LiftGenerator propagates the signs
   and checks them on every pair, which is quadratic in the family. Here the
@@ -1981,9 +2092,8 @@ template <typename Tfield, typename T, typename Tidx, typename Tidx_value>
 std::optional<std::vector<Tidx>> AbsTrick_LiftGenerator_Linear(
     WeightMatrixAbs<T, Tidx_value> const &WMatAbs,
     std::vector<Tidx> const &eGen, size_t nbRow,
-    FindTransformationSolver<Tfield> const &solver,
-    MyMatrix<Tfield> const &SHV_f,
-    std::vector<MyMatrix<Tfield>> const &ListMat_f) {
+    AbsTrickLinearData<Tfield> const &data) {
+  MyMatrix<Tfield> const &SHV_f = data.SHV_f;
   // The sign of the image of each row: 0 unassigned, 1 positive, 2 negative.
   std::vector<uint8_t> V(nbRow, 0);
   std::vector<size_t> queue{0};
@@ -2015,8 +2125,12 @@ std::optional<std::vector<Tidx>> AbsTrick_LiftGenerator_Linear(
   int n = SHV_f.cols();
   MyMatrix<Tfield> W(nbRow, n);
   std::vector<Tidx> eGenRet(2 * nbRow, 0);
+  std::vector<bool> negated(nbRow);
+  std::vector<size_t> img(nbRow);
   for (size_t i = 0; i < nbRow; i++) {
     size_t iImg = eGen[i];
+    negated[i] = V[i] != 1;
+    img[i] = iImg;
     if (V[i] == 1) {
       eGenRet[i] = iImg;
       eGenRet[i + nbRow] = iImg + nbRow;
@@ -2028,18 +2142,13 @@ std::optional<std::vector<Tidx>> AbsTrick_LiftGenerator_Linear(
     }
   }
   auto f_id = [](int iRow) -> int { return iRow; };
-  std::optional<MyMatrix<Tfield>> opt_A = solver.solve_field_raw_f(W, f_id);
+  std::optional<MyMatrix<Tfield>> opt_A =
+      data.solver.solve_field_raw_f(W, f_id);
   if (!opt_A) {
     return {};
   }
-  MyMatrix<Tfield> const &A = *opt_A;
-  if (SHV_f * A != W) {
+  if (!AbsTrickLinearCheck(data, *opt_A, W, negated, img)) {
     return {};
-  }
-  for (auto &M : ListMat_f) {
-    if (A * M * A.transpose() != M) {
-      return {};
-    }
   }
   return eGenRet;
 }
@@ -2057,22 +2166,17 @@ std::optional<AbsTrickLift<Tidx>> AbsTrick_LiftGenerators_ListMat(
     std::vector<std::vector<Tidx>> const &ListGen, size_t nbRow,
     MyMatrix<Tint> const &SHVhalf, std::vector<MyMatrix<Tval>> const &ListMat) {
   using Tfield = typename overlying_field<Tval>::field_type;
-  MyMatrix<Tfield> SHV_f = UniversalMatrixConversion<Tfield, Tint>(SHVhalf);
-  FindTransformationSolver<Tfield> solver(SHV_f);
-  if (!solver.full_rank) {
+  AbsTrickLinearData<Tfield> data(SHVhalf, ListMat);
+  if (!data.solver.full_rank) {
     return AbsTrick_LiftGenerators<T, Tidx, Tidx_value>(WMatAbs, ListGen,
                                                          nbRow);
-  }
-  std::vector<MyMatrix<Tfield>> ListMat_f;
-  for (auto &M : ListMat) {
-    ListMat_f.push_back(UniversalMatrixConversion<Tfield, Tval>(M));
   }
   std::vector<std::vector<Tidx>> ListGenRet;
   bool all_lift = true;
   for (auto &eGen : ListGen) {
     std::optional<std::vector<Tidx>> opt =
         AbsTrick_LiftGenerator_Linear<Tfield, T, Tidx, Tidx_value>(
-            WMatAbs, eGen, nbRow, solver, SHV_f, ListMat_f);
+            WMatAbs, eGen, nbRow, data);
     if (!opt) {
       all_lift = false;
       break;
@@ -2123,20 +2227,15 @@ bool AbsTrick_TestLiftGenerators_ListMat(
     std::vector<std::vector<Tidx>> const &ListGen, size_t nbRow,
     MyMatrix<Tint> const &SHVhalf, std::vector<MyMatrix<Tval>> const &ListMat) {
   using Tfield = typename overlying_field<Tval>::field_type;
-  MyMatrix<Tfield> SHV_f = UniversalMatrixConversion<Tfield, Tint>(SHVhalf);
-  FindTransformationSolver<Tfield> solver(SHV_f);
-  if (!solver.full_rank) {
+  AbsTrickLinearData<Tfield> data(SHVhalf, ListMat);
+  if (!data.solver.full_rank) {
     return AbsTrick_TestLiftGenerators<T, Tidx, Tidx_value>(WMatAbs, ListGen,
                                                             nbRow);
-  }
-  std::vector<MyMatrix<Tfield>> ListMat_f;
-  for (auto &M : ListMat) {
-    ListMat_f.push_back(UniversalMatrixConversion<Tfield, Tval>(M));
   }
   bool all_lift = true;
   for (auto &eGen : ListGen) {
     if (!AbsTrick_LiftGenerator_Linear<Tfield, T, Tidx, Tidx_value>(
-            WMatAbs, eGen, nbRow, solver, SHV_f, ListMat_f)) {
+            WMatAbs, eGen, nbRow, data)) {
       all_lift = false;
       break;
     }

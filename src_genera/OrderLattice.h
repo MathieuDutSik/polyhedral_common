@@ -5,6 +5,8 @@
 // clang-format off
 #include "PrimeIdeal.h"
 #include "RealifiedRing.h"
+#include "MAT_MatrixInt.h"
+#include "MAT_MatrixInverse.h"
 #include <algorithm>
 #include <functional>
 #include <utility>
@@ -164,8 +166,9 @@ OrderLatticeOfUnitForm(NumberFieldOrder<T, Tint> const &ord) {
   those of the lattice over O_E (OrderLattice.h, NumberFieldOrder.h).
  */
 template <typename T, typename Tint>
-std::vector<MyMatrix<T>> OrderPairOfBasis(RealifiedRing<T, Tint> const &ring,
-                                         MyMatrix<T> const &A) {
+std::vector<MyMatrix<T>>
+OrderPairOfBasis_field(RealifiedRing<T, Tint> const &ring,
+                       MyMatrix<T> const &A) {
   MyMatrix<T> G = A * UniversalMatrixConversion<T, Tint>(ring.B) * A.transpose();
   MyMatrix<T> Om = A * UniversalMatrixConversion<T, Tint>(ring.W) * Inverse(A);
   MyMatrix<T> GOm = G * Om.transpose();
@@ -173,6 +176,46 @@ std::vector<MyMatrix<T>> OrderPairOfBasis(RealifiedRing<T, Tint> const &ring,
   pair.push_back(std::move(G));
   pair.push_back(std::move(GOm));
   return pair;
+}
+
+/*
+  Over the rationals the products are done over the integers, with
+  A = A_r / m (one common denominator): G = A_r B A_r^T / m^2 and, A^{-1} =
+  m adj(A_r) / det(A_r), Omega = A_r W adj(A_r) / det(A_r), so that G
+  Omega^T = G_r Omega_r^T / (m^2 det(A_r)). Over the field, with the
+  normalization of a fraction at every operation, it was 9% of the
+  enumeration of the identity of rank 4 over the cubic field of
+  discriminant 229.
+ */
+template <typename T, typename Tint>
+std::vector<MyMatrix<T>> OrderPairOfBasis(RealifiedRing<T, Tint> const &ring,
+                                         MyMatrix<T> const &A) {
+  if constexpr (is_implementation_of_Q<T>::value) {
+    using Tring = typename underlying_ring<T>::ring_type;
+    FractionMatrixRing<T> fa = RemoveFractionMatrixPlusCoeffRing(A);
+    MyMatrix<Tring> const &A_r = fa.TheMat;
+    MyMatrix<Tring> G_r =
+        A_r * UniversalMatrixConversion<Tring, Tint>(ring.B) * A_r.transpose();
+    std::pair<MyMatrix<Tring>, Tring> adj = AdjugateDeterminant(A_r);
+    MyMatrix<Tring> Om_r =
+        A_r * UniversalMatrixConversion<Tring, Tint>(ring.W) * adj.first;
+    MyMatrix<Tring> GOm_r = G_r * Om_r.transpose();
+    T m2 = fa.TheMult * fa.TheMult;
+    T det_T = UniversalScalarConversion<T, Tring>(adj.second);
+    std::vector<MyMatrix<T>> pair;
+    pair.push_back(UniversalMatrixConversion<T, Tring>(G_r) / m2);
+    pair.push_back(UniversalMatrixConversion<T, Tring>(GOm_r) / (m2 * det_T));
+#ifdef SANITY_CHECK_ORDER_LATTICE
+    if (pair != OrderPairOfBasis_field(ring, A)) {
+      std::cerr << "ORDLAT: the pair over the ring differs from the one over "
+                   "the field\n";
+      throw TerminalException{1};
+    }
+#endif
+    return pair;
+  } else {
+    return OrderPairOfBasis_field(ring, A);
+  }
 }
 
 /*

@@ -13,6 +13,7 @@
 #include "Boost_bitset.h"
 #include "MAT_Matrix.h"
 #include "MAT_MatrixInt.h"
+#include "MAT_MatrixInverse.h"
 #include "LatticeStabEquiCan.h"
 #include "LatticeMethods.h"
 #include "LatticeRootDecomposition.h"
@@ -1098,18 +1099,94 @@ struct GenusEnumerationState {
 
   // The class of the lattice of basis A_in over an order (see
   // GenusOrderData), known or added.
-  GenusInsertion insert_basis(MyMatrix<T> const &A_in) {
+  /*
+    The canonical basis Ac of the lattice of basis A_in, its Gram matrix
+    GramC = Ac B Ac^T and the matrix Ac W Ac^{-1} of the multiplication by
+    the generator of the ring. Over the rationals the products are done
+    over the integers, with A_in = A_r / m (one common denominator m): the
+    Gram matrices are (X B X^T) / m^2, and Ac W Ac^{-1} = Ac_r W adj(Ac_r)
+    / det(Ac_r) is free of m; without the normalization of a fraction at
+    every operation, 11% of the enumeration of s5abm4 (rank 4 over
+    Q(sqrt 5)) was in these products and the inverse over the field.
+   */
+  struct CanonicalBasisData {
+    MyMatrix<T> A;
+    MyMatrix<T> Ac;
+    MyMatrix<T> GramC;
+    MyMatrix<T> Wc;
+    MyMatrix<Tint> Pc;
+    std::vector<MyMatrix<T>> l_mat;
+  };
+
+  CanonicalBasisData canonical_basis_field(MyMatrix<T> const &A_in) {
     GenusOrderData<T, Tint> const &od = order_data->get();
+    CanonicalBasisData cb;
     LLLreduction<T, Tint> rec = LLLreducedBasis<T, Tint>(
         MyMatrix<T>(A_in * od.B_T * A_in.transpose()), os);
-    MyMatrix<T> A = UniversalMatrixConversion<T, Tint>(rec.Pmat) * A_in;
-    std::vector<MyMatrix<T>> l_mat = OrderPairOfBasis(od.ring.get(), A);
-    MyMatrix<Tint> Pc = ComputeCanonicalFormMultiple<T, Tint, Tgroup>(l_mat, os);
-    MyMatrix<T> Pc_T = UniversalMatrixConversion<T, Tint>(Pc);
-    MyMatrix<T> Ac = Pc_T * A;
-    MyMatrix<T> GramC = Ac * od.B_T * Ac.transpose();
-    auto [iter, is_new] = MapCanonicPair.try_emplace(
-        CanonicPair{GramC, MyMatrix<T>(Ac * od.W_T * Inverse(Ac))}, 0);
+    cb.A = UniversalMatrixConversion<T, Tint>(rec.Pmat) * A_in;
+    cb.l_mat = OrderPairOfBasis(od.ring.get(), cb.A);
+    cb.Pc = ComputeCanonicalFormMultiple<T, Tint, Tgroup>(cb.l_mat, os);
+    cb.Ac = UniversalMatrixConversion<T, Tint>(cb.Pc) * cb.A;
+    cb.GramC = cb.Ac * od.B_T * cb.Ac.transpose();
+    cb.Wc = cb.Ac * od.W_T * Inverse(cb.Ac);
+    return cb;
+  }
+
+  CanonicalBasisData canonical_basis(MyMatrix<T> const &A_in) {
+    if constexpr (is_implementation_of_Q<T>::value) {
+      using Tring = typename underlying_ring<T>::ring_type;
+      GenusOrderData<T, Tint> const &od = order_data->get();
+      CanonicalBasisData cb;
+      FractionMatrixRing<T> fa = RemoveFractionMatrixPlusCoeffRing(A_in);
+      MyMatrix<Tring> B_r = UniversalMatrixConversion<Tring, T>(od.B_T);
+      T scale = fa.TheMult * fa.TheMult;
+      auto gram_of = [&](MyMatrix<Tring> const &X) -> MyMatrix<T> {
+        MyMatrix<Tring> P = X * B_r * X.transpose();
+        return UniversalMatrixConversion<T, Tring>(P) / scale;
+      };
+      auto basis_of = [&](MyMatrix<Tring> const &X) -> MyMatrix<T> {
+        return UniversalMatrixConversion<T, Tring>(X) / fa.TheMult;
+      };
+      LLLreduction<T, Tint> rec =
+          LLLreducedBasis<T, Tint>(gram_of(fa.TheMat), os);
+      MyMatrix<Tring> A_r =
+          UniversalMatrixConversion<Tring, Tint>(rec.Pmat) * fa.TheMat;
+      cb.A = basis_of(A_r);
+      cb.l_mat = OrderPairOfBasis(od.ring.get(), cb.A);
+      cb.Pc = ComputeCanonicalFormMultiple<T, Tint, Tgroup>(cb.l_mat, os);
+      MyMatrix<Tring> Ac_r =
+          UniversalMatrixConversion<Tring, Tint>(cb.Pc) * A_r;
+      cb.Ac = basis_of(Ac_r);
+      cb.GramC = gram_of(Ac_r);
+      std::pair<MyMatrix<Tring>, Tring> adj = AdjugateDeterminant(Ac_r);
+      MyMatrix<Tring> Wc_r =
+          Ac_r * UniversalMatrixConversion<Tring, T>(od.W_T) * adj.first;
+      cb.Wc = UniversalMatrixConversion<T, Tring>(Wc_r) /
+              UniversalScalarConversion<T, Tring>(adj.second);
+#ifdef SANITY_CHECK_GENUS_ENUMERATION
+      CanonicalBasisData cb_f = canonical_basis_field(A_in);
+      if (cb_f.A != cb.A || cb_f.Ac != cb.Ac || cb_f.GramC != cb.GramC ||
+          cb_f.Wc != cb.Wc) {
+        std::cerr << "GENUS: the canonical basis over the ring differs from "
+                     "the one over the field\n";
+        throw TerminalException{1};
+      }
+#endif
+      return cb;
+    } else {
+      return canonical_basis_field(A_in);
+    }
+  }
+
+  GenusInsertion insert_basis(MyMatrix<T> const &A_in) {
+    GenusOrderData<T, Tint> const &od = order_data->get();
+    CanonicalBasisData cb = canonical_basis(A_in);
+    std::vector<MyMatrix<T>> const &l_mat = cb.l_mat;
+    MyMatrix<T> Pc_T = UniversalMatrixConversion<T, Tint>(cb.Pc);
+    MyMatrix<T> const &Ac = cb.Ac;
+    MyMatrix<T> const &GramC = cb.GramC;
+    auto [iter, is_new] =
+        MapCanonicPair.try_emplace(CanonicPair{GramC, cb.Wc}, 0);
     if (!is_new) {
       return {false, iter->second};
     }
