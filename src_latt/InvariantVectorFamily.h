@@ -2194,18 +2194,36 @@ CanonicVectorFamily<Tint> get_canonic_vector_family(MyMatrix<Tint> &&SHVhalf) {
   is not known in advance.
 
   So the two are interleaved, as test_finiteness_group of
-  src_latt/FiniteMatrixGroupTest.h interleaves its two methods: one shell is
-  added, the time it took is handed to V_cv as a budget, and so on until one
-  of them finishes. Then the other is continued with the SIZE of the winner
+  src_latt/FiniteMatrixGroupTest.h interleaves its two methods: shells are
+  added while they have taken less time than V_cv, then V_cv is tried with a
+  budget of at least that time and twice its last attempt, and so on until
+  one of them finishes. Then the other is continued with the SIZE of the winner
   as a bound, and abandoned if it passes it.
 
   The timing decides only which construction to advance next. The answer is
-  always "the smaller family, V_cv on a tie", which depends on the lattice
+  always "V_cv if it has at most CANONIC_FAMILY_SMALL_CV_FACTOR * n pairs,
+  otherwise the smaller family, V_cv on a tie", which depends on the lattice
   alone. That distinction matters: the canonical form depends on which family
   is used, so a choice made on timing would give two isometric lattices
   different canonical forms from one run to the next, and the genus
   enumeration would count them as distinct classes and never reach its mass.
+
+  The first clause is what lets the race stop. On an elongated lattice the
+  shells keep a handful of vectors until the last successive minimum, so
+  their size never passes that of V_cv, and "the smaller family" can only be
+  decided by building them to the end: one enumeration per achievable norm up
+  to lambda_n. On the genus of <1, 1, 10007> a class of minimum 4 and
+  lambda_3 = 3336 took 1668 shells and 0.43 s, against 0.1 ms for V_cv, both
+  families having 4 pairs. When V_cv is that small, the shells can at best
+  save a few vectors of a family that costs nothing, so it is taken as soon
+  as it is found. The factor 16 was chosen on the 1128 classes of the genera
+  of <1,1,10007>, <1,1,1,11,101>, <1^5,101>, <1^4,101>, I_16 and the rank 14
+  genus of determinant 243: the shells were smaller than V_cv for 5 classes,
+  by one pair each time, and V_cv had at most 30 pairs on the elongated
+  ones, against up to 8270 for the shells.
  */
+int const CANONIC_FAMILY_SMALL_CV_FACTOR = 16;
+
 template <typename Tfield, typename Tint>
 CanonicVectorFamily<Tint>
 GetCanonicVectorFamily_kernel(MyMatrix<Tfield> const &GramMat,
@@ -2245,30 +2263,54 @@ GetCanonicVectorFamily_kernel(MyMatrix<Tfield> const &GramMat,
 #endif
     return get_canonic_vector_family<Tint>(std::move(SHV));
   };
+  // A V_cv of at most this many pairs is kept whatever the shells give.
+  size_t const small_cv = static_cast<size_t>(CANONIC_FAMILY_SMALL_CV_FACTOR) *
+                          static_cast<size_t>(n);
   ShellFamilyBuilder<T, Tint, decltype(f_final), decltype(f_invariant)> shells(
       GramMat, solver, f_final, f_invariant);
+  // The time spent on each construction so far, and on the last attempt of
+  // V_cv.
   int64_t shell_ns = 0;
+  int64_t cv_ns = 0;
+  int64_t last_cv_ns = 0;
   while (true) {
-    NanosecondTime time_shell;
-    shells.one_shell(os);
-    shell_ns += time_shell.const_eval_int64();
-    if (shells.is_done()) {
-      // The shells won the race. V_cv is kept only if it is smaller, and it
-      // is bounded by their size so that a hopeless attempt is cut short.
-      std::optional<MyMatrix<Tint>> opt = f_cv(0, shells.size());
-      if (opt && static_cast<size_t>(opt->rows()) <= shells.size()) {
-        return f_ret(std::move(*opt), "V_cv");
+    if (shell_ns <= cv_ns) {
+      NanosecondTime time_shell;
+      shells.one_shell(os);
+      shell_ns += time_shell.const_eval_int64();
+      if (shells.is_done()) {
+        // The shells won the race. V_cv is kept if it is small or not larger
+        // than them, and it is bounded accordingly so that a hopeless
+        // attempt is cut short.
+        size_t bound = std::max(small_cv, shells.size());
+        std::optional<MyMatrix<Tint>> opt = f_cv(0, bound);
+        if (opt && static_cast<size_t>(opt->rows()) <= bound) {
+          return f_ret(std::move(*opt), "V_cv");
+        }
+        MyMatrix<Tint> SHV_shell = shells.get();
+        return f_ret(std::move(SHV_shell), "the shells");
       }
-      MyMatrix<Tint> SHV_shell = shells.get();
-      return f_ret(std::move(SHV_shell), "the shells");
+      continue;
     }
-    // V_cv is given the time the shells have spent so far. It is restarted
-    // rather than resumed, which wastes at most the previous attempt.
-    std::optional<MyMatrix<Tint>> opt = f_cv(shell_ns, 0);
+    // V_cv is restarted rather than resumed, with at least twice the time of
+    // its last attempt: its setup (the solvers of the projected forms) is
+    // done before the budget is first looked at, so an attempt costs that
+    // much whatever its budget, and restarting it after every shell with the
+    // few microseconds a shell takes would pay it at every shell. Doubling
+    // keeps the attempts to a logarithmic number, their total within twice
+    // the last one.
+    int64_t budget_ns = std::max(shell_ns, 2 * last_cv_ns);
+    NanosecondTime time_cv;
+    std::optional<MyMatrix<Tint>> opt = f_cv(budget_ns, 0);
+    last_cv_ns = time_cv.const_eval_int64();
+    cv_ns += last_cv_ns;
     if (opt) {
+      size_t cv_size = opt->rows();
+      if (cv_size <= small_cv) {
+        return f_ret(std::move(*opt), "V_cv, small");
+      }
       // V_cv won the race. The shells are kept only if they are smaller, and
       // they are abandoned as soon as they pass its size.
-      size_t cv_size = opt->rows();
       while (!shells.is_done() && shells.size() <= cv_size) {
         shells.one_shell(os);
       }
