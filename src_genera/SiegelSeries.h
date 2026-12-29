@@ -402,25 +402,56 @@ MatrixEntryPosition FindMinOrderEntry(MyMatrix<T> const &S, Tint const &p) {
   return {0, 0};
 }
 
-// Moves the (i0, i0) entry to (0, 0) and clears the first row and column.
+/*
+  Moves the (i0, i0) entry to (0, 0) and clears the first row and column: the
+  form in the basis e_j - (S_{0j} / a) e_0 (j >= 1) after the exchange of e_0
+  and e_{i0}, a the new S_{00}. The entries are those of the Schur complement,
+  S_{ij} - S_{i0} S_{0j} / a, computed directly in O(n^2) rather than by the
+  two n x n products of the basis changes, which made the Jordan splittings
+  O(n^4) over the rationals: 16% of the enumeration of I_16.
+ */
 template <typename T>
 MyMatrix<T> JordanDiagonalStep(int i0, MyMatrix<T> const &Sin) {
   int n = Sin.rows();
-  MyMatrix<T> P = IdentityMat<T>(n);
-  P(0, 0) = 0;
-  P(i0, i0) = 0;
-  P(0, i0) = 1;
-  P(i0, 0) = 1;
-  if (i0 == 0) {
-    P = IdentityMat<T>(n);
-  }
-  MyMatrix<T> S = BracketAction(Sin, P);
-  MyMatrix<T> U = IdentityMat<T>(n);
-  T a = S(0, 0);
+  auto idx = [&](int a) -> int {
+    return (a == 0) ? i0 : ((a == i0) ? 0 : a);
+  };
+  T const &a = Sin(i0, i0);
+  MyMatrix<T> S(n, n);
+  S(0, 0) = a;
   for (int j = 1; j < n; j++) {
-    U(0, j) = -S(0, j) / a;
+    S(0, j) = 0;
+    S(j, 0) = 0;
   }
-  return BracketAction(S, U);
+  for (int i = 1; i < n; i++) {
+    T c_i = Sin(idx(i), i0) / a;
+    for (int j = i; j < n; j++) {
+      S(i, j) = Sin(idx(i), idx(j)) - c_i * Sin(i0, idx(j));
+      S(j, i) = S(i, j);
+    }
+  }
+#ifdef SANITY_CHECK_SIEGEL_SERIES
+  {
+    // the two basis changes, as products
+    MyMatrix<T> P = IdentityMat<T>(n);
+    if (i0 != 0) {
+      P(0, 0) = 0;
+      P(i0, i0) = 0;
+      P(0, i0) = 1;
+      P(i0, 0) = 1;
+    }
+    MyMatrix<T> Sp = BracketAction(Sin, P);
+    MyMatrix<T> U = IdentityMat<T>(n);
+    for (int j = 1; j < n; j++) {
+      U(0, j) = -Sp(0, j) / Sp(0, 0);
+    }
+    if (Sin != Sin.transpose() || BracketAction(Sp, U) != S) {
+      std::cerr << "SSER: JordanDiagonalStep differs from the basis change\n";
+      throw TerminalException{1};
+    }
+  }
+#endif
+  return S;
 }
 
 template <typename T>
@@ -582,35 +613,64 @@ std::vector<SiegelJordanBlock<Tint>> JordanSplitting2(MyMatrix<T> S) {
       S = SubMatrixFrom(S, 1);
       n--;
     } else {
-      // (i0, j0) -> (0, 1)
-      MyMatrix<T> P = ZeroMatrix<T>(n, n);
-      std::vector<int> order{i0, j0};
+      // The block of (i0, j0), and the form on its orthogonal complement in
+      // the basis e_k + u_{0k} e_{i0} + u_{1k} e_{j0} (k != i0, j0), the
+      // Schur complement S_{kl} + u_{0l} S_{k i0} + u_{1l} S_{k j0}, in O(n^2)
+      // (see JordanDiagonalStep).
+      std::vector<int> order;
       for (int a = 0; a < n; a++) {
         if (a != i0 && a != j0) {
           order.push_back(a);
         }
       }
-      for (int col = 0; col < n; col++) {
-        P(order[col], col) = 1;
-      }
-      S = BracketAction(S, P);
-      MyMatrix<T> U = IdentityMat<T>(n);
-      T s00 = S(0, 0), s01 = S(0, 1), s11 = S(1, 1);
+      T s00 = S(i0, i0), s01 = S(i0, j0), s11 = S(j0, j0);
       T d = s00 * s11 - s01 * s01;
-      for (int j = 2; j < n; j++) {
-        T s0j = S(0, j), s1j = S(1, j);
-        U(0, j) = (-s11 * s0j + s01 * s1j) / d;
-        U(1, j) = (s01 * s0j - s00 * s1j) / d;
+      int m = n - 2;
+      std::vector<T> u0(m), u1(m);
+      for (int l = 0; l < m; l++) {
+        T s0l = S(i0, order[l]), s1l = S(j0, order[l]);
+        u0[l] = (-s11 * s0l + s01 * s1l) / d;
+        u1[l] = (s01 * s0l - s00 * s1l) / d;
       }
-      S = BracketAction(S, U);
       MyMatrix<T> M(2, 2);
-      for (int a = 0; a < 2; a++) {
-        for (int b = 0; b < 2; b++) {
-          M(a, b) = S(a, b);
+      M(0, 0) = s00;
+      M(0, 1) = s01;
+      M(1, 0) = S(j0, i0);
+      M(1, 1) = s11;
+      mat_lst.push_back(M);
+      MyMatrix<T> R(m, m);
+      for (int k = 0; k < m; k++) {
+        for (int l = k; l < m; l++) {
+          R(k, l) = S(order[k], order[l]) + u0[l] * S(order[k], i0) +
+                    u1[l] * S(order[k], j0);
+          R(l, k) = R(k, l);
         }
       }
-      mat_lst.push_back(M);
-      S = SubMatrixFrom(S, 2);
+#ifdef SANITY_CHECK_SIEGEL_SERIES
+      {
+        // the basis e_{i0}, e_{j0}, then e_k + u_{0k} e_{i0} + u_{1k} e_{j0}
+        MyMatrix<T> B = ZeroMatrix<T>(n, n);
+        B(i0, 0) = 1;
+        B(j0, 1) = 1;
+        for (int l = 0; l < m; l++) {
+          B(order[l], l + 2) = 1;
+          B(i0, l + 2) = u0[l];
+          B(j0, l + 2) = u1[l];
+        }
+        MyMatrix<T> SB = BracketAction(S, B);
+        bool ok = S == S.transpose() && SB.block(2, 2, m, m) == R &&
+                  SB.block(0, 0, 2, 2) == M;
+        for (int l = 0; l < m && ok; l++) {
+          ok = SB(0, l + 2) == 0 && SB(1, l + 2) == 0;
+        }
+        if (!ok) {
+          std::cerr << "SSER: the binary Jordan step differs from the basis "
+                       "change\n";
+          throw TerminalException{1};
+        }
+      }
+#endif
+      S = std::move(R);
       n -= 2;
     }
   }

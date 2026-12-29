@@ -24,7 +24,12 @@ CDEFS           = -DGMP_POOL
 #CDEFS           =
 CTOTAL          = $(CLOCAL) $(CFLAGS) $(CHASHMAP) $(CDEFS)
 
-LIBS		= -lm $(GMP_CXX_LINK) -pthread $(LIBBLISS_LINK) $(BOOST_LINK) $(NAUTY_LINK)
+# No $(BOOST_LINK) here: it holds Boost.MPI (and so Open MPI, hwloc, pmix,
+# libevent), which only the MPI programs below use, and the macOS linker keeps
+# every library it is given, whose loading then cost 14 ms of the 25 ms that
+# any of these programs took to start (measured on GENUS_Enumerate). Boost is
+# used by the other programs through headers only.
+LIBS		= -lm $(GMP_CXX_LINK) -pthread $(LIBBLISS_LINK) $(NAUTY_LINK)
 
 # MPFR, with the mpfrc++ wrapper of basic_common_cpp/ExternalLib, for the
 # L-values of MassQuadraticHeckeL.h.
@@ -87,7 +92,7 @@ $(MPI_PROGRAM:%=%.o): %.o: %.cpp
 $(MPI_PROGRAM): %: %.o
 	@echo
 	@echo link $@
-	$(CC) $(DEBUGFLAG) $@.o $(LIBS) $(MPI_LIBS) -o $@
+	$(CC) $(DEBUGFLAG) $@.o $(LIBS) $(BOOST_LINK) $(MPI_LIBS) -o $@
 
 clean:;
 	rm -f *.o

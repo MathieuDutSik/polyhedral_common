@@ -955,25 +955,47 @@ MyMatrix<Tint> ivf_z_spanning(MyMatrix<T> const &GramMat,
   std::nullopt for both, as for the chamber.
  */
 /*
-  IntegralSpaceSaturation and ComputeTranslationClasses work through the
-  overlying field of their integer type, which the try-types of
-  NumberTheoryTryInt.h do not have. Over a try-type, they are run over the
-  integers of T (underlying_z_ring, Z also for a real algebraic field) and
-  the result is converted back, which raises TryIntException when it does
-  not fit; the flag of the try-type is checked first, so that no wrapped
-  value is handed over.
+  The saturation P1 of the lattice of the rows of M (of full row rank) in
+  Z^n, computed over Tint alone: the integral kernel K of M (the x with
+  x M^T = 0) is saturated, and P1 is the integral left kernel of K^T, both
+  read off row Hermite normal forms. IntegralSpaceSaturation computes the
+  complement over the field instead, which the try-types of
+  NumberTheoryTryInt.h do not have, so that over TryInt64 every saturation
+  was made over GMP: 35% of the canonical forms of the genus of rank 14 and
+  determinant 3^5 (II_{14}(3^5)). Which basis of P1 is returned does not
+  matter to the families (see inner_span_iterated_shortest_rec).
+
+  ComputeTranslationClasses also works through the field; over a try-type it
+  is run over the integers of T (underlying_z_ring, Z also for a real
+  algebraic field) and the result is converted back, which raises
+  TryIntException when it does not fit; the flag of the try-type is checked
+  first, so that no wrapped value is handed over.
  */
 template <typename T, typename Tint>
 MyMatrix<Tint> InnerSpanSaturation(MyMatrix<Tint> const &M) {
-  if constexpr (uses_deferred_overflow<Tint>::value) {
-    using Tring = typename underlying_z_ring<T>::ring_type;
-    terminate_in_arithmetic_error<Tint>();
-    MyMatrix<Tring> M_ring = UniversalMatrixConversion<Tring, Tint>(M);
-    MyMatrix<Tring> P_ring = IntegralSpaceSaturation(M_ring);
-    return UniversalMatrixConversion<Tint, Tring>(P_ring);
-  } else {
-    return IntegralSpaceSaturation(M);
+  int r = M.rows();
+  int n = M.cols();
+  if (r == 0) {
+    return MyMatrix<Tint>(0, n);
   }
+  if (r == n) {
+    return IdentityMat<Tint>(n);
+  }
+  MyMatrix<Tint> Ker = IntegralLeftKernelHermite(MyMatrix<Tint>(M.transpose()),
+                                                 n - r);
+  MyMatrix<Tint> P1 =
+      IntegralLeftKernelHermite(MyMatrix<Tint>(Ker.transpose()), r);
+#ifdef SANITY_CHECK_INVARIANT_VECTOR_FAMILY
+  if constexpr (!uses_deferred_overflow<Tint>::value) {
+    if (ComputeRowHermiteNormalForm_second(P1) !=
+        ComputeRowHermiteNormalForm_second(IntegralSpaceSaturation(M))) {
+      std::cerr << "IVF: InnerSpanSaturation differs from "
+                   "IntegralSpaceSaturation\n";
+      throw TerminalException{1};
+    }
+  }
+#endif
+  return P1;
 }
 
 template <typename T, typename Tint>

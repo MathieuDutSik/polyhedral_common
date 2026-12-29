@@ -254,6 +254,13 @@ struct GenusEnumerationResult {
   using Tmass = typename overlying_field<TintGroup>::field_type;
   std::vector<MyMatrix<T>> ListGram;
   std::vector<TintGroup> ListAutOrder;
+  // The generators of the automorphism groups of the classes of ListGram, in
+  // their bases, for the callers that work on the classes afterwards (the
+  // odd genera, GenusEnumerationOdd.h) and would otherwise compute the groups
+  // again. Filled by GenusEnumeration; empty, or of another size, when the
+  // result was put together otherwise (the MPI enumeration), and the caller
+  // then computes the groups.
+  std::vector<std::vector<MyMatrix<Tint>>> ListAutGen;
   // For lattices over an order (GenusOrderData): the bases of the classes,
   // rows in the realified space; ListGram holds their trace forms.
   std::vector<MyMatrix<T>> ListBasis;
@@ -1974,6 +1981,10 @@ GenusEnumeration(std::vector<MyMatrix<T>> const &ListSeed,
   }
   GenusEnumerationResult<T, Tint, Tgroup> &result = state.result;
   result.complete = state.is_closed();
+  result.ListAutGen.clear();
+  for (auto &info : state.ListAutInfo) {
+    result.ListAutGen.push_back(std::move(info.ListGenMat));
+  }
 #ifdef DEBUG_GENUS_ISO_STATS
   os << "GENUS_ISO: FINAL isometry_tests=" << state.n_iso_test
      << " positive=" << state.n_iso_positive << " tests_per_positive="

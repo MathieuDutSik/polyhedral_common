@@ -8,6 +8,9 @@
 #include "MatrixGroup.h"
 #include "Shvec_exact.h"
 #include "PolytopeEquiStabInt.h"
+#include <algorithm>
+#include <cstdint>
+#include <limits>
 #include <utility>
 #include <string>
 #include <vector>
@@ -188,8 +191,43 @@ CanonicallyReorder_SHV_kernel(std::vector<MyMatrix<Tval>> const &ListMat,
   return SHVcan;
 }
 
-// Over the ring rather than over the field when the configuration allows it,
-// see CanonicallyReorder_SHV_AbsTrick for why that leaves the answer alone.
+/*
+  Whether the scalar products v A w of the rows of SHV for the integral
+  matrices A of ListMat, and the partial sums that form them, fit in int64_t:
+  with a = max |A_ij| and s = max_v |v|_1 they are bounded by a s^2, the
+  entries of SHV A by a s.
+ */
+template <typename Tring, typename Tint>
+bool ScalarProductsFitInt64(std::vector<MyMatrix<Tring>> const &ListMat,
+                            MyMatrix<Tint> const &SHV) {
+  Tring s(0);
+  for (int i = 0; i < SHV.rows(); i++) {
+    Tring norm1(0);
+    for (int j = 0; j < SHV.cols(); j++) {
+      norm1 += T_abs(UniversalScalarConversion<Tring, Tint>(SHV(i, j)));
+    }
+    s = std::max(s, norm1);
+  }
+  Tring a(0);
+  for (auto const &A : ListMat) {
+    for (int i = 0; i < A.rows(); i++) {
+      for (int j = 0; j < A.cols(); j++) {
+        a = std::max(a, Tring(T_abs(A(i, j))));
+      }
+    }
+  }
+  Tring const max_int64 = UniversalScalarConversion<Tring, int64_t>(
+      std::numeric_limits<int64_t>::max());
+  return a * s * s <= max_int64;
+}
+
+/*
+  Over the ring rather than over the field when the configuration allows it,
+  see CanonicallyReorder_SHV_AbsTrick for why that leaves the answer alone,
+  and over int64_t when the scalar products fit: the ordering depends only on
+  the comparisons of the weights, which are the same. That avoids the GMP
+  products of the weight matrix, 10% of the enumeration of II_{14}(3^5).
+ */
 template <typename T, typename Tint>
 MyMatrix<Tint> CanonicallyReorder_SHV(std::vector<MyMatrix<T>> const &ListMat,
                                       MyMatrix<Tint> const &SHV,
@@ -199,6 +237,25 @@ MyMatrix<Tint> CanonicallyReorder_SHV(std::vector<MyMatrix<T>> const &ListMat,
     if (IsIntegralListMat(ListMat)) {
       std::vector<MyMatrix<Tring>> ListMat_ring =
           ConvertListMatToRing<T, Tring>(ListMat);
+      if constexpr (is_implementation_of_Z<Tring>::value &&
+                    !std::is_same_v<Tring, int64_t>) {
+        if (ScalarProductsFitInt64(ListMat_ring, SHV)) {
+          std::vector<MyMatrix<int64_t>> ListMat_i64 =
+              ConvertListMatToRing<Tring, int64_t>(ListMat_ring);
+          MyMatrix<Tint> SHVcan =
+              CanonicallyReorder_SHV_kernel<int64_t, Tint>(ListMat_i64, SHV,
+                                                           os);
+#ifdef SANITY_CHECK_LATTICE_STAB_EQUI_CAN
+          if (SHVcan != CanonicallyReorder_SHV_kernel<Tring, Tint>(
+                            ListMat_ring, SHV, os)) {
+            std::cerr << "LSEC: CanonicallyReorder_SHV, the orderings over "
+                         "int64_t and over the ring differ\n";
+            throw TerminalException{1};
+          }
+#endif
+          return SHVcan;
+        }
+      }
       return CanonicallyReorder_SHV_kernel<Tring, Tint>(ListMat_ring, SHV, os);
     }
   }

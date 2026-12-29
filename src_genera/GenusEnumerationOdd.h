@@ -8,6 +8,7 @@
 #include "MassGenus.h"
 #include "LocalDensityOverlattice.h"
 #include <cstdint>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 // clang-format on
@@ -82,12 +83,41 @@ GenusEvenSublatticeSeeds(std::vector<MyMatrix<T>> const &ListSeed) {
   return res;
 }
 
-// The 2-adic symbol of a lattice of the genus G of an odd lattice, taken on
-// the even lattice with twice its form, so that the even code applies.
+/*
+  The 2-adic symbol of a lattice of the genus G of an odd lattice, taken on
+  the even lattice with twice its form, so that the even code applies.
+  v_det2 is the 2-adic valuation of det(2 GramMat), the same for all the
+  lattices of G: the key is then read off the residues of 2 GramMat modulo
+  2^{v_det2 + 5} (LocalSymbolKeyModular), the same key as the one of the
+  rational Jordan splitting at a fraction of its cost, which is what decided
+  the time of the odd genera of high rank (44% of the enumeration of I_16).
+  The rational computation remains for the moduli beyond
+  LOCAL_SYMBOL_KEY_MAX_MODULUS.
+ */
 template <typename T, typename Tint>
-std::vector<int> OddTwoAdicKey(MyMatrix<T> const &GramMat) {
+int OddTwoAdicDetValuation(MyMatrix<T> const &GramMat) {
+  T det2 = DeterminantMat(GramMat) * MyPow<T>(T(2), GramMat.rows());
+  return RationalValuation(det2, Tint(2));
+}
+
+template <typename T, typename Tint>
+std::vector<int> OddTwoAdicKey(MyMatrix<T> const &GramMat, int v_det2) {
   MyMatrix<mpq_class> G2 =
       UniversalMatrixConversion<mpq_class, T>(GramMat) * mpq_class(2);
+  std::optional<std::vector<int>> opt =
+      LocalSymbolKeyModular<mpz_class, mpz_class>(
+          UniversalMatrixConversion<mpz_class, mpq_class>(G2), mpz_class(2),
+          v_det2);
+#ifdef SANITY_CHECK_GENUS_ENUMERATION_ODD
+  if (opt && *opt != LocalSymbolKey<mpq_class, mpz_class>(G2, 2)) {
+    std::cerr << "GENUS_ODD: the modular 2-adic key disagrees with the "
+                 "rational one\n";
+    throw TerminalException{1};
+  }
+#endif
+  if (opt) {
+    return *opt;
+  }
   return LocalSymbolKey<mpq_class, mpz_class>(G2, 2);
 }
 
@@ -100,7 +130,7 @@ template <typename T, typename Tint, typename Tgroup>
 void GenusOddOverlattices(MyMatrix<T> const &GramM,
                           std::vector<MyMatrix<Tint>> const &ListGen,
                           typename Tgroup::Tint const &aut_order,
-                          std::vector<int> const &key_odd,
+                          std::vector<int> const &key_odd, int v_det2,
                           GenusEnumerationResult<T, Tint, Tgroup> &result,
                           [[maybe_unused]] std::ostream &os) {
   using TintGroup = typename Tgroup::Tint;
@@ -242,7 +272,7 @@ void GenusOddOverlattices(MyMatrix<T> const &GramM,
       B(k, j) = ((x >> j) & 1) ? T(1) / T(2) : T(0);
     }
     MyMatrix<T> GramN = B * GramM * B.transpose();
-    if (OddTwoAdicKey<T, Tint>(GramN) != key_odd) {
+    if (OddTwoAdicKey<T, Tint>(GramN, v_det2) != key_odd) {
       continue;
     }
     TintGroup orbit_size_grp = GenusCountAs<TintGroup>(orbit_size);
@@ -281,23 +311,43 @@ GenusEnumerationResult<T, Tint, Tgroup> GenusOddClassesOfEven(
   result.ListAutOrder.clear();
   result.accumulated_mass = Tmass(0);
   result.target_mass = TotalMassOdd;
-  std::vector<int> key_odd = OddTwoAdicKey<T, Tint>(SeedOdd);
+  int v_det2 = OddTwoAdicDetValuation<T, Tint>(SeedOdd);
+  std::vector<int> key_odd = OddTwoAdicKey<T, Tint>(SeedOdd, v_det2);
   for (size_t i = 0; i < resEven.ListGram.size(); i++) {
     MyMatrix<T> const &GramM = resEven.ListGram[i];
-    std::vector<MyMatrix<T>> ListMatM{GramM};
-    IntAutomorphismGroup<Tint, Tgroup> aut =
-        LatticeAutomorphismGroup<T, Tint, Tgroup>(ListMatM,
-                                                   methods.automorphism, os);
+    // The group the enumeration computed, when it kept it, else computed
+    // here: in the enumeration of I_16 that was a fourth of the time.
+    std::vector<MyMatrix<Tint>> ListGen;
+    if (resEven.ListAutGen.size() == resEven.ListGram.size()) {
+      ListGen = resEven.ListAutGen[i];
+    } else {
+      std::vector<MyMatrix<T>> ListMatM{GramM};
+      IntAutomorphismGroup<Tint, Tgroup> aut =
+          LatticeAutomorphismGroup<T, Tint, Tgroup>(ListMatM,
+                                                     methods.automorphism, os);
 #ifdef SANITY_CHECK_GENUS_ENUMERATION_ODD
-    if (aut.order != resEven.ListAutOrder[i]) {
-      std::cerr << "GENUS_ODD: the automorphism group of class " << i
-                << " has order " << aut.order << " against "
-                << resEven.ListAutOrder[i] << " in the enumeration\n";
-      throw TerminalException{1};
+      if (aut.order != resEven.ListAutOrder[i]) {
+        std::cerr << "GENUS_ODD: the automorphism group of class " << i
+                  << " has order " << aut.order << " against "
+                  << resEven.ListAutOrder[i] << " in the enumeration\n";
+        throw TerminalException{1};
+      }
+#endif
+      ListGen = std::move(aut.ListGen);
+    }
+#ifdef SANITY_CHECK_GENUS_ENUMERATION_ODD
+    for (auto const &g : ListGen) {
+      MyMatrix<T> g_T = UniversalMatrixConversion<T, Tint>(g);
+      if (g_T * GramM * g_T.transpose() != GramM) {
+        std::cerr << "GENUS_ODD: a generator of class " << i
+                  << " does not preserve its Gram matrix\n";
+        throw TerminalException{1};
+      }
     }
 #endif
-    GenusOddOverlattices<T, Tint, Tgroup>(GramM, aut.ListGen, aut.order,
-                                          key_odd, result, os);
+    GenusOddOverlattices<T, Tint, Tgroup>(GramM, ListGen,
+                                          resEven.ListAutOrder[i], key_odd,
+                                          v_det2, result, os);
   }
   result.complete =
       resEven.complete &&

@@ -847,17 +847,68 @@ std::optional<ModVector> IsotropicRadicalVector(MyMatrix<T> const &G,
   if (m == 0) {
     return {};
   }
-  MyMatrix<T> RT = UniversalMatrixConversion<T, T_residue>(R);
-  MyMatrix<T> RGR = RT * G * RT.transpose();
-  // the residues modulo mod of the form on the radical, divided by den
+  /*
+    The form on the radical is needed modulo p^2 (odd p) or 8 only: for an
+    integral G it is computed from the residues of G modulo that, as
+    long as they keep the products of ModMatrixProduct in range, rather
+    than as R G R^T over the rationals, 19% of the construction of the
+    representative of I_16.
+   */
+  Tint const mod_full = (p == 2) ? Tint(8) : Tint(p * p);
+  bool const use_mod =
+      mod_full <= UniversalScalarConversion<Tint, T_residue>(
+                      LOCAL_SYMBOL_KEY_MAX_MODULUS) &&
+      IsIntegralMatrix(G);
+  MyMatrix<T> RGR;
+  ModMatrix RGR_mod;
+  if (use_mod) {
+    T_residue mod_r = UniversalScalarConversion<T_residue, Tint>(mod_full);
+    ModMatrix Rm = R;
+    for (int i = 0; i < m; i++) {
+      for (int j = 0; j < n; j++) {
+        Rm(i, j) %= mod_r;
+      }
+    }
+    RGR_mod = ModMatrixProduct(
+        ModMatrixProduct(Rm, ModMatrixOfMatrix(G, mod_r), mod_r),
+        ModMatrix(Rm.transpose()), mod_r);
+  } else {
+    MyMatrix<T> RT = UniversalMatrixConversion<T, T_residue>(R);
+    RGR = RT * G * RT.transpose();
+  }
+  // the residues modulo mod of the form on the radical, divided by den (1,
+  // or p for odd p, which divides the form on the radical)
   auto form = [&](T const &den, T_residue mod) -> ModMatrix {
     ModMatrix M(m, m);
     for (int i = 0; i < m; i++) {
       for (int j = 0; j < m; j++) {
-        T val = RGR(i, j) / den;
-        M(i, j) = ResModOfRational<T, Tint>(val, mod);
+        if (use_mod) {
+          T_residue val = RGR_mod(i, j);
+          if (den != 1) {
+            val /= p_s;
+          }
+          M(i, j) = val % mod;
+        } else {
+          T val = RGR(i, j) / den;
+          M(i, j) = ResModOfRational<T, Tint>(val, mod);
+        }
       }
     }
+#ifdef SANITY_CHECK_GENUS_SYMBOL
+    if (use_mod) {
+      MyMatrix<T> RT = UniversalMatrixConversion<T, T_residue>(R);
+      MyMatrix<T> RGR_T = RT * G * RT.transpose();
+      for (int i = 0; i < m; i++) {
+        for (int j = 0; j < m; j++) {
+          if (M(i, j) != ResModOfRational<T, Tint>(RGR_T(i, j) / den, mod)) {
+            std::cerr << "GSYM: IsotropicRadicalVector, the form on the "
+                         "radical modulo p^2 or 8 is wrong\n";
+            throw TerminalException{1};
+          }
+        }
+      }
+    }
+#endif
     return M;
   };
   auto combine = [&](ModVector const &c) -> ModVector {
@@ -922,17 +973,53 @@ inline int NormalizeModVector(ModVector &y, T_small_prime p) {
   return k;
 }
 
+/*
+  ApplyBasisChange for the E equal to the identity but for its row k, r: the
+  rows of B and G other than k are kept, so that the change costs O(n^2)
+  rather than the two products of n x n rational matrices, which were 40% of
+  the construction of the representative of I_16 (16 steps of descent).
+ */
+template <typename T>
+void ApplyRowChange(SymbolLattice<T> &L, int k, MyVector<T> const &r) {
+  int n = L.G.rows();
+  MyVector<T> rG = L.G.transpose() * r;
+  MyMatrix<T> Bk = r.transpose() * L.B;
+  for (int j = 0; j < L.B.cols(); j++) {
+    L.B(k, j) = Bk(0, j);
+  }
+  T rGr = rG.dot(r);
+  for (int j = 0; j < n; j++) {
+    L.G(k, j) = rG(j);
+    L.G(j, k) = rG(j);
+  }
+  L.G(k, k) = rGr;
+}
+
 // L -> L + Z y / p, y_k made 1 and the k-th basis vector replaced by y / p.
 template <typename T, typename Tint>
 void GoUp(SymbolLattice<T> &L, ModVector y, Tint const &p) {
   int n = L.G.rows();
   int k = NormalizeModVector(y, UniversalScalarConversion<T_small_prime, Tint>(p));
-  MyMatrix<T> E = IdentityMat<T>(n);
   T p_T = UniversalScalarConversion<T, Tint>(p);
+  MyVector<T> r(n);
   for (int j = 0; j < n; j++) {
-    E(k, j) = UniversalScalarConversion<T, T_residue>(y[j]) / p_T;
+    r(j) = UniversalScalarConversion<T, T_residue>(y[j]) / p_T;
   }
-  ApplyBasisChange(L, E);
+#ifdef SANITY_CHECK_GENUS_SYMBOL
+  SymbolLattice<T> L_check = L;
+  MyMatrix<T> E = IdentityMat<T>(n);
+  for (int j = 0; j < n; j++) {
+    E(k, j) = r(j);
+  }
+  ApplyBasisChange(L_check, E);
+#endif
+  ApplyRowChange(L, k, r);
+#ifdef SANITY_CHECK_GENUS_SYMBOL
+  if (L.B != L_check.B || L.G != L_check.G) {
+    std::cerr << "GSYM: GoUp differs from the basis change\n";
+    throw TerminalException{1};
+  }
+#endif
 }
 
 /*
@@ -1033,11 +1120,14 @@ PadicAdaptedBasisData<T> PadicAdaptedBasis(MyMatrix<T> const &G,
   combinations of at most `weight` basis vectors, with all coefficients for
   p <= 13 and a few more those making a binary combination isotropic.
   Normalized with first non-zero coordinate 1, without repetition, by
-  increasing weight.
+  increasing weight. f is called on each in turn until it returns true,
+  and whether it did is returned: the descent stops at the first form that
+  fits, and building and deduplicating all of them (2516 in rank 16 at
+  p = 2) was half of the construction of the representative of I_16.
  */
-template <typename T, typename Tint>
-std::vector<ModVector> SublatticeForms(MyMatrix<T> const &G, Tint const &p,
-                                       int weight) {
+template <typename T, typename Tint, typename F>
+bool ForEachSublatticeForm(MyMatrix<T> const &G, Tint const &p, int weight,
+                           F f) {
   int n = G.rows();
   T_small_prime p_s = UniversalScalarConversion<T_small_prime, Tint>(p);
   PrimeField const F_p_s{p_s};
@@ -1058,24 +1148,24 @@ std::vector<ModVector> SublatticeForms(MyMatrix<T> const &G, Tint const &p,
     cls.push_back(PadicFromRational<T, Tint>(diag[i] == 0 ? T(1) : diag[i], p));
   }
   std::set<ModVector> seen;
-  std::vector<ModVector> res;
-  auto push = [&](std::vector<ModTerm> const &c) -> void {
-    ModVector f(n, 0);
+  auto push = [&](std::vector<ModTerm> const &c) -> bool {
+    ModVector form(n, 0);
     for (auto const &[i, l] : c) {
       for (int r = 0; r < n; r++) {
-        f[r] = EAdd(f[r], EMul(Qp(r, i), l, F_p_s), F_p_s);
+        form[r] = EAdd(form[r], EMul(Qp(r, i), l, F_p_s), F_p_s);
       }
     }
-    if (std::all_of(f.begin(), f.end(), [](T_residue x) { return x == 0; })) {
-      return;
+    if (std::all_of(form.begin(), form.end(),
+                    [](T_residue x) { return x == 0; })) {
+      return false;
     }
-    NormalizeModVector(f, p_s);
-    if (seen.insert(f).second) {
-      res.push_back(f);
-    }
+    NormalizeModVector(form, p_s);
+    return seen.insert(form).second && f(form);
   };
   for (int i = 0; i < n; i++) {
-    push({{i, 1}});
+    if (push({{i, 1}})) {
+      return true;
+    }
   }
   if (weight >= 2) {
     for (int i = 0; i < n; i++) {
@@ -1091,7 +1181,9 @@ std::vector<ModVector> SublatticeForms(MyMatrix<T> const &G, Tint const &p,
           }
         }
         for (T_residue l : ls) {
-          push({{i, 1}, {j, l}});
+          if (push({{i, 1}, {j, l}})) {
+            return true;
+          }
         }
       }
     }
@@ -1106,7 +1198,9 @@ std::vector<ModVector> SublatticeForms(MyMatrix<T> const &G, Tint const &p,
         for (int k = j + 1; k < n; k++) {
           for (T_residue l1 : ls3) {
             for (T_residue l2 : ls3) {
-              push({{i, 1}, {j, l1}, {k, l2}});
+              if (push({{i, 1}, {j, l1}, {k, l2}})) {
+                return true;
+              }
             }
           }
         }
@@ -1119,13 +1213,15 @@ std::vector<ModVector> SublatticeForms(MyMatrix<T> const &G, Tint const &p,
       for (int j = i + 1; j < n; j++) {
         for (int k = j + 1; k < n; k++) {
           for (int l = k + 1; l < n; l++) {
-            push({{i, 1}, {j, 1}, {k, 1}, {l, 1}});
+            if (push({{i, 1}, {j, 1}, {k, 1}, {l, 1}})) {
+              return true;
+            }
           }
         }
       }
     }
   }
-  return res;
+  return false;
 }
 
 // The kernel of f mod p as a basis change: rows e_i - f_i e_k (i != k) and
@@ -1145,6 +1241,72 @@ MyMatrix<T> IndexPSublatticeChange(ModVector const &f, Tint const &p) {
   }
   E(k, k) = UniversalScalarConversion<T, Tint>(p);
   return E;
+}
+
+/*
+  ApplyBasisChange(L, IndexPSublatticeChange(f, p)) in O(n^2): with the rows
+  e_i + c_i e_k (c_i = -f_i, i != k) and p e_k,
+      G'_ij = G_ij + c_j G_ik + c_i G_kj + c_i c_j G_kk ,
+      G'_ik = p (G_ik + c_i G_kk) ,  G'_kk = p^2 G_kk ,
+  and B'_i = B_i + c_i B_k, B'_k = p B_k.
+ */
+template <typename T, typename Tint>
+void ApplyIndexPSublattice(SymbolLattice<T> &L, ModVector const &f,
+                           Tint const &p) {
+  int n = f.size();
+  int k = 0;
+  while (f[k] == 0) {
+    k++;
+  }
+#ifdef SANITY_CHECK_GENUS_SYMBOL
+  SymbolLattice<T> L_check = L;
+  ApplyBasisChange(L_check, IndexPSublatticeChange<T, Tint>(f, p));
+#endif
+  T p_T = UniversalScalarConversion<T, Tint>(p);
+  std::vector<T> c(n);
+  for (int i = 0; i < n; i++) {
+    c[i] = (i == k) ? T(0) : T(-UniversalScalarConversion<T, T_residue>(f[i]));
+  }
+  T const Gkk = L.G(k, k);
+  // the column k of G, before the change
+  std::vector<T> Gk(n);
+  for (int i = 0; i < n; i++) {
+    Gk[i] = L.G(i, k);
+  }
+  for (int i = 0; i < n; i++) {
+    if (i == k) {
+      continue;
+    }
+    for (int j = i; j < n; j++) {
+      if (j == k) {
+        continue;
+      }
+      T val = L.G(i, j) + c[j] * Gk[i] + c[i] * Gk[j] + c[i] * c[j] * Gkk;
+      L.G(i, j) = val;
+      L.G(j, i) = val;
+    }
+    T val_k = p_T * (Gk[i] + c[i] * Gkk);
+    L.G(i, k) = val_k;
+    L.G(k, i) = val_k;
+  }
+  L.G(k, k) = p_T * p_T * Gkk;
+  for (int i = 0; i < n; i++) {
+    if (i != k && c[i] != 0) {
+      for (int j = 0; j < L.B.cols(); j++) {
+        L.B(i, j) += c[i] * L.B(k, j);
+      }
+    }
+  }
+  for (int j = 0; j < L.B.cols(); j++) {
+    L.B(k, j) *= p_T;
+  }
+#ifdef SANITY_CHECK_GENUS_SYMBOL
+  if (L.B != L_check.B || L.G != L_check.G) {
+    std::cerr << "GSYM: ApplyIndexPSublattice differs from the basis "
+                 "change\n";
+    throw TerminalException{1};
+  }
+#endif
 }
 
 // The largest scale exponent of a Jordan component of G at p: minus the
@@ -1346,26 +1508,20 @@ SymbolLattice<T> DescendToLocalSymbol(SymbolLattice<T> const &L,
         match = key && *key == chain[i];
       } else {
         SymbolLattice<T> N = cur;
-        ApplyBasisChange(N, IndexPSublatticeChange<T, Tint>(f, p));
+        ApplyIndexPSublattice<T, Tint>(N, f, p);
         match = SymbolKeyAt<T, Tint>(N.G, p, scales[i]) == chain[i];
       }
       if (match) {
-        ApplyBasisChange(cur, IndexPSublatticeChange<T, Tint>(f, p));
+        ApplyIndexPSublattice<T, Tint>(cur, f, p);
       }
       return match;
     };
-    std::vector<ModVector> forms =
-        SublatticeForms<T, Tint>(cur.G, p, max_weight);
+    found = ForEachSublatticeForm<T, Tint>(cur.G, p, max_weight, try_form);
 #ifdef DEBUG_GENUS_SYMBOL
-    os << "GSYM: p=" << p << " step " << i << ", " << forms.size()
-       << " forms of weight at most " << max_weight << "\n";
+    os << "GSYM: p=" << p << " step " << i << ", the forms of weight at most "
+       << max_weight << (found ? " give" : " do not give")
+       << " the next local class\n";
 #endif
-    for (auto const &f : forms) {
-      if (try_form(f)) {
-        found = true;
-        break;
-      }
-    }
     // then all the forms: a sublattice in the next local class exists, so
     // this complete search finds one
     if (!found) {
@@ -1467,6 +1623,22 @@ MyMatrix<T> GenusSymbolRepresentative(GenusSymbol<Tint> const &s, std::ostream &
   }
   os << " )\n";
 #endif
+  // 2'. The diagonal form, when it is integral, is often already in the
+  // genus (I_n, <1, ..., 1, d>): one symbol to compute in place of the
+  // descents, which took 60% of the enumeration of I_16 (16 steps at 2).
+  if (std::all_of(diag.begin(), diag.end(),
+                  [](T const &x) -> bool { return IsInteger(x); })) {
+    MyMatrix<T> D = ZeroMatrix<T>(n, n);
+    for (int i = 0; i < n; i++) {
+      D(i, i) = diag[i];
+    }
+    if (GenusSymbolOfGram<T, Tint>(D) == s) {
+#ifdef DEBUG_GENUS_SYMBOL
+      os << "GSYM: the diagonal form is in the genus\n";
+#endif
+      return D;
+    }
+  }
   // 3. an even lattice of V, maximal at every prime of its determinant
   SymbolLattice<T> L;
   L.B = T(2) * IdentityMat<T>(n);
