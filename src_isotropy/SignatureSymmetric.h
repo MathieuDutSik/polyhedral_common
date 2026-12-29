@@ -267,22 +267,68 @@ bool IsPositiveDefinite_V2(MyMatrix<T> const &SymMat, std::ostream &os) {
   return true;
 }
 
+/*
+  The test by the symmetric Gaussian elimination, in O(n^3) operations,
+  against O(n^4) for the diagonalization of V2. The pivots are the
+  successive Schur complements: the matrix is positive semidefinite if and
+  only if every pivot is non-negative and the row of every zero pivot is
+  zero (a zero diagonal entry with a non-zero entry b in its row gives a
+  2 x 2 principal minor -b^2 < 0). It is positive definite if and only if
+  every pivot is positive.
+ */
 template <typename T>
-bool IsPositiveDefiniteKernel(MyMatrix<T> const &SymMat, std::ostream &os) {
+bool IsPositiveSemiDefiniteGaussElimination(MyMatrix<T> const &SymMat,
+                                            bool const &definite) {
+  static_assert(is_ring_field<T>::value, "Requires T to be a field");
+  int n = SymMat.rows();
+  MyMatrix<T> M = SymMat;
+  for (int k = 0; k < n; k++) {
+    T const &pivot = M(k, k);
+    if (pivot < 0 || (definite && pivot == 0))
+      return false;
+    if (pivot == 0) {
+      for (int j = k + 1; j < n; j++)
+        if (M(k, j) != 0)
+          return false;
+      continue;
+    }
+    for (int i = k + 1; i < n; i++) {
+      if (M(i, k) == 0)
+        continue;
+      T alpha = M(i, k) / pivot;
+      for (int j = i; j < n; j++) {
+        M(i, j) -= alpha * M(k, j);
+        M(j, i) = M(i, j);
+      }
+    }
+  }
+  return true;
+}
+
+template <typename T>
+bool IsPositiveDefinite_V3(MyMatrix<T> const &SymMat) {
+  return IsPositiveSemiDefiniteGaussElimination(SymMat, true);
+}
+
+template <typename T>
+bool IsPositiveDefiniteKernel(MyMatrix<T> const &SymMat,
+                              [[maybe_unused]] std::ostream &os) {
 #ifdef DEBUG_SIGNATURE_SYMMETRIC
   MicrosecondTime time;
   bool test1 = IsPositiveDefinite_V1(SymMat);
   os << "|SIGN: IsPositiveDefinite (V1)|=" << time << "\n";
   bool test2 = IsPositiveDefinite_V2(SymMat, os);
   os << "|SIGN: IsPositiveDefinite (V2)|=" << time << "\n";
-  if (test1 != test2) {
+  bool test3 = IsPositiveDefinite_V3(SymMat);
+  os << "|SIGN: IsPositiveDefinite (V3)|=" << time << "\n";
+  if (test1 != test2 || test1 != test3) {
     std::cerr << "The test of positive definiteness gave different result for "
                  "different method\n";
     throw TerminalException{1};
   }
   return test1;
 #else
-  return IsPositiveDefinite_V2(SymMat, os);
+  return IsPositiveDefinite_V3(SymMat);
 #endif
 }
 
@@ -301,7 +347,7 @@ inline bool IsPositiveDefinite(MyMatrix<T> const &SymMat, std::ostream &os) {
 }
 
 template <typename T>
-bool IsPositiveSemiDefinite(MyMatrix<T> const &SymMat, std::ostream &os) {
+bool IsPositiveSemiDefinite_V1(MyMatrix<T> const &SymMat, std::ostream &os) {
   NSPreduction<T> NSP1 = NullspaceReduction(SymMat);
   MyMatrix<T> const &SymMat2 = NSP1.NonDegenerate;
   DiagSymMat<T> NSP2 = DiagonalizeNonDegenerateSymmetricMatrix(SymMat2, os);
@@ -309,6 +355,22 @@ bool IsPositiveSemiDefinite(MyMatrix<T> const &SymMat, std::ostream &os) {
     return false;
   }
   return true;
+}
+
+template <typename T>
+bool IsPositiveSemiDefinite(MyMatrix<T> const &SymMat,
+                            [[maybe_unused]] std::ostream &os) {
+  bool test = IsPositiveSemiDefiniteGaussElimination(SymMat, false);
+#ifdef SANITY_CHECK_SIGNATURE_SYMMETRIC_EXTENSIVE
+  std::cerr << "SIGN: SANITY_CHECK_SIGNATURE_SYMMETRIC_EXTENSIVE, comparing "
+               "the two tests of IsPositiveSemiDefinite\n";
+  if (IsPositiveSemiDefinite_V1(SymMat, os) != test) {
+    std::cerr << "SIGN: the tests of positive semidefiniteness differ\n";
+    throw TerminalException{1};
+  }
+  std::cerr << "SIGN: SANITY_CHECK_SIGNATURE_SYMMETRIC_EXTENSIVE, done\n";
+#endif
+  return test;
 }
 
 // clang-format off

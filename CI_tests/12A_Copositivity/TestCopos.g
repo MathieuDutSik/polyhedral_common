@@ -83,6 +83,11 @@ MaxDimension:=6;
 ListCase:=Filtered(Concatenation(ListCase_block1, ListCase_block2),
                    x->Length(x.eMat) <= MaxDimension);
 Print("Number of cases of dimension at most ", MaxDimension, " : ", Length(ListCase), "\n");
+# The hard instances of known answer (generate_hard_cases.g), of dimension up
+# to 70, that the reductions and the local search decide quickly.
+Read("HardCases.g");
+Append(ListCase, ListHardCases);
+Print("Number of cases with the hard instances : ", Length(ListCase), "\n");
 #ListCase:=ListCase_block1;
 
 
