@@ -3,6 +3,7 @@
 #define SRC_COPOS_COPOSITIVITY_H_
 
 // clang-format off
+#include "CopositivityLocalSearch.h"
 #include "GRAPH_GraphicalBasic.h"
 #include "GRAPH_Stability.h"
 #include "LatticeDefinitions.h"
@@ -2221,6 +2222,10 @@ TestStrictCopositivity_Tree(MyMatrix<T> const &eSymmMat,
   is copositive if and only if t >= |S|. The tree alone needs 4 seconds for
   the Paley graph on 13 vertices and more than 10 minutes for the cycle C13.
 
+  On a matrix that none of the rules reduces, a continuous local search
+  (ContinuousViolationSearch, in CopositivityLocalSearch.h) looks for a
+  violation before the tree is run; a violation found is checked exactly.
+
   The violating vectors are carried as rational vectors in the coordinates of
   the current matrix, and made integral at the end. f_leaf runs the test on a
   matrix with the identity as basis.
@@ -2441,7 +2446,9 @@ CopositivityReduction(MyMatrix<T> const &eSymmMat,
         return *failure;
       return {{}, nature_reduction};
     }
-    // No rule applies: the tree.
+    // No rule applies: a continuous search for a violation, then the tree.
+    if (std::optional<MyVector<T>> opt = ContinuousViolationSearch(G, strict, os))
+      return {*opt, "continuous local search"};
     CopositivityTestResult<Tint> res = f_leaf(G, IdentityMat<Tint>(n));
     if (res.test)
       return {{}, res.strNature};
@@ -2450,7 +2457,12 @@ CopositivityReduction(MyMatrix<T> const &eSymmMat,
   };
   MyMatrix<T> B = UniversalMatrixConversion<T, Tint>(InitialBasis);
   MyMatrix<T> G = B * eSymmMat * B.transpose();
-  Toutcome outcome = solve(solve, G);
+  // The continuous search on the whole matrix first: on the matrices that
+  // are not copositive, it may conclude before the reductions, whose
+  // enumeration of the stable sets can be long.
+  std::optional<MyVector<T>> opt_ls = ContinuousViolationSearch(G, strict, os);
+  Toutcome outcome = opt_ls ? Toutcome{*opt_ls, "continuous local search"}
+                            : solve(solve, G);
   if (!outcome.violation) {
     CopositivityTestResult<Tint> result{true, outcome.nature, {}};
     return result;

@@ -37,6 +37,11 @@ Programs
 
 The following programs are available
  * **CP_ComputeCopositiveMin**: It tests is a matrix is copositive.
+ * **CP_TestCopositivity**, **CP_TestStrictCopositivity**: test the
+   (strict) copositivity. A continuous local search on the simplex
+   (CopositivityLocalSearch.h, replicator dynamics in double precision)
+   first looks for a violation, which is then checked exactly; then come the
+   combinatorial reductions and the subdivision tree.
  * **CP_TestCompletePositivity**: We test if a matrix is completely positive.
    The doubly non-negative test, the connected components, the pendant
    vertices and the bipartite graphs are settled first, with an explicit
