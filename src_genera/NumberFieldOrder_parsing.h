@@ -37,7 +37,8 @@ template <typename T, typename Tint> struct RealifiedRingAndOrder {
 
 template <typename T, typename Tint>
 RealifiedRingAndOrder<T, Tint>
-read_number_field_realified_ring(DescriptionTokenReader<Tint> &tr, std::ostream &os) {
+read_number_field_realified_ring(DescriptionTokenReader<Tint> &tr, std::ostream &os,
+                                 bool allow_complex_places = false) {
   size_t pos0 = tr.pos;
   tr.expect("ring");
   std::string ring_name = tr.next();
@@ -64,7 +65,7 @@ read_number_field_realified_ring(DescriptionTokenReader<Tint> &tr, std::ostream 
   }
   std::string error;
   std::optional<NumberFieldOrder<T, Tint>> opt_ord =
-      NumberFieldOrderOfInput<T, Tint>(K, os, error);
+      NumberFieldOrderOfInput<T, Tint>(K, os, error, allow_complex_places);
   if (!opt_ord) {
     std::cerr << "the ring NumberField: " << error << "\n";
     throw TerminalException{1};
@@ -80,16 +81,18 @@ read_number_field_realified_ring(DescriptionTokenReader<Tint> &tr, std::ostream 
 }
 
 /*
-  The maximal order of the totally real field K = Q(theta), theta a root of
-  the monic integral c_0 + c_1 x + ... + c_d x^d given by its coefficients,
-  with the identity involution (the quadratic lattices over K); name
-  names the input in the messages. An input that is not such a field is an
-  error (NumberFieldOrderOfInput).
+  The maximal order of the field K = Q(theta), theta a root of the monic
+  integral c_0 + c_1 x + ... + c_d x^d given by its coefficients, with the
+  identity involution (the quadratic lattices over K): K totally real, or
+  any number field with allow_complex_places; name names the input in the
+  messages. An input that is not such a field is an error
+  (NumberFieldOrderOfInput).
  */
 template <typename T, typename Tint>
 NumberFieldOrder<T, Tint>
-TotallyRealOrderOfPolynomial(std::vector<std::string> const &l_poly,
-                             std::string const &name) {
+QuadraticOrderOfPolynomial(std::vector<std::string> const &l_poly,
+                           std::string const &name,
+                           bool allow_complex_places = false) {
   int d = UniversalScalarConversion<int, size_t>(l_poly.size()) - 1;
   if (d < 1) {
     std::cerr << name << " needs at least 2 coefficients\n";
@@ -104,7 +107,7 @@ TotallyRealOrderOfPolynomial(std::vector<std::string> const &l_poly,
   NumberField<T> K = ParseNumberField<T>(l_poly, l_conj, name);
   std::string error;
   std::optional<NumberFieldOrder<T, Tint>> opt_ord =
-      NumberFieldOrderOfInput<T, Tint>(K, std::cerr, error);
+      NumberFieldOrderOfInput<T, Tint>(K, std::cerr, error, allow_complex_places);
   if (!opt_ord) {
     std::cerr << name << ": " << error << "\n";
     throw TerminalException{1};

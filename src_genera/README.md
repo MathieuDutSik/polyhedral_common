@@ -138,7 +138,7 @@ matrix (`gram`) or a list of lattices (`list`); on the 4768 even DefLatDB
 genera of rank >= 3 and 2 <= h <= 300 its proper and improper counts are
 those of SageMath.
 
-Over a totally real field K the spinor genera of a genus of rank >= 3 come
+Over a number field K the spinor genera of a genus of rank >= 3 come
 from `QuadraticSpinor.h` (`GENUS_GenusSymbols spinor` on description
 files): the local spinor norms (Kneser at the odd primes, Beli at the
 dyadic ones, from a good BONG of a maximal norm splitting, as
@@ -240,12 +240,12 @@ is a square s^2), and those with the genus symbol of G are kept. The counts
 agree with `Genus(G).representatives()` of SageMath on 242 lattices (the
 cases of `indefinite_cases.g` are a sample of them).
 
-## Indefinite lattices over a totally real field
+## Indefinite lattices over a number field
 
 `GENUS_QuadraticIndefinite` (`QuadraticIndefinite.h`) gives the classes of
-the genus of a quadratic lattice of rank >= 3 over a totally real field K,
-indefinite at some real place, given by a description file as for
-`GENUS_GenusSymbols`. By strong approximation its isometry classes are its
+the genus of a quadratic lattice of rank >= 3 over a number field K,
+indefinite at some real place (always when K has a complex place), given
+by a description file as for `GENUS_GenusSymbols`. By strong approximation its isometry classes are its
 improper spinor genera (`QuadraticSpinor.h`). A P-neighbour moves the
 spinor genus by the quadratic characters at P, so the representatives come
 from a search on the group of the spinor genera, as over Z. The output has
@@ -256,6 +256,29 @@ two things. Over Q, the counts must be those of
 must be in the genus (`GENUS_GenusSymbols same_genus`). The counts over K
 are regression values. Over Q, sampled genera with 2 classes have
 representatives that `INDEF_FORM_TestEquivalence` finds not isometric.
+
+### Fields with complex places
+
+The quadratic lattices over a number field with complex places (with the
+identity involution, `allow_complex_places` of `NumberFieldOrderOfInput`)
+are handled by the modes of `GENUS_GenusSymbols` (local and global genera,
+`same_genus`, `spinor`) and by `GENUS_QuadraticIndefinite`. The definite
+programs keep refusing them. The trace form is then indefinite, so it
+cannot order the searches of elements of O_K, which use the coordinates
+on the basis of O_K instead (`search_form`). The roots of unity are +-1
+when K has a real place; they are not computed for a totally complex K,
+which only the Hermitian code would need. The Minkowski bound of the
+class group carries the factor (4 / pi)^{r_2}. The search of G_S starts
+from the short vectors of the primes of S, without which a prime of S of
+large norm made it run out of memory. A product of image zero is tested
+for the kernel at probe primes whose characters are computed only on its
+factors, and which are kept only when they prove a new kernel element:
+before, the primes added for each product that turned out a square were
+kept, and over Q(cbrt 42) they grew to thousands, each costing a
+character on every element met (beyond 2 minutes, now below a second).
+The CI compares the kernel of G_S with the 2-rank of Cl(K) / <S> of
+PARI/GP over imaginary quadratic and pure cubic fields
+(`kernel_dims.txt`).
 
 ## Discriminant forms, overlattices, primitive embeddings
 

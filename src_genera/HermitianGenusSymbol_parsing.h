@@ -119,12 +119,13 @@ std::vector<MyMatrix<T>> herm_lattice_generators(NumberFieldOrder<T, Tint> const
 /*
   The quadratic lattice (the involution being the identity) of the
   description file, passed to f: the ring, then the lattice as read by
-  read_herm_lattice_basis. prog names the program in the messages.
+  read_herm_lattice_basis, its form checked to be nondegenerate. prog
+  names the program in the messages. The field may have complex places.
  */
 template <typename T, typename Tint, typename F>
 void with_quad_lattice_of_file(std::string const &file, std::string const &prog, F f) {
   DescriptionTokenReader<Tint> tr{read_description_tokens(file)};
-  auto [ring, opt_ord] = read_number_field_realified_ring<T, Tint>(tr, std::cerr);
+  auto [ring, opt_ord] = read_number_field_realified_ring<T, Tint>(tr, std::cerr, true);
   if (!opt_ord) {
     std::cerr << prog << ": the ring of " << file
               << " must be given as a NumberField\n";
@@ -137,7 +138,12 @@ void with_quad_lattice_of_file(std::string const &file, std::string const &prog,
     throw TerminalException{1};
   }
   MyMatrix<T> A = read_herm_lattice_basis<T, Tint>(tr, ord, ring);
-  f(ring, A, OrderLatticeOfBasis(ord, ring, A));
+  OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, A);
+  if (DeterminantMat(UniversalMatrixConversion<T, Tint>(L.G)) == 0) {
+    std::cerr << prog << ": the form of " << file << " is degenerate\n";
+    throw TerminalException{1};
+  }
+  f(ring, A, L);
 }
 
 // clang-format off

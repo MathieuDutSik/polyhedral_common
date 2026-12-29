@@ -10,6 +10,8 @@
 #include "Shvec_exact.h"
 #include "RingDescription.h"
 #include "RingAutomorphism.h"
+#include "PrimeDecomposition.h"
+#include "PolynomialRealRoots.h"
 #include <optional>
 #include <string>
 #include <vector>
@@ -23,10 +25,14 @@
   The order O_E of a number field E = Q(theta) with an involution, and the
   lattices over it realified (RealifiedRing.h) for any degree d = [E : Q].
   The involution is the complex conjugation of a CM field (Hermitian
-  lattices) or the identity (quadratic lattices over a totally real field);
-  the trace form Tr(x conj(y)) is then positive definite, which the roots
-  of unity and the realified lattices below need, so E is CM or totally
-  real (a field with a complex place and the identity is not handled).
+  lattices) or the identity (quadratic lattices). The trace form
+  Tr(x conj(y)) is then positive definite when E is CM or totally real,
+  and the roots of unity are its vectors of norm d. A field with a complex
+  place and the identity (quadratic lattices over it) has an indefinite
+  form: its roots of unity are +-1 when it has a real place (a root of
+  unity of order n > 2 has no real conjugate), and they are not computed
+  when it is totally complex; the searches of elements then use the
+  coordinates on e (search_form).
 
   E is given by the NumberField of ScalarNumberField.h: the minimal
   polynomial of theta, monic and integral, and the image of theta by the
@@ -88,7 +94,11 @@ template <typename T, typename Tint> struct NumberFieldOrder {
   MyVector<Tint> theta;
   // the trace of e_a
   std::vector<Tint> trace;
-  std::vector<MyVector<Tint>> roots_of_unity;
+  // the number of real places of E
+  int n_real = 0;
+  // the roots of unity; not computed for a totally complex field with the
+  // identity involution (only the Hermitian lattices need them)
+  std::optional<std::vector<MyVector<Tint>>> roots_of_unity;
   // The multiplication matrix of the element x (on the basis e).
   MyMatrix<Tint> mult_matrix(MyVector<Tint> const &x) const {
     MyMatrix<Tint> M = ZeroMatrix<Tint>(deg, deg);
@@ -123,7 +133,20 @@ template <typename T, typename Tint> struct NumberFieldOrder {
     }
     return basis_theta_inv.transpose() * th;
   }
-  // The form Tr(x conj(y)) on the basis e, positive definite.
+  // Whether Tr(x conj(y)) is positive definite: a CM field with its
+  // complex conjugation or a totally real field with the identity.
+  bool trace_definite() const { return n_real == deg || !EAutIsIdentity(conj, *this); }
+  // A positive definite form on O_E for the searches of elements:
+  // Tr(x conj(y)) when it is definite, otherwise the sum of the squares of
+  // the coordinates on e.
+  MyMatrix<Tint> search_form() const {
+    if (trace_definite()) {
+      return trace_norm_form();
+    }
+    return IdentityMat<Tint>(deg);
+  }
+  // The form Tr(x conj(y)) on the basis e, positive definite when
+  // trace_definite().
   MyMatrix<Tint> trace_norm_form() const {
     MyMatrix<Tint> Q(deg, deg);
     for (int a = 0; a < deg; a++) {
@@ -358,14 +381,26 @@ NumberFieldOrder<T, Tint> NumberFieldOrderOfField(NumberField<T> const &K, bool 
   for (int a = 0; a < d; a++) {
     ord.trace.push_back(ord.mult[a].trace());
   }
-  // the roots of unity: Tr(x conj(x)) = d
+  {
+    using TintF = typename NumberField<T>::Tint;
+    std::vector<T> poly = UniversalStdVectorScalarConversion<T, TintF>(K.Phi);
+    ord.n_real = UniversalScalarConversion<int, size_t>(real_roots_approximation(poly, T(1)).size());
+  }
   MyMatrix<Tint> Q = ord.trace_norm_form();
   MyMatrix<T> Q_T = UniversalMatrixConversion<T, Tint>(Q);
-  CVPSolver<T, Tint> solver(Q_T, os);
-  // one of each pair x, -x
-  for (auto &v : solver.fixed_norm_vectors(UniversalScalarConversion<T, int>(d))) {
-    ord.roots_of_unity.push_back(v);
-    ord.roots_of_unity.push_back(MyVector<Tint>(-v));
+  if (ord.trace_definite()) {
+    // the roots of unity: Tr(x conj(x)) = d, one of each pair x, -x
+    CVPSolver<T, Tint> solver(Q_T, os);
+    std::vector<MyVector<Tint>> l_root;
+    for (auto &v : solver.fixed_norm_vectors(UniversalScalarConversion<T, int>(d))) {
+      l_root.push_back(v);
+      l_root.push_back(MyVector<Tint>(-v));
+    }
+    ord.roots_of_unity = l_root;
+  } else if (ord.n_real > 0) {
+    MyVector<Tint> one = ZeroVector<Tint>(d);
+    one(0) = 1;
+    ord.roots_of_unity = std::vector<MyVector<Tint>>{one, MyVector<Tint>(-one)};
   }
 #ifdef SANITY_CHECK_NUMBER_FIELD_ORDER
   for (int a = 0; a < d; a++) {
@@ -380,12 +415,13 @@ NumberFieldOrder<T, Tint> NumberFieldOrderOfField(NumberField<T> const &K, bool 
     std::cerr << "NFORDER: the conjugation is not an involution\n";
     throw TerminalException{1};
   }
-  if (!IsPositiveDefinite(Q_T, os)) {
+  if (ord.trace_definite() && !IsPositiveDefinite(Q_T, os)) {
     std::cerr << "NFORDER: Tr(x conj(x)) is not positive definite, E is not "
                  "CM or totally real\n";
     throw TerminalException{1};
   }
-  if (ord.roots_of_unity.size() % 2 != 0 || ord.roots_of_unity.empty()) {
+  if (ord.roots_of_unity &&
+      (ord.roots_of_unity->size() % 2 != 0 || ord.roots_of_unity->empty())) {
     std::cerr << "NFORDER: the roots of unity are not closed under -1\n";
     throw TerminalException{1};
   }
@@ -415,7 +451,11 @@ NumberFieldOrder<T, Tint> NumberFieldOrderRationals(std::ostream &os) {
     conjugation, or totally real with the identity. A field with a complex
     place and the identity, or a CM field with another involution, has an
     indefinite form. This is checked first, the order needing the form to
-    be definite (the roots of unity are its vectors of norm d).
+    be definite (the roots of unity are its vectors of norm d). With
+    allow_complex_places (the quadratic lattices over a field with a
+    complex place) an indefinite form is accepted for the identity
+    involution, the irreducibility being then tested by
+    IsIrreducibleOverQ (PrimeDecomposition.h).
   - Phi must be irreducible. In a field Tr(x conj(x)) >= d for every
     nonzero x of O_E (the arithmetic-geometric mean of the |sigma(x)|^2,
     with |N(x)| >= 1), while a product of fields has a nontrivial
@@ -424,7 +464,7 @@ NumberFieldOrder<T, Tint> NumberFieldOrderRationals(std::ostream &os) {
 template <typename T, typename Tint>
 std::optional<NumberFieldOrder<T, Tint>>
 NumberFieldOrderOfInput(NumberField<T> const &K, std::ostream &os,
-                        std::string &error) {
+                        std::string &error, bool allow_complex_places = false) {
   int d = K.deg;
   MyMatrix<T> Q0(d, d);
   for (int i = 0; i < d; i++) {
@@ -434,10 +474,20 @@ NumberFieldOrderOfInput(NumberField<T> const &K, std::ostream &os,
     }
   }
   if (!IsPositiveDefinite(Q0, os)) {
-    error = "Tr(x conj(x)) is not positive definite: the field is not CM "
-            "with its complex conjugation or totally real with the "
-            "identity, or the polynomial is not squarefree";
-    return {};
+    if (!allow_complex_places || !EAutIsIdentity(K.conj, K)) {
+      error = "Tr(x conj(x)) is not positive definite: the field is not CM "
+              "with its complex conjugation or totally real with the "
+              "identity, or the polynomial is not squarefree";
+      if (allow_complex_places) {
+        error += " (a field with a complex place needs the identity)";
+      }
+      return {};
+    }
+    if (!IsIrreducibleOverQ<T>(K.Phi)) {
+      error = "the polynomial of theta is not irreducible";
+      return {};
+    }
+    return NumberFieldOrderOfField<T, Tint>(K, true, os);
   }
   NumberFieldOrder<T, Tint> ord = NumberFieldOrderOfField<T, Tint>(K, true, os);
   MyMatrix<T> Q_T = UniversalMatrixConversion<T, Tint>(ord.trace_norm_form());
@@ -556,9 +606,6 @@ RealifiedRing<T, Tint> NumberFieldOrderRealifiedRing(NumberFieldOrder<T, Tint> c
     ring.l_ring_basis.push_back(KroneckerWithIdentity(ord.mult[a], m));
   }
   ring.Conj = KroneckerWithIdentity(ord.conj.on_basis, m);
-  for (auto &u : ord.roots_of_unity) {
-    ring.l_unit.push_back(KroneckerWithIdentity(ord.mult_matrix(u), m));
-  }
 #ifdef SANITY_CHECK_NUMBER_FIELD_ORDER
   std::optional<std::string> error =
       NumberFieldOrderRealifiedRingError(ord, m, h);

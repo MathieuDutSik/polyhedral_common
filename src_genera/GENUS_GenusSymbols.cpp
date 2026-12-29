@@ -46,7 +46,7 @@
         compared, printed with gram
     GENUS_GenusSymbols count c_0,...,c_d m nmin nmax [n_1,...,n_d]
     GENUS_GenusSymbols list c_0,...,c_d m det [n_1,...,n_d] [build]
-        the same over the totally real field K = Q(theta) of the genera
+        the same over the number field K = Q(theta) of the genera
         mode below (count: a line "m n N" per determinant n O_K): the
         even genera, of norm in 2 O_K (QuadOrderGenusSymbolIsEven), and
         with countodd and listodd the odd ones, among the integral genera
@@ -61,7 +61,7 @@
         from the label alone: a line "OK label time" or "FAIL label stage
         time", then the counts
     GENUS_GenusSymbols same_genus D_1 ... D_k
-        the genera of the quadratic lattices over a totally real field
+        the genera of the quadratic lattices over a number field
         given by the description files D_i (as for
         GENUS_HermitianGenusOfLattice, the identity involution): the
         symbol of each (over K QuadGenusSymbolOfOrderLattice, with the
@@ -83,8 +83,9 @@
         the isometry classes of the genus.
     GENUS_GenusSymbols local_genera c_0,...,c_d p m dv max_scale [D_1 ... D_k]
         the local genera of the quadratic lattices of rank m over the
-        totally real field K = Q(theta), theta a root of c_0 + ... + c_d
-        x^d, at each prime P over the prime p, of determinant of
+        number field K = Q(theta), theta a root of c_0 + ... + c_d x^d
+        (totally real or not: the modes over K take any number field, the
+        signatures n_i being given at its real places), at each prime P over the prime p, of determinant of
         valuation dv at P and with the scales in [0, max_scale]
         (QuadraticLocalGenera.h): a line "NAME: N local genera" per P,
         then the N symbols. With description files D_i of lattices over
@@ -343,7 +344,7 @@ bool ProcessLocalGenera(std::string const &str_poly, std::string const &str_p,
   std::string const name = "GENUS_GenusSymbols local_genera";
   std::vector<std::string> l_poly = STRING_Split(str_poly, ",");
   NumberFieldOrder<T, Tint> ord =
-      TotallyRealOrderOfPolynomial<T, Tint>(l_poly, name);
+      QuadraticOrderOfPolynomial<T, Tint>(l_poly, name, true);
   Tint p = ParseCheckedScalar<Tint>(str_p, name + ": p");
   if (p < 2 || !IsPrime(p)) {
     std::cerr << name << ": " << p << " is not a prime\n";
@@ -499,15 +500,15 @@ template <typename T, typename Tint>
 std::vector<int> QuadNegatives(NumberFieldOrder<T, Tint> const &ord, int m,
                                std::string const &str_neg,
                                std::string const &name) {
-  std::vector<int> negatives(ord.deg, 0);
+  std::vector<int> negatives(ord.n_real, 0);
   if (!str_neg.empty()) {
     std::vector<std::string> l = STRING_Split(str_neg, ",");
-    if (UniversalScalarConversion<int, size_t>(l.size()) != ord.deg) {
-      std::cerr << name << ": the signatures need " << ord.deg
+    if (UniversalScalarConversion<int, size_t>(l.size()) != ord.n_real) {
+      std::cerr << name << ": the signatures need " << ord.n_real
                 << " entries, one per real place\n";
       throw TerminalException{1};
     }
-    for (int i = 0; i < ord.deg; i++) {
+    for (int i = 0; i < ord.n_real; i++) {
       negatives[i] = ParseCheckedScalar<int>(l[i], name + ": a signature");
       if (negatives[i] < 0 || negatives[i] > m) {
         std::cerr << name << ": a signature is not in [0, " << m << "]\n";
@@ -536,7 +537,7 @@ void ProcessCountField(std::string const &str_poly, int m,
   std::string const name = "GENUS_GenusSymbols count";
   std::vector<std::string> l_poly = STRING_Split(str_poly, ",");
   NumberFieldOrder<T, Tint> ord =
-      TotallyRealOrderOfPolynomial<T, Tint>(l_poly, name);
+      QuadraticOrderOfPolynomial<T, Tint>(l_poly, name, true);
   if (m < 1) {
     std::cerr << name << ": the rank must be positive\n";
     throw TerminalException{1};
@@ -573,7 +574,7 @@ bool ProcessGenera(std::string const &str_poly, int m, std::string const &str_de
                                 : "GENUS_GenusSymbols genera";
   std::vector<std::string> l_poly = STRING_Split(str_poly, ",");
   NumberFieldOrder<T, Tint> ord =
-      TotallyRealOrderOfPolynomial<T, Tint>(l_poly, name);
+      QuadraticOrderOfPolynomial<T, Tint>(l_poly, name, true);
   if (m < 1) {
     std::cerr << name << ": the rank must be positive\n";
     throw TerminalException{1};

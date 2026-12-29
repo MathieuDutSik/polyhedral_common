@@ -23,7 +23,7 @@
 #endif
 
 /*
-  A lattice in a genus of quadratic lattices over a totally real field K
+  A lattice in a genus of quadratic lattices over a number field K
   (QuadraticGenera.h), as representative(G) of Hecke.jl.
 
   1. The space. The genus gives d (its determinant modulo the squares), the
@@ -112,13 +112,14 @@ template <typename T, typename Tint> struct QuadSeedPlaces {
 };
 
 /*
-  The elements y of O_K by increasing Tr(y^2), each with -y, until f(y)
+  The elements y of O_K by increasing Tr(y^2) (by the search form of the
+  order for a field with a complex place), each with -y, until f(y)
   returns true.
  */
 template <typename T, typename Tint, typename F>
 void QuadSeedSearch(NumberFieldOrder<T, Tint> const &ord, F f,
                     std::ostream &os) {
-  MyMatrix<T> Q = UniversalMatrixConversion<T, Tint>(ord.trace_norm_form());
+  MyMatrix<T> Q = UniversalMatrixConversion<T, Tint>(ord.search_form());
   T prev(0);
   T bound = UniversalScalarConversion<T, int>(4 * ord.deg);
   bool stop = false;

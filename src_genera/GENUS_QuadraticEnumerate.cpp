@@ -131,7 +131,7 @@ void process(FullNamelist const &eFull) {
     l_poly.push_back(std::to_string(c));
   }
   NumberFieldOrder<T, Tint> ord =
-      TotallyRealOrderOfPolynomial<T, Tint>(l_poly, prog + ": FieldPolynomial");
+      QuadraticOrderOfPolynomial<T, Tint>(l_poly, prog + ": FieldPolynomial");
   NumberField<T> const &K = ord.field;
   int d = ord.deg;
   // the form

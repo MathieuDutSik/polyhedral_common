@@ -8,6 +8,7 @@
 #include "PolynomialRealRoots.h"
 #include "SiegelSpecialValues.h"
 #include "COMB_Combinatorics.h"
+#include "ClassicLLL.h"
 #include <compare>
 #include <cstdint>
 #include <functional>
@@ -27,7 +28,9 @@
 #endif
 
 /*
-  The genera of quadratic lattices over a totally real field K of rank m,
+  The genera of quadratic lattices over a number field K of rank m (totally
+  real or with complex places, which contribute nothing to V: K_v^* / K_v^*2
+  is trivial at a complex place),
   of a given determinant ideal and with given signatures (the number n_i of
   negative entries at each real place), as Hecke.jl's quadratic_genera.
 
@@ -560,12 +563,11 @@ QuadGeneraPrimeKey<Tint> QuadGeneraNextPrime(QuadGeneraGlobalData<T, Tint> &gd,
 
   A y whose vector is in the span of the others gives a product z of image
   zero and of even valuations: z is in the kernel or a square. It is kept
-  when its characters at the chi_primes are independent of those of the
-  kernel elements already kept, which proves that z times any product of
-  them is not a square; otherwise chi primes are added, up to max_chi_try.
-  Once the kernel found reaches the bound below, it is complete and the
-  products z are not tried any more (each try may add chi primes, whose
-  characters are computed on all the elements met).
+  when its characters at the chi_primes and at max_chi_try probe primes
+  are independent of those of the kernel elements already kept, which
+  proves that z times any product of them is not a square; the probes then
+  become chi primes. Once the kernel found reaches the bound below, it is
+  complete and the products z are not tried any more.
   The kernel is the dual of Cl / <S> modulo 2 (Kummer theory: the K(sqrt
   z) are the quadratic extensions unramified everywhere and split at S and
   at the real places), so its dimension is at most the number of the
@@ -579,14 +581,17 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd, std::ostream &os) {
   NumberFieldOrder<T, Tint> const &ord = gd.ord.get();
   size_t target = gd.dim_V / 2;
   std::map<QuadGeneraPrimeKey<Tint>, size_t> col_of;
-  // the columns of the primes of norm at most the Minkowski bound B:
-  // N(Q)^2 n^(2n) <= (n!)^2 |disc|
+  // the columns of the primes of norm at most the Minkowski bound B =
+  // (4 / pi)^r2 n! / n^n sqrt|disc|, r2 the number of complex places, with
+  // 4 / pi < 13 / 10: N(Q)^2 n^(2n) 10^(2 r2) <= (n!)^2 |disc| 13^(2 r2)
   {
     int n = ord.deg;
+    int r2 = (n - ord.n_real) / 2;
     Tint disc = T_abs(DeterminantMat(ord.trace_norm_form()));
     Tint nf = Factorial<Tint>(n);
-    Tint nn = MyPow<Tint>(UniversalScalarConversion<Tint, int>(n), n);
-    Tint rhs = nf * nf * disc;
+    Tint nn = MyPow<Tint>(UniversalScalarConversion<Tint, int>(n), n) *
+              MyPow<Tint>(Tint(10), r2);
+    Tint rhs = nf * nf * disc * MyPow<Tint>(Tint(169), r2);
     for (Tint ell(3); ell * ell * nn * nn <= rhs; ell += 2) {
       if (!IsPrime(ell)) {
         continue;
@@ -604,36 +609,77 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd, std::ostream &os) {
   auto chi_of = [&](F2Vector const &c) -> F2Vector {
     return F2CombinationSum(c, gd.chi_y);
   };
-  auto add_chi_prime = [&]() -> void {
-    QuadGeneraPrimeKey<Tint> last =
-        gd.chi_primes.empty() ? QuadGeneraPrimeKey<Tint>{Tint(0), 0}
-                              : gd.chi_primes.back();
-    QuadGeneraPrimeKey<Tint> Q = QuadGeneraNextPrime(gd, last.ell, last.k);
-    size_t j = gd.chi_primes.size();
-    gd.chi_primes.push_back(Q);
-    for (size_t i = 0; i < gd.l_y.size(); i++) {
-      if (QuadGeneraChi(gd, Q.ell, Q.k, gd.l_y[i])) {
-        gd.chi_y[i].flip(j);
-      }
-    }
-  };
-  // the chi primes added for one element before it is given up as a square
-  // times the kernel elements kept
+  // The probe primes: the max_chi_try primes after the chi primes, at which
+  // a product z of image zero is also tested before it is given up as a
+  // square times the kernel elements kept. Their characters are computed
+  // only on the y met in the products tested, once each (probe_chi: the
+  // bits of the probes of the y_i), and the probes become chi primes when
+  // they prove a new kernel element. Most of the products tested are
+  // squares times kernel elements, and a chi prime costs a character for
+  // every y met, before and after: kept for each product given up, the chi
+  // primes grew to thousands over Q(cbrt 42).
   size_t constexpr max_chi_try = 16;
-  auto try_kernel = [&](F2Vector const &c) -> void {
-    for (size_t attempt = 0; attempt <= max_chi_try; attempt++) {
-      F2Echelon E;
-      for (auto const &z : gd.ker) {
-        E.insert(chi_of(z));
-      }
-      if (E.insert(chi_of(c))) {
-        gd.ker.push_back(c);
-        return;
-      }
-      if (attempt < max_chi_try) {
-        add_chi_prime();
+  static_assert(max_chi_try <= 64, "the probe bits are one uint64_t");
+  std::vector<QuadGeneraPrimeKey<Tint>> probes;
+  std::map<size_t, uint64_t> probe_chi;
+  auto probe_bits = [&](F2Vector const &c) -> uint64_t {
+    if (probes.empty()) {
+      QuadGeneraPrimeKey<Tint> Q =
+          gd.chi_primes.empty() ? QuadGeneraPrimeKey<Tint>{Tint(0), 0}
+                                : gd.chi_primes.back();
+      for (size_t a = 0; a < max_chi_try; a++) {
+        Q = QuadGeneraNextPrime(gd, Q.ell, Q.k);
+        probes.push_back(Q);
       }
     }
+    uint64_t r = 0;
+    for (size_t i = 0; i < gd.l_y.size(); i++) {
+      if (!c.get(i)) {
+        continue;
+      }
+      auto iter = probe_chi.find(i);
+      if (iter == probe_chi.end()) {
+        uint64_t b = 0;
+        for (size_t a = 0; a < max_chi_try; a++) {
+          if (QuadGeneraChi(gd, probes[a].ell, probes[a].k, gd.l_y[i])) {
+            b |= uint64_t(1) << a;
+          }
+        }
+        iter = probe_chi.emplace(i, b).first;
+      }
+      r ^= iter->second;
+    }
+    return r;
+  };
+  auto try_kernel = [&](F2Vector const &c) -> void {
+    size_t n_chi = gd.chi_primes.size();
+    auto full_chi = [&](F2Vector const &z) -> F2Vector {
+      F2Vector v = chi_of(z);
+      v.add_bits(n_chi, probe_bits(z), max_chi_try);
+      return v;
+    };
+    F2Echelon E;
+    for (auto const &z : gd.ker) {
+      E.insert(full_chi(z));
+    }
+    if (!E.insert(full_chi(c))) {
+      return;
+    }
+    gd.ker.push_back(c);
+    for (size_t a = 0; a < max_chi_try; a++) {
+      gd.chi_primes.push_back(probes[a]);
+      for (size_t i = 0; i < gd.l_y.size(); i++) {
+        auto iter = probe_chi.find(i);
+        bool chi = iter != probe_chi.end()
+                       ? ((iter->second >> a) & 1) != 0
+                       : QuadGeneraChi(gd, probes[a].ell, probes[a].k, gd.l_y[i]);
+        if (chi) {
+          gd.chi_y[i].flip(n_chi + a);
+        }
+      }
+    }
+    probes.clear();
+    probe_chi.clear();
   };
   // the bound on the dimension of the kernel
   auto upper = [&]() -> size_t {
@@ -700,7 +746,31 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd, std::ostream &os) {
   MyVector<Tint> minus_one = ZeroVector<Tint>(ord.deg);
   minus_one(0) = -1;
   process(minus_one);
-  MyMatrix<T> Q = UniversalMatrixConversion<T, Tint>(ord.trace_norm_form());
+  MyMatrix<T> Q = UniversalMatrixConversion<T, Tint>(ord.search_form());
+  // The short elements of the primes P of S: an element of odd valuation
+  // at P has a norm of at least N(P), so for a P of large norm the
+  // enumeration below reaches one late, while the short vectors of the
+  // ideal P have the norm N(P) times a small cofactor. They are the
+  // LLL-reduced basis of P for the search form and the sums and the
+  // differences of two of its vectors, processed first: the enumeration
+  // stays complete, they only come earlier.
+  for (auto const &pl : gd.places) {
+    if (done()) {
+      break;
+    }
+    MyMatrix<Tint> const &B = gd.above(pl.ell)[pl.i_P].ideal;
+    MyMatrix<T> B_T = UniversalMatrixConversion<T, Tint>(B);
+    LLLreduction<T, Tint> red = LLLreducedBasis<T, Tint>(MyMatrix<T>(B_T * Q * B_T.transpose()), os);
+    MyMatrix<Tint> R = red.Pmat * B;
+    int d = R.rows();
+    for (int i = 0; i < d; i++) {
+      process(GetMatrixRow(R, i));
+      for (int j = 0; j < i; j++) {
+        process(MyVector<Tint>(GetMatrixRow(R, i) + GetMatrixRow(R, j)));
+        process(MyVector<Tint>(GetMatrixRow(R, i) - GetMatrixRow(R, j)));
+      }
+    }
+  }
   T prev(0);
   T bound = UniversalScalarConversion<T, int>(4 * ord.deg);
   [[maybe_unused]] size_t n_round = 0;
@@ -802,8 +872,8 @@ QuadGeneraSetup(NumberFieldOrder<T, Tint> const &ord,
                 std::ostream &os) {
   QuadGeneraGlobalData<T, Tint> gd{std::cref(ord), {}, {}, RealPlaceSigns<T>(ord.field), 0, 0, {}, {}, {}, {}, {}, {}};
 #ifdef SANITY_CHECK_QUADRATIC_GENERA
-  if (UniversalScalarConversion<int, size_t>(gd.signs.n_real()) != ord.deg) {
-    std::cerr << "QGEN: the field is not totally real\n";
+  if (UniversalScalarConversion<int, size_t>(gd.signs.n_real()) != ord.n_real) {
+    std::cerr << "QGEN: the real places of the signs and of the order differ\n";
     throw TerminalException{1};
   }
 #endif

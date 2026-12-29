@@ -26,9 +26,10 @@
 
 /*
   The classes of the genus of an indefinite quadratic lattice L of rank
-  m >= 3 over a totally real field K.
+  m >= 3 over a number field K.
 
-  When V is isotropic at some real place (indefinite there), strong
+  When V is isotropic at some infinite place (indefinite at a real place,
+  or any complex place, as m >= 3), strong
   approximation for the spin group makes the proper classes of the genus
   its proper spinor genera, and the isometry classes its improper spinor
   genera (Eichler; O'Meara, 104:5). With the notations of QuadraticSpinor.h,
@@ -113,8 +114,10 @@ QuadIndefiniteRepresentatives(NumberFieldOrder<T, Tint> const &ord,
   res.dim_proper = sg.dim_proper();
   res.dim_improper = sg.dim_improper();
   res.n_neg = sg.n_neg;
+  // a complex place is isotropic, rank m >= 3
   int m = L0.n() / ord.deg;
-  res.definite = std::none_of(sg.n_neg.begin(), sg.n_neg.end(),
+  res.definite = ord.n_real == ord.deg &&
+                 std::none_of(sg.n_neg.begin(), sg.n_neg.end(),
                               [&](int x) -> bool { return x > 0 && x < m; });
   if (res.definite) {
     return res;

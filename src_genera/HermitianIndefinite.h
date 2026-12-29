@@ -184,7 +184,13 @@ HermIndefiniteRepresentatives(NumberFieldOrder<T, Tint> const &ord,
   }
   if (!l_PP.empty()) {
     std::vector<uint64_t> l_s;
-    for (auto const &u : ord.roots_of_unity) {
+#ifdef SANITY_CHECK_HERMITIAN_INDEFINITE
+    if (!ord.roots_of_unity) {
+      std::cerr << "HERMINDEF: the roots of unity of a CM field are computed\n";
+      throw TerminalException{1};
+    }
+#endif
+    for (auto const &u : *ord.roots_of_unity) {
       MyVector<Tint> zz = u;
       zz(0) -= 1;
       uint64_t v = 0;

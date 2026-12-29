@@ -271,7 +271,7 @@ IsotypicPiecesQuadraticTransfer(GroupLattice<T> const &M_in, int c,
     ss << a;
     l_poly.push_back(ss.str());
   }
-  NumberFieldOrder<T, Tint> ord = TotallyRealOrderOfPolynomial<T, Tint>(
+  NumberFieldOrder<T, Tint> ord = QuadraticOrderOfPolynomial<T, Tint>(
       l_poly, "ISOM_PIECES: the commutant field");
   // C(e_a), the basis of O_K on M''
   std::vector<MyMatrix<T>> pw{IdentityMat<T>(n)};

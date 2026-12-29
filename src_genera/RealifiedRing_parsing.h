@@ -54,17 +54,9 @@ RealifiedRing<T, Tint> read_realified_ring(DescriptionTokenReader<Tint> &tr) {
   }
   MyMatrix<Tint> id = IdentityMat<Tint>(n);
   ring.l_ring_basis.push_back(id);
-  if (ring.d == 1) {
-    ring.l_unit = {id, MyMatrix<Tint>(-id)};
-  } else {
+  if (ring.d != 1) {
     ring.W = get_omega_matrix<Tint>(ring.m, ring.s, ring.p);
     ring.l_ring_basis.push_back(ring.W);
-    ImagQuadRing<T> iq = ring.quad();
-    for (auto &u : iq.units()) {
-      MyMatrix<Tint> U = UniversalScalarConversion<Tint, T>(u.first) * id +
-                         UniversalScalarConversion<Tint, T>(u.second) * ring.W;
-      ring.l_unit.push_back(U);
-    }
   }
   return ring;
 }

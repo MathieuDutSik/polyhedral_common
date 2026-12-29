@@ -22,7 +22,8 @@
 
 /*
   The spinor genera of a genus of quadratic lattices L of rank m >= 3 over a
-  totally real field K, as spinor_genera_in_genus of Hecke.jl (ported from
+  number field K (a complex place imposes no condition, theta being all
+  of C^* / C^*2 = 1 there), as spinor_genera_in_genus of Hecke.jl (ported from
   the Magma package of Kirschmer), without the ray class group.
 
   The proper spinor genera of the genus are the classes of the ideles J of K

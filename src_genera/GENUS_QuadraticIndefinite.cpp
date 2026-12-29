@@ -10,8 +10,9 @@
 
 /*
   GENUS_QuadraticIndefinite: representatives of the isometry classes of the
-  genus of a quadratic lattice of rank >= 3 over a totally real field K,
-  indefinite at some real place: one per improper spinor genus
+  genus of a quadratic lattice of rank >= 3 over a number field K,
+  indefinite at some real place or K with a complex place (isotropic):
+  one per improper spinor genus
   (QuadraticIndefinite.h).
 
     GENUS_QuadraticIndefinite [description] [OutFormat] [OutFile]
@@ -41,10 +42,6 @@ void process(std::string const &FileDesc, std::string const &OutFormat,
     if (m < 3) {
       std::cerr << "GENUS_QuadraticIndefinite: the lattice has rank " << m
                 << ", the representatives are done for rank >= 3\n";
-      throw TerminalException{1};
-    }
-    if (DeterminantMat(UniversalMatrixConversion<T, Tint>(L.G)) == 0) {
-      std::cerr << "GENUS_QuadraticIndefinite: the form is degenerate\n";
       throw TerminalException{1};
     }
     // the largest rational prime of the neighbors searched: the search

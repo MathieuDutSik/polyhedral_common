@@ -226,13 +226,19 @@ LocalGenTest:=function(eCase)
 end;
 
 GeneraTest:=function(eCase)
-    local w, count_only, lines, got, checked;
+    local w, count_only, lines, got, checked, sig;
     w:=eCase.words;
     count_only:=Length(w) >= 7 and w[7] = "count";
-    if count_only then
-        lines:=GenusSymbolsLines(["genera", w[2], w[3], w[4], w[5]]);
+    # the signatures, none ("-") for a field without real place
+    if w[5] = "-" then
+        sig:=[];
     else
-        lines:=GenusSymbolsLines(["genera_reps", w[2], w[3], w[4], w[5]]);
+        sig:=[w[5]];
+    fi;
+    if count_only then
+        lines:=GenusSymbolsLines(Concatenation(["genera", w[2], w[3], w[4]], sig));
+    else
+        lines:=GenusSymbolsLines(Concatenation(["genera_reps", w[2], w[3], w[4]], sig));
     fi;
     if lines = fail then
         return false;
