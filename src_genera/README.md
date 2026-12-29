@@ -254,7 +254,11 @@ of the description files. The CI (`quadratic_indefinite_cases.txt`) checks
 two things. Over Q, the counts must be those of
 `GENUS_IndefiniteRepresentatives`. Over K and over Q, the representatives
 must be in the genus (`GENUS_GenusSymbols same_genus`). The counts over K
-are regression values. Over Q, sampled genera with 2 classes have
+are those of `genus_representatives` of Hecke.jl 0.41.5 with its
+`has_propertyA` corrected: it prints that a Jordan component of rank > 2
+violates Beli's property A but does not return false, and then gives half
+the classes when 2 ramifies (11 of the cases, over Q(sqrt 2), Q(sqrt 3)
+and Q(i)). Over Q, sampled genera with 2 classes have
 representatives that `INDEF_FORM_TestEquivalence` finds not isometric.
 
 ### Fields with complex places
@@ -278,7 +282,11 @@ kept, and over Q(cbrt 42) they grew to thousands, each costing a
 character on every element met (beyond 2 minutes, now below a second).
 The CI compares the kernel of G_S with the 2-rank of Cl(K) / <S> of
 PARI/GP over imaginary quadratic and pure cubic fields
-(`kernel_dims.txt`).
+(`kernel_dims.txt`). The genera counts over these fields are those of
+`quadratic_genera` of Hecke.jl in ranks 2 and 4. In rank 3 Hecke.jl finds
+fewer, as it misses the unimodular local genera of Witt invariant -1 at the
+primes over 2 with e = 1; Hecke.jl's own `genus` of our representatives
+gives that many distinct genera, of the right determinant ideal.
 
 ## Discriminant forms, overlattices, primitive embeddings
 

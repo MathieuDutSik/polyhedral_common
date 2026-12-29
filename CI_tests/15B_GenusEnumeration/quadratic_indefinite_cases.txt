@@ -11,10 +11,13 @@
 # - "k NAME c_0,...,c_d m N h_0 ... h_{d-1}": the lattice O_K^m over K =
 #   Q(theta), theta a root of c_0 + ... + c_d x^d, with the form sum_k
 #   theta^k h_k (all the entries of each m x m matrix, by rows), with N
-#   isometry classes, the value of GENUS_QuadraticIndefinite when it was
-#   added (a regression value: over Q the counts agree with those of
-#   GenusIndefinite.h and over K the spinor genera with the enumeration of
-#   spinor_cases.txt), or "definite" for a form definite at every real
+#   isometry classes, the value of GENUS_QuadraticIndefinite, equal to that
+#   of genus_representatives of Hecke.jl 0.41.5 once its has_propertyA is
+#   corrected (it does not return false on a Jordan component of rank > 2,
+#   whose message it prints, and then takes the property A formula of Beli
+#   for the spinor norm at the primes over 2: 11 of the cases over Q(sqrt
+#   2), Q(sqrt 3) and Q(i), where 2 ramifies, have twice as many classes
+#   here as in the released Hecke.jl), or "definite" for a form definite at every real
 #   place, which the program must refuse. The forms diag(1, a^2, -a^4)
 #   (indefinite at both real places) and diag(1, a^2, theta a^4) (at one),
 #   and the indefinite variants of the diagonal forms of spinor_cases.txt,
