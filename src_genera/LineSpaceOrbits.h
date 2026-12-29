@@ -11,6 +11,8 @@
 #include "MAT_MatrixModPrime.h"
 #include "Basic_random.h"
 #include <algorithm>
+#include <cstdint>
+#include <bit>
 #include <functional>
 #include <optional>
 #include <random>
@@ -190,7 +192,9 @@ template <typename Tint>
 ProjectiveLineSelection
 ProjectiveLineOrbitRepresentativesP2(
     int n, std::vector<MyMatrix<Tint>> const &ListGen, int n_random,
-    std::optional<std::reference_wrapper<std::mt19937_64>> const &rng) {
+    std::optional<std::reference_wrapper<std::mt19937_64>> const &rng,
+    std::optional<std::reference_wrapper<std::vector<uint64_t> const>> const
+        &subset) {
   size_t n_line = NumberProjectiveLines(n, 2);
   int n_byte = (n + 7) / 8;
   // the generators as the masks of their rows mod 2, the identity dropped
@@ -271,8 +275,11 @@ ProjectiveLineOrbitRepresentativesP2(
   std::vector<size_t> ListOrbitSize;
   std::vector<uint32_t> ListActive;
   ModVector v(n);
+  auto in_subset = [&](uint32_t m) -> bool {
+    return !subset || ((subset->get()[m >> 6] >> (m & 63)) & 1);
+  };
   for (uint32_t m0 = 1; m0 <= n_mask; m0++) {
-    if (is_visited(m0)) {
+    if (is_visited(m0) || !in_subset(m0)) {
       continue;
     }
     for (int i = 0; i < n; i++) {
@@ -288,6 +295,13 @@ ProjectiveLineOrbitRepresentativesP2(
       orbit_size++;
       for (auto &table : ListTable) {
         uint32_t img = image(m, table);
+#ifdef SANITY_CHECK_LINE_SPACE_ORBITS
+        if (!in_subset(img)) {
+          std::cerr << "LINEORB: the subset of the points at p=2 is not "
+                       "preserved by the group\n";
+          throw TerminalException{1};
+        }
+#endif
         if (!is_visited(img)) {
           set_visited(img);
           ListActive.push_back(img);
@@ -299,21 +313,54 @@ ProjectiveLineOrbitRepresentativesP2(
   return {false, n_line, std::move(ListRepr), std::move(ListOrbitSize)};
 }
 
-// n_random and rng: see ProjectiveLineOrbitRepresentativesP2 (p = 2 only).
+/*
+  n_random and rng: see ProjectiveLineOrbitRepresentativesP2 (p = 2 only).
+  subset (p = 2 only): a set of points preserved by the group, as a bitmap
+  indexed by the masks of ProjectiveLineOrbitRepresentativesP2, the bit m of
+  word m / 64 for the point of mask m. Only the orbits of its points are
+  then computed, and the others not visited; with it, the selection is of
+  the orbits of the subset, or of more points where the generic code runs
+  (p odd, n > 31). Its caller tests every representative anyway. The
+  enumeration of the genus passes the points that give a neighbor, about
+  half of the points of P^{n-1}(F_2).
+ */
 template <typename Tint>
 ProjectiveLineSelection
 ProjectiveLineOrbitRepresentatives(
     int n, T_small_prime p, std::vector<MyMatrix<Tint>> const &ListGen,
     int n_random = 0,
-    std::optional<std::reference_wrapper<std::mt19937_64>> const &rng = {}) {
+    std::optional<std::reference_wrapper<std::mt19937_64>> const &rng = {},
+    std::optional<std::reference_wrapper<std::vector<uint64_t> const>> const
+        &subset = {}) {
 #ifdef SANITY_CHECK_LINE_SPACE_ORBITS
   CheckProjectiveLineIndexing(n, p);
 #endif
   if (p != 2 || n > 31) {
     return ProjectiveLineOrbitRepresentativesGeneric<Tint>(n, p, ListGen);
   }
-  ProjectiveLineSelection sel =
-      ProjectiveLineOrbitRepresentativesP2<Tint>(n, ListGen, n_random, rng);
+  ProjectiveLineSelection sel = ProjectiveLineOrbitRepresentativesP2<Tint>(
+      n, ListGen, n_random, rng, subset);
+#ifdef SANITY_CHECK_LINE_SPACE_ORBITS
+  if (subset && !sel.all) {
+    // the orbits partition the subset
+    size_t total = 0, n_subset = 0;
+    for (size_t i = 0; i < sel.size(); i++) {
+      total += sel.orbit_size(i);
+    }
+    for (uint64_t w : subset->get()) {
+      n_subset += std::popcount(w);
+    }
+    if (total != n_subset) {
+      std::cerr << "LINEORB: the orbits of the subset at p=2 cover " << total
+                << " points of its " << n_subset << "\n";
+      throw TerminalException{1};
+    }
+  }
+#endif
+  if (subset) {
+    // the comparison below is of the orbits of all the points
+    return sel;
+  }
 #ifdef SANITY_CHECK_LINE_SPACE_ORBITS_EXTENSIVE
   std::cerr << "LINEORB: SANITY_CHECK_LINE_SPACE_ORBITS_EXTENSIVE, the orbits "
                "at p=2 against the generic code\n";

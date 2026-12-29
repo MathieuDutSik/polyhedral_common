@@ -6,6 +6,9 @@
 #include "MAT_Matrix.h"
 #include "MAT_MatrixInt.h"
 #include "Shvec_exact.h"
+#include "ScalarProductsInt64.h"
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 // clang-format on
@@ -264,13 +267,34 @@ ComputeRootSystemFromRoots(MyMatrix<T> const &GramMat,
    */
   rs.PositiveRoots = MatrixFromVectorFamilyDim(n, pos);
   MyMatrix<Tint> G = UniversalMatrixConversion<Tint, T>(GramMat);
-  MyMatrix<Tint> PosGram = rs.PositiveRoots * G * rs.PositiveRoots.transpose();
+  /*
+    The products of the positive roots are tiny, so they are formed over
+    int64_t when ScalarProductsFitInt64 allows it, where Eigen vectorizes
+    them: over Tint they were 18% of the Weyl chamber automorphism groups of
+    the genus II_{14}(2^2) (120 to 240 roots in rank 16).
+   */
+  auto pos_gram = [&]() -> MyMatrix<int64_t> {
+    MyMatrix<int64_t> P64 =
+        UniversalMatrixConversion<int64_t, Tint>(rs.PositiveRoots);
+    MyMatrix<int64_t> G64 = UniversalMatrixConversion<int64_t, Tint>(G);
+    return P64 * G64 * P64.transpose();
+  };
+  std::optional<MyMatrix<int64_t>> PosGram64;
+  MyMatrix<Tint> PosGram;
+  if (ScalarProductsFitInt64(std::vector<MyMatrix<Tint>>{G}, rs.PositiveRoots)) {
+    PosGram64 = pos_gram();
+  } else {
+    PosGram = rs.PositiveRoots * G * rs.PositiveRoots.transpose();
+  }
+  auto pos_product_is_one = [&](size_t i, size_t j) -> bool {
+    return PosGram64 ? (*PosGram64)(i, j) == 1 : PosGram(i, j) == 1;
+  };
   std::vector<MyVector<Tint>> simple;
   size_t n_pos = pos.size();
   for (size_t i = 0; i < n_pos; i++) {
     bool is_sum = false;
     for (size_t j = 0; j < n_pos && !is_sum; j++) {
-      if (PosGram(i, j) == 1 && pos[j] < pos[i]) {
+      if (pos_product_is_one(i, j) && pos[j] < pos[i]) {
         is_sum = true;
       }
     }

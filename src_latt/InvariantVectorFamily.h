@@ -998,20 +998,56 @@ MyMatrix<Tint> InnerSpanSaturation(MyMatrix<Tint> const &M) {
   return P1;
 }
 
+/*
+  Representatives of Z^r modulo the lattice of the rows of the square C of
+  full rank, the zero vector first: with H the row Hermite normal form of C,
+  upper triangular, the vectors a with 0 <= a_i < |H_ii|, which are distinct
+  modulo the rows and as many as |det C|. All of it over Tint, where
+  ComputeTranslationClasses keys every class by its coordinates over the
+  field: 22% of the Weyl chamber canonical forms of the genus II_{14}(2^2)
+  of the even sublattices of I_16, at index 2 or 4. The families use the
+  cosets only as a set (see inner_span_iterated_shortest_rec), so the order
+  of the representatives does not matter.
+ */
 template <typename T, typename Tint>
 std::vector<MyVector<Tint>> InnerSpanTranslationClasses(MyMatrix<Tint> const &C) {
-  if constexpr (uses_deferred_overflow<Tint>::value) {
-    using Tring = typename underlying_z_ring<T>::ring_type;
-    terminate_in_arithmetic_error<Tint>();
-    MyMatrix<Tring> C_ring = UniversalMatrixConversion<Tring, Tint>(C);
-    std::vector<MyVector<Tint>> cosets;
-    for (auto &v : ComputeTranslationClasses<Tring, Tring>(C_ring)) {
-      cosets.push_back(UniversalVectorConversion<Tint, Tring>(v));
-    }
-    return cosets;
-  } else {
-    return ComputeTranslationClasses<Tint, Tint>(C);
+  int r = C.rows();
+  MyMatrix<Tint> H = ComputeRowHermiteNormalForm_second(C);
+  // the bounds of the loops below: a wrapped value must not be one
+  terminate_in_arithmetic_error<Tint>();
+  std::vector<Tint> d(r);
+  for (int i = 0; i < r; i++) {
+    d[i] = T_abs(H(i, i));
   }
+  std::vector<MyVector<Tint>> cosets;
+  MyVector<Tint> a = ZeroVector<Tint>(r);
+  while (true) {
+    cosets.push_back(a);
+    int i = 0;
+    while (i < r) {
+      a(i) += 1;
+      if (a(i) < d[i]) {
+        break;
+      }
+      a(i) = 0;
+      i++;
+    }
+    if (i == r) {
+      break;
+    }
+  }
+#ifdef SANITY_CHECK_INVARIANT_VECTOR_FAMILY
+  // through int64_t, which every Tint converts from
+  if (UniversalScalarConversion<Tint, int64_t>(
+          UniversalScalarConversion<int64_t, size_t>(cosets.size())) !=
+      T_abs(DeterminantMatBareiss(C))) {
+    std::cerr << "IVF: InnerSpanTranslationClasses, " << cosets.size()
+              << " classes for a determinant " << DeterminantMatBareiss(C)
+              << "\n";
+    throw TerminalException{1};
+  }
+#endif
+  return cosets;
 }
 
 template <typename Tint>

@@ -861,7 +861,9 @@ bool computeIt_fast(ShvecFastPrep<T> const &prep, MyVector<T> const &Cnum,
     int n = x.size();
     MyVector<Tint> x_ret(n);
     for (int u = 0; u < n; u++) {
-      x_ret(u) = UniversalScalarConversion<Tint, Tfast>(x(u));
+      // through int64_t, which every Tint converts from (not TryInt64 from
+      // int32_t)
+      x_ret(u) = UniversalScalarConversion<Tint, int64_t>(static_cast<int64_t>(x(u)));
     }
     T norm = UniversalScalarConversion<T, Tfast>(norm_s);
     if (descale) {

@@ -5,6 +5,8 @@
 // clang-format off
 #include "Timings.h"
 #include "MAT_MatrixModReconstruction.h"
+#include "MAT_MatrixInt.h"
+#include <optional>
 #include <algorithm>
 #include <utility>
 #include <vector>
@@ -802,6 +804,16 @@ template <typename T> struct FindTransformationSolver {
   // The inverse of the selected submatrix, over the field: over a ring
   // it need not be representable even when every transformation is.
   MyMatrix<Tfield> eMat1inv;
+  /*
+    Over the rationals, the same inverse as K / m with K over the ring
+    (FractionMatrixRing: K = m eMat1inv): a solve is then a product of
+    integral matrices and n^2 divisions, rather than n^3 operations over
+    the field, each normalizing its fraction. On the Weyl chamber families
+    of the genus II_{14}(2^2), the solves over the field were a quarter of
+    the automorphism groups.
+   */
+  using Tring = typename underlying_ring<Tfield>::ring_type;
+  std::optional<FractionMatrixRing<Tfield>> eMat1inv_ring;
   bool full_rank;
   /*
     The rows selected modulo a prime, for an integral family over a rational
@@ -869,6 +881,9 @@ template <typename T> struct FindTransformationSolver {
         }
       }
       eMat1inv = Inverse(eMat1);
+      if constexpr (is_implementation_of_Q<Tfield>::value) {
+        eMat1inv_ring = RemoveFractionMatrixPlusCoeffRing(eMat1inv);
+      }
     }
   }
   // The solve itself, with no verification of any kind: used by the
@@ -881,6 +896,33 @@ template <typename T> struct FindTransformationSolver {
       return {};
     }
     int nbCol = EXT1.cols();
+    if constexpr (is_implementation_of_Q<Tfield>::value) {
+      // the images of the selected rows over the ring, when they are integral
+      MyMatrix<Tring> eMat2_ring(nbCol, nbCol);
+      bool integral = true;
+      for (int iRow = 0; iRow < nbCol && integral; iRow++) {
+        int iRow2 = f(ListRowSelect[iRow]);
+        for (int iCol = 0; iCol < nbCol && integral; iCol++) {
+          Tfield val = UniversalScalarConversion<Tfield, T>(EXT2(iRow2, iCol));
+          if (IsInteger(val)) {
+            eMat2_ring(iRow, iCol) = GetNumerator_z(val);
+          } else {
+            integral = false;
+          }
+        }
+      }
+      if (integral) {
+        MyMatrix<Tring> prod = eMat1inv_ring->TheMat * eMat2_ring;
+        MyMatrix<Tfield> res(nbCol, nbCol);
+        for (int i = 0; i < nbCol; i++) {
+          for (int j = 0; j < nbCol; j++) {
+            res(i, j) = UniversalScalarConversion<Tfield, Tring>(prod(i, j)) /
+                        eMat1inv_ring->TheMult;
+          }
+        }
+        return res;
+      }
+    }
     MyMatrix<Tfield> eMat2(nbCol, nbCol);
     for (int iRow = 0; iRow < nbCol; iRow++) {
       int iRow2 = f(ListRowSelect[iRow]);

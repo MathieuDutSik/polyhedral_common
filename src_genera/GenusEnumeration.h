@@ -26,8 +26,10 @@
 #include "Arithmetic_dispatch_types.h"
 #include "Basic_random.h"
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <compare>
+#include <cstdint>
 #include <cstdlib>
 #include <functional>
 #include <cmath>
@@ -371,6 +373,63 @@ GenusNeighborLineData(MyMatrix<Tint> const &G, ModVector const &v_line,
     return {};
   }
   return GenusNeighborLine<Tint>{v, w, jpiv, nrm, val};
+}
+
+/*
+  The points of P^{n-1}(F_2) that give a neighbor (GenusNeighborLineData,
+  p = 2), as the bitmap of the subset of ProjectiveLineOrbitRepresentatives:
+  the masks v with G v != 0 mod 2 and (v, v) = 0 mod 4. They are listed in
+  the order of a Gray code, which changes one bit i at a time, so that
+      (v +- e_i, v +- e_i) = (v, v) + 2 (G v)_i + G_ii  mod 4
+  and G v mod 2 changes by the column i: O(1) per point. The set is
+  preserved by the automorphism group, and holds about half of the points:
+  the orbits of the others, which give no neighbor, are not computed.
+ */
+template <typename Tint>
+std::vector<uint64_t> GenusNeighborMasksP2(MyMatrix<Tint> const &G) {
+  int n = G.rows();
+  uint32_t n_mask =
+      UniversalScalarConversion<uint32_t, uint64_t>((uint64_t(1) << n) - 1);
+  std::vector<uint64_t> bits((n_mask >> 6) + 1, 0);
+  std::vector<uint32_t> col(n, 0);
+  std::vector<uint32_t> diag4(n);
+  for (int i = 0; i < n; i++) {
+    diag4[i] = UniversalScalarConversion<uint32_t, T_residue>(
+        ResModOf(G(i, i), T_residue(4)));
+    for (int j = 0; j < n; j++) {
+      if (ResModOf(G(j, i), T_residue(2)) != 0) {
+        col[i] |= uint32_t(1) << j;
+      }
+    }
+  }
+  uint32_t m = 0, Gv = 0, q = 0;
+  for (uint32_t k = 1; k <= n_mask; k++) {
+    int i = std::countr_zero(k);
+    q = (q + 2 * ((Gv >> i) & 1) + diag4[i]) & 3;
+    Gv ^= col[i];
+    m ^= uint32_t(1) << i;
+    if (Gv != 0 && q == 0) {
+      bits[m >> 6] |= uint64_t(1) << (m & 63);
+    }
+  }
+#ifdef SANITY_CHECK_GENUS_ENUMERATION_EXTENSIVE
+  std::cerr << "GENUS: SANITY_CHECK_GENUS_ENUMERATION_EXTENSIVE, the points "
+               "of GenusNeighborMasksP2 against GenusNeighborLineData\n";
+  for (uint32_t mask = 1; mask <= n_mask; mask++) {
+    ModVector v(n);
+    for (int i = 0; i < n; i++) {
+      v[i] = (mask >> i) & 1;
+    }
+    bool in_bits = (bits[mask >> 6] >> (mask & 63)) & 1;
+    if (in_bits != GenusNeighborLineData(G, v, T_small_prime(2)).has_value()) {
+      std::cerr << "GENUS: GenusNeighborMasksP2 is wrong at the mask " << mask
+                << "\n";
+      throw TerminalException{1};
+    }
+  }
+  std::cerr << "GENUS: SANITY_CHECK_GENUS_ENUMERATION_EXTENSIVE, done\n";
+#endif
+  return bits;
 }
 
 /*
@@ -1145,12 +1204,24 @@ struct GenusEnumerationState {
     }
     site.p_u = UniversalScalarConversion<T_small_prime, Tint>(p);
     site.G_int = UniversalMatrixConversion<Tint, T>(ListGramWork[pos]);
+    // at p = 2, the orbits of the points that give a neighbor only, where
+    // the bitmask code of the orbits runs (n <= 31)
+    std::optional<std::vector<uint64_t>> subset;
+    if (site.p_u == 2 && n <= 31) {
+      subset = GenusNeighborMasksP2(site.G_int);
+    }
+    std::optional<std::reference_wrapper<std::vector<uint64_t> const>>
+        subset_ref;
+    if (subset) {
+      subset_ref = std::cref(*subset);
+    }
     site.sel = random_gens
                    ? ProjectiveLineOrbitRepresentatives<Tint>(
                          n, site.p_u, ListGenMat,
-                         methods.orbit_random_generators, std::ref(orbit_rng))
-                   : ProjectiveLineOrbitRepresentatives<Tint>(n, site.p_u,
-                                                              ListGenMat);
+                         methods.orbit_random_generators, std::ref(orbit_rng),
+                         subset_ref)
+                   : ProjectiveLineOrbitRepresentatives<Tint>(
+                         n, site.p_u, ListGenMat, 0, {}, subset_ref);
     return site;
   }
 
