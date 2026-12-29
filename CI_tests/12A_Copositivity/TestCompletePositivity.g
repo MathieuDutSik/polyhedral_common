@@ -35,13 +35,43 @@ case13:=rec(eMat:=[ [ 3, 0, 0, 1, 1, 1 ], [ 0, 3, 0, 1, 1, 1 ], [ 0, 0, 3, 1, 1,
             name:="Jarre_Schmallowsky_3_3", reply:=true);;
 
 
+# Checks the answer and what comes with it: for a completely positive
+# matrix, the factorization sum val V V^T with val > 0 and V >= 0; otherwise
+# a certificate with a non-positive scalar product with the matrix.
 TestCompletePositivity:=function(eCase)
-    local U;
+    local U, n, eSum, eRec, scal;
     U:=test_complete_positivity(eCase.eMat);
     if is_error(U) then
+        Print("  Error: the program failed\n");
         return false;
     fi;
-    return U.result = eCase.reply;
+    if U.result <> eCase.reply then
+        Print("  Error: result=", U.result, " expected=", eCase.reply, "\n");
+        return false;
+    fi;
+    n:=Length(eCase.eMat);
+    if U.result then
+        eSum:=NullMat(n, n);
+        for eRec in U.RealizingFamily
+        do
+            if eRec.val <= 0 or Minimum(eRec.V) < 0 then
+                Print("  Error: a term of the factorization is not admissible\n");
+                return false;
+            fi;
+            eSum:=eSum + eRec.val * TransposedMat([eRec.V]) * [eRec.V];
+        od;
+        if eSum <> eCase.eMat then
+            Print("  Error: the factorization does not sum to the matrix\n");
+            return false;
+        fi;
+    else
+        scal:=Sum(List([1..n], i->U.Certificate[i] * eCase.eMat[i]));
+        if scal > 0 then
+            Print("  Error: the certificate has a positive scalar product\n");
+            return false;
+        fi;
+    fi;
+    return true;
 end;
 
 
@@ -50,6 +80,11 @@ ListCase:=[case1, case2, case3, case4, case5, case6,
 # Only the cases of dimension at most 6 are run by the CI.
 MaxDimension:=6;
 ListCase:=Filtered(ListCase, x->Length(x.eMat) <= MaxDimension);;
+# The cases settled by the reductions (trees, bipartite graphs, pendant
+# vertices, components, non-DNN matrices) are fast, and run in every
+# dimension, see generate_cp_cases.py.
+Read("CPCases.g");
+Append(ListCase, ListCPCases);
 
 n_error:=0;
 for iCase in [1..Length(ListCase)]

@@ -6,6 +6,7 @@
 #ifdef ENABLE_FLINT_SUPPORT
 #include "NumberTheoryFlint.h"
 #endif
+#include "CompletePositivityReduction.h"
 #include "StrictPositivity.h"
 #include "Arithmetic_dispatch_types.h"
 // clang-format on
@@ -16,10 +17,8 @@ void compute(std::string const &FileI, std::string const &OutFormat,
   using Tint = typename underlying_z_ring<T>::ring_type;
   MyMatrix<T> eSymmMat = ReadMatrixFile<T>(FileI);
   //
-  MyMatrix<Tint> InitialBasis = IdentityMat<Tint>(eSymmMat.rows());
   TestStrictPositivity<T, Tint> StrictPos =
-      TestingAttemptStrictPositivity<T, Tint>(eSymmMat, InitialBasis,
-                                              std::cerr);
+      TestCompletePositivity<T, Tint>(eSymmMat, std::cerr);
   WriteStrictPositivityResult(os, OutFormat, StrictPos);
 }
 

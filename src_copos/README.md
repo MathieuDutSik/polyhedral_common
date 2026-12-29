@@ -38,6 +38,10 @@ Programs
 The following programs are available
  * **CP_ComputeCopositiveMin**: It tests is a matrix is copositive.
  * **CP_TestCompletePositivity**: We test if a matrix is completely positive.
+   The doubly non-negative test, the connected components, the pendant
+   vertices and the bipartite graphs are settled first, with an explicit
+   rational factorization (CompletePositivityReduction.h); the rest goes to
+   the simplex algorithm of Dutour Sikirić, Schürmann and Vallentin.
  * **CP_CopositiveMin**: Get the list of positive vectors of small norms
 
 References
