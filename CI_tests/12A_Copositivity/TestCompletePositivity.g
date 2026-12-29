@@ -82,7 +82,7 @@ MaxDimension:=6;
 ListCase:=Filtered(ListCase, x->Length(x.eMat) <= MaxDimension);;
 # The cases settled by the reductions (trees, bipartite graphs, pendant
 # vertices, components, non-DNN matrices) are fast, and run in every
-# dimension, see generate_cp_cases.py.
+# dimension, see generate_cp_cases.g.
 Read("CPCases.g");
 Append(ListCase, ListCPCases);
 

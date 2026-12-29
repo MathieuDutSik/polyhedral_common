@@ -655,6 +655,20 @@ foreach(target IN LISTS COPOS_PROGRAMS)
   )
 endforeach()
 
+# The copositivity on a polyhedral cone with a symmetry group.
+set(
+  COPOS_CONE_PROGRAMS
+  CP_ConeTestCopositivity
+  CP_ConeShortVectorOrbits
+)
+foreach(target IN LISTS COPOS_CONE_PROGRAMS)
+  add_polyhedral_binary(
+    ${target}
+    "${CMAKE_SOURCE_DIR}/src_copos/${target}.cpp"
+    polyhedral_group_support
+  )
+endforeach()
+
 set(
   DUALDESC_PROGRAMS
   POLY_CheckCanonicalGAP

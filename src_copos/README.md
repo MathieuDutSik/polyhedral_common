@@ -48,6 +48,16 @@ The following programs are available
    rational factorization (CompletePositivityReduction.h); the rest goes to
    the simplex algorithm of Dutour Sikirić, Schürmann and Vallentin.
  * **CP_CopositiveMin**: Get the list of positive vectors of small norms
+ * **CP_ConeTestCopositivity**, **CP_ConeShortVectorOrbits**: the same
+   questions on a polyhedral cone C (its integral extreme rays) with a group
+   of symmetries (permutations of the rays induced by matrices of GL_n(Z)
+   preserving the matrix): the (strict) copositivity on C, and one
+   representative per orbit of the integral vectors x of C with
+   A[x] <= MaxNorm (CopositivityCone.h). The cone is covered by the images
+   of simplicial pieces, obtained by splitting each face at its barycenter
+   and keeping one facet per orbit of its stabilizer, as long as the
+   stabilizer is not trivial; each piece is the initial cone of the
+   subdivision tree.
 
 References
 ----------

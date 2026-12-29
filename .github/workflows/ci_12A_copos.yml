@@ -49,4 +49,5 @@ jobs:
           ../../gap.sh < TestCopos.g
           ../../gap.sh < TestStability.g
           ../../gap.sh < TestZeros.g
+          ../../gap.sh < TestCone.g
           cd ../..

@@ -4,7 +4,7 @@ Print("Beginning TestZeros\n");
 
 # Copositive matrices with known minimal zeros (graph matrices, the Horn
 # matrix, matrices with entries in {-1, 0, 1} and their rescalings), see
-# generate_zero_cases.py, which computes the expected values independently.
+# generate_zero_cases.g, which computes the expected values independently.
 Read("ZeroCases.g");
 
 n_error:=0;

@@ -2580,6 +2580,118 @@ test_strict_copositivity:=function(arg)
     return U;
 end;
 
+# The (strict) copositivity of eMat on the cone of the rays EXT, with a group
+# GRP of permutations of the rays (see CP_ConeTestCopositivity).
+# mode is "copositive" or "strict"; options.min_split sets MinSplitGroupSize.
+cone_test_copositivity:=function(arg)
+    local eMat, EXT, GRP, mode, options, arith, print_info, min_split, TmpDir, FileM, FileEXT, FileGRP, FileO, FileE, eProg, U, runtime_str, list_arg, status;
+    eMat:=arg[1];
+    EXT:=arg[2];
+    GRP:=arg[3];
+    mode:=arg[4];
+    arith:=DefaultArithmetic(GetBinaryFilename("CP_ConeTestCopositivity"), "gmp");
+    print_info:=false;
+    min_split:=2;
+    if Length(arg) >= 5 then
+        options:=arg[5];
+        if IsBound(options.arith) then
+            arith:=options.arith;
+        fi;
+        if IsBound(options.print_info) and options.print_info then
+            print_info:=true;
+        fi;
+        if IsBound(options.min_split) then
+            min_split:=options.min_split;
+        fi;
+    fi;
+    TmpDir:=DirectoryTemporary();
+    FileM:=Filename(TmpDir, "Test.mat");
+    FileEXT:=Filename(TmpDir, "Test.ext");
+    FileGRP:=Filename(TmpDir, "Test.grp");
+    FileO:=Filename(TmpDir, "Test.out");
+    FileE:=Filename(TmpDir, "Test.err");
+    WriteMatrixFile(FileM, eMat);
+    WriteMatrixFile(FileEXT, EXT);
+    WriteGroupFile(FileGRP, Length(EXT), GRP);
+    #
+    eProg:=GetBinaryFilename("CP_ConeTestCopositivity");
+    list_arg:=[arith, mode, FileM, FileEXT, FileGRP, "GAP", FileO, String(min_split)];
+    status:=run_binary(eProg, list_arg, FileE);
+    if status <> 0 then
+        return binary_failure(eProg, list_arg, status, FileE);
+    fi;
+    if print_info then
+        runtime_str:=extract_runtime_from_log(FileE);
+        Print("  n=", Length(eMat), " |EXT|=", Length(EXT), " arith=", arith, " command=CP_ConeTestCopositivity runtime=", runtime_str, "\n");
+    fi;
+    if IsExistingFile(FileO)=false then
+        return "program failure: CP_ConeTestCopositivity did not return anything";
+    fi;
+    U:=ReadAsFunction(FileO)();
+    RemoveFile(FileM);
+    RemoveFile(FileEXT);
+    RemoveFile(FileGRP);
+    RemoveFile(FileO);
+    RemoveFile(FileE);
+    return U;
+end;
+
+# The orbits under GRP of the integral vectors x != 0 of the cone of the rays
+# EXT with eMat[x] <= MaxNorm (see CP_ConeShortVectorOrbits).
+# options.min_split sets MinSplitGroupSize.
+cone_short_vector_orbits:=function(arg)
+    local eMat, EXT, GRP, MaxNorm, options, arith, print_info, min_split, TmpDir, FileM, FileEXT, FileGRP, FileO, FileE, eProg, U, runtime_str, list_arg, status;
+    eMat:=arg[1];
+    EXT:=arg[2];
+    GRP:=arg[3];
+    MaxNorm:=arg[4];
+    arith:=DefaultArithmetic(GetBinaryFilename("CP_ConeShortVectorOrbits"), "gmp");
+    print_info:=false;
+    min_split:=2;
+    if Length(arg) >= 5 then
+        options:=arg[5];
+        if IsBound(options.arith) then
+            arith:=options.arith;
+        fi;
+        if IsBound(options.print_info) and options.print_info then
+            print_info:=true;
+        fi;
+        if IsBound(options.min_split) then
+            min_split:=options.min_split;
+        fi;
+    fi;
+    TmpDir:=DirectoryTemporary();
+    FileM:=Filename(TmpDir, "Test.mat");
+    FileEXT:=Filename(TmpDir, "Test.ext");
+    FileGRP:=Filename(TmpDir, "Test.grp");
+    FileO:=Filename(TmpDir, "Test.out");
+    FileE:=Filename(TmpDir, "Test.err");
+    WriteMatrixFile(FileM, eMat);
+    WriteMatrixFile(FileEXT, EXT);
+    WriteGroupFile(FileGRP, Length(EXT), GRP);
+    #
+    eProg:=GetBinaryFilename("CP_ConeShortVectorOrbits");
+    list_arg:=[arith, FileM, FileEXT, FileGRP, String(MaxNorm), "GAP", FileO, String(min_split)];
+    status:=run_binary(eProg, list_arg, FileE);
+    if status <> 0 then
+        return binary_failure(eProg, list_arg, status, FileE);
+    fi;
+    if print_info then
+        runtime_str:=extract_runtime_from_log(FileE);
+        Print("  n=", Length(eMat), " |EXT|=", Length(EXT), " arith=", arith, " command=CP_ConeShortVectorOrbits runtime=", runtime_str, "\n");
+    fi;
+    if IsExistingFile(FileO)=false then
+        return "program failure: CP_ConeShortVectorOrbits did not return anything";
+    fi;
+    U:=ReadAsFunction(FileO)();
+    RemoveFile(FileM);
+    RemoveFile(FileEXT);
+    RemoveFile(FileGRP);
+    RemoveFile(FileO);
+    RemoveFile(FileE);
+    return U;
+end;
+
 copositive_minimum:=function(arg)
     local eMat, options, arith, print_info, TmpDir, FileI, FileO, FileE, eProg, U, runtime_str, list_arg, status;
     eMat:=arg[1];
