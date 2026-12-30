@@ -3,7 +3,6 @@
 #include "NumberTheory.h"
 #include "CtypeMPI_types.h"
 #include "Namelist.h"
-#include "hash_functions.h"
 #include "rational.h"
 #include <unordered_map>
 // clang-format on

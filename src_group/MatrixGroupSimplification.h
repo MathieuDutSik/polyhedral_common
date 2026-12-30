@@ -6,6 +6,7 @@
 #include "MatrixGroupBasic.h"
 #include "MAT_Matrix.h"
 #include "PermutationElt.h"
+#include "PermutalibRustHash.h"
 #include "Indefinite_LLL.h"
 #include <cmath>
 #include <cstdint>
@@ -663,13 +664,13 @@ TcombPair<Ttype, Tnorm> generate_comb_pair(std::pair<Ttype, Ttype> const &pair,
   }
 }
 
-namespace std {
-template <typename Ttype, typename Tnorm> struct hash<TcombPair<Ttype, Tnorm>> {
-  std::size_t operator()(const TcombPair<Ttype, Tnorm> &x) const {
-    return std::hash<Ttype>()(x.pair.first);
-  }
-};
-} // namespace std
+// The hashing (RustHash.h): the first element of the pair, as for the
+// equality.
+template <typename Ttype, typename Tnorm, RustHasher H>
+  requires RustHashableWith<Ttype, H>
+void rust_hash(TcombPair<Ttype, Tnorm> const &x, H &h) {
+  rust_hash(x.pair.first, h);
+}
 
 template <typename Ttype, typename Tnorm> struct GenResult {
   std::array<TcombPair<Ttype, Tnorm>, 2> l_ent;

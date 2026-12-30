@@ -502,13 +502,14 @@ private:
 // Hashes and invariants
 //
 
-template <bool is_symmetric, typename T, typename Tidx_value>
-size_t ComputeHashWeightMatrix_up_to_equiv(
-    WeightMatrix<is_symmetric, T, Tidx_value> const &WMat,
-    size_t const &seed_in) {
-  auto combine_hash = [](size_t &seed, size_t new_hash) -> void {
-    seed ^= new_hash + 0x9e3779b9 + (seed << 6) + (seed >> 2);
-  };
+/*
+  Writes into h (RustHash.h) the weights with their numbers of occurrences
+  on the diagonal and off the diagonal: what is invariant under the
+  permutations of the rows and columns.
+ */
+template <bool is_symmetric, typename T, typename Tidx_value, RustHasher H>
+void RustHashWeightMatrix_up_to_equiv(
+    WeightMatrix<is_symmetric, T, Tidx_value> const &WMat, H &h) {
   std::vector<T> const &ListWeight = WMat.GetWeight();
   size_t nbWei = ListWeight.size();
   size_t nbRow = WMat.rows();
@@ -531,60 +532,63 @@ size_t ComputeHashWeightMatrix_up_to_equiv(
   //  std::cerr << "WM: ListAttDiag=" << StringStdVectorGAP(ListAttDiag) <<
   //  "\n"; std::cerr << "WM: ListAttOff=" << StringStdVectorGAP(ListAttOff) <<
   //  "\n";
-  size_t seed = seed_in;
+  // the tags of the diagonal and of the off-diagonal entries
+  uint8_t const tag_diag = 0;
+  uint8_t const tag_off = 1;
   for (size_t iWei = 0; iWei < nbWei; iWei++) {
     if (ListAttDiag[iWei] > 0) {
-      size_t e_hash1 = std::hash<T>()(ListWeight[iWei]);
-      size_t e_hash2 = std::hash<int>()(ListAttDiag[iWei]);
-      combine_hash(seed, e_hash1);
-      combine_hash(seed, e_hash2);
+      h.write_u8(tag_diag);
+      rust_hash(ListWeight[iWei], h);
+      rust_hash(ListAttDiag[iWei], h);
     }
     if (ListAttOff[iWei] > 0) {
-      size_t e_hash1 = std::hash<T>()(ListWeight[iWei]);
-      size_t e_hash2 = std::hash<int>()(ListAttOff[iWei]);
-      combine_hash(seed, e_hash1);
-      combine_hash(seed, e_hash2);
+      h.write_u8(tag_off);
+      rust_hash(ListWeight[iWei], h);
+      rust_hash(ListAttOff[iWei], h);
     }
   }
-  return seed;
+}
+
+template <bool is_symmetric, typename T, typename Tidx_value>
+size_t ComputeHashWeightMatrix_up_to_equiv(
+    WeightMatrix<is_symmetric, T, Tidx_value> const &WMat,
+    size_t const &seed_in) {
+  FoldHasher h(static_cast<uint64_t>(seed_in));
+  RustHashWeightMatrix_up_to_equiv(WMat, h);
+  return h.finish();
 }
 
 template <bool is_symmetric, typename T, typename Tidx_value>
 size_t ComputeHashWeightMatrix_raw(
     WeightMatrix<is_symmetric, T, Tidx_value> const &WMat,
     size_t const &seed_in) {
-  auto combine_hash = [](size_t &seed, size_t new_hash) -> void {
-    seed ^= new_hash + 0x9e3779b9 + (seed << 6) + (seed >> 2);
-  };
   std::vector<T> const &ListWeight = WMat.GetWeight();
   size_t nbWei = ListWeight.size();
   size_t nbRow = WMat.rows();
+  // The entries by the hashes of their weights, which do not depend on
+  // the order of the weights: computed once per weight.
+  size_t seed_weight = 0;
   std::vector<size_t> ListWeightHash(nbWei);
   for (size_t iW = 0; iW < nbWei; iW++) {
-    ListWeightHash[iW] = std::hash<T>()(ListWeight[iW]);
+    ListWeightHash[iW] = seeded_hash(ListWeight[iW], seed_weight);
   }
-  size_t seed = seed_in;
+  FoldHasher h(static_cast<uint64_t>(seed_in));
+  h.write_usize(nbRow);
   for (size_t iRow = 0; iRow < nbRow; iRow++)
     for (size_t jRow = 0;
          jRow < weightmatrix_last_idx<is_symmetric>(nbRow, iRow); jRow++) {
       Tidx_value pos = WMat.GetValue(iRow, jRow);
-      combine_hash(seed, ListWeightHash[pos]);
+      h.write_usize(ListWeightHash[pos]);
     }
-  return seed;
+  return h.finish();
 }
 
-namespace std {
-template <bool is_symmetric, typename T, typename Tidx_value>
-struct hash<WeightMatrix<is_symmetric, T, Tidx_value>> {
-  std::size_t
-  operator()(WeightMatrix<is_symmetric, T, Tidx_value> const &WMat) const {
-    size_t seed_in = 15;
-    return ComputeHashWeightMatrix_up_to_equiv(WMat, seed_in);
-  }
-};
-// clang-format off
-}  // namespace std
-// clang-format on
+// The hashing (RustHash.h): the hash up to the permutations, which is
+// also a hash for the equality.
+template <bool is_symmetric, typename T, typename Tidx_value, RustHasher H>
+void rust_hash(WeightMatrix<is_symmetric, T, Tidx_value> const &WMat, H &h) {
+  RustHashWeightMatrix_up_to_equiv(WMat, h);
+}
 
 inline std::pair<int, std::vector<size_t>> get_smallest_set(const Face &f) {
   size_t n = f.size();
@@ -681,18 +685,10 @@ GetInvariantWeightMatrix(size_t const &seed,
      << " ListAtt=" << StringStdVectorGAP(ListAtt)
      << " ListWeight_B=" << StringStdVectorGAP(ListWeight_B) << "\n";
 #endif
-  auto combine_hash = [](size_t &seed, size_t new_hash) -> void {
-    seed ^= new_hash + 0x9e3779b8 + (seed << 6) + (seed >> 2);
-  };
-  size_t hash1 = std::hash<std::vector<int>>()(ListAtt);
-  size_t hash2 = std::hash<std::vector<T>>()(ListWeight_B);
-#ifdef DEBUG_WEIGHT_MATRIX
-  os << "WEIGHT: hash1=" << hash1 << " hash2=" << hash2 << "\n";
-#endif
-  size_t hash = seed;
-  combine_hash(hash, hash1);
-  combine_hash(hash, hash2);
-  return hash;
+  FoldHasher h(static_cast<uint64_t>(seed));
+  rust_hash(ListAtt, h);
+  rust_hash(ListWeight_B, h);
+  return h.finish();
 }
 
 //

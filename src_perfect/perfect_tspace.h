@@ -10,7 +10,6 @@
 #include "Positivity.h"
 #include "POLY_AdjacencyScheme.h"
 #include "POLY_AdjacencyKnown.h"
-#include "hash_functions.h"
 #include "Tspace_Namelist.h"
 #include "SystemNamelist.h"
 // clang-format on

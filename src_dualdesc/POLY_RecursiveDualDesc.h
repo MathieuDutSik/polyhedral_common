@@ -12,6 +12,7 @@
 #include "GRP_DoubleCoset.h"
 #include "MAT_MatrixInt.h"
 #include "Namelist.h"
+#include "RustHash.h"
 #include "POLY_DirectDualDesc.h"
 #include "POLY_Heuristics.h"
 #ifndef WASM_PLATFORM
@@ -80,8 +81,9 @@
 #undef DEBUG_REDUCTION
 #endif
 
-// #define MURMUR_HASH
-// #define ROBIN_HOOD_HASH
+// The hash of the faces in the database: FOLD_HASH, the bytes of the
+// face by FoldHasher (RustHash.h), or SUBSET_HASH, a subset of the bits.
+// #define FOLD_HASH
 #define SUBSET_HASH
 
 // The splitting decision produced by the Splitting heuristic: whether to run
@@ -281,7 +283,7 @@ private:
 #endif
   size_t n_act;
   size_t n_act_div8;
-#if defined MURMUR_HASH || defined ROBIN_HOOD_HASH
+#ifdef FOLD_HASH
   std::vector<uint8_t> V_hash;
 #endif
 public:
@@ -317,7 +319,7 @@ public:
     n_act_div8 = (n_act + 7) / 8;
     nbRow = EXT.rows();
     nbCol = EXT.cols();
-#if defined MURMUR_HASH || defined ROBIN_HOOD_HASH
+#ifdef FOLD_HASH
     V_hash = std::vector<uint8_t>(n_act_div8, 0);
 #endif
 #ifdef SUBSET_HASH
@@ -343,22 +345,17 @@ public:
 #endif
     std::function<size_t(Tidx_orbit)> fctHash = [&](Tidx_orbit idx) -> size_t {
       size_t pos = delta * idx;
-#if defined MURMUR_HASH || defined ROBIN_HOOD_HASH
+#ifdef FOLD_HASH
       for (size_t i = 0; i < n_act; i++) {
         bool val = getbit_vector(foc.ListOrbit, pos);
         setbit_vector(V_hash, i, val);
         pos++;
       }
-#ifdef MURMUR_HASH
-      const uint32_t seed = 0x1b873560;
-      return murmur3_32(V_hash.data(), n_act_div8, seed);
-#endif
-#ifdef ROBIN_HOOD_HASH
+      // the seed: arbitrary, fixed
       const uint64_t seed = UINT64_C(0xe17a1465);
-      size_t hash = robin_hood_hash_bytes(V_hash.data(), n_act_div8, seed);
-      os << "RDD: hash=" << hash << "\n";
-      return hash;
-#endif
+      FoldHasher h(seed);
+      h.write(V_hash.data(), n_act_div8);
+      return h.finish();
 #endif
 #ifdef SUBSET_HASH
       // n_bit_hash <= 8 * sizeof(size_t): bit i of the subset is bit i of hash

@@ -7,6 +7,7 @@
 #include "Databank_mpi.h"
 #include "MPI_functionality.h"
 #include "Balinski_basic.h"
+#include "RustHash.h"
 #include <chrono>
 #include <format>
 #include <limits>
@@ -104,8 +105,11 @@ size_t mpi_get_hash_kernel(Face const &x, size_t const &n_vert,
                            std::vector<uint8_t> &V_hash) {
   for (size_t i_vert = 0; i_vert < n_vert; i_vert++)
     setbit_vector(V_hash, i_vert, x[i_vert]);
-  uint32_t seed = 0x1b873560;
-  return robin_hood_hash_bytes(V_hash.data(), n_vert_div8, seed);
+  // the seed: arbitrary, fixed
+  uint64_t seed = 0x1b873560;
+  FoldHasher h(seed);
+  h.write(V_hash.data(), static_cast<size_t>(n_vert_div8));
+  return h.finish();
 }
 
 size_t mpi_get_hash(Face const &x, size_t const &n_vert) {

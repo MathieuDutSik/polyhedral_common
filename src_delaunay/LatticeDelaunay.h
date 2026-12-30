@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "boost_serialization.h"
+#include "hash_functions.h"
 #include "FundamentalDelaunay.h"
 #include "GRP_DoubleCoset.h"
 #include "MatrixGroup.h"

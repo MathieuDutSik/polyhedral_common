@@ -192,6 +192,14 @@ template <typename Tint> struct SiegelJordanBlock {
   bool operator==(SiegelJordanBlock const &) const = default;
 };
 
+// The hashing (RustHash.h): the fields.
+template <typename Tint, RustHasher H>
+void rust_hash(SiegelJordanBlock<Tint> const &b, H &h) {
+  rust_hash(b.e, h);
+  rust_hash(b.kind, h);
+  rust_hash(b.unit, h);
+}
+
 template <typename Tint>
 bool operator<(SiegelJordanBlock<Tint> const &a,
                SiegelJordanBlock<Tint> const &b) {
@@ -218,6 +226,13 @@ template <typename Tint> struct SiegelJordanBlocks {
   }
   bool operator==(SiegelJordanBlocks const &) const = default;
 };
+
+// The hashing (RustHash.h): the prime, then the blocks.
+template <typename Tint, RustHasher H>
+void rust_hash(SiegelJordanBlocks<Tint> const &x, H &h) {
+  rust_hash(x.p, h);
+  rust_hash(x.blocks, h);
+}
 
 template <typename Tint>
 bool operator<(SiegelJordanBlocks<Tint> const &a,

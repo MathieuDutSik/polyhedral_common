@@ -16,7 +16,7 @@
 #include "PolytopeEquiStabInt.h"
 #include "Positivity.h"
 #include "subgroup_algorithms.h"
-#include "hash_functions.h"
+#include "RustHash.h"
 #include <algorithm>
 #include <set>
 #include <vector>
@@ -1048,11 +1048,7 @@ size_t LINSPA_Invariant_SHV(size_t const &seed, LinSpaceMatrix<T> const &LinSpa,
                                            CommonGramMat, os));
   }
   std::sort(l_inv.begin(), l_inv.end());
-  size_t hash = seed;
-  for (auto &inv : l_inv) {
-    hash_utils::hash_combine(hash, inv);
-  }
-  return hash;
+  return seeded_hash(l_inv, seed);
 }
 
 template <typename T, typename Tint>

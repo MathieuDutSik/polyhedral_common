@@ -129,9 +129,8 @@ size_t ComputeInvariantDelaunayTessellation(
     [[maybe_unused]] std::ostream &os) {
   using TintGroup = typename Tgroup::Tint;
   std::map<size_t, size_t> map;
-  auto combine_hash = [](size_t &seed, size_t new_hash) -> void {
-    seed ^= new_hash + 0x9e3779b8 + (seed << 6) + (seed >> 2);
-  };
+  // the seed of the hashes of the Delaunay polytopes: arbitrary, fixed
+  uint64_t seed_del = 123;
 #ifdef DEBUG_ISO_DELAUNAY_DOMAIN_PRESENTATION
   std::unordered_map<int, size_t> map_vert;
   std::unordered_map<TintGroup, size_t> map_ord_grp;
@@ -143,22 +142,17 @@ size_t ComputeInvariantDelaunayTessellation(
       size_t siz = eAdj.eInc.count();
       map_siz[siz] += 1;
     }
-    size_t hash_del = 123;
     int n_ext = e_del.EXT.rows();
     TintGroup ord_grp = e_del.GRP.order();
 #ifdef DEBUG_ISO_DELAUNAY_DOMAIN_PRESENTATION
     map_vert[n_ext] += 1;
     map_ord_grp[ord_grp] += 1;
 #endif
-    size_t hash1 = std::hash<int>()(n_ext);
-    size_t hash2 = std::hash<TintGroup>()(ord_grp);
-    combine_hash(hash_del, hash1);
-    combine_hash(hash_del, hash2);
-    for (auto &kv : map_siz) {
-      combine_hash(hash_del, kv.first);
-      combine_hash(hash_del, kv.second);
-    }
-    map[hash_del] += 1;
+    FoldHasher h_del(seed_del);
+    rust_hash(n_ext, h_del);
+    rust_hash(ord_grp, h_del);
+    rust_hash(map_siz, h_del);
+    map[h_del.finish()] += 1;
   }
 #ifdef DEBUG_ISO_DELAUNAY_DOMAIN_PRESENTATION
   std::string str_vert = "ISODEL: map_vert =";
@@ -175,12 +169,7 @@ size_t ComputeInvariantDelaunayTessellation(
   os << str_vert << "\n";
   os << str_ord_grp << "\n";
 #endif
-  size_t hash_ret = seed;
-  for (auto &kv : map) {
-    combine_hash(hash_ret, kv.first);
-    combine_hash(hash_ret, kv.second);
-  }
-  return hash_ret;
+  return seeded_hash(map, seed);
 }
 
 template <typename T>
@@ -3107,35 +3096,29 @@ size_t ComputeInvariantIsoDelaunayDomain(
     [[maybe_unused]] std::ostream &os) {
   using TintGroup = typename Tgroup::Tint;
   std::map<size_t, size_t> map_delaunays;
-  auto combine_hash = [](size_t &seed, size_t new_hash) -> void {
-    seed ^= new_hash + 0x9e3779b8 + (seed << 6) + (seed >> 2);
-  };
 #ifdef DEBUG_ISO_DELAUNAY_DOMAIN_PRESENTATION
   std::unordered_map<size_t, size_t> map_vert;
   std::unordered_map<TintGroup, size_t> map_ord_grp;
 #endif
-  size_t seed_delaunay = 10;
+  // the seed of the hashes of the Delaunay polytopes: arbitrary, fixed
+  uint64_t seed_delaunay = 10;
   for (auto &eDel : DT.l_dels) {
-    size_t hash = seed_delaunay;
     size_t hash_nVert = eDel.EXT.rows();
     TintGroup ord_grp = eDel.GRP->size();
 #ifdef DEBUG_ISO_DELAUNAY_DOMAIN_PRESENTATION
     map_vert[hash_nVert] += 1;
     map_ord_grp[ord_grp] += 1;
 #endif
-    size_t hash_grp = std::hash<TintGroup>()(ord_grp);
-    combine_hash(hash, hash_nVert);
-    combine_hash(hash, hash_grp);
     std::map<size_t, size_t> map_facesiz;
     for (auto &eAdj : eDel.ListAdj) {
       size_t cnt = eAdj.eInc.count();
       map_facesiz[cnt] += 1;
     }
-    for (auto &kv : map_facesiz) {
-      combine_hash(hash, kv.first);
-      combine_hash(hash, kv.second);
-    }
-    map_delaunays[hash] += 1;
+    FoldHasher h_del(seed_delaunay);
+    rust_hash(hash_nVert, h_del);
+    rust_hash(ord_grp, h_del);
+    rust_hash(map_facesiz, h_del);
+    map_delaunays[h_del.finish()] += 1;
   }
 #ifdef DEBUG_ISO_DELAUNAY_DOMAIN_PRESENTATION
   std::string str_vert = "ISODEL: map_vert =";
@@ -3152,12 +3135,7 @@ size_t ComputeInvariantIsoDelaunayDomain(
   os << str_vert << "\n";
   os << str_ord_grp << "\n";
 #endif
-  size_t hash_ret = seed;
-  for (auto &kv : map_delaunays) {
-    combine_hash(hash_ret, kv.first);
-    combine_hash(hash_ret, kv.second);
-  }
-  return hash_ret;
+  return seeded_hash(map_delaunays, seed);
 }
 
 template <typename T, typename Tint, typename Tgroup>

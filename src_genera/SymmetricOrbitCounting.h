@@ -7,7 +7,7 @@
 #include "SiegelSeries.h"
 #include "ResidueArithmetic.h"
 #include "RingDescription.h"
-#include "hash_functions.h"
+#include "RustHash.h"
 #include "ArithmeticFunctions.h"
 #include <algorithm>
 #include <cstdint>
@@ -278,21 +278,17 @@ struct SymmetricOrbitsKey {
   bool operator==(SymmetricOrbitsKey const &) const = default;
 };
 
-struct SymmetricOrbitsKeyHash {
-  size_t operator()(SymmetricOrbitsKey const &key) const {
-    size_t seed = std::hash<T_small_prime>()(key.p);
-    hash_utils::hash_combine(seed, std::hash<int>()(key.k));
-    hash_utils::hash_combine(seed, std::hash<int>()(key.j));
-    return seed;
-  }
-};
+// The hashing (RustHash.h): the fields.
+template <RustHasher H> void rust_hash(SymmetricOrbitsKey const &key, H &h) {
+  rust_hash(key.p, h);
+  rust_hash(key.k, h);
+  rust_hash(key.j, h);
+}
 
 // The values are looked up, never visited in an order: hash tables. The
 // references returned stay valid when the table grows.
 struct SymmetricOrbitsCache {
-  std::unordered_map<SymmetricOrbitsKey, SymmetricOrbits,
-                     SymmetricOrbitsKeyHash>
-      map;
+  std::unordered_map<SymmetricOrbitsKey, SymmetricOrbits> map;
   SymmetricOrbits &get(T_small_prime p, int k, int j) {
     SymmetricOrbitsKey key{p, k, j};
     auto iter = map.find(key);

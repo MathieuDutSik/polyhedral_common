@@ -281,22 +281,13 @@ struct triple {
   Tidx k;
 };
 
-namespace std {
-template<typename Tidx> struct hash<triple<Tidx>> {
-  std::size_t operator()(const triple<Tidx> &et) const {
-    size_t seed = 34;
-    auto combine_hash = [](size_t &seed, size_t new_hash) -> void {
-      seed ^= new_hash + 0x9e3779b9 + (seed << 6) + (seed >> 2);
-    };
-    combine_hash(seed, std::hash<Tidx>()(et.i));
-    combine_hash(seed, std::hash<Tidx>()(et.j));
-    combine_hash(seed, std::hash<Tidx>()(et.k));
-    return seed;
-  }
-};
-// clang-format off
-}  // namespace std
-// clang-format on
+// The hashing (RustHash.h): the three indices.
+template <typename Tidx, RustHasher H>
+void rust_hash(triple<Tidx> const &et, H &h) {
+  rust_hash(et.i, h);
+  rust_hash(et.j, h);
+  rust_hash(et.k, h);
+}
 
 template <typename Tidx>
 bool operator==(triple<Tidx> const &obj1, triple<Tidx> const &obj2) {
@@ -1273,38 +1264,15 @@ inline void serialize(Archive &ar, PairExch<T> &ePair,
 }  // namespace boost::serialization
 // clang-format on
 
-namespace std {
-template <typename Tint> struct hash<TypeCtypeExch<Tint>> {
-  std::size_t operator()(const TypeCtypeExch<Tint> &k) const {
-    std::size_t h1 = 0;
-    int nbRow = k.eMat.rows();
-    int nbCol = k.eMat.cols();
-    for (int iRow = 0; iRow < nbRow; iRow++)
-      for (int iCol = 0; iCol < nbCol; iCol++) {
-        Tint eVal = k.eMat(iRow, iCol);
-        std::size_t h2 = std::hash<Tint>()(eVal);
-        h1 = h2 ^ (h1 << 1);
-      }
-    return h1;
-  }
-};
-template <typename Tint> struct hash<TypeCtypeAdjExch<Tint>> {
-  std::size_t operator()(const TypeCtypeAdjExch<Tint> &k) const {
-    std::size_t h1 = 0;
-    int nbRow = k.eMat.rows();
-    int nbCol = k.eMat.cols();
-    for (int iRow = 0; iRow < nbRow; iRow++)
-      for (int iCol = 0; iCol < nbCol; iCol++) {
-        Tint eVal = k.eMat(iRow, iCol);
-        std::size_t h2 = std::hash<Tint>()(eVal);
-        h1 = h2 ^ (h1 << 1);
-      }
-    return h1;
-  }
-};
-// clang-format off
-}  // namespace std
-// clang-format on
+// The hashing (RustHash.h): the matrix.
+template <typename Tint, RustHasher H>
+void rust_hash(TypeCtypeExch<Tint> const &k, H &h) {
+  rust_hash(k.eMat, h);
+}
+template <typename Tint, RustHasher H>
+void rust_hash(TypeCtypeAdjExch<Tint> const &k, H &h) {
+  rust_hash(k.eMat, h);
+}
 
 // clang-format off
 #endif  // SRC_CTYPE_MPI_CTYPEMPI_TYPES_H_

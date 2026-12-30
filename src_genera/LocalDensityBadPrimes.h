@@ -9,7 +9,7 @@
 #include "RingDescription.h"
 #include "LocalDensityOddPrime.h"
 #include "SymmetricOrbitCounting.h"
-#include "hash_functions.h"
+#include "RustHash.h"
 #include <algorithm>
 #include <compare>
 #include <cstdint>
@@ -97,14 +97,11 @@ struct ResidueClassId {
   bool operator==(ResidueClassId const &) const = default;
 };
 
-struct ResidueClassIdHash {
-  size_t operator()(ResidueClassId const &x) const {
-    size_t seed = 0;
-    hash_utils::hash_combine(seed, std::hash<int>()(x.val));
-    hash_utils::hash_combine(seed, std::hash<T_character>()(x.unit_key));
-    return seed;
-  }
-};
+// The hashing (RustHash.h): the fields.
+template <RustHasher H> void rust_hash(ResidueClassId const &x, H &h) {
+  rust_hash(x.val, h);
+  rust_hash(x.unit_key, h);
+}
 
 // The class key of a residue c modulo p^k: (v, unit key), v = k for c = 0.
 inline ResidueClassId ResidueClassKey(T_residue c, T_small_prime p, int k,
@@ -127,7 +124,7 @@ inline ResidueClasses BuildResidueClasses(T_small_prime p, int k) {
   rc.p = p;
   rc.k = k;
   rc.modulus = CheckedPow<T_residue>(p, k);
-  std::unordered_map<ResidueClassId, int, ResidueClassIdHash> index;
+  std::unordered_map<ResidueClassId, int> index;
   rc.class_of.resize(rc.modulus);
   for (T_residue c = 0; c < rc.modulus; c++) {
     auto key = ResidueClassKey(c, p, k, rc.modulus);
@@ -204,71 +201,46 @@ template <typename Tint> struct RankOneDensityKey {
   bool operator==(RankOneDensityKey const &) const = default;
 };
 
-struct DensityKeyHash {
-  template <typename X> static void add(size_t &seed, X const &x) {
-    hash_utils::hash_combine(seed, std::hash<X>()(x));
-  }
-  template <typename Tint>
-  static void add_classes(size_t &seed,
-                          std::vector<PadicClassKey<Tint>> const &v) {
-    add(seed, v.size());
-    for (auto const &c : v) {
-      add(seed, c.val);
-      add(seed, c.unit);
-    }
-  }
-  template <typename Tint>
-  size_t operator()(DensityCountingKey<Tint> const &key) const {
-    size_t seed = 0;
-    add(seed, key.p);
-    add_classes(seed, key.sigma);
-    add_classes(seed, key.cdiag);
-    return seed;
-  }
-  size_t operator()(ResidueClassesKey const &key) const {
-    size_t seed = 0;
-    add(seed, key.p);
-    add(seed, key.k);
-    return seed;
-  }
-  template <typename Tint>
-  size_t operator()(BlockDistributionKey<Tint> const &key) const {
-    size_t seed = 0;
-    add(seed, key.p);
-    add(seed, key.k);
-    add(seed, key.e);
-    add(seed, key.kind);
-    add(seed, key.unit);
-    return seed;
-  }
-  template <typename Tint>
-  size_t operator()(RankOneDensityKey<Tint> const &key) const {
-    size_t seed = 0;
-    add(seed, key.blocks.p);
-    for (auto const &b : key.blocks.blocks) {
-      add(seed, b.e);
-      add(seed, static_cast<int>(b.kind));
-      add(seed, b.unit);
-    }
-    add(seed, key.val);
-    add(seed, key.unit);
-    return seed;
-  }
-};
+// The hashing (RustHash.h) of the keys: their fields.
+template <typename Tint, RustHasher H>
+void rust_hash(PadicClassKey<Tint> const &c, H &h) {
+  rust_hash(c.val, h);
+  rust_hash(c.unit, h);
+}
+template <typename Tint, RustHasher H>
+void rust_hash(DensityCountingKey<Tint> const &key, H &h) {
+  rust_hash(key.p, h);
+  rust_hash(key.sigma, h);
+  rust_hash(key.cdiag, h);
+}
+template <RustHasher H> void rust_hash(ResidueClassesKey const &key, H &h) {
+  rust_hash(key.p, h);
+  rust_hash(key.k, h);
+}
+template <typename Tint, RustHasher H>
+void rust_hash(BlockDistributionKey<Tint> const &key, H &h) {
+  rust_hash(key.p, h);
+  rust_hash(key.k, h);
+  rust_hash(key.e, h);
+  rust_hash(key.kind, h);
+  rust_hash(key.unit, h);
+}
+template <typename Tint, RustHasher H>
+void rust_hash(RankOneDensityKey<Tint> const &key, H &h) {
+  rust_hash(key.blocks, h);
+  rust_hash(key.val, h);
+  rust_hash(key.unit, h);
+}
 
 using ResidueClassesCache =
-    std::unordered_map<ResidueClassesKey, ResidueClasses, DensityKeyHash>;
+    std::unordered_map<ResidueClassesKey, ResidueClasses>;
 
 template <typename T, typename Tint> struct BadPrimeDensityCache {
   SymmetricOrbitsCache orbits;
-  std::unordered_map<DensityCountingKey<Tint>, std::optional<T>,
-                     DensityKeyHash>
-      counting;
+  std::unordered_map<DensityCountingKey<Tint>, std::optional<T>> counting;
   ResidueClassesCache classes;
-  std::unordered_map<BlockDistributionKey<Tint>, std::vector<T>,
-                     DensityKeyHash>
-      block_dist;
-  std::unordered_map<RankOneDensityKey<Tint>, T, DensityKeyHash> rank_one;
+  std::unordered_map<BlockDistributionKey<Tint>, std::vector<T>> block_dist;
+  std::unordered_map<RankOneDensityKey<Tint>, T> rank_one;
 };
 
 inline ResidueClasses const &

@@ -141,13 +141,11 @@ bool operator==(CombElt<T> const &pe1, CombElt<T> const &pe2) {
   return pe1.mat == pe2.mat;
 }
 
-namespace std {
-template <typename T> struct hash<CombElt<T>> {
-  std::size_t operator()(CombElt<T> const &pe) const {
-    return std::hash<MyMatrix<T>>()(pe.mat);
-  }
-};
-} // namespace std
+// The hashing (RustHash.h): the matrix, as for the equality.
+template <typename T, RustHasher H>
+void rust_hash(CombElt<T> const &pe, H &h) {
+  rust_hash(pe.mat, h);
+}
 
 template <typename T> T NormCombElt(CombElt<T> const &e_elt) {
   T val = 0;

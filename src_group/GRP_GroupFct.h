@@ -8,7 +8,7 @@
 #include "COMB_Stor.h"
 #include "Temp_common.h"
 #include "Timings.h"
-#include "hash_functions.h"
+#include "RustHash.h"
 #include <limits>
 #include <string>
 #include <unordered_map>

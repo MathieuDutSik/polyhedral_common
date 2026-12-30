@@ -121,24 +121,12 @@ inline void serialize(Archive &ar, PairExch<T> &ePair,
 }  // namespace boost
 // clang-format on
 
-namespace std {
-template <typename Tint> struct hash<TypePerfectExch<Tint>> {
-  std::size_t operator()(const TypePerfectExch<Tint> &k) const {
-    std::size_t h1 = std::hash<int>()(k.incd);
-    int nbRow = k.eMat.rows();
-    for (int iRow = 0; iRow < nbRow; iRow++)
-      for (int iCol = 0; iCol < nbRow; iCol++) {
-        Tint eVal = k.eMat(iRow, iCol);
-        std::size_t h2 = std::hash<Tint>()(eVal);
-        h1 = h2 ^ (h1 << 1);
-      }
-    return h1;
-  }
-};
-
-// clang-format off
-}  // namespace std
-// clang-format on
+// The hashing (RustHash.h): the incidence, then the matrix.
+template <typename Tint, RustHasher H>
+void rust_hash(TypePerfectExch<Tint> const &k, H &h) {
+  rust_hash(k.incd, h);
+  rust_hash(k.eMat, h);
+}
 
 // clang-format off
 #endif  // SRC_PERFECT_MPI_PERFECTMPI_TYPES_H_

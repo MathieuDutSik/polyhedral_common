@@ -66,16 +66,12 @@ bool operator==(MyMatrixContainer<T> const& v1, MyMatrixContainer<T> const &v2) 
   return v1.get_const_m() == v2.get_const_m();
 }
 
-namespace std {
-template <typename T> struct hash<MyMatrixContainer<T>> {
-  std::size_t operator()(const MyMatrixContainer<T> &e_val) const {
-    MyMatrix<T> const& M = e_val.get_const_m();
-    return hash<MyMatrix<T>>()(M);
-  }
-};
-// clang-format off
-}  // namespace std
-// clang-format on
+// The hashing (RustHash.h): that of the matrix.
+template <typename T, RustHasher H>
+  requires RustHashableWith<MyMatrix<T>, H>
+void rust_hash(MyMatrixContainer<T> const &e_val, H &h) {
+  rust_hash(e_val.get_const_m(), h);
+}
 
 /*
   Thin wrappers around permutalib primitives that take TeltMatr =

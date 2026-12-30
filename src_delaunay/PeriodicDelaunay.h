@@ -979,20 +979,11 @@ size_t ComputeInvariantPeriodicDelaunay(MyMatrix<T> const &GramMat,
       map_coset[val] += 1;
     }
   }
-  size_t hash = seed;
-  auto combine_hash = [](size_t &seed_i, size_t new_hash) -> void {
-    seed_i ^= new_hash + 0x9e3779b8 + (seed_i << 6) + (seed_i >> 2);
-  };
-  combine_hash(hash, static_cast<size_t>(nbVert));
-  for (auto &kv : map_dist) {
-    combine_hash(hash, std::hash<T>()(kv.first));
-    combine_hash(hash, kv.second);
-  }
-  for (auto &kv : map_coset) {
-    combine_hash(hash, kv.first);
-    combine_hash(hash, kv.second);
-  }
-  return hash;
+  FoldHasher h(static_cast<uint64_t>(seed));
+  rust_hash(static_cast<size_t>(nbVert), h);
+  rust_hash(map_dist, h);
+  rust_hash(map_coset, h);
+  return h.finish();
 }
 
 /*

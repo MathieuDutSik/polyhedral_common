@@ -4,7 +4,7 @@
 #include "CtypeMPI_types.h"
 #include "CtypeMPI_namelist.h"
 #include "Namelist.h"
-#include "hash_functions.h"
+#include "RustHash.h"
 #include "rational.h"
 #include "sparse-map/include/tsl/sparse_map.h"
 #include <boost/mpi.hpp>

@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "boost_serialization.h"
+#include "hash_functions.h"
 #include "PolytopeEquiStabInt.h"
 #include "POLY_RecursiveDualDesc.h"
 #include "POLY_AdjacencyScheme.h"
@@ -1904,16 +1905,11 @@ size_t INDEF_FORM_Invariant_NonDeg(MyMatrix<T> const &SymMat, size_t seed,
   int n = SymMat.rows();
   T det = DeterminantMat<T>(SymMat);
   DiagSymMatSymbolic DiagInfo = DiagonalizeSymmetricMatrixSymbolic(SymMat, os);
-  auto combine_hash = [](size_t &seed, size_t new_hash) -> void {
-    seed ^= new_hash + 0x9e3779b8 + (seed << 6) + (seed >> 2);
-  };
-  size_t hash_ret = seed;
-  size_t hash_det = std::hash<T>()(det);
-  combine_hash(hash_ret, hash_det);
-  size_t hash_n = n;
-  combine_hash(hash_ret, hash_n);
-  size_t hash_minus = DiagInfo.nbMinus;
-  combine_hash(hash_ret, hash_minus);
+  FoldHasher h(static_cast<uint64_t>(seed));
+  rust_hash(det, h);
+  rust_hash(n, h);
+  rust_hash(DiagInfo.nbMinus, h);
+  size_t hash_ret = h.finish();
 #ifdef TIMINGS_LORENTZIAN_PERFECT
   os << "|LORPERF: INDEF_FORM_Invariant_NonDeg|=" << time << "\n";
 #endif

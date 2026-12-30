@@ -45,32 +45,16 @@ template <typename T> struct INDEF_InvariantQ {
   bool IsEven;
 };
 
-namespace std {
-template <typename T> struct hash<INDEF_InvariantQ<T>> {
-  std::size_t operator()(const INDEF_InvariantQ<T> &x) const {
-    auto combine_hash = [](size_t &seed, size_t new_hash) -> void {
-      seed ^= new_hash + 0x9e3779b9 + (seed << 6) + (seed >> 2);
-    };
-    size_t n_s = x.n;
-    size_t nbPlus_s = x.nbPlus;
-    size_t nbMinus_s = x.nbMinus;
-    size_t nbZero_s = x.nbZero;
-    size_t IsEven_s = x.IsEven;
-    size_t hash_det = std::hash<T>()(x.eDet);
-    //
-    size_t seed = 1234;
-    combine_hash(seed, n_s);
-    combine_hash(seed, nbPlus_s);
-    combine_hash(seed, nbMinus_s);
-    combine_hash(seed, nbZero_s);
-    combine_hash(seed, IsEven_s);
-    combine_hash(seed, hash_det);
-    return seed;
-  }
-};
-// clang-format off
-}  // namespace std
-// clang-format on
+// The hashing (RustHash.h): the fields.
+template <typename T, RustHasher H>
+void rust_hash(INDEF_InvariantQ<T> const &x, H &h) {
+  rust_hash(x.n, h);
+  rust_hash(x.eDet, h);
+  rust_hash(x.nbPlus, h);
+  rust_hash(x.nbMinus, h);
+  rust_hash(x.nbZero, h);
+  rust_hash(x.IsEven, h);
+}
 
 template <typename T>
 size_t INDEF_FORM_Invariant(MyMatrix<T> const &Qmat, std::ostream &os) {
@@ -96,29 +80,15 @@ template <typename T> struct INDEF_InvariantQV {
   size_t GramInv;
 };
 
-namespace std {
-template <typename T> struct hash<INDEF_InvariantQV<T>> {
-  std::size_t operator()(const INDEF_InvariantQV<T> &x) const {
-    auto combine_hash = [](size_t &seed, size_t new_hash) -> void {
-      seed ^= new_hash + 0x9e3779b9 + (seed << 6) + (seed >> 2);
-    };
-    size_t eRank_s = x.eRank;
-    size_t eNorm_s = std::hash<T>()(x.eNorm);
-    size_t index_s = std::hash<T>()(x.index);
-    size_t divisor_s = std::hash<T>()(x.divisor);
-    //
-    size_t seed = 1234;
-    combine_hash(seed, eRank_s);
-    combine_hash(seed, eNorm_s);
-    combine_hash(seed, index_s);
-    combine_hash(seed, divisor_s);
-    combine_hash(seed, x.GramInv);
-    return seed;
-  }
-};
-// clang-format off
-}  // namespace std
-// clang-format on
+// The hashing (RustHash.h): the fields.
+template <typename T, RustHasher H>
+void rust_hash(INDEF_InvariantQV<T> const &x, H &h) {
+  rust_hash(x.eRank, h);
+  rust_hash(x.eNorm, h);
+  rust_hash(x.index, h);
+  rust_hash(x.divisor, h);
+  rust_hash(x.GramInv, h);
+}
 
 template <typename T, typename Tint>
 size_t INDEF_FORM_InvariantVector(MyMatrix<T> const &Qmat,
@@ -143,22 +113,12 @@ struct InvariantIsotropic {
   size_t eInv2;
 };
 
-namespace std {
-template <> struct hash<InvariantIsotropic> {
-  std::size_t operator()(const InvariantIsotropic &x) const {
-    auto combine_hash = [](size_t &seed, size_t new_hash) -> void {
-      seed ^= new_hash + 0x9e3779b9 + (seed << 6) + (seed >> 2);
-    };
-    //
-    size_t seed = x.k;
-    combine_hash(seed, x.eInv1);
-    combine_hash(seed, x.eInv2);
-    return seed;
-  }
-};
-// clang-format off
-}  // namespace std
-// clang-format on
+// The hashing (RustHash.h): the fields.
+template <RustHasher H> void rust_hash(InvariantIsotropic const &x, H &h) {
+  rust_hash(x.k, h);
+  rust_hash(x.eInv1, h);
+  rust_hash(x.eInv2, h);
+}
 
 template <typename T, typename Tint>
 size_t INDEF_FORM_Invariant_IsotropicKplane_Raw(MyMatrix<T> const &Qmat,

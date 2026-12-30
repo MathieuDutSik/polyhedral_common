@@ -8,7 +8,7 @@
 #include "POLY_MPI_AdjacencyScheme.h"
 #include "Namelist.h"
 #include "SystemNamelist.h"
-#include "hash_functions.h"
+#include "RustHash.h"
 #include "rational.h"
 #include "sparse-map/include/tsl/sparse_map.h"
 #include <boost/mpi.hpp>
