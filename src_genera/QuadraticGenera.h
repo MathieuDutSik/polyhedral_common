@@ -861,15 +861,15 @@ void QuadGeneraTestPrimes(QuadGeneraGlobalData<T, Tint> &gd) {
 }
 
 /*
-  The data of K and S: S the primes over 2 and those of dv_of with a
-  positive valuation ((ell, index of P above ell) -> v_P(det)), the
-  places, W, the kernel and the test primes.
+  The places of K and S: S the primes over 2 and those of dv_of with a
+  positive valuation ((ell, index of P above ell) -> v_P(det)), and the
+  signs at the real places; W, the kernel and the test primes are left
+  empty (QuadGeneraSetup computes them).
  */
 template <typename T, typename Tint>
 QuadGeneraGlobalData<T, Tint>
-QuadGeneraSetup(NumberFieldOrder<T, Tint> const &ord,
-                std::map<QuadGeneraPrimeKey<Tint>, int> const &dv_of,
-                std::ostream &os) {
+QuadGeneraPlacesSetup(NumberFieldOrder<T, Tint> const &ord,
+                      std::map<QuadGeneraPrimeKey<Tint>, int> const &dv_of) {
   QuadGeneraGlobalData<T, Tint> gd{std::cref(ord), {}, {}, RealPlaceSigns<T>(ord.field), 0, 0, {}, {}, {}, {}, {}, {}};
 #ifdef SANITY_CHECK_QUADRATIC_GENERA
   if (UniversalScalarConversion<int, size_t>(gd.signs.n_real()) != ord.n_real) {
@@ -905,6 +905,19 @@ QuadGeneraSetup(NumberFieldOrder<T, Tint> const &ord,
   }
   gd.real_offset = gd.dim_V;
   gd.dim_V += gd.signs.n_real();
+  return gd;
+}
+
+/*
+  The data of K and S: the places (QuadGeneraPlacesSetup), W, the kernel
+  and the test primes.
+ */
+template <typename T, typename Tint>
+QuadGeneraGlobalData<T, Tint>
+QuadGeneraSetup(NumberFieldOrder<T, Tint> const &ord,
+                std::map<QuadGeneraPrimeKey<Tint>, int> const &dv_of,
+                std::ostream &os) {
+  QuadGeneraGlobalData<T, Tint> gd = QuadGeneraPlacesSetup(ord, dv_of);
   QuadGeneraComputeW(gd, os);
   QuadGeneraTestPrimes(gd);
   return gd;

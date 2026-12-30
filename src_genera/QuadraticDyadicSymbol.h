@@ -192,13 +192,26 @@ inline int HilbertSymbolDyadic(ElemE<T> a, ElemE<T> b, PrimeIdealLocal<T> &P,
   return (vd != VALUATION_OF_ZERO && w % 2 != 0) ? -1 : 1;
 }
 
-// A diagonal form isometric to the nondegenerate G.
+/*
+  The diagonalization of a form over K: the diagonal entries, and whether
+  an isotropic vector was met on the way (a zero diagonal entry, as a
+  basis vector of the transformed form, before it is replaced) or the form
+  is degenerate (a zero row: the diagonal is then incomplete).
+ */
+template <typename T> struct KDiagonalization {
+  std::vector<ElemE<T>> diag;
+  bool isotropic_vector;
+  bool degenerate;
+};
+
 template <typename T>
-inline std::vector<ElemE<T>> DiagonalizeK(FieldGram<T> F, NumberField<T> const &K) {
+inline KDiagonalization<T> DiagonalizeKInfo(FieldGram<T> F,
+                                            NumberField<T> const &K) {
   size_t n = F.n;
-  std::vector<ElemE<T>> res;
+  KDiagonalization<T> res{{}, false, false};
   for (size_t i = 0; i < n; i++) {
     if (EIsZero(F(i, i), K)) {
+      res.isotropic_vector = true;
       size_t j = i + 1;
       while (j < n && EIsZero(F(j, j), K)) {
         j++;
@@ -210,12 +223,10 @@ inline std::vector<ElemE<T>> DiagonalizeK(FieldGram<T> F, NumberField<T> const &
         while (j < n && EIsZero(F(i, j), K)) {
           j++;
         }
-#ifdef SANITY_CHECK_QUADRATIC_DYADIC_SYMBOL
         if (j == n) {
-          std::cerr << "QDYADIC: a degenerate form\n";
-          throw TerminalException{1};
+          res.degenerate = true;
+          return res;
         }
-#endif
         // x_i <- x_i + c x_j, c = 1 / (2 F_ij)
         F.add_multiple(i, j, EInv(EScale(T(2), F(i, j), K), K), K, false);
       }
@@ -224,9 +235,23 @@ inline std::vector<ElemE<T>> DiagonalizeK(FieldGram<T> F, NumberField<T> const &
     for (size_t t = i + 1; t < n; t++) {
       F.add_multiple(t, i, ENeg(EMul(F(t, i), dinv, K), K), K, false);
     }
-    res.push_back(F(i, i));
+    res.diag.push_back(F(i, i));
   }
   return res;
+}
+
+// A diagonal form isometric to the nondegenerate G.
+template <typename T>
+inline std::vector<ElemE<T>> DiagonalizeK(FieldGram<T> const &F,
+                                          NumberField<T> const &K) {
+  KDiagonalization<T> res = DiagonalizeKInfo(F, K);
+#ifdef SANITY_CHECK_QUADRATIC_DYADIC_SYMBOL
+  if (res.degenerate) {
+    std::cerr << "QDYADIC: a degenerate form\n";
+    throw TerminalException{1};
+  }
+#endif
+  return res.diag;
 }
 
 template <typename T>
