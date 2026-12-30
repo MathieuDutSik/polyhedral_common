@@ -101,8 +101,7 @@ bool Padic_isotropy_ternary(MyVector<T> const &a, T const &p,
       T four(4);
       for (int pos1 = 0; pos1 < 3; pos1++) {
         int pos2 = ResInt(pos1 + 1, 3);
-        T sum = a(pos1) + a(pos2);
-        T res = ResInt(sum, four);
+        T res = ResInt(a(pos1) + a(pos2), four);
         if (res == 0) {
           return true;
         }
@@ -117,8 +116,7 @@ bool Padic_isotropy_ternary(MyVector<T> const &a, T const &p,
       T a3 = a(pos);
       T eight(8);
       for (int s = 0; s < 2; s++) {
-        T sum = a1 + a2 + a3 * s;
-        T res = ResInt(sum, eight);
+        T res = ResInt(a1 + a2 + a3 * s, eight);
         if (res == 0) {
           return true;
         }

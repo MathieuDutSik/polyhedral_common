@@ -210,12 +210,7 @@ LLLreduction<T, Tint> SeysenReducedBasisKernel(MyMatrix<T> const &GramMat,
   auto f_candidate = [&](int const &i, int const &j) -> std::pair<Tring, Tring> {
     Tring den = two * A(j, j) * adj(i, i);
     Tring num = A(j, j) * adj(i, j) - A(i, j) * adj(i, i);
-    // The arguments are materialised rather than passed as expressions: the
-    // multiprecision types use expression templates, and QuoInt deduces its
-    // single parameter from both arguments.
-    Tring quo_num = two * num + den;
-    Tring quo_den = two * den;
-    Tring lambda = QuoInt(quo_num, quo_den);
+    Tring lambda = QuoInt(two * num + den, two * den);
     if (lambda == 0) {
       return {Tring(0), Tring(0)};
     }

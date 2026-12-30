@@ -892,7 +892,7 @@ std::vector<MyMatrix<Tint>> CayleyLocalElements(IsometryComponent<T> const &comp
     Tint dinv_T = UniversalScalarConversion<Tint, int64_t>(dinv);
     for (int u = 0; u < k; u++) {
       for (int v = 0; v < k; v++) {
-        g(u, v) = ResInt(Tint(g(u, v) * dinv_T), qc);
+        g(u, v) = ResInt(g(u, v) * dinv_T, qc);
       }
     }
     res.push_back(g);
@@ -1133,8 +1133,7 @@ std::vector<MyMatrix<Tint>> LocalReflections(MyMatrix<T> const &A, Tint const &p
   auto reduce = [&](T const &x) -> Tint {
     Tint nm = ResInt(GetNumerator_z(x), pc);
     Tint dn = ResInt(GetDenominator_z(x), pc);
-    Tint prod = nm * mod_inv(dn, pc);
-    return ResInt(prod, pc);
+    return ResInt(nm * mod_inv(dn, pc), pc);
   };
   std::vector<MyMatrix<Tint>> res;
   size_t n_cand = CheckedPow<size_t>(3, m);

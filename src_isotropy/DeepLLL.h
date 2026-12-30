@@ -188,9 +188,7 @@ void DeepLLL_SizeReduceStep(MyMatrix<Tring> &gram, MyMatrix<Tint> &H,
   if (two * abs_lam <= d[j + 1]) {
     return;
   }
-  Tring quo_num = d[j + 1] - two * lambda(k, j);
-  Tring quo_den = two * d[j + 1];
-  Tring q = -QuoInt(quo_num, quo_den);
+  Tring q = -QuoInt(d[j + 1] - two * lambda(k, j), two * d[j + 1]);
   if (q == 0) {
     return;
   }

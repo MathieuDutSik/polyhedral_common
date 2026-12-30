@@ -84,8 +84,7 @@ BinaryForm<Tint> HermPrimeForm(PrimeIdeal<Tint> const &P,
     par += 2;
   }
   for (Tint b = par; b < Tint(2) * ell + par; b += 2) {
-    Tint b2_minus_D = b * b - D;
-    if (ResInt(b2_minus_D, four_ell) != 0) {
+    if (ResInt(b * b - D, four_ell) != 0) {
       continue;
     }
     for (int sgn : {1, -1}) {

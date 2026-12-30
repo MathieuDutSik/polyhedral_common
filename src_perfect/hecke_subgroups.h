@@ -318,8 +318,7 @@ template <typename Tint> struct FiniteIndexSubgroup {
         }
       }
       if (type == "Gamma1") {
-        Tint val = g(n - 1, n - 1) - 1;
-        if (ResInt(val, N) != 0) {
+        if (ResInt(g(n - 1, n - 1) - 1, N) != 0) {
           return false;
         }
       }

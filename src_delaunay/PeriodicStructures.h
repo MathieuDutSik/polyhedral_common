@@ -185,8 +185,7 @@ PeriodicPointSetFromRational_Kernel(MyMatrix<T> const &Cosets) {
   MyVector<Tring> shift = GetMatrixRow(cosets_num, 0);
   for (int k = 0; k < n_coset; k++) {
     for (int j = 0; j < n; j++) {
-      Tring val = cosets_num(k, j) - shift(j);
-      cosets_num(k, j) = ResInt(val, N);
+      cosets_num(k, j) = ResInt(cosets_num(k, j) - shift(j), N);
     }
   }
   // The translation can leave a denominator larger than necessary, and

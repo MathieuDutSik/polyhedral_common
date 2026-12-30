@@ -268,8 +268,7 @@ std::vector<Tint> SpinorAutomorphousNumbers(GenusSymbol<Tint> const &s,
       int v = RemovePrimePower(ua, two) - RemovePrimePower(ub, two);
       // u = ua / ub mod 8
       // (ub is its own inverse modulo 8)
-      Tint uab = ua * ub;
-      Tint u = ResInt(uab, Tint(8));
+      Tint u = ResInt(ua * ub, Tint(8));
       if (v == 0 && u == 1) {
         automorphs.push_back(Tint(2));
       }

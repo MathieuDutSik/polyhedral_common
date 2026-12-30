@@ -295,8 +295,7 @@ template <typename T> struct FieldResidueMap {
       if (ResInt(red[a], ek) != 0) {
         return {};
       }
-      Tint w = QuoInt(red[a], ek) * dinv;
-      Tint v = ResInt(w, mod_c);
+      Tint v = ResInt(QuoInt(red[a], ek) * dinv, mod_c);
       res[a] = UniversalScalarConversion<int64_t, Tint>(v);
     }
     return res;
@@ -732,8 +731,8 @@ std::optional<T> FieldBruteForceDensity(FieldGram<T> const &S,
         if (ResInt(den, p) == 0) {
           return {};
         }
-        Tint w = ResInt(num, pk_T) * mod_inv(ResInt(den, pk_T), pk_T);
-        Tint v = ResInt(w, pk_T);
+        Tint v = ResInt(ResInt(num, pk_T) * mod_inv(ResInt(den, pk_T), pk_T),
+                        pk_T);
         res[a] = UniversalScalarConversion<int64_t, Tint>(v);
       }
       return res;

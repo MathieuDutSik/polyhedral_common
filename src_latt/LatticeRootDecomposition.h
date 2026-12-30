@@ -502,8 +502,7 @@ MyMatrix<Tint> WeylChamberCharacteristicFamily(MyMatrix<T> const &GramMat,
         num += CinvNum_v(i, j) * w_start(j);
       }
       // The nearest integer to num / Cinv_den, Cinv_den > 0.
-      Tval num_shift = 2 * num + Cinv_den_v;
-      Tval ci = QuoInt(num_shift, two_den_v);
+      Tval ci = QuoInt(2 * num + Cinv_den_v, two_den_v);
       if (ci != 0) {
         c(i) += ci;
         for (int j = 0; j < k; j++) {

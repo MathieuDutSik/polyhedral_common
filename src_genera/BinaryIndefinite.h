@@ -139,7 +139,7 @@ BinaryForm<Tint> BinaryFormNormalize(BinaryForm<Tint> const &f,
   Tint abs_a = T_abs(f.a);
   Tint lo = (abs_a > D.r) ? Tint(Tint(1) - abs_a) : Tint(D.r - m + Tint(1));
   // the B = f.b mod m in [lo, lo + m)
-  Tint B = lo + ResInt(Tint(f.b - lo), m);
+  Tint B = lo + ResInt(f.b - lo, m);
   Tint C = (B * B - D.delta) / (Tint(4) * f.a);
   return {f.a, B, C};
 }
@@ -268,8 +268,8 @@ std::set<BinaryForm<Tint>> BinaryFormAllClassKeys(BinaryDiscriminant<Tint> const
   Tint b_start = (ResInt(D.delta, Tint(2)) == 0) ? Tint(2) : Tint(1);
   for (Tint b = b_start; b <= D.r; b += Tint(2)) {
     Tint N = (D.delta - b * b) / Tint(4);
-    Tint a_lo = QuoInt(Tint(D.r - b + Tint(2)), Tint(2));
-    Tint a_hi = QuoInt(Tint(D.r + b), Tint(2));
+    Tint a_lo = QuoInt(D.r - b + Tint(2), Tint(2));
+    Tint a_hi = QuoInt(D.r + b, Tint(2));
     if (a_lo < Tint(1)) {
       a_lo = Tint(1);
     }

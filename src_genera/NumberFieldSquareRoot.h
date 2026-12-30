@@ -147,7 +147,7 @@ std::optional<std::vector<Tint>> NumberFieldSplitRoots(PolyZ<Tint> const &Phi,
     }
     // the monic factor x + c, of root -c
     Tint c = UniversalScalarConversion<Tint, T_residue>(fac.factor.c[0]);
-    roots.push_back(ResInt(Tint(-c), p));
+    roots.push_back(ResInt(-c, p));
   }
   if (UniversalScalarConversion<int, size_t>(roots.size()) + 1 !=
       UniversalScalarConversion<int, size_t>(Phi.size())) {
@@ -250,7 +250,7 @@ NumberFieldSquareRoot(NumberFieldOrder<T, Tint> const &ord,
     Tint c = NumberFieldEvalModulo(y_theta, r, M);
     Tint s = S[i];
     while (ResInt(s * s - c, M) != 0) {
-      s = ResInt(s - (s * s - c) * mod_inv(ResInt(Tint(2 * s), M), M), M);
+      s = ResInt(s - (s * s - c) * mod_inv(ResInt(2 * s, M), M), M);
     }
     R[i] = r;
     V[i] = s;

@@ -80,8 +80,7 @@ template <typename Tint> Tint UnitModulus(Tint const &p) {
 // x y modulo m, in [0, m), for residues x and y.
 template <typename Tint>
 Tint ResidueProduct(Tint const &x, Tint const &y, Tint const &m) {
-  Tint prod = x * y;
-  return ResInt(prod, m);
+  return ResInt(x * y, m);
 }
 
 // The least quadratic non-residue modulo the odd prime p.

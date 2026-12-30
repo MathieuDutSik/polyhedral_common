@@ -360,8 +360,8 @@ MyMatrix<T> MatrixResiduesModInteger(MyMatrix<T> M, Tint const &mod) {
   for (int i = 0; i < M.rows(); i++) {
     for (int j = 0; j < M.cols(); j++) {
       Tint num = GetNumerator_z(M(i, j)), den = GetDenominator_z(M(i, j));
-      Tint prod = num * mod_inv(ResInt(den, mod), mod);
-      M(i, j) = UniversalScalarConversion<T, Tint>(ResInt(prod, mod));
+      M(i, j) = UniversalScalarConversion<T, Tint>(
+          ResInt(num * mod_inv(ResInt(den, mod), mod), mod));
     }
   }
   return M;

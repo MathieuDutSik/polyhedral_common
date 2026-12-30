@@ -190,9 +190,7 @@ bool SieveReducePair(SieveVector<Tring> &v, SieveVector<Tring> const &w) {
     return false;
   }
   // The nearest integer to ip / |w|^2, as floor((2 ip + |w|^2) / (2 |w|^2)).
-  Tring num = ip2 + w.norm;
-  Tring den = w.norm + w.norm;
-  Tring k = QuoInt(num, den);
+  Tring k = QuoInt(ip2 + w.norm, w.norm + w.norm);
 #ifdef SANITY_CHECK_SHVEC_SIEVE
   Tring norm_before = v.norm;
 #endif
