@@ -9,6 +9,7 @@
 #include "LocalFactorNonDyadic.h"
 #include "MassQuadraticHeckeL.h"
 #include <algorithm>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <optional>
@@ -591,6 +592,81 @@ PolyZ<Tint> HermMinimalPolynomial(NumberFieldOrder<T, Tint> const &ord,
   __builtin_unreachable();
 }
 
+/*
+  The bounds of PowXModMonicSmall: with the residues below 2^28 a product
+  is below 2^56, and a coefficient of a square reduced modulo g sums at
+  most 2 d - 1 such products (d from the square, d - 1 from the
+  reduction), below 128 * 2^56 = 2^63 for d <= 64, so that the sums are
+  taken in 64 bits with one reduction per coefficient. The primes of the
+  Dirichlet series are below the number of terms, a few million in
+  practice: the larger ones take the generic way (PolyPowMod).
+ */
+constexpr T_small_prime kPowXSmallPrimeBound = T_small_prime(1) << 28;
+constexpr int kPowXSmallMaxDegree = 64;
+
+/*
+  x^q modulo g over F_q, g monic of degree d with 1 <= d <=
+  kPowXSmallMaxDegree and q < kPowXSmallPrimeBound (the coefficients of g
+  by increasing degree, g[d] = 1): by squarings and multiplications by x,
+  left to right over the bits of q. The result has d coefficients.
+ */
+inline std::vector<T_residue> PowXModMonicSmall(std::vector<T_residue> const &g,
+                                                T_small_prime q) {
+  size_t d = g.size() - 1;
+  // -g[j] modulo q, so that the reduction only adds
+  std::vector<T_residue> gneg(d);
+  for (size_t j = 0; j < d; j++) {
+    gneg[j] = (g[j] == 0) ? 0 : q - g[j];
+  }
+  std::vector<T_residue> r(d, 0);
+  r[0] = 1;
+  std::vector<uint64_t> acc(2 * d - 1);
+  auto mul_x = [&]() -> void {
+    T_residue top = r[d - 1];
+    for (size_t k = d - 1; k > 0; k--) {
+      r[k] = r[k - 1];
+    }
+    r[0] = 0;
+    if (top != 0) {
+      for (size_t k = 0; k < d; k++) {
+        r[k] = (r[k] + top * gneg[k]) % q;
+      }
+    }
+  };
+  auto square = [&]() -> void {
+    std::fill(acc.begin(), acc.end(), 0);
+    for (size_t i = 0; i < d; i++) {
+      if (r[i] == 0) {
+        continue;
+      }
+      acc[2 * i] += r[i] * r[i];
+      uint64_t ri2 = 2 * r[i];
+      for (size_t j = i + 1; j < d; j++) {
+        acc[i + j] += ri2 * r[j];
+      }
+    }
+    for (size_t i = 2 * d - 2; i >= d; i--) {
+      uint64_t c = acc[i] % q;
+      if (c != 0) {
+        for (size_t j = 0; j < d; j++) {
+          acc[i - d + j] += c * gneg[j];
+        }
+      }
+    }
+    for (size_t k = 0; k < d; k++) {
+      r[k] = acc[k] % q;
+    }
+  };
+  int top_bit = 63 - __builtin_clzll(q);
+  for (int b = top_bit; b >= 0; b--) {
+    square();
+    if ((q >> b) & 1) {
+      mul_x();
+    }
+  }
+  return r;
+}
+
 // The number of the roots modulo the prime q of the integer polynomial f
 // (q a prime of the Dirichlet series, of the residue arithmetic).
 template <typename Tint>
@@ -601,9 +677,96 @@ int HermRootCountModQ(PolyZ<Tint> const &f, T_small_prime q) {
     return 0;
   }
   PolyQ x = PolyMonomial(1, R);
-  PolyQ xq = PolyPowMod(x, q, fq, R);
+  PolyQ xq;
+  if (q < kPowXSmallPrimeBound && fq.degree() <= kPowXSmallMaxDegree) {
+    // x^q modulo the monic associate of fq, which is x^q modulo fq
+    T_residue li = ResInv(fq.lead(), q);
+    std::vector<T_residue> g(fq.size());
+    for (size_t k = 0; k < fq.size(); k++) {
+      g[k] = ResMul(fq[k], li, q);
+    }
+    xq = PolyFromCoeffs(PowXModMonicSmall(g, q), R);
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_MASS
+    if (!EEqual(xq, PolyPowMod(x, q, fq, R), R)) {
+      std::cerr << "HERMMASS: PowXModMonicSmall differs from PolyPowMod\n";
+      throw TerminalException{1};
+    }
+#endif
+  } else {
+    xq = PolyPowMod(x, q, fq, R);
+  }
   PolyQ g = PolyGcd(ESub(xq, x, R), fq, R);
   return std::max(0, g.degree());
+}
+
+/*
+  The numbers of the irreducible factors of each degree of the squarefree f
+  modulo q, f of positive degree: res[k] for the degree k, 1 <= k <=
+  deg f, by the distinct degree factorization (the gcd of x^{q^k} - x
+  with what remains).
+ */
+inline std::vector<int> DistinctDegreeCounts(PolyQ const &f, PolyRingQ const &R) {
+  T_small_prime q = R.base.p;
+  PolyQ rem = PolyMonic(f, R);
+  int deg = rem.degree();
+  std::vector<int> res(deg + 1, 0);
+  PolyQ xpol = PolyMonomial(1, R);
+  PolyQ y = xpol;
+  for (int k = 1; 2 * k <= rem.degree(); k++) {
+    y = PolyPowMod(y, q, rem, R);
+    PolyQ g = PolyGcd(ESub(y, xpol, R), rem, R);
+    if (g.degree() > 0) {
+      res[k] = g.degree() / k;
+      rem = PolyDivRem(rem, g, R).quo;
+      y = PolyRem(y, rem, R);
+    }
+  }
+  if (rem.degree() > 0) {
+    res[rem.degree()]++;
+  }
+  return res;
+}
+
+/*
+  The primes of K_0 over a prime p that is not bad for CMQuadHeckeLData (p
+  odd, prime to the discriminants of Phi_E and Phi_{K_0}, so that both
+  factor modulo p as the primes of E and of K_0 by Dedekind and Kummer,
+  without ramification) as QuadHeckePrime: a prime of K_0 of degree f is
+  split in E (two primes of degree f, chi = 1) or inert (one of degree
+  2 f, chi = -1). With a_f and b_f the numbers of the factors of degree f
+  of Phi_{K_0} and of Phi_E, the split ones of degree f are (b_f - i_{f/2})
+  / 2, i_{f/2} the inert ones of degree f / 2 (0 for f odd), and the inert
+  ones are a_f minus the split ones.
+ */
+template <typename Tint>
+std::vector<QuadHeckePrime> CMGoodPrimePattern(PolyZ<Tint> const &PhiE,
+                                               PolyZ<Tint> const &PhiK0,
+                                               T_small_prime p) {
+  PolyRingQ R = MakePolyRingQ(p);
+  std::vector<int> a = DistinctDegreeCounts(PolyReduceSigned(PhiK0, R), R);
+  std::vector<int> b = DistinctDegreeCounts(PolyReduceSigned(PhiE, R), R);
+  int n = static_cast<int>(a.size()) - 1;
+  std::vector<int> inert(n + 1, 0);
+  std::vector<QuadHeckePrime> res;
+  for (int f = 1; f <= n; f++) {
+    int ih = (f % 2 == 0) ? inert[f / 2] : 0;
+    int split = (b[f] - ih) / 2;
+    inert[f] = a[f] - split;
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_MASS
+    if ((b[f] - ih) % 2 != 0 || split < 0 || inert[f] < 0) {
+      std::cerr << "HERMMASS: inconsistent factorization pattern at p = " << p
+                << "\n";
+      throw TerminalException{1};
+    }
+#endif
+    for (int i = 0; i < split; i++) {
+      res.push_back({f, 1, 0});
+    }
+    for (int i = 0; i < inert[f]; i++) {
+      res.push_back({f, -1, 0});
+    }
+  }
+  return res;
 }
 
 /*
@@ -682,9 +845,17 @@ CMQuadHeckeLData(NumberFieldOrder<T, Tint> const &ord,
       bad.insert(p);
     }
   }
+  PolyZ<Tint> PhiK0v = *PhiK0;
   // kept in the data: a reference to the order, not to this frame
-  auto primes_fn = [ord_ref = std::cref(ord)](
+  auto primes_fn = [ord_ref = std::cref(ord), bad, PhiE, PhiK0v](
                        Tint const &p) -> std::vector<QuadHeckePrime> {
+    std::optional<std::vector<QuadHeckePrime>> pattern;
+    if (bad.count(p) == 0) {
+      pattern = CMGoodPrimePattern(PhiE, PhiK0v, UniversalScalarConversion<T_small_prime, Tint>(p));
+#ifndef SANITY_CHECK_HERMITIAN_GENUS_MASS
+      return *pattern;
+#endif
+    }
     std::vector<PrimeIdeal<Tint>> lp = PrimeIdealsAbove(ord_ref.get(), p);
     std::vector<QuadHeckePrime> res;
     for (size_t i = 0; i < lp.size(); i++) {
@@ -699,11 +870,40 @@ CMQuadHeckeLData(NumberFieldOrder<T, Tint> const &ord,
         res.push_back({lp[i].f, 0, 0});
       }
     }
+#ifdef SANITY_CHECK_HERMITIAN_GENUS_MASS
+    if (pattern) {
+      auto key = [](QuadHeckePrime const &P) -> std::pair<int, int> {
+        return {P.f, P.chi};
+      };
+      auto sorted = [&](std::vector<QuadHeckePrime> v) -> std::vector<QuadHeckePrime> {
+        std::sort(v.begin(), v.end(),
+                  [&](QuadHeckePrime const &x, QuadHeckePrime const &y) -> bool {
+                    return key(x) < key(y);
+                  });
+        return v;
+      };
+      std::vector<QuadHeckePrime> s1 = sorted(*pattern), s2 = sorted(res);
+      bool same = s1.size() == s2.size();
+      for (size_t i = 0; same && i < s1.size(); i++) {
+        same = key(s1[i]) == key(s2[i]) && s2[i].cond_exp == 0;
+      }
+      if (!same) {
+        std::cerr << "HERMMASS: CMGoodPrimePattern differs from PrimeIdealsAbove at p = "
+                  << p << "\n";
+        throw TerminalException{1};
+      }
+    }
+#endif
     return res;
   };
-  PolyZ<Tint> PhiK0v = *PhiK0;
+  // a root of Phi_E modulo q (a prime of degree one of E) lies over a root
+  // of Phi_{K_0} (one of K_0): without the latter, c_1(q) = 0
   auto c1_fn = [PhiE, PhiK0v](T_small_prime q) -> int {
-    return HermRootCountModQ(PhiE, q) - HermRootCountModQ(PhiK0v, q);
+    int r0 = HermRootCountModQ(PhiK0v, q);
+    if (r0 == 0) {
+      return 0;
+    }
+    return HermRootCountModQ(PhiE, q) - r0;
   };
   MyMatrix<Tint> Q = ord.trace_norm_form();
   MyMatrix<Tint> B0 = NullspaceIntMat(MyMatrix<Tint>(ord.conj.on_basis - IdentityMat<Tint>(d)));

@@ -14,9 +14,11 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
+#include <utility>
 #include <vector>
 // clang-format on
 
@@ -1106,6 +1108,14 @@ template <typename T> struct QuadHeckeLData {
   std::function<std::vector<QuadHeckePrime>(Tint const &)> primes_fn;
   std::function<int(T_small_prime)> c1_fn;
   int r;
+  // c_1(q) at the primes q in (c1_lo, c1_hi] where it is not zero, by
+  // increasing q, kept from the earlier sweeps of QuadHeckeForEachTerm (S
+  // only grows, so that a later sweep starts above c1_lo)
+  int64_t c1_lo;
+  int64_t c1_hi;
+  std::vector<std::pair<int64_t, int>> c1_nonzero;
+  // primes_fn(p), kept across the extensions of QuadHeckeLExtend
+  std::map<int64_t, std::vector<QuadHeckePrime>> primes_cache;
 };
 
 template <typename T>
@@ -1145,7 +1155,11 @@ MakeQuadHeckeLData(MyMatrix<T> const &B, std::vector<MyMatrix<T>> const &Omega,
                         {},
                         {},
                         {},
-                        0};
+                        0,
+                        0,
+                        0,
+                        {},
+                        {}};
   return res;
 }
 
@@ -1175,6 +1189,8 @@ QuadHeckeLData<T> MakeQuadHeckeLDataGeneric(
   res.primes_fn = primes_fn;
   res.c1_fn = c1_fn;
   res.r = r;
+  res.c1_lo = 0;
+  res.c1_hi = 0;
   return res;
 }
 
@@ -1209,16 +1225,24 @@ template <typename T> void QuadHeckeLExtend(QuadHeckeLData<T> &Ld, int64_t X) {
     }
   };
   if (Ld.primes_fn) {
+    auto primes_of = [&](Tint const &p_T) -> std::vector<QuadHeckePrime> const & {
+      int64_t p = UniversalScalarConversion<int64_t, Tint>(p_T);
+      auto it = Ld.primes_cache.find(p);
+      if (it == Ld.primes_cache.end()) {
+        it = Ld.primes_cache.emplace(p, Ld.primes_fn(p_T)).first;
+      }
+      return it->second;
+    };
     // the primes p <= S, then the bad primes in (S, X]
     for (int64_t p = 2; p <= S; p++) {
       if (IsPrime(p)) {
         Tint p_T = UniversalScalarConversion<Tint, int64_t>(p);
-        f_prime(p_T, Ld.primes_fn(p_T));
+        f_prime(p_T, primes_of(p_T));
       }
     }
     for (Tint const &p_T : Ld.bad) {
       if (p_T > S_T && p_T <= X_T) {
-        f_prime(p_T, Ld.primes_fn(p_T));
+        f_prime(p_T, primes_of(p_T));
       }
     }
   } else {
@@ -1288,7 +1312,21 @@ void QuadHeckeForEachTerm(QuadHeckeLData<T> &Ld, int64_t X, F &&f) {
   };
   f(int64_t(1), int64_t(1), DoubleDouble(0.0));
   dfs(0, 1, 1, DoubleDouble(0.0));
-  // the primes q in (S, X]
+  // the primes q in (S, X], c_1(q) read from Ld.c1_nonzero up to Ld.c1_hi
+  // and computed (and kept) beyond
+#ifdef SANITY_CHECK_QUADRATIC_HECKE_L
+  if (Ld.c1_hi > 0 && S < Ld.c1_lo) {
+    std::cerr << "QHECKE: the sweep starts below the kept values of c_1\n";
+    throw TerminalException{1};
+  }
+#endif
+  if (Ld.c1_hi == 0) {
+    Ld.c1_lo = S;
+  }
+  int64_t c1_hi_prev = Ld.c1_hi;
+  size_t c1_pos = std::lower_bound(Ld.c1_nonzero.begin(), Ld.c1_nonzero.end(),
+                                   std::pair<int64_t, int>(S + 1, std::numeric_limits<int>::min())) -
+                  Ld.c1_nonzero.begin();
   const int64_t block = int64_t(1) << 22;
   std::vector<char> is_p;
   for (int64_t lo = S + 1; lo <= X; lo += block) {
@@ -1308,14 +1346,26 @@ void QuadHeckeForEachTerm(QuadHeckeLData<T> &Ld, int64_t X, F &&f) {
       if (!is_p[q - lo]) {
         continue;
       }
-      // the bad primes in (S, X] are those of c1_bad (QuadHeckeLExtend)
       int c = 0;
-      auto it = Ld.c1_bad.find(q);
-      if (it != Ld.c1_bad.end()) {
-        c = it->second;
+      if (q <= c1_hi_prev) {
+        while (c1_pos < Ld.c1_nonzero.size() && Ld.c1_nonzero[c1_pos].first < q) {
+          c1_pos++;
+        }
+        if (c1_pos < Ld.c1_nonzero.size() && Ld.c1_nonzero[c1_pos].first == q) {
+          c = Ld.c1_nonzero[c1_pos].second;
+        }
       } else {
-        T_small_prime q_u = UniversalScalarConversion<T_small_prime, int64_t>(q);
-        c = Ld.c1_fn ? Ld.c1_fn(q_u) : Ld.GP.c1(q_u);
+        // the bad primes in (S, X] are those of c1_bad (QuadHeckeLExtend)
+        auto it = Ld.c1_bad.find(q);
+        if (it != Ld.c1_bad.end()) {
+          c = it->second;
+        } else {
+          T_small_prime q_u = UniversalScalarConversion<T_small_prime, int64_t>(q);
+          c = Ld.c1_fn ? Ld.c1_fn(q_u) : Ld.GP.c1(q_u);
+        }
+        if (c != 0) {
+          Ld.c1_nonzero.push_back({q, c});
+        }
       }
       if (c == 0) {
         continue;
@@ -1330,6 +1380,7 @@ void QuadHeckeForEachTerm(QuadHeckeLData<T> &Ld, int64_t X, F &&f) {
       }
     }
   }
+  Ld.c1_hi = std::max(Ld.c1_hi, X);
 }
 
 /*
@@ -1488,12 +1539,17 @@ std::optional<Tf> QuadHeckeLNegative(QuadHeckeLData<T> &Ld, int prec_bits,
   if (!I) {
     return {};
   }
+#ifdef DEBUG_QUADRATIC_HECKE_L
+  std::chrono::steady_clock::time_point tc_i = std::chrono::steady_clock::now();
+#endif
   QuadHeckeLExtend(Ld, X);
 #ifdef DEBUG_QUADRATIC_HECKE_L
   std::chrono::steady_clock::time_point tc1 = std::chrono::steady_clock::now();
   std::cerr << "QHECKE: data up to " << X << " (S=" << Ld.S << "), "
-            << I->lo.size() << " segments, in "
-            << std::chrono::duration<double>(tc1 - tc0).count() << " s\n";
+            << I->lo.size() << " segments, interpolation in "
+            << std::chrono::duration<double>(tc_i - tc0).count()
+            << " s, data in " << std::chrono::duration<double>(tc1 - tc_i).count()
+            << " s\n";
 #endif
   // the terms
   RealPrecisionGuard<Tf> g_e(eprec);
