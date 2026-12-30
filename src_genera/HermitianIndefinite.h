@@ -124,8 +124,7 @@ HermIndefiniteRepresentatives(NumberFieldOrder<T, Tint> const &ord,
   MyVector<Tint> delta = ESub(ord.theta, EApply(ord.conj, ord.theta, ord), ord);
   MyVector<Tint> delta2 = EMul(delta, delta, ord);
   // delta^2 = f^2 D, a rational integer
-  Tint f2 = delta2(0) / D;
-  Tint f = IntegerSquareRoot(f2);
+  Tint f = IntegerSquareRoot(delta2(0) / D);
 #ifdef SANITY_CHECK_HERMITIAN_INDEFINITE
   if (f * f * D != delta2(0)) {
     std::cerr << "HERMINDEF: delta^2 is not D times a square\n";

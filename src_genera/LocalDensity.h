@@ -82,8 +82,7 @@ std::vector<EulerTerm<Tint>> GoodPrimeEulerTerms(int n, int m, Tint const &detS,
   if ((n - m) % 2 == 0) {
     // W of even rank 2 rp, with the character of its discriminant
     int rp = (n - m) / 2;
-    Tint detST = detS * detT;
-    Tint DW = FundamentalDiscriminant(SignedPower(rp, detST));
+    Tint DW = FundamentalDiscriminant(SignedPower(rp, detS * detT));
     for (int i = rp; i <= i_max; i++) {
       terms.push_back({2 * i, Tint(1), 1});
     }

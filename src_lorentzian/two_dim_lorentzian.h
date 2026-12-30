@@ -372,8 +372,7 @@ template <typename T> bool has_isotropic_factorization(MyMatrix<T> const &G) {
   T a = G(0, 0);
   T b = G(1, 0);
   T c = G(1, 1);
-  T Delta = b * b - a * c;
-  std::optional<T> opt_root = UniversalSquareRoot(Delta);
+  std::optional<T> opt_root = UniversalSquareRoot(b * b - a * c);
   if (opt_root) {
     return true;
   } else {
@@ -791,11 +790,7 @@ T GetUpperBoundMinimum(const MyMatrix<T> &G) {
 }
 
 template <typename T> T GetLowerBoundMinimum(const MyMatrix<T> &G) {
-  T val1 = G(0, 0);
-  T val2 = 2 * G(0, 1);
-  T val3 = G(1, 1);
-  T eGcd1 = GcdPair(val1, val2);
-  return GcdPair(eGcd1, val3);
+  return GcdPair(GcdPair(G(0, 0), 2 * G(0, 1)), G(1, 1));
 }
 
 template <typename Tint>

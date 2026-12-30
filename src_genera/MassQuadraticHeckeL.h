@@ -1700,8 +1700,7 @@ Tint MinkowskiMultiple(AbelianField const &FK, int m) {
   Tint p(3);
   while (stab <= 20) {
     Tint old = cand;
-    Tint bound = glf(p) * ppart(cand, p);
-    cand = GcdPair(cand, bound);
+    cand = GcdPair(cand, glf(p) * ppart(cand, p));
     if (old == cand) {
       stab++;
     }

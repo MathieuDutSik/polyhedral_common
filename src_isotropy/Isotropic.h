@@ -243,8 +243,7 @@ std::optional<MyVector<T>> FindIsotropicRankTwo(MyMatrix<T> const &M) {
   // x = (-b + sqrt(b^2 - ac)) / a  and y = 1
   // or
   // x = -b + sqrt(b^2 - ac)  and y = a
-  T Delta = b * b - a * c;
-  std::optional<T> opt = UniversalSquareRoot(Delta);
+  std::optional<T> opt = UniversalSquareRoot(b * b - a * c);
   if (opt) {
     T const &sqrt_Delta = *opt;
     V(0) = -b + sqrt_Delta;

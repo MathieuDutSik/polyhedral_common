@@ -91,8 +91,7 @@ template <typename T> T GetSmallestIncrement(MyMatrix<T> const &eMat) {
   }
   for (int i = 0; i < n; i++) {
     for (int j = i + 1; j < n; j++) {
-      T val = 2 * eMat(i, j);
-      eGcd = GcdPair(eGcd, val);
+      eGcd = GcdPair(eGcd, 2 * eMat(i, j));
     }
   }
   return eGcd;

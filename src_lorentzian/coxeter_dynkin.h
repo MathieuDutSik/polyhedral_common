@@ -2257,8 +2257,8 @@ ComputePossibleExtensions(MyMatrix<T> const &G,
     for (int i = 0; i < n_root; i++) {
       T val = e_vect(i);
       T cos_square = get_cos_square(val);
-      T scal_square = cos_square * CoxMat(i, i) * e_norm;
-      std::optional<T> opt = UniversalSquareRoot(scal_square);
+      std::optional<T> opt =
+          UniversalSquareRoot(cos_square * CoxMat(i, i) * e_norm);
       if (!opt) {
         return;
       }
