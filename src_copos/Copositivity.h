@@ -106,7 +106,6 @@ Tint FindLargest(T const &a, T const &b, T const &c) {
 //
 // Assumptions
 // ---TheBasis is a set of vectors (v1, ..., vn)
-// ---We have vi in the positive orthant R_{\geq 0}^n
 // ---(v1, ...., vn) spans a simplicial cone. We have no constraint on det(v1,
 // ..., vn). Just be non-zero
 // ---For all 1<= i,j <= n  we have vi eSymmMat * vj >= 0
@@ -116,6 +115,7 @@ void EnumerateShortVectorInCone_UnderPositivityCond_F(
     T const &MaxNorm, F f, [[maybe_unused]] std::ostream &os) {
 #ifdef SANITY_CHECK_COPOSITIVITY
   MyMatrix<T> TheBasis_T = UniversalMatrixConversion<T, Tint>(TheBasis);
+  MyMatrix<T> TheBasisInv_T = Inverse(TheBasis_T);
   MyMatrix<T> tstSymmMatB = TheBasis_T * eSymmMat * TheBasis_T.transpose();
   bool test1 = TestCopositivityByPositivityCoeff(tstSymmMatB);
   if (!test1) {
@@ -331,10 +331,13 @@ void EnumerateShortVectorInCone_UnderPositivityCond_F(
         }
         throw TerminalException{1};
       }
-      if (NewX.minCoeff() < 0) {
+      // The coordinates of NewX in the basis have to be non-negative.
+      MyVector<T> NewX_coord = TheBasisInv_T.transpose() *
+                               UniversalVectorConversion<T, Tint>(NewX);
+      if (NewX_coord.minCoeff() < 0) {
         std::cerr << "COP: X=";
         WriteVectorNoDim(std::cerr, X);
-        std::cerr << "COP: Error. We found a negative vector\n";
+        std::cerr << "COP: Error. We found a vector outside of the cone\n";
         std::cerr << "COP: eSymmMat=\n";
         WriteMatrix(std::cerr, eSymmMat);
         std::cerr << "COP: TheBasis=\n";
@@ -1120,6 +1123,24 @@ CopositivityTestResult<Tint> SearchByZeroInKernel(MyMatrix<T> const &eSymmMat,
   return {false, "Zero vector from kernel", std::move(eVect3)};
 }
 
+/*
+  The zeros in the kernel for the cone spanned by the rows of InitialBasis:
+  the vectors lambda >= 0 of the kernel of B A B^T are the coordinates of the
+  vectors x = lambda B of the cone in the kernel of A, B being invertible.
+ */
+template <typename T, typename Tint>
+CopositivityTestResult<Tint>
+SearchByZeroInKernelCone(MyMatrix<T> const &eSymmMat,
+                         MyMatrix<Tint> const &InitialBasis,
+                         std::ostream &os) {
+  CopositivityTestResult<Tint> res = SearchByZeroInKernel<T, Tint>(
+      GetCopositivityConeNode(eSymmMat, InitialBasis).eSymmMatB, os);
+  if (res.test)
+    return res;
+  MyVector<Tint> V = InitialBasis.transpose() * res.eVectResult1;
+  return {false, res.strNature, std::move(V)};
+}
+
 template <typename T, typename Tint>
 CopositivityEnumResult<Tint>
 KernelEnumerateShortVectorInCone_Node(MyMatrix<T> const &eSymmMat,
@@ -1854,7 +1875,7 @@ Tshortest<T, Tint> CopositiveShortestVector(MyMatrix<T> const &eSymmMat,
                                             std::ostream &os) {
 #ifdef SANITY_CHECK_COPOSITIVITY
   CopositivityTestResult<Tint> kerResult =
-      SearchByZeroInKernel<T, Tint>(eSymmMat, os);
+      SearchByZeroInKernelCone<T, Tint>(eSymmMat, InitialBasis, os);
   if (!kerResult.test) {
     std::cerr << "COP: The matrix should not have any non-trivial kernel. "
                  "Inconsistency in the run. A bug to be solved\n";
@@ -1924,7 +1945,7 @@ EnumerateCopositiveShortVector_V2(MyMatrix<T> const &eSymmMat,
                                   MyMatrix<Tint> const &InitialBasis,
                                   T const &MaxNorm, std::ostream &os) {
   CopositivityTestResult<Tint> kerResult =
-      SearchByZeroInKernel<T, Tint>(eSymmMat, os);
+      SearchByZeroInKernelCone<T, Tint>(eSymmMat, InitialBasis, os);
   if (!kerResult.test) {
     return {false, {}, kerResult};
   }
@@ -1970,7 +1991,7 @@ EnumerateListConeCopositive(MyMatrix<T> const &eSymmMat,
                             MyMatrix<Tint> const &InitialBasis,
                             std::ostream &os) {
   CopositivityTestResult<Tint> kerResult =
-      SearchByZeroInKernel<T, Tint>(eSymmMat, os);
+      SearchByZeroInKernelCone<T, Tint>(eSymmMat, InitialBasis, os);
   if (!kerResult.test) {
     return {false, {}};
   }
@@ -2097,11 +2118,17 @@ TestCopositivity_SPN(MyMatrix<T> const &eSymmMat, size_t const &max_iter,
   return result;
 }
 
-// The sufficient criteria that are cheap compared to the tree.
+// The sufficient criteria that are cheap compared to the tree, for the
+// copositivity on the cone spanned by the rows of InitialBasis. The
+// non-negativity of the coefficients is the one of the Gram matrix of the
+// basis; the positive semidefiniteness does not depend on the cone.
 template <typename T, typename Tint>
 std::optional<CopositivityTestResult<Tint>>
-QuickCopositivityCertificate(MyMatrix<T> const &eSymmMat, std::ostream &os) {
-  if (TestCopositivityByPositivityCoeff(eSymmMat)) {
+QuickCopositivityCertificate(MyMatrix<T> const &eSymmMat,
+                             MyMatrix<Tint> const &InitialBasis,
+                             std::ostream &os) {
+  if (TestCopositivityByPositivityCoeff(
+          GetCopositivityConeNode(eSymmMat, InitialBasis).eSymmMatB)) {
     CopositivityTestResult<Tint> result{true, "positive coeff", {}};
     return result;
   }
@@ -2132,7 +2159,7 @@ CopositivityTestResult<Tint>
 TestCopositivity_Tree(MyMatrix<T> const &eSymmMat,
                       MyMatrix<Tint> const &InitialBasis, std::ostream &os) {
   std::optional<CopositivityTestResult<Tint>> opt =
-      QuickCopositivityCertificate<T, Tint>(eSymmMat, os);
+      QuickCopositivityCertificate<T, Tint>(eSymmMat, InitialBasis, os);
   if (opt)
     return *opt;
   auto f_single = [](auto const &M, MyMatrix<Tint> const &TheBasis,
@@ -2498,7 +2525,7 @@ CopositivityTestResult<Tint>
 TestCopositivity(MyMatrix<T> const &eSymmMat,
                  MyMatrix<Tint> const &InitialBasis, std::ostream &os) {
   std::optional<CopositivityTestResult<Tint>> opt =
-      QuickCopositivityCertificate<T, Tint>(eSymmMat, os);
+      QuickCopositivityCertificate<T, Tint>(eSymmMat, InitialBasis, os);
   if (opt)
     return *opt;
   auto f_leaf = [&](MyMatrix<T> const &M,

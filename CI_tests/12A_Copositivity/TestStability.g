@@ -4,7 +4,7 @@ Print("Beginning TestStability\n");
 
 # The matrices p (I + A_Gamma) - q J of graphs Gamma, whose copositivity,
 # strict copositivity and copositive minimum are known from the stability
-# number of Gamma (see generate_stability_cases.py, which computes the
+# number of Gamma (see generate_stability_cases.g, which computes the
 # expected values by brute force). They exercise the reductions of
 # CopositivityReduction and CopositiveMinimumReduction: the tree alone needs
 # minutes from 13 vertices on.
