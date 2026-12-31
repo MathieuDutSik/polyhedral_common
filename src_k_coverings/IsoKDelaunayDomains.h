@@ -429,10 +429,10 @@ struct DataIsoKDelaunayDomains {
   // "incremental" (the flip of the tiling across the wall) or "recompute"
   // (the tiling of a trial form beyond the wall).
   std::string FlipMethod = "incremental";
-  // Whether to drop the stabilizers and the adjacency records of the tiling
-  // of a domain once its neighbours have been computed. They are the bulk
-  // of the memory of a domain and are not needed afterwards: the tiles
-  // themselves are kept for the covering optimization and the outputs.
+  // Whether the domains returned by the enumeration are without their
+  // tiling, with their irredundant inequalities only. The tiling is the
+  // bulk of the memory of a domain; when false it is kept for the outputs
+  // (ObjectGAP, the archives of PrefixIsoKDelaunayDomains).
   bool SlimDomains = true;
   // Whether f_adj computes the k-covering optimum of each domain (needed
   // when the tilings are dropped).
@@ -2200,6 +2200,9 @@ template <typename T, typename Tint, typename Tgroup> struct IsoKDomainStub {
   int n_tile = 0;
   std::map<std::pair<int, int>, size_t> map_tile_type;
   std::optional<covering_maxdet::MaxdetResult<double>> cov_opt;
+  // The whole domain (tiling and all the inequalities), kept for the output
+  // when SlimDomains is false.
+  std::optional<IsoKDelaunayDomainCompact<Tint>> dom_kept;
 };
 
 template <typename T, typename Tint, typename Tgroup>
@@ -2301,6 +2304,9 @@ EnumerateIsoKDelaunayDomains(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
     if (data.ComputeCovering) {
       x.cov_opt = OptimizeKCovering<T, Tint, Tgroup>(dom, LinSpa, os);
     }
+    if (!data.SlimDomains) {
+      x.dom_kept = CompactDomain(dom);
+    }
     // The neighbours: the known walls give their adjacency record directly,
     // the flipped ones are resolved to a found domain or give a new stub.
     std::vector<AdjO_Serial<TadjO>> ListAdj;
@@ -2380,14 +2386,20 @@ EnumerateIsoKDelaunayDomains(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
   for (size_t i = 0; i < n_obj; i++) {
     Tstub &stub = l_obj[i];
     Tobj x;
-    x.dom.k = data.k;
-    x.dom.n = n;
-    for (int i_row = 0; i_row < stub.ListIneqRed.rows(); i_row++) {
-      x.dom.ListIneq.push_back(
-          CompactVector(MyVector<Tint>(GetMatrixRow(stub.ListIneqRed, i_row))));
+    if (stub.dom_kept) {
+      x.dom = std::move(*stub.dom_kept);
+    } else {
+      // SlimDomains, or a domain left unprocessed by the time limit: the
+      // irredundant inequalities and the interior form, no tiling.
+      x.dom.k = data.k;
+      x.dom.n = n;
+      for (int i_row = 0; i_row < stub.ListIneqRed.rows(); i_row++) {
+        x.dom.ListIneq.push_back(CompactVector(
+            MyVector<Tint>(GetMatrixRow(stub.ListIneqRed, i_row))));
+      }
+      x.dom.GramMat = stub.GramMat;
+      x.dom.SHV = stub.SHV;
     }
-    x.dom.GramMat = stub.GramMat;
-    x.dom.SHV = stub.SHV;
     x.ListIneqRed = stub.ListIneqRed;
     x.GRPperm = stub.GRPperm;
     x.n_tile = stub.n_tile;

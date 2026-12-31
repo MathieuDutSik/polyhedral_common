@@ -655,11 +655,6 @@ enumeration (the `f_complexity` idea at the top of `POLY_AdjacencyScheme.h`),
 would test it. It may also bear on the memory increase of the previous
 section.
 
-Found on the way: `SlimDomains = F` has no effect in the specific loop, which
-returns the domains without their tiling in all cases (ObjectGAP and the
-archives of `PrefixIsoKDelaunayDomains` have no tiles), and the namelist
-documentation of `SlimDomains` describes a behaviour that neither code has.
-
 ## src_genera: survey of the small groups (2026-11-15, stopped at 3 hours)
 
 Every SmallGroup of order <= 48, each faithful rational irreducible
