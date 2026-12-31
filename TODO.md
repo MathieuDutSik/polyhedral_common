@@ -617,6 +617,49 @@ exclude a sampling artifact, then the size of `l_known` along the run, and
 whether the order of the treated objects changes the number of objects alive
 at the same time. The 10 GB local limit is close for this case.
 
+## Adjacency schemes: an abstraction for the (L,k)-types that is not slower
+
+The `*Func` structs (`DataIsoDelaunayDomainsFunc`, ...) separate the
+enumeration code (`EnumerateAndStore_Serial`, its MPI version) from what is
+enumerated. The (L,k)-types of `src_k_coverings` do not use it:
+`DataIsoKDelaunayDomainsFunc` (`IsoKDelaunayDomains.h`) is kept but called by
+nothing, and `EnumerateIsoKDelaunayDomains` is a loop of its own (commit
+`dd9ae312`), because it performs better. Wanted: the abstraction under which
+the generic code is as fast and as small in memory as the specific loop, and
+the k enumeration through it.
+
+What the specific loop does that the generic one does not:
+* A found domain is a stub: its interior form and invariant family (what the
+  hash and the equivalence test read) and the recipe of its tiling, the
+  domain of origin and the wall crossed. The tiling is rebuilt by one flip
+  when the stub is processed, and the tiling of a domain is freed when its
+  last child is processed. The generic scheme keeps a found object whole
+  until it is treated.
+* The domains are processed first in first out, so that the parents with
+  pending children are those of the last layer. The generic scheme takes
+  `notdone[0]` and moves the last one found into its place
+  (`get_notdone_idx`), which is closer to last in first out.
+
+An attempt (2026-12-31, not committed, the diff kept apart): the Func
+completed with `f_reverse` / `f_adj_known`, the stub as `Tobj` holding a
+`std::shared_ptr` to the compact tiling of its domain of origin (freed with
+its last child), run through `EnumerateAndStore_Serial`. The results are the
+same as the specific loop's (03B cases, detailed output and rays as sets, the
+covering optima to 8 digits), the complete (3,3) run as fast (71 s against
+70 s, 34 MB against 28 MB), but on (3,4) cut at 300 s it processed 1121
+domains against 1413, found 6503 against 2338, with a peak of 183 MB
+against 98 MB. The order of `get_notdone_idx` is the first suspect (more
+parents waiting with live tilings, a wider frontier to compare with); a
+first in first out order in the generic scheme, or an order given by the
+enumeration (the `f_complexity` idea at the top of `POLY_AdjacencyScheme.h`),
+would test it. It may also bear on the memory increase of the previous
+section.
+
+Found on the way: `SlimDomains = F` has no effect in the specific loop, which
+returns the domains without their tiling in all cases (ObjectGAP and the
+archives of `PrefixIsoKDelaunayDomains` have no tiles), and the namelist
+documentation of `SlimDomains` describes a behaviour that neither code has.
+
 ## src_genera: survey of the small groups (2026-11-15, stopped at 3 hours)
 
 Every SmallGroup of order <= 48, each faithful rational irreducible
