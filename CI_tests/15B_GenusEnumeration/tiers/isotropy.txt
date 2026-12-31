@@ -1,0 +1,2 @@
+# name	tier	sel	seconds: the cases of isotropy by their time under the SANITY_CHECK build (MakeTiers.py)
+quadratic	10sec	a	1.5

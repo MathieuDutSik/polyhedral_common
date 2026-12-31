@@ -326,6 +326,25 @@ definite genus by the short vectors, and the certificates) and against
 SageMath (the normal forms of the discriminant forms, `genera()`, the
 classes of the genus by `representatives()`).
 
+## Isotropic vectors of a quadratic space over a number field
+
+`GENUS_Isotropy quadratic File` decides whether a quadratic space over a
+number field K has an isotropic vector (`QuadIsotropyOverK` of
+`QuadraticIsotropy.h`), by Hasse-Minkowski: for the diagonal form
+<a_1, ..., a_n>, of determinant d and Hasse invariants c_v, the local
+conditions are that -d is a square (n = 2, a global test,
+`NumberFieldSquareRoot.h`), c_v = (-1, -d)_v (n = 3), d not a square or
+c_v = (-1, -1)_v (n = 4), none at the finite places for n >= 5, and an
+indefinite form at the real places. Only the primes dividing 2 and those
+of odd valuation of some a_i are looked at. A rational prime above 2^31
+dividing the norm of some a_i is not done.
+
+`TestIsotropy.g` runs it on `isotropy_cases.txt`: sums of squares over
+fields of known level, hyperbolic planes in random bases, binary forms
+whose answer is that of a square test, and the instances of Hecke.jl,
+SageMath and PARI/GP, each with its expected answer, and over Q the
+answers of `is_isotropic` of `src_isotropy`.
+
 ## The mass of a genus of lattices with an isometry
 
 `GENUS_IsometryMass` computes, for an even positive definite L and an

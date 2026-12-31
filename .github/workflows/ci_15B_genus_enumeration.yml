@@ -141,6 +141,11 @@ jobs:
           CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
         run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestDiscriminantForm
 
+      - name: The isotropy of the quadratic spaces over number fields
+        env:
+          CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
+        run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestIsotropy
+
       # Every SANITY_CHECK_*_EXTENSIVE of src_genera, a second computation of
       # the same object compared with the first (among others the listings of
       # MassLocalImage.h, which the programs only use as a fallback), on the
