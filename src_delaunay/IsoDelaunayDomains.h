@@ -3294,6 +3294,8 @@ inline void serialize(Archive &ar, IsoDelaunayDomain_Obj<T, Tint, Tgroup> &eRec,
 
 template <typename T, typename Tint, typename Tgroup>
 struct ResultDelaunayAdj {
+  // The irredundant walls and the permutation group induced on them by the
+  // stabilizer of the domain.
   std::vector<FullAdjInfo<Tint>> ListIneqRed;
   Tgroup GRPperm;
   std::vector<IsoDelaunayDomain_AdjI<T, Tint, Tgroup>> l_adj;
@@ -3303,23 +3305,28 @@ struct ResultDelaunayAdj {
 };
 
 /*
-  The combinatorial part of the adjacency computation: the reduced defining
-  inequalities, the permutation group acting on them and, for each orbit
+  The combinatorial part of the adjacency computation: the irredundant
+  walls, the permutation group acting on them and, for each orbit
   representative, whether the facet leads to a genuine (positive-definite)
   adjacent iso-Delaunay domain. This deliberately stops short of the
-  expensive FlippingLtype: l_test[k] tells whether ListIneqRed[k] is
-  flippable, but the flip itself is left to get_adjacent. Callers that only
+  expensive FlippingLtype: l_test[k] tells whether the representative
+  ListIneqRed[l_rep[k]] is flippable, but the flip itself is left to
+  get_adjacent. Callers that only
   need one neighbour (e.g. RandomWalkIsoDelaunay) thus avoid flipping every
   facet.
  */
 template <typename T, typename Tint, typename Tgroup>
 struct PreResultDelaunayAdj {
+  // All the irredundant walls, the set GRPperm acts on.
   std::vector<FullAdjInfo<Tint>> ListIneqRed;
   Tgroup GRPperm;
+  // The positions in ListIneqRed of the orbit representatives.
+  std::vector<size_t> l_rep;
+  // Whether the representative ListIneqRed[l_rep[k]] is flippable.
   std::vector<bool> l_test;
   // For each preferred wall passed to get_pre_result_delaunay_adj_kernel,
-  // its position in ListIneqRed if it was taken as the representative of
-  // its orbit.
+  // its position k in l_rep if it was taken as the representative of its
+  // orbit.
   std::vector<std::optional<size_t>> l_preferred_pos;
 };
 
@@ -3614,6 +3621,9 @@ get_pre_result_delaunay_adj_kernel(
   MyMatrix<T> const &FACred_T = cfo.FACred_T;
   std::vector<size_t> const &l_idx = cfo.reps.l_idx;
   std::vector<FullAdjInfo<Tint>> ListIneqRed;
+  for (auto &idxIrred : ListIrred) {
+    ListIneqRed.push_back(ListIneq[idxIrred]);
+  }
   std::vector<bool> l_test;
   for (auto &i : l_idx) {
     int idxIrred = ListIrred[i];
@@ -3626,8 +3636,7 @@ get_pre_result_delaunay_adj_kernel(
       MatAddMul(TestMat, TestPt(u), data.LinSpa.ListMat[u]);
     }
     bool test = IsPositiveDefinite(TestMat, os);
-    FullAdjInfo<Tint> eRecIneq = ListIneq[idxIrred];
-    ListIneqRed.push_back(eRecIneq);
+    FullAdjInfo<Tint> const &eRecIneq = ListIneq[idxIrred];
     // Star-of-G restriction: when a common Gram matrix G is imposed, a wall is
     // flippable only if G lies on it, i.e. the adjacent domain still contains G
     // in its closure. G lies on this wall iff its Voronoi inequality vanishes at
@@ -3651,7 +3660,8 @@ get_pre_result_delaunay_adj_kernel(
 #ifdef TIMINGS_ISO_DELAUNAY_DOMAIN
   os << "|ISODEL: f_adj, pre-result|=" << time_f_adj << "\n";
 #endif
-  return {std::move(ListIneqRed), std::move(cfo.GRPperm), std::move(l_test),
+  return {std::move(ListIneqRed), std::move(cfo.GRPperm),
+          std::move(cfo.reps.l_idx), std::move(l_test),
           std::move(cfo.reps.l_preferred_pos)};
 }
 
@@ -3869,7 +3879,7 @@ ResultDelaunayAdj<T, Tint, Tgroup> get_result_delaunay_adj_kernel(
   PreResultDelaunayAdj<T, Tint, Tgroup> pre =
       get_pre_result_delaunay_adj_kernel<T, Tint, Tgroup>(x, data, ListGenTot,
                                                           l_preferred);
-  size_t n_wall = pre.ListIneqRed.size();
+  size_t n_wall = pre.l_rep.size();
   std::vector<uint8_t> l_known_wall(n_wall, 0);
   std::vector<size_t> l_known_used;
   for (size_t u = 0; u < l_known.size(); u++) {
@@ -3897,8 +3907,8 @@ ResultDelaunayAdj<T, Tint, Tgroup> get_result_delaunay_adj_kernel(
       x.DT, GetListGramRing(data.LinSpa.ListLineMat), data.rddo.os);
   for (size_t k = 0; k < n_wall; k++) {
     if (pre.l_test[k] && l_known_wall[k] == 0) {
-      l_adj.push_back(
-          get_adjacent<T, Tint, Tgroup>(x, data, cache, pre.ListIneqRed[k]));
+      l_adj.push_back(get_adjacent<T, Tint, Tgroup>(
+          x, data, cache, pre.ListIneqRed[pre.l_rep[k]]));
     }
   }
   return {std::move(pre.ListIneqRed), std::move(pre.GRPperm), std::move(l_adj),
@@ -3944,7 +3954,9 @@ RandomWalkIsoDelaunay(IsoDelaunayDomain<T, Tint, Tgroup> const &x,
       break;
     }
     int pos = random_int(0, n_adj - 1);
-    Work = get_adjacent(Work, data, pre.ListIneqRed[l_flippable[pos]]).DT_gram;
+    Work = get_adjacent(Work, data,
+                        pre.ListIneqRed[pre.l_rep[l_flippable[pos]]])
+               .DT_gram;
   }
   return Work;
 }
