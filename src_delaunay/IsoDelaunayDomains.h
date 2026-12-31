@@ -3371,6 +3371,85 @@ get_stabilizer_gens(IsoDelaunayDomain<T, Tint, Tgroup> const &x,
 }
 
 /*
+  The orbit representatives of the walls of a domain, shared by the
+  enumerations of the iso-Delaunay domains (k = 1) and of the (L,k)-types.
+
+  GRPperm acts on the irredundant walls, map_ineq gives the index of a
+  wall from its canonical (primitive integral) inequality. The
+  representative of an orbit is its first wall, or the first wall of
+  l_preferred lying in it: the walls whose adjacency is already known are
+  passed that way, so that the known adjacency is the one of the
+  representative. l_preferred_pos[u] is the position in l_idx of the orbit
+  represented by l_preferred[u], unset when that wall is not an
+  irredundant wall or another preferred wall of its orbit came first.
+ */
+struct WallOrbitRepresentatives {
+  std::vector<size_t> l_idx;
+  std::vector<std::optional<size_t>> l_preferred_pos;
+};
+
+template <typename Tint, typename Tgroup>
+WallOrbitRepresentatives GetWallOrbitRepresentatives(
+    Tgroup const &GRPperm,
+    std::unordered_map<MyVector<Tint>, size_t> const &map_ineq,
+    std::vector<MyVector<Tint>> const &l_preferred) {
+  std::vector<std::optional<size_t>> l_preferred_irred;
+  for (auto &eV : l_preferred) {
+    auto iter = map_ineq.find(eV);
+    if (iter == map_ineq.end()) {
+      l_preferred_irred.push_back({});
+    } else {
+      l_preferred_irred.push_back(iter->second);
+    }
+  }
+  size_t n_preferred = l_preferred.size();
+  std::vector<std::optional<size_t>> l_preferred_pos(n_preferred);
+  std::vector<size_t> l_idx;
+  for (auto &eOrb : DecomposeOrbitPoint_Full(GRPperm)) {
+    size_t i_rep = eOrb.find_first();
+    for (size_t u = 0; u < n_preferred; u++) {
+      std::optional<size_t> const &opt = l_preferred_irred[u];
+      if (opt && eOrb[*opt] == 1) {
+        i_rep = *opt;
+        l_preferred_pos[u] = l_idx.size();
+        break;
+      }
+    }
+    l_idx.push_back(i_rep);
+  }
+  return {std::move(l_idx), std::move(l_preferred_pos)};
+}
+
+/*
+  The wall seen from the other side. A domain y was obtained by crossing
+  the wall V of a domain A, and resolved to a known domain x by
+  P = eBigMat, with P x.GramMat P^T = y.GramMat (the convention of
+  LINSPA_TestEquivalenceGramMatrix_SHV(x.GramMat, y.GramMat)). The wall of
+  y crossed back is -V, which is the wall MatSpace(P) (-V) of x, with
+  MatSpace(P) = matrix_in_t_space(P); crossing it leads from x to A
+  through P^{-1}. For a new domain (P the identity) this is (-V, I).
+ */
+template <typename Tint> struct ReverseWall {
+  // The wall of x crossed back.
+  MyVector<Tint> V;
+  // The transformation from x to the domain of origin.
+  MyMatrix<Tint> eBigMat;
+};
+
+template <typename T, typename Tint>
+ReverseWall<Tint>
+GetReverseWall(LinSpaceMatrix<T> const &LinSpa, MyVector<Tint> const &V,
+               MyMatrix<Tint> const &eBigMat) {
+  MyMatrix<T> P_T = UniversalMatrixConversion<T, Tint>(eBigMat);
+  MyMatrix<T> MatSpace = matrix_in_t_space(P_T, LinSpa);
+  MyVector<T> V_back = -UniversalVectorConversion<T, Tint>(V);
+  MyVector<T> V_img = MatSpace * V_back;
+  MyVector<Tint> V_rev = RemoveFractionVectorPlusCoeffRing(V_img).TheVect;
+  MyMatrix<Tint> eBigMat_rev = Inverse(eBigMat);
+  return {std::move(V_rev), std::move(eBigMat_rev)};
+}
+
+/*
   Combinatorial pre-computation of the adjacencies: everything except the
   expensive per-facet FlippingLtype. See PreResultDelaunayAdj.
 
@@ -3506,32 +3585,10 @@ get_pre_result_delaunay_adj_kernel(
   os << "|ISODEL: f_adj, GRPperm|=" << time_f_adj << "\n";
 #endif
 
-  // The orbit representatives: the first point of each orbit, or the
-  // preferred wall of the orbit if there is one.
-  std::vector<std::optional<size_t>> l_preferred_irred;
-  for (auto &eV : l_preferred) {
-    auto iter = map_ineq.find(eV);
-    if (iter == map_ineq.end()) {
-      l_preferred_irred.push_back({});
-    } else {
-      l_preferred_irred.push_back(iter->second);
-    }
-  }
-  size_t n_preferred = l_preferred.size();
-  std::vector<std::optional<size_t>> l_preferred_pos(n_preferred);
-  std::vector<size_t> l_idx;
-  for (auto &eOrb : DecomposeOrbitPoint_Full(GRPperm)) {
-    size_t i_rep = eOrb.find_first();
-    for (size_t u = 0; u < n_preferred; u++) {
-      std::optional<size_t> const &opt = l_preferred_irred[u];
-      if (opt && eOrb[*opt] == 1) {
-        i_rep = *opt;
-        l_preferred_pos[u] = l_idx.size();
-        break;
-      }
-    }
-    l_idx.push_back(i_rep);
-  }
+  WallOrbitRepresentatives reps =
+      GetWallOrbitRepresentatives<Tint, Tgroup>(GRPperm, map_ineq, l_preferred);
+  std::vector<size_t> const &l_idx = reps.l_idx;
+  std::vector<std::optional<size_t>> &l_preferred_pos = reps.l_preferred_pos;
 #ifdef DEBUG_ISO_DELAUNAY_DOMAIN
   os << "ISODEL: f_adj: |GRPperm|=" << GRPperm.size()
      << " nbIrred=" << nbIrred << " |l_idx|=" << l_idx.size() << "\n";
@@ -3719,12 +3776,10 @@ IsoDelaunayDomain_AdjO<Tint> get_reverse_adjacency(
     [[maybe_unused]] IsoDelaunayDomain<T, Tint, Tgroup> const &x,
     [[maybe_unused]] IsoDelaunayDomain_AdjI<T, Tint, Tgroup> const &y,
     IsoDelaunayDomain_AdjO<Tint> const &adj) {
-  MyMatrix<T> P_T = UniversalMatrixConversion<T, Tint>(adj.eBigMat);
-  MyMatrix<T> MatSpace = matrix_in_t_space(P_T, data.LinSpa);
-  MyVector<T> V_back = -UniversalVectorConversion<T, Tint>(adj.V);
-  MyVector<T> V_img = MatSpace * V_back;
-  MyVector<Tint> V_rev = RemoveFractionVectorPlusCoeffRing(V_img).TheVect;
-  MyMatrix<Tint> eBigMat_rev = Inverse(adj.eBigMat);
+  ReverseWall<Tint> rev =
+      GetReverseWall<T, Tint>(data.LinSpa, adj.V, adj.eBigMat);
+  MyVector<Tint> &V_rev = rev.V;
+  MyMatrix<Tint> &eBigMat_rev = rev.eBigMat;
 #if defined(SANITY_CHECK_ISO_DELAUNAY_DOMAIN) ||                             \
     defined(SANITY_CHECK_ISO_DELAUNAY_DOMAIN_EXTENSIVE)
   // The wall of x carrying the reverse adjacency, with its tessellation.

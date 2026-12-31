@@ -1836,17 +1836,27 @@ struct ResultIsoKDelaunayAdj {
   MyMatrix<Tint> ListIneqRed;
   Tgroup GRPperm;
   std::vector<IsoKDelaunayDomain_AdjI<T, Tint, Tgroup>> l_adj;
+  // The indices of the walls of l_known that replace a flip.
+  std::vector<size_t> l_known_used;
 };
 
 /*
   The adjacent domains: the irredundant inequalities are computed, the
   stabilizer of the interior form permutes them, and one flip is done per
   orbit of facets whose interior contains positive definite forms.
+
+  The walls of l_known (canonical inequalities, from GetReverseWall) are
+  those whose adjacent domain is already known, having been flipped from
+  the other side: such a wall is taken as the representative of its orbit
+  and not flipped. l_known_used gives the indices of those used; a known
+  wall that is not an irredundant wall representative is not used, and the
+  flip is then done, which is always correct.
  */
 template <typename T, typename Tint, typename Tgroup>
 ResultIsoKDelaunayAdj<T, Tint, Tgroup>
 get_result_iso_k_delaunay_adj(IsoKDelaunayDomain<T, Tint, Tgroup> const &x,
-                              DataIsoKDelaunayDomains<T, Tint, Tgroup> &data) {
+                              DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
+                              std::vector<MyVector<Tint>> const &l_known = {}) {
   using Telt = typename Tgroup::Telt;
   using Tidx = typename Telt::Tidx;
   std::ostream &os = data.data.rddo.os;
@@ -1900,10 +1910,29 @@ get_result_iso_k_delaunay_adj(IsoKDelaunayDomain<T, Tint, Tgroup> const &x,
     ListPermGens.push_back(Telt(l_pos));
   }
   Tgroup GRPperm = Tgroup(ListPermGens, nbIrred);
-  std::vector<size_t> l_idx = DecomposeOrbitPoint_FullRepr(GRPperm);
+  WallOrbitRepresentatives reps =
+      GetWallOrbitRepresentatives<Tint, Tgroup>(GRPperm, map_ineq, l_known);
+  std::vector<uint8_t> l_known_wall(nbIrred, 0);
+  std::vector<size_t> l_known_used;
+  for (size_t u = 0; u < l_known.size(); u++) {
+    std::optional<size_t> const &opt = reps.l_preferred_pos[u];
+#ifdef SANITY_CHECK_ISO_K_DELAUNAY
+    if (!opt) {
+      std::cerr << "ISO_K_DELAUNAY: the known wall u=" << u
+                << " is not an irredundant wall representative\n";
+      throw TerminalException{1};
+    }
+#endif
+    if (opt) {
+      l_known_wall[reps.l_idx[*opt]] = 1;
+      l_known_used.push_back(u);
+    }
+  }
+  std::vector<size_t> const &l_idx = reps.l_idx;
 #ifdef DEBUG_ISO_K_DELAUNAY
   os << "ISO_K_DELAUNAY: f_adj: |GRPperm|=" << GRPperm.size()
-     << " |l_idx|=" << l_idx.size() << "\n";
+     << " |l_idx|=" << l_idx.size() << " |l_known_used|="
+     << l_known_used.size() << "\n";
 #endif
   // The extreme rays of the cone: the interior point of a facet used for the
   // flip is the sum of its rays, each normalized, which is as far from the
@@ -1947,6 +1976,9 @@ get_result_iso_k_delaunay_adj(IsoKDelaunayDomain<T, Tint, Tgroup> const &x,
 #endif
   std::vector<IsoKDelaunayDomain_AdjI<T, Tint, Tgroup>> l_adj;
   for (auto &i : l_idx) {
+    if (l_known_wall[i] == 1) {
+      continue;
+    }
     MyVector<T> TestPt = get_facet_point(i);
     MyMatrix<T> TestMat = LINSPA_GetMatrixInTspace(LinSpa, TestPt);
     if (!IsPositiveDefinite(TestMat, os)) {
@@ -1982,7 +2014,8 @@ get_result_iso_k_delaunay_adj(IsoKDelaunayDomain<T, Tint, Tgroup> const &x,
 #endif
     l_adj.push_back({eIneq, std::move(dom), TestPt});
   }
-  return {std::move(FACred), std::move(GRPperm), std::move(l_adj)};
+  return {std::move(FACred), std::move(GRPperm), std::move(l_adj),
+          std::move(l_known_used)};
 }
 
 /*
@@ -2205,7 +2238,15 @@ struct DataIsoKDelaunayDomainsFunc {
   is that of the frontier of found domains. Here a found domain is kept as
   a stub: its canonical interior form and invariant vector family (what the
   hash and the equivalence test read), and a recipe, the index of the domain
-  it was found from and the wall crossed. When the stub is processed its
+  it was found from and the wall crossed.
+
+  The adjacency between two domains is the same wall seen from each side,
+  so the flip across a wall is done from one side only, as in the
+  enumeration of the iso-Delaunay domains (AdjacencyKnown): when a domain
+  finds a neighbour that is not yet processed, new or already found, the
+  wall crossed back (GetReverseWall) is recorded in l_known of that
+  neighbour, which uses it in place of a flip. In particular the wall back
+  to the parent is never flipped. When the stub is processed its
   tiling is rebuilt by one incremental flip of the tiling of its parent,
   which costs one more flip per domain on top of the flips finding its
   neighbours. The domains are processed first in first out, so that the
@@ -2221,6 +2262,9 @@ template <typename T, typename Tint, typename Tgroup> struct IsoKDomainStub {
   // The compact tiling, present while some child is pending (and for the
   // root until it is processed).
   std::optional<IsoKDelaunayDomainCompact<Tint>> tiling;
+  // The walls of this domain whose adjacent domain is known: the wall,
+  // the transformation and the index of the domain.
+  std::vector<AdjO_Serial<IsoKDelaunayDomain_AdjO<Tint>>> l_known;
   int n_pending = 0;
   bool processed = false;
   // Filled when processed.
@@ -2264,6 +2308,8 @@ EnumerateIsoKDelaunayDomains(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
     l_adj.push_back({});
   }
   size_t head = 0;
+  // The flips replaced by a known adjacency.
+  size_t n_flip_saved = 0;
   while (head < l_obj.size()) {
     size_t i = head;
     head++;
@@ -2298,8 +2344,12 @@ EnumerateIsoKDelaunayDomains(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
         l_obj[p].tiling.reset();
       }
     }
+    std::vector<MyVector<Tint>> l_known_V;
+    for (auto &known : l_obj[i].l_known) {
+      l_known_V.push_back(known.x.V);
+    }
     ResultIsoKDelaunayAdj<T, Tint, Tgroup> result =
-        get_result_iso_k_delaunay_adj(dom, data);
+        get_result_iso_k_delaunay_adj(dom, data, l_known_V);
     Tstub &x = l_obj[i];
     x.processed = true;
     x.ListIneqRed = result.ListIneqRed;
@@ -2311,8 +2361,23 @@ EnumerateIsoKDelaunayDomains(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
     if (data.ComputeCovering) {
       x.cov_opt = OptimizeKCovering<T, Tint, Tgroup>(dom, LinSpa, os);
     }
-    // The neighbours: known ones get an adjacency record, new ones a stub.
+    // The neighbours: the known walls give their adjacency record directly,
+    // the flipped ones are resolved to a found domain or give a new stub.
     std::vector<AdjO_Serial<TadjO>> ListAdj;
+    for (auto &u : result.l_known_used) {
+      ListAdj.push_back(x.l_known[u]);
+    }
+    n_flip_saved += result.l_known_used.size();
+    x.l_known.clear();
+    auto record_reverse = [&](size_t idx, MyVector<Tint> const &V,
+                              MyMatrix<Tint> const &eBigMat) -> void {
+      if (idx == i || l_obj[idx].processed) {
+        return;
+      }
+      ReverseWall<Tint> rev = GetReverseWall<T, Tint>(LinSpa, V, eBigMat);
+      l_obj[idx].l_known.push_back(
+          {{std::move(rev.V), std::move(rev.eBigMat)}, static_cast<int>(i)});
+    };
     for (auto &adj : result.l_adj) {
       size_t hash = get_hash(adj.dom.GramMat, adj.dom.SHV);
       std::vector<size_t> &vect = indices_by_hash[hash];
@@ -2330,6 +2395,7 @@ EnumerateIsoKDelaunayDomains(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
         }
       }
       if (found) {
+        record_reverse(*found, adj.V, eBigMat);
         ListAdj.push_back({{adj.V, eBigMat}, static_cast<int>(*found)});
       } else {
         size_t idx_new = l_obj.size();
@@ -2343,6 +2409,7 @@ EnumerateIsoKDelaunayDomains(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
         l_obj.push_back(std::move(stub));
         l_adj.push_back({});
         l_obj[i].n_pending++;
+        record_reverse(idx_new, adj.V, Id);
         ListAdj.push_back({{adj.V, Id}, static_cast<int>(idx_new)});
       }
     }
@@ -2360,9 +2427,13 @@ EnumerateIsoKDelaunayDomains(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
       }
       os << "ISO_K_DELAUNAY: progress n_processed=" << head
          << " n_found=" << l_obj.size() << " n_active_tilings=" << n_active
-         << "\n";
+         << " n_flip_saved=" << n_flip_saved << "\n";
     }
   }
+#ifdef DEBUG_ISO_K_DELAUNAY
+  os << "ISO_K_DELAUNAY: n_domain=" << l_obj.size()
+     << " n_flip_saved=" << n_flip_saved << "\n";
+#endif
   // The database entries, in the form the writers read.
   std::vector<DatabaseEntry_Serial<Tobj, TadjO>> l_ret;
   size_t n_obj = l_obj.size();
