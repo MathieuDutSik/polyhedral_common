@@ -195,47 +195,23 @@ void process(FullNamelist const &eFull, std::ostream &os_out) {
   bool need_full_rank_rays = FileFullRankRays != "null";
   if (need_rank_tally || need_full_rank_rays) {
     HumanTime t3;
-    MyMatrix<T> EXT = DirectDualDescription_mat(FACred, os);
-    int n_ray = EXT.rows();
+    ConeRayRanks<T> crr = GetConeRayRanks(FACred, LinSpa, os);
+    int n_ray = crr.EXT.rows();
     os << "ANA: DirectDualDescription_mat done n_ray=" << n_ray
        << " |elapsed|=" << t3 << "\n";
     os_out << "n_ray=" << n_ray << "\n";
-    std::map<int, int> rank_tally;
-    // The full-rank (rank n, positive definite) extreme rays: the "rigid" forms
-    // living on this domain's boundary. Kept in primitive (fraction-free) form
-    // so that a ray and its positive multiples collapse to a single matrix.
-    std::vector<MyMatrix<T>> full_rank_rays;
-    int dimSpace = LinSpa.ListMat.size();
-    for (int i_row = 0; i_row < n_ray; i_row++) {
-      MyMatrix<T> RayMat = ZeroMatrix<T>(n, n);
-      for (int u = 0; u < dimSpace; u++) {
-        RayMat += EXT(i_row, u) * LinSpa.ListMat[u];
-      }
-      int rk = RankMat(RayMat);
-      if (need_rank_tally) {
-        rank_tally[rk]++;
-      }
-      if (need_full_rank_rays && rk == n && IsPositiveDefinite(RayMat, os)) {
-        full_rank_rays.push_back(RemoveFractionMatrix(RayMat));
-      }
-    }
     if (need_rank_tally) {
       // GAP list of [rank, count] pairs.
       std::ofstream os_rt(FileRankTally);
-      os_rt << "return [";
-      bool first = true;
-      for (auto &kv : rank_tally) {
-        if (!first) {
-          os_rt << ", ";
-        }
-        first = false;
-        os_rt << "[" << kv.first << ", " << kv.second << "]";
-      }
-      os_rt << "];\n";
+      os_rt << "return ";
+      WriteMapCountGAP(os_rt, crr.map_rank);
+      os_rt << ";\n";
     }
     if (need_full_rank_rays) {
       std::string FileName = FileFullRankRays;
-      WriteListMatrixFileGAP(FileName, full_rank_rays);
+      // The full-rank (rank n, positive definite) extreme rays: the "rigid"
+      // forms living on this domain's boundary, in primitive form.
+      WriteListMatrixFileGAP(FileName, crr.l_full_rank_pd);
     }
   }
   //

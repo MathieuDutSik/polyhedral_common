@@ -11,6 +11,7 @@
 #include "LatticeDelaunay.h"
 #include "Tspace_General.h"
 #include "SystemNamelist.h"
+#include "TspaceConeRays.h"
 #include <boost/serialization/version.hpp>
 #include <format>
 #include <functional>
@@ -23,6 +24,7 @@
 #include <set>
 #include <utility>
 #include <variant>
+#include <type_traits>
 #include <bit>
 #include <mutex>
 #include <limits>
@@ -1109,14 +1111,38 @@ MyMatrix<T> get_interior_gram_matrix_lrs(LinSpaceMatrix<T> const &LinSpa,
   return SumMatExtRay;
 }
 
+/*
+  The form that represents a domain in the enumerations: the canonical
+  interior point of its cone (get_interior_gram_matrix_lp, the same for two
+  equivalent domains up to the equivalence), made primitive integral, and
+  its full-rank invariant vector family, which the hash and the equivalence
+  and stabilizer tests read. The family of a positive rescaling is the same,
+  so the extraction runs over the ring. FAC are the inequalities of the
+  cone.
+ */
+template <typename Tint> struct CanonicalDomainForm {
+  MyMatrix<Tint> GramMat;
+  MyMatrix<Tint> SHV;
+};
+
+template <typename T, typename Tint>
+CanonicalDomainForm<Tint>
+GetCanonicalDomainForm(LinSpaceMatrix<T> const &LinSpa,
+                       MyMatrix<T> const &FAC, std::ostream &os) {
+  MyMatrix<T> M = get_interior_gram_matrix_lp(LinSpa, FAC, os);
+  MyMatrix<Tint> M_ring = RemoveFractionMatrixPlusCoeffRing(M).TheMat;
+  MyMatrix<Tint> SHV =
+      ExtractInvariantVectorFamilyFullRank<Tint, Tint>(M_ring, os);
+  return {std::move(M_ring), std::move(SHV)};
+}
+
+// The same for the domain of a tessellation.
 template <typename T, typename Tint, typename Tgroup>
-MyMatrix<T> GetInteriorGramMatrix(
+CanonicalDomainForm<Tint> GetCanonicalDomainFormOfTesselation(
     LinSpaceMatrix<T> const &LinSpa,
-    DelaunayTesselationIneq<Tint, Tgroup> const &DTI,
-    std::ostream &os) {
-  MyMatrix<Tint> FAC = get_list_ineq(DTI, os);
-  MyMatrix<T> FAC_T = UniversalMatrixConversion<T, Tint>(FAC);
-  return get_interior_gram_matrix_lp(LinSpa, FAC_T, os);
+    DelaunayTesselationIneq<Tint, Tgroup> const &DTI, std::ostream &os) {
+  MyMatrix<T> FAC_T = UniversalMatrixConversion<T, Tint>(get_list_ineq(DTI, os));
+  return GetCanonicalDomainForm<T, Tint>(LinSpa, FAC_T, os);
 }
 
 template <typename T, typename Tint, typename Tgroup>
@@ -1130,6 +1156,61 @@ GetInteriorGramMatrices(
   MyMatrix<T> Mat1 = get_interior_gram_matrix_lp(LinSpa, FAC_T, os);
   MyMatrix<T> Mat2 = get_interior_gram_matrix_lrs(LinSpa, FAC_T, os);
   return {std::move(Mat1), std::move(Mat2)};
+}
+
+/*
+  The search of the seed form of an enumeration, shared by the iso-Delaunay
+  domains and the order-k domains: random positive definite forms of the
+  T-space whose stabilizer acts trivially on it, with a coefficient bound N
+  growing by f_next_N(N, n_iter) after each failure, until f_try returns a
+  tiling (an empty optional for a non-generic form).
+
+  When a common Gram matrix G is imposed, the form tried is P + scale * G,
+  P random and scale doubling at each attempt: the domains being cones, it
+  tends to the ray of G and lands in a domain whose closure contains G (a
+  condition that f_try checks). The shift by G can bring symmetries back, so
+  the symmetry test is redone on the shifted form.
+ */
+template <typename T, typename Tresult> struct GenericSeed {
+  MyMatrix<T> GramMat;
+  Tresult tiling;
+};
+
+template <typename T, typename Tint, typename Tgroup, typename FnextN,
+          typename Ftry>
+auto FindGenericSeedForm(LinSpaceMatrix<T> const &LinSpa,
+                         std::optional<MyMatrix<T>> const &CommonGramMat,
+                         int const &N_initial, FnextN f_next_N, Ftry f_try,
+                         std::ostream &os)
+    -> GenericSeed<
+        T, typename std::invoke_result_t<Ftry, MyMatrix<T> const &>::value_type> {
+  size_t n_iter = 0;
+  int N = N_initial;
+  T scale(1);
+  while (true) {
+    MyMatrix<T> GramMat =
+        GetRandomPositiveDefiniteNoNontrivialSymm<T, Tint, Tgroup>(LinSpa, N,
+                                                                   os);
+    bool test = true;
+    if (CommonGramMat) {
+      GramMat += scale * (*CommonGramMat);
+      test = IsSymmetryGroupCorrect<T, Tint, Tgroup>(GramMat, LinSpa, os);
+    }
+#ifdef DEBUG_ISO_DELAUNAY_DOMAIN
+    os << "ISODEL: FindGenericSeedForm, n_iter=" << n_iter << " N=" << N
+       << " scale=" << scale << " test=" << test << " GramMat=\n";
+    WriteMatrix(os, GramMat);
+#endif
+    if (test) {
+      auto opt = f_try(GramMat);
+      if (opt) {
+        return {std::move(GramMat), std::move(*opt)};
+      }
+    }
+    n_iter += 1;
+    scale *= T(2);
+    N = f_next_N(N, n_iter);
+  }
 }
 
 template <typename T, typename Tint, typename Tgroup>
@@ -1166,50 +1247,6 @@ DelaunayTesselation<Tint, Tgroup> GetInitialGenericDelaunayTesselation(
 #ifdef DEBUG_ISO_DELAUNAY_DOMAIN
   os << "ISODEL: GetInitialGenericDelaunayTesselation, we have f_incorrect\n";
 #endif
-  auto test_matrix = [&](MyMatrix<T> const &GramMat)
-      -> std::optional<DelaunayTesselation<Tint, Tgroup>> {
-    bool test =
-        IsSymmetryGroupCorrect<T, Tint, Tgroup>(GramMat, data.LinSpa, os);
-    if (!test) {
-#ifdef DEBUG_ISO_DELAUNAY_DOMAIN
-      os << "ISODEL: GetInitialGenericDelaunayTesselation, failing by "
-            "symmetry\n";
-#endif
-      return {};
-    }
-#ifdef DEBUG_ISO_DELAUNAY_DOMAIN
-    os << "ISODEL: GetInitialGenericDelaunayTesselation, symmetry is ok\n";
-#endif
-    using TintGroup = typename Tgroup::Tint;
-    int dimEXT = GramMat.rows() + 1;
-    PolyHeuristicSerial<TintGroup> AllArr =
-        AllStandardHeuristicSerial<T, TintGroup>(dimEXT, os);
-    DataLattice<T, Tint, Tgroup> data_lattice =
-        GetDataLattice<T, Tint, Tgroup>(GramMat, AllArr, os);
-#ifdef DEBUG_ISO_DELAUNAY_DOMAIN
-    os << "ISODEL: After GetInitialGenericDelaunayTesselation "
-          "data_lattice.rddo.AllArr.OutFile="
-       << data_lattice.rddo.AllArr.OutFile << "\n";
-#endif
-    int max_runtime_second = 0;
-    std::optional<DelaunayTesselation<Tint, Tgroup>> result =
-        EnumerationDelaunayPolytopes<T, Tint, Tgroup, decltype(f_incorrect)>(
-            data_lattice, f_incorrect, max_runtime_second);
-#ifdef DEBUG_ISO_DELAUNAY_DOMAIN
-    os << "ISODEL: GetInitialGenericDelaunayTesselation, return something\n";
-#endif
-    return result;
-  };
-  // When a common Gram matrix G is imposed, the seed must be a generic
-  // (top-dimensional) iso-Delaunay domain whose closure contains G. G generally
-  // lies on the walls shared by several such domains, so we seed near its ray:
-  // GramMat = P + scale*G with P a generic random form. Since iso-Delaunay
-  // domains are scale-invariant cones, P + scale*G tends to the ray of G as
-  // scale grows, hence lands in a domain whose closure contains G. We double
-  // scale until the containment test succeeds. Without CommonGramMat this is
-  // the ordinary random seed (scale unused, contains_common vacuously true) and
-  // we instead grow the random amplitude N to escape a box of finite
-  // possibilities.
   std::optional<MyVector<T>> g_vec;
   if (data.CommonGramMat) {
     g_vec = LINSPA_GetVectorOfMatrixExpression(data.LinSpa, *data.CommonGramMat);
@@ -1238,36 +1275,33 @@ DelaunayTesselation<Tint, Tgroup> GetInitialGenericDelaunayTesselation(
     }
     return true;
   };
-  size_t n_iter = 0;
-  int N = 2;
-  T scale(1);
-  while (true) {
-#ifdef DEBUG_ISO_DELAUNAY_DOMAIN
-    os << "ISODEL: Before GetRandomPositiveDefiniteNoNontrivialSymm, n_iter="
-       << n_iter << " N=" << N << " scale=" << scale << "\n";
-#endif
-    MyMatrix<T> GramMat =
-        GetRandomPositiveDefiniteNoNontrivialSymm<T, Tint, Tgroup>(data.LinSpa,
-                                                                   N, os);
-    if (data.CommonGramMat) {
-      GramMat += scale * (*data.CommonGramMat);
+  // The seed must contain G in its closure when it is imposed
+  // (contains_common), see FindGenericSeedForm.
+  auto f_try = [&](MyMatrix<T> const &GramMat)
+      -> std::optional<DelaunayTesselation<Tint, Tgroup>> {
+    using TintGroup = typename Tgroup::Tint;
+    int dimEXT = GramMat.rows() + 1;
+    PolyHeuristicSerial<TintGroup> AllArr =
+        AllStandardHeuristicSerial<T, TintGroup>(dimEXT, os);
+    DataLattice<T, Tint, Tgroup> data_lattice =
+        GetDataLattice<T, Tint, Tgroup>(GramMat, AllArr, os);
+    int max_runtime_second = 0;
+    std::optional<DelaunayTesselation<Tint, Tgroup>> result =
+        EnumerationDelaunayPolytopes<T, Tint, Tgroup, decltype(f_incorrect)>(
+            data_lattice, f_incorrect, max_runtime_second);
+    if (result && !contains_common(*result, GramMat)) {
+      return {};
     }
-#ifdef DEBUG_ISO_DELAUNAY_DOMAIN
-    os << "ISODEL: After GetRandomPositiveDefiniteNoNontrivialSymm, GramMat=\n";
-    WriteMatrix(os, GramMat);
-#endif
-    std::optional<DelaunayTesselation<Tint, Tgroup>> opt =
-        test_matrix(GramMat);
-    if (opt && contains_common(*opt, GramMat)) {
-      return *opt;
-    }
-    n_iter += 1;
-    scale *= T(2);
-    N += n_iter;
-  }
-  std::cerr << "ISODEL: Failed to find a matching entry in "
-               "GetInitialGenericDelaunayTesselation\n";
-  throw TerminalException{1};
+    return result;
+  };
+  // Without CommonGramMat the bound N grows to escape a box of finitely
+  // many forms.
+  auto f_next_N = [](int N, size_t n_iter) -> int {
+    return N + static_cast<int>(n_iter);
+  };
+  return FindGenericSeedForm<T, Tint, Tgroup>(data.LinSpa, data.CommonGramMat,
+                                              2, f_next_N, f_try, os)
+      .tiling;
 }
 
 /*
@@ -3152,11 +3186,10 @@ GetInitialIsoDelaunayDomain(DataIsoDelaunayDomains<T, Tint, Tgroup> &data) {
       GetListGramRing(data.LinSpa.ListLineMat);
   DelaunayTesselationIneq<Tint, Tgroup> DTI =
       BuildDelaunayTesselationIneq(DT, ListGramRing, os);
-  MyMatrix<T> M = GetInteriorGramMatrix(data.LinSpa, DTI, os);
-  MyMatrix<Tint> M_ring = RemoveFractionMatrixPlusCoeffRing(M).TheMat;
-  MyMatrix<Tint> SHV =
-      ExtractInvariantVectorFamilyFullRank<Tint, Tint>(M_ring, os);
-  return {std::move(DTI), std::move(M_ring), std::move(SHV)};
+  CanonicalDomainForm<Tint> cdf =
+      GetCanonicalDomainFormOfTesselation<T, Tint, Tgroup>(data.LinSpa, DTI,
+                                                           os);
+  return {std::move(DTI), std::move(cdf.GramMat), std::move(cdf.SHV)};
 }
 
 template <typename T, typename Tint, typename Tgroup>
@@ -3202,8 +3235,6 @@ void WriteDetailedEntryGAP(std::ostream &os_out,
   os_out << "rec(";
   //  WriteBasicEntryGAP(os_out, ent);
   os_out << "GRPpermSize:=" << ent.GRPperm.size();
-  int dimSpace = data.LinSpa.ListMat.size();
-  int n = ent.DT_gram.GramMat.rows();
   MyMatrix<T> FAC =
       UniversalMatrixConversion<T, Tint>(GetFACineq(ent.ListIneqRed));
   int nbIneq = FAC.rows();
@@ -3211,31 +3242,9 @@ void WriteDetailedEntryGAP(std::ostream &os_out,
   os_out << ", det:=" << DeterminantMat(ent.DT_gram.GramMat);
   os_out << ", n_shv:=" << ent.DT_gram.SHV.rows();
   //
-  MyMatrix<T> EXT = DirectDualDescription_mat(FAC, os);
-  int n_row = EXT.rows();
-  std::map<int, size_t> map_rank;
-  for (int i_row = 0; i_row < n_row; i_row++) {
-    MyMatrix<T> RayMat = ZeroMatrix<T>(n, n);
-    for (int u = 0; u < dimSpace; u++) {
-      MatAddMul(RayMat, EXT(i_row, u), data.LinSpa.ListMat[u]);
-    }
-    int rnk = RankMat(RayMat);
-    map_rank[rnk] += 1;
-  }
-  auto write_map_val = [&](std::map<int, size_t> const &map) -> void {
-    bool IsFirst = true;
-    os_out << "[";
-    for (auto &kv : map) {
-      if (!IsFirst) {
-        os_out << ",";
-      }
-      IsFirst = false;
-      os_out << "[" << kv.first << "," << kv.second << "]";
-    }
-    os_out << "]";
-  };
+  ConeRayRanks<T> crr = GetConeRayRanks(FAC, data.LinSpa, os);
   os_out << ", ListRank:=";
-  write_map_val(map_rank);
+  WriteMapCountGAP(os_out, crr.map_rank);
   //
   std::map<int, size_t> map_nb_vert;
   for (auto &eDel : ent.DT_gram.DT.l_dels) {
@@ -3243,7 +3252,7 @@ void WriteDetailedEntryGAP(std::ostream &os_out,
     map_nb_vert[nb_vert] += 1;
   }
   os_out << ", ListNbVert:=";
-  write_map_val(map_nb_vert);
+  WriteMapCountGAP(os_out, map_nb_vert);
   //
   os_out << ")";
 }
@@ -3328,7 +3337,6 @@ int CountNonFullRankRays(IsoDelaunayDomain<T, Tint, Tgroup> const &x,
                          ThompsonSamplingHeuristic<typename Tgroup::Tint> &eTS,
                          std::ostream &os) {
   int n = data.LinSpa.n;
-  int dimSpace = data.LinSpa.ListMat.size();
   MicrosecondTime time_non;
   std::vector<FullAdjInfo<Tint>> ListIneq =
       ComputeListIneqFromTesselationIneq(x.DT);
@@ -3341,16 +3349,8 @@ int CountNonFullRankRays(IsoDelaunayDomain<T, Tint, Tgroup> const &x,
   MyMatrix<T> FACred = SelectRow(FAC, ListIrred);
   MyMatrix<T> EXT = DirectDualDescription_mat_ts(FACred, eTS, os);
   os << "|ISODEL: CountNonFullRankRays, DirectDualDescription_mat|=" << time_non << "\n";
-  int n_row = EXT.rows();
-  int count = 0;
-  for (int i_row = 0; i_row < n_row; i_row++) {
-    MyMatrix<T> RayMat = ZeroMatrix<T>(n, n);
-    for (int u = 0; u < dimSpace; u++) {
-      MatAddMul(RayMat, EXT(i_row, u), data.LinSpa.ListMat[u]);
-    }
-    int delta = n - RankMat(RayMat);
-    count += delta;
-  }
+  int count =
+      GetRankDefect(GetConeRayRanksFromRays(EXT, data.LinSpa, os), n);
   os << "|ISODEL: CountNonFullRankRays, count|=" << time_non << "\n";
   return count;
 }
@@ -3421,6 +3421,96 @@ WallOrbitRepresentatives GetWallOrbitRepresentatives(
 }
 
 /*
+  The facets of the cone of a domain and their orbits, shared by the
+  adjacency computations of the iso-Delaunay domains and of the order-k
+  domains: the irredundant inequalities among FAC (canonical primitive
+  integral vectors), the permutation group induced on them by the
+  generators ListGenTot of the stabilizer, acting on the T-space through
+  matrix_in_t_space, and one representative per orbit, the walls of
+  l_preferred first (GetWallOrbitRepresentatives).
+ */
+template <typename T, typename Tint, typename Tgroup> struct ConeFacetOrbits {
+  // The indices in FAC of the irredundant inequalities.
+  std::vector<int> ListIrred;
+  MyMatrix<Tint> FACred;
+  MyMatrix<T> FACred_T;
+  // The action of the stabilizer on the rows of FACred.
+  Tgroup GRPperm;
+  WallOrbitRepresentatives reps;
+};
+
+template <typename T, typename Tint, typename Tgroup>
+ConeFacetOrbits<T, Tint, Tgroup>
+GetConeFacetOrbits(MyMatrix<Tint> const &FAC, LinSpaceMatrix<T> const &LinSpa,
+                   std::vector<MyMatrix<Tint>> const &ListGenTot,
+                   std::vector<MyVector<Tint>> const &l_preferred,
+                   std::ostream &os) {
+  using Telt = typename Tgroup::Telt;
+  using Tidx = typename Telt::Tidx;
+#ifdef TIMINGS_ISO_DELAUNAY_DOMAIN
+  MicrosecondTime time;
+#endif
+  // The field enters only in the redundancy elimination and the action of
+  // the rational expression of the generators in the basis of the T-space.
+  MyMatrix<T> FAC_T = UniversalMatrixConversion<T, Tint>(FAC);
+  std::vector<int> ListIrred = get_non_redundant_indices(FAC_T, os);
+#ifdef TIMINGS_ISO_DELAUNAY_DOMAIN
+  os << "|ISODEL: GetConeFacetOrbits, get_non_redundant_indices|=" << time
+     << "\n";
+#endif
+  size_t nbIrred = ListIrred.size();
+  MyMatrix<Tint> FACred = SelectRow(FAC, ListIrred);
+  MyMatrix<T> FACred_T = SelectRow(FAC_T, ListIrred);
+  std::unordered_map<MyVector<Tint>, size_t> map_ineq;
+  for (size_t i = 0; i < nbIrred; i++) {
+    map_ineq[GetMatrixRow(FACred, i)] = i;
+  }
+  std::vector<Telt> ListPermGens;
+  for (auto &eGenTot : ListGenTot) {
+    MyMatrix<T> eGenTot_T = UniversalMatrixConversion<T, Tint>(eGenTot);
+    MyMatrix<T> MatSpace = matrix_in_t_space(eGenTot_T, LinSpa);
+    std::vector<Tidx> l_pos(nbIrred);
+    for (size_t i = 0; i < nbIrred; i++) {
+      // There are actually two transpose here:
+      // * One from going from action in the space to action on the dual
+      // * One for going from row to column action
+      MyVector<T> eV = GetMatrixRow(FACred_T, i);
+      MyVector<T> eVimg = MatSpace * eV;
+      MyVector<Tint> eVimg_red =
+          RemoveFractionVectorPlusCoeffRing(eVimg).TheVect;
+#ifdef SANITY_CHECK_ISO_DELAUNAY_DOMAIN
+      if (map_ineq.find(eVimg_red) == map_ineq.end()) {
+        std::cerr << "ISODEL: eGenTot=\n";
+        WriteMatrix(std::cerr, eGenTot);
+        std::cerr << "ISODEL: i=" << i << " eVimg=" << StringVector(eVimg_red)
+                  << "\n";
+        std::cerr << "ISODEL: FACred=\n";
+        WriteMatrix(std::cerr, FACred);
+        std::cerr << "ISODEL: the stabilizer does not permute the "
+                     "irredundant inequalities\n";
+        throw TerminalException{1};
+      }
+#endif
+      l_pos[i] = map_ineq.at(eVimg_red);
+    }
+    ListPermGens.push_back(Telt(l_pos));
+  }
+  Tgroup GRPperm = Tgroup(ListPermGens, nbIrred);
+#ifdef TIMINGS_ISO_DELAUNAY_DOMAIN
+  os << "|ISODEL: GetConeFacetOrbits, GRPperm|=" << time << "\n";
+#endif
+  WallOrbitRepresentatives reps =
+      GetWallOrbitRepresentatives<Tint, Tgroup>(GRPperm, map_ineq, l_preferred);
+#ifdef DEBUG_ISO_DELAUNAY_DOMAIN
+  os << "ISODEL: GetConeFacetOrbits: |FAC|=" << FAC.rows()
+     << " nbIrred=" << nbIrred << " |GRPperm|=" << GRPperm.size()
+     << " |l_idx|=" << reps.l_idx.size() << "\n";
+#endif
+  return {std::move(ListIrred), std::move(FACred), std::move(FACred_T),
+          std::move(GRPperm), std::move(reps)};
+}
+
+/*
   The wall seen from the other side. A domain y was obtained by crossing
   the wall V of a domain A, and resolved to a known domain x by
   P = eBigMat, with P x.GramMat P^T = y.GramMat (the convention of
@@ -3470,8 +3560,6 @@ get_pre_result_delaunay_adj_kernel(
     DataIsoDelaunayDomains<T, Tint, Tgroup> &data,
     std::vector<MyMatrix<Tint>> const &ListGenTot,
     std::vector<MyVector<Tint>> const &l_preferred = {}) {
-  using Telt = typename Tgroup::Telt;
-  using Tidx = typename Telt::Tidx;
   std::ostream &os = data.rddo.os;
 #ifdef TIMINGS_ISO_DELAUNAY_DOMAIN
   MicrosecondTime time_f_adj;
@@ -3515,84 +3603,16 @@ get_pre_result_delaunay_adj_kernel(
   os << "|ISODEL: f_adj, ComputeListIneqFromTesselationIneq|=" << time_f_adj
        << "\n";
 #endif
-  // Compute the irredundant ones as well as the l_ineq / map_ineq. The
-  // inequalities are canonical primitive integral vectors; the field enters
-  // only in the redundancy elimination, the interior points of the walls and
-  // the action of the rational stabilizer generators.
+  // The inequalities are canonical primitive integral vectors.
   MyMatrix<Tint> FAC = GetFACineq(ListIneq);
-  MyMatrix<T> FAC_T = UniversalMatrixConversion<T, Tint>(FAC);
-  std::vector<int> ListIrred = get_non_redundant_indices(FAC_T, os);
+  ConeFacetOrbits<T, Tint, Tgroup> cfo = GetConeFacetOrbits<T, Tint, Tgroup>(
+      FAC, data.LinSpa, ListGenTot, l_preferred, os);
 #ifdef TIMINGS_ISO_DELAUNAY_DOMAIN
-  os << "|ISODEL: f_adj, get_non_redundant_indices|=" << time_f_adj << "\n";
+  os << "|ISODEL: f_adj, GetConeFacetOrbits|=" << time_f_adj << "\n";
 #endif
-  size_t nbIrred = ListIrred.size();
-  MyMatrix<Tint> FACred = SelectRow(FAC, ListIrred);
-  MyMatrix<T> FACred_T = SelectRow(FAC_T, ListIrred);
-#ifdef DEBUG_ISO_DELAUNAY_DOMAIN
-  os << "ISODEL: f_adj: |FAC|=" << FAC.rows() << " / " << FAC.cols()
-     << " nbIrred=" << nbIrred << "\n";
-  os << "ISODEL: f_adj, x.GramMat=\n";
-  WriteMatrix(os, x.GramMat);
-#endif
-  std::vector<MyVector<T>> l_ineq;
-  std::unordered_map<MyVector<Tint>, size_t> map_ineq;
-  for (size_t i = 0; i < nbIrred; i++) {
-    MyVector<Tint> eV = GetMatrixRow(FACred, i);
-    l_ineq.push_back(UniversalVectorConversion<T, Tint>(eV));
-    map_ineq[eV] = i;
-  }
-#ifdef TIMINGS_ISO_DELAUNAY_DOMAIN
-  os << "|ISODEL: f_adj, l_ineq - map_ineq|=" << time_f_adj << "\n";
-#endif
-  // The permutations of the facets induced by the stabilizer generators.
-  std::vector<Telt> ListPermGens;
-  for (auto &eGenTot : ListGenTot) {
-    // The generators are integral, but their expression in the basis of the
-    // T-space is rational in general, so the action is computed over T.
-    MyMatrix<T> eGenTot_T = UniversalMatrixConversion<T, Tint>(eGenTot);
-    MyMatrix<T> MatSpace = matrix_in_t_space(eGenTot_T, data.LinSpa);
-    std::vector<Tidx> l_pos(nbIrred);
-    for (size_t i = 0; i < nbIrred; i++) {
-      MyVector<T> const &eV = l_ineq[i];
-      // There are actually two transpose here:
-      // * One from going from action in the space to action on the dual
-      // * One for going from row to column action
-      MyVector<T> eVimg = MatSpace * eV;
-      MyVector<Tint> eVimg_red =
-          RemoveFractionVectorPlusCoeffRing(eVimg).TheVect;
-#ifdef SANITY_CHECK_ISO_DELAUNAY_DOMAIN
-      if (map_ineq.find(eVimg_red) == map_ineq.end()) {
-        std::cerr << "ISODEL: eGenTot=\n";
-        WriteMatrix(std::cerr, eGenTot);
-        std::cerr << "ISODEL: i=" << i << " eVimg=" << StringVector(eVimg)
-                  << "\n";
-        std::cerr << "ISODEL: i=" << i << " eVimg=" << StringVector(eVimg_red)
-                  << "\n";
-        std::cerr << "ISODEL: FACred=\n";
-        WriteMatrix(std::cerr, FACred);
-        std::cerr << "ISODEL: The entry eVimg is missing from the map\n";
-        throw TerminalException{1};
-      }
-#endif
-      size_t pos = map_ineq.at(eVimg_red);
-      l_pos[i] = pos;
-    }
-    Telt ePermGen(l_pos);
-    ListPermGens.push_back(ePermGen);
-  }
-  Tgroup GRPperm = Tgroup(ListPermGens, nbIrred);
-#ifdef TIMINGS_ISO_DELAUNAY_DOMAIN
-  os << "|ISODEL: f_adj, GRPperm|=" << time_f_adj << "\n";
-#endif
-
-  WallOrbitRepresentatives reps =
-      GetWallOrbitRepresentatives<Tint, Tgroup>(GRPperm, map_ineq, l_preferred);
-  std::vector<size_t> const &l_idx = reps.l_idx;
-  std::vector<std::optional<size_t>> &l_preferred_pos = reps.l_preferred_pos;
-#ifdef DEBUG_ISO_DELAUNAY_DOMAIN
-  os << "ISODEL: f_adj: |GRPperm|=" << GRPperm.size()
-     << " nbIrred=" << nbIrred << " |l_idx|=" << l_idx.size() << "\n";
-#endif
+  std::vector<int> const &ListIrred = cfo.ListIrred;
+  MyMatrix<T> const &FACred_T = cfo.FACred_T;
+  std::vector<size_t> const &l_idx = cfo.reps.l_idx;
   std::vector<FullAdjInfo<Tint>> ListIneqRed;
   std::vector<bool> l_test;
   for (auto &i : l_idx) {
@@ -3631,8 +3651,8 @@ get_pre_result_delaunay_adj_kernel(
 #ifdef TIMINGS_ISO_DELAUNAY_DOMAIN
   os << "|ISODEL: f_adj, pre-result|=" << time_f_adj << "\n";
 #endif
-  return {std::move(ListIneqRed), std::move(GRPperm), std::move(l_test),
-          std::move(l_preferred_pos)};
+  return {std::move(ListIneqRed), std::move(cfo.GRPperm), std::move(l_test),
+          std::move(cfo.reps.l_preferred_pos)};
 }
 
 template <typename T, typename Tint, typename Tgroup>
@@ -3722,23 +3742,13 @@ get_adjacent(IsoDelaunayDomain<T, Tint, Tgroup> const &x,
 #endif
   MyMatrix<T> FACadj =
       UniversalMatrixConversion<T, Tint>(GetFACineq(ListIneqAdj));
-  MyMatrix<T> M = get_interior_gram_matrix_lp(data.LinSpa, FACadj, os);
+  CanonicalDomainForm<Tint> cdf =
+      GetCanonicalDomainForm<T, Tint>(data.LinSpa, FACadj, os);
 #ifdef TIMINGS_ISO_DELAUNAY_DOMAIN
-  os << "|ISODEL: s_adj, GetInteriorGramMatrix|=" << time_s_adj << "\n";
-#endif
-  // The invariant vector family of M and of a positive rescaling of M is the
-  // same, so the extraction runs over the ring.
-  MyMatrix<Tint> M_ring = RemoveFractionMatrixPlusCoeffRing(M).TheMat;
-  MyMatrix<Tint> SHV =
-      ExtractInvariantVectorFamilyFullRank<Tint, Tint>(M_ring, os);
-#ifdef TIMINGS_ISO_DELAUNAY_DOMAIN
-  os << "|ISODEL: s_adj, shv_extract|=" << time_s_adj << "\n";
-#endif
-#ifdef DEBUG_ISO_DELAUNAY_DOMAIN
-  os << "ISODEL: After GetInteriorGramMatrix\n";
+  os << "|ISODEL: s_adj, GetCanonicalDomainForm|=" << time_s_adj << "\n";
 #endif
   IsoDelaunayDomain<T, Tint, Tgroup> IsoDelAdj{
-    std::move(DTIadj), std::move(M_ring), std::move(SHV)};
+    std::move(DTIadj), std::move(cdf.GramMat), std::move(cdf.SHV)};
   return {eRecIneq.eIneq, std::move(IsoDelAdj)};
 }
 
