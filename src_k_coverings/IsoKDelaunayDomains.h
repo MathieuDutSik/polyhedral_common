@@ -412,16 +412,13 @@ BuildIsoKDelaunayDomain(KDelaunayTesselation<Tint, Tgroup> DT,
   }
 #endif
   MyMatrix<T> FAC_T = UniversalMatrixConversion<T, Tint>(ListIneq);
-  MyMatrix<T> M = get_interior_gram_matrix_lp(LinSpa, FAC_T, os);
+  CanonicalDomainForm<Tint> cdf =
+      GetCanonicalDomainForm<T, Tint>(LinSpa, FAC_T, os);
 #ifdef TIMINGS_ISO_K_DELAUNAY
-  os << "|ISO_K_DELAUNAY: build, interior point|=" << time_build << "\n";
+  os << "|ISO_K_DELAUNAY: build, canonical form|=" << time_build << "\n";
 #endif
-  MyMatrix<Tint> M_ring = RemoveFractionMatrixPlusCoeffRing(M).TheMat;
-  MyMatrix<Tint> SHV = ExtractInvariantVectorFamilyFullRank<Tint, Tint>(M_ring, os);
-#ifdef TIMINGS_ISO_K_DELAUNAY
-  os << "|ISO_K_DELAUNAY: build, invariant family|=" << time_build << "\n";
-#endif
-  return {std::move(DT), std::move(ListIneq), std::move(M_ring), std::move(SHV)};
+  return {std::move(DT), std::move(ListIneq), std::move(cdf.GramMat),
+          std::move(cdf.SHV)};
 }
 
 template <typename T, typename Tint, typename Tgroup>
@@ -449,16 +446,9 @@ struct DataIsoKDelaunayDomains {
 template <typename T, typename Tint, typename Tgroup>
 void SetReferenceForm(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
                       MyMatrix<T> const &GramMat) {
-  std::ostream &os = data.data.rddo.os;
-  int n = GramMat.rows();
-  MyMatrix<T> SHV(0, n);
-  CVPSolver<T, Tint> solver(GramMat, os);
-  std::string choice_initial = "direct";
-  MyMatrix<Tint> ShvGraverBasis = GetGraverBasis<T, Tint>(GramMat);
   data.data_ref = std::make_unique<DataLattice<T, Tint, Tgroup>>(
-      DataLattice<T, Tint, Tgroup>{
-          n, SHV, solver, ShvGraverBasis, choice_initial,
-          RecordDualDescOperation<T, Tgroup>(data.data.rddo.AllArr, os)});
+      GetDataLattice<T, Tint, Tgroup>(GramMat, data.data.rddo.AllArr,
+                                      data.data.rddo.os));
 }
 
 template <typename T, typename Tint, typename Tgroup>
@@ -476,27 +466,21 @@ GetInitialIsoKDelaunayDomain(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data) {
   // an accidentally co-spherical tile in dimension 4 and above. The
   // coefficient bound therefore grows geometrically over the attempts, a
   // failed attempt being detected at the first non-generic tile.
-  int N = 16;
-  [[maybe_unused]] size_t n_iter = 0;
-  while (true) {
-    MyMatrix<T> GramMat =
-        GetRandomPositiveDefiniteNoNontrivialSymm<T, Tint, Tgroup>(LinSpa, N, os);
-#ifdef DEBUG_ISO_K_DELAUNAY
-    os << "ISO_K_DELAUNAY: GetInitialIsoKDelaunayDomain n_iter=" << n_iter
-       << " N=" << N << " GramMat=\n";
-    WriteMatrix(os, GramMat);
-#endif
-    std::optional<KDelaunayTesselation<Tint, Tgroup>> opt =
-        ComputeGenericKDelaunayTesselation<T, Tint, Tgroup>(
-            GramMat, data.k, data.ListGramRing, data.data.rddo.AllArr, os);
-    if (opt) {
-      SetReferenceForm(data, GramMat);
-      return BuildIsoKDelaunayDomain<T, Tint, Tgroup>(*opt, GramMat, LinSpa,
-                                                      data.ListGramRing, os);
-    }
-    n_iter += 1;
-    N *= 3;
-  }
+  auto f_try = [&](MyMatrix<T> const &GramMat)
+      -> std::optional<KDelaunayTesselation<Tint, Tgroup>> {
+    return ComputeGenericKDelaunayTesselation<T, Tint, Tgroup>(
+        GramMat, data.k, data.ListGramRing, data.data.rddo.AllArr, os);
+  };
+  auto f_next_N = [](int N, [[maybe_unused]] size_t n_iter) -> int {
+    return 3 * N;
+  };
+  // No common Gram matrix for the order-k enumeration.
+  GenericSeed<T, KDelaunayTesselation<Tint, Tgroup>> seed =
+      FindGenericSeedForm<T, Tint, Tgroup>(LinSpa, {}, 16, f_next_N, f_try,
+                                           os);
+  SetReferenceForm(data, seed.GramMat);
+  return BuildIsoKDelaunayDomain<T, Tint, Tgroup>(
+      seed.tiling, seed.GramMat, LinSpa, data.ListGramRing, os);
 }
 
 /*
@@ -1756,8 +1740,6 @@ void WriteDetailedEntryGAP(std::ostream &os_out,
                            IsoKDelaunayDomain_Obj<T, Tint, Tgroup> const &ent,
                            std::ostream &os) {
   LinSpaceMatrix<T> const &LinSpa = data.data.LinSpa;
-  int dimSpace = LinSpa.ListMat.size();
-  int n = LinSpa.n;
   os_out << "rec(k:=" << data.k;
   os_out << ", GRPpermSize:=" << ent.GRPperm.size();
   os_out << ", n_ineq:=" << ent.dom.ListIneq.size();
@@ -1766,30 +1748,9 @@ void WriteDetailedEntryGAP(std::ostream &os_out,
   os_out << ", n_shv:=" << ent.dom.SHV.rows();
   os_out << ", n_tile:=" << ent.n_tile;
   MyMatrix<T> FAC = UniversalMatrixConversion<T, Tint>(ent.ListIneqRed);
-  MyMatrix<T> EXT = DirectDualDescription_mat(FAC, os);
-  int n_row = EXT.rows();
-  std::map<int, size_t> map_rank;
-  for (int i_row = 0; i_row < n_row; i_row++) {
-    MyMatrix<T> RayMat = ZeroMatrix<T>(n, n);
-    for (int u = 0; u < dimSpace; u++) {
-      MatAddMul(RayMat, EXT(i_row, u), LinSpa.ListMat[u]);
-    }
-    map_rank[RankMat(RayMat)] += 1;
-  }
-  auto write_map_val = [&](std::map<int, size_t> const &map) -> void {
-    bool IsFirst = true;
-    os_out << "[";
-    for (auto &kv : map) {
-      if (!IsFirst) {
-        os_out << ",";
-      }
-      IsFirst = false;
-      os_out << "[" << kv.first << "," << kv.second << "]";
-    }
-    os_out << "]";
-  };
-  os_out << ", n_ray:=" << n_row << ", ListRank:=";
-  write_map_val(map_rank);
+  ConeRayRanks<T> crr = GetConeRayRanks(FAC, LinSpa, os);
+  os_out << ", n_ray:=" << crr.EXT.rows() << ", ListRank:=";
+  WriteMapCountGAP(os_out, crr.map_rank);
   // The tiles by their sphere data (|P_-|, |P_0|).
   os_out << ", ListTileType:=[";
   bool IsFirst = true;
@@ -1857,8 +1818,6 @@ ResultIsoKDelaunayAdj<T, Tint, Tgroup>
 get_result_iso_k_delaunay_adj(IsoKDelaunayDomain<T, Tint, Tgroup> const &x,
                               DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
                               std::vector<MyVector<Tint>> const &l_known = {}) {
-  using Telt = typename Tgroup::Telt;
-  using Tidx = typename Telt::Tidx;
   std::ostream &os = data.data.rddo.os;
   LinSpaceMatrix<T> const &LinSpa = data.data.LinSpa;
 #ifdef TIMINGS_ISO_K_DELAUNAY
@@ -1872,46 +1831,19 @@ get_result_iso_k_delaunay_adj(IsoKDelaunayDomain<T, Tint, Tgroup> const &x,
 #ifdef TIMINGS_ISO_K_DELAUNAY
   os << "|ISO_K_DELAUNAY: f_adj, stabilizer|=" << time << "\n";
 #endif
-  MyMatrix<T> FAC_T = UniversalMatrixConversion<T, Tint>(x.ListIneq);
-  std::vector<int> ListIrred = get_non_redundant_indices(FAC_T, os);
-  size_t nbIrred = ListIrred.size();
-  MyMatrix<Tint> FACred = SelectRow(x.ListIneq, ListIrred);
-  MyMatrix<T> FACred_T = SelectRow(FAC_T, ListIrred);
+  ConeFacetOrbits<T, Tint, Tgroup> cfo = GetConeFacetOrbits<T, Tint, Tgroup>(
+      x.ListIneq, LinSpa, ListGenTot, l_known, os);
 #ifdef TIMINGS_ISO_K_DELAUNAY
-  os << "|ISO_K_DELAUNAY: f_adj, get_non_redundant_indices|=" << time << "\n";
+  os << "|ISO_K_DELAUNAY: f_adj, GetConeFacetOrbits|=" << time << "\n";
 #endif
+  size_t nbIrred = cfo.ListIrred.size();
+  MyMatrix<Tint> const &FACred = cfo.FACred;
+  MyMatrix<T> const &FACred_T = cfo.FACred_T;
+  WallOrbitRepresentatives const &reps = cfo.reps;
 #ifdef DEBUG_ISO_K_DELAUNAY
   os << "ISO_K_DELAUNAY: f_adj: |FAC|=" << x.ListIneq.rows()
      << " nbIrred=" << nbIrred << " |ListGenTot|=" << ListGenTot.size() << "\n";
 #endif
-  std::vector<MyVector<T>> l_ineq;
-  std::unordered_map<MyVector<Tint>, size_t> map_ineq;
-  for (size_t i = 0; i < nbIrred; i++) {
-    MyVector<Tint> eV = GetMatrixRow(FACred, i);
-    l_ineq.push_back(UniversalVectorConversion<T, Tint>(eV));
-    map_ineq[eV] = i;
-  }
-  std::vector<Telt> ListPermGens;
-  for (auto &eGenTot : ListGenTot) {
-    MyMatrix<T> eGenTot_T = UniversalMatrixConversion<T, Tint>(eGenTot);
-    MyMatrix<T> MatSpace = matrix_in_t_space(eGenTot_T, LinSpa);
-    std::vector<Tidx> l_pos(nbIrred);
-    for (size_t i = 0; i < nbIrred; i++) {
-      MyVector<T> eVimg = MatSpace * l_ineq[i];
-      MyVector<Tint> eVimg_red = RemoveFractionVectorPlusCoeffRing(eVimg).TheVect;
-      auto iter = map_ineq.find(eVimg_red);
-      if (iter == map_ineq.end()) {
-        std::cerr << "ISO_K_DELAUNAY: the stabilizer does not permute the "
-                     "irredundant inequalities\n";
-        throw TerminalException{1};
-      }
-      l_pos[i] = iter->second;
-    }
-    ListPermGens.push_back(Telt(l_pos));
-  }
-  Tgroup GRPperm = Tgroup(ListPermGens, nbIrred);
-  WallOrbitRepresentatives reps =
-      GetWallOrbitRepresentatives<Tint, Tgroup>(GRPperm, map_ineq, l_known);
   std::vector<uint8_t> l_known_wall(nbIrred, 0);
   std::vector<size_t> l_known_used;
   for (size_t u = 0; u < l_known.size(); u++) {
@@ -1930,7 +1862,7 @@ get_result_iso_k_delaunay_adj(IsoKDelaunayDomain<T, Tint, Tgroup> const &x,
   }
   std::vector<size_t> const &l_idx = reps.l_idx;
 #ifdef DEBUG_ISO_K_DELAUNAY
-  os << "ISO_K_DELAUNAY: f_adj: |GRPperm|=" << GRPperm.size()
+  os << "ISO_K_DELAUNAY: f_adj: |GRPperm|=" << cfo.GRPperm.size()
      << " |l_idx|=" << l_idx.size() << " |l_known_used|="
      << l_known_used.size() << "\n";
 #endif
@@ -1999,7 +1931,8 @@ get_result_iso_k_delaunay_adj(IsoKDelaunayDomain<T, Tint, Tgroup> const &x,
     MyVector<Tint> eIneq = GetMatrixRow(FACred, i);
     IsoKDelaunayDomain<T, Tint, Tgroup> dom = [&]() {
       if (data.FlipMethod == "recompute") {
-        return FlipIsoKDelaunayDomain<T, Tint, Tgroup>(data, TestPt, l_ineq[i]);
+        MyVector<T> eIneq_T = GetMatrixRow(FACred_T, i);
+        return FlipIsoKDelaunayDomain<T, Tint, Tgroup>(data, TestPt, eIneq_T);
       }
       if (data.FlipMethod == "incremental") {
         return FlipIsoKDelaunayDomainIncremental<T, Tint, Tgroup>(
@@ -2014,50 +1947,29 @@ get_result_iso_k_delaunay_adj(IsoKDelaunayDomain<T, Tint, Tgroup> const &x,
 #endif
     l_adj.push_back({eIneq, std::move(dom), TestPt});
   }
-  return {std::move(FACred), std::move(GRPperm), std::move(l_adj),
+  return {std::move(cfo.FACred), std::move(cfo.GRPperm), std::move(l_adj),
           std::move(l_known_used)};
 }
 
 /*
   The extreme rays of a domain, from the irredundant inequalities filled by
-  f_adj, as forms of the T-space. The rays of full rank are the positive
-  definite forms among them; the rank distribution of all the rays is
-  reported alongside.
+  f_adj, as forms of the T-space: the rank distribution of all the rays,
+  and the rays of full rank that are positive definite. Those of full rank
+  that are not are counted in n_full_rank_not_pd (see TspaceConeRays.h).
  */
 template <typename T, typename Tint, typename Tgroup>
 void WriteFullRankRaysGAP(std::ostream &os_out,
                           IsoKDelaunayDomain_Obj<T, Tint, Tgroup> const &ent,
                           LinSpaceMatrix<T> const &LinSpa, std::ostream &os) {
-  int dimSpace = LinSpa.ListMat.size();
-  int n = LinSpa.n;
   MyMatrix<T> FAC = UniversalMatrixConversion<T, Tint>(ent.ListIneqRed);
-  MyMatrix<T> EXT = DirectDualDescription_mat(FAC, os);
-  int n_row = EXT.rows();
-  std::map<int, size_t> map_rank;
-  std::vector<MyMatrix<Tint>> l_full;
-  for (int i_row = 0; i_row < n_row; i_row++) {
-    MyMatrix<T> RayMat = ZeroMatrix<T>(n, n);
-    for (int u = 0; u < dimSpace; u++) {
-      MatAddMul(RayMat, EXT(i_row, u), LinSpa.ListMat[u]);
-    }
-    int rnk = RankMat(RayMat);
-    map_rank[rnk] += 1;
-    if (rnk == n) {
-      l_full.push_back(RemoveFractionMatrixPlusCoeffRing(RayMat).TheMat);
-    }
-  }
-  os_out << "rec(n_ray:=" << n_row << ", ListRank:=[";
+  ConeRayRanks<T> crr = GetConeRayRanks(FAC, LinSpa, os);
+  os_out << "rec(n_ray:=" << crr.EXT.rows() << ", ListRank:=";
+  WriteMapCountGAP(os_out, crr.map_rank);
+  os_out << ", n_full_rank:=" << crr.l_full_rank_pd.size()
+         << ", n_full_rank_not_pd:=" << crr.n_full_rank_not_pd
+         << ", ListFullRankRay:=[";
   bool IsFirst = true;
-  for (auto &kv : map_rank) {
-    if (!IsFirst) {
-      os_out << ",";
-    }
-    IsFirst = false;
-    os_out << "[" << kv.first << "," << kv.second << "]";
-  }
-  os_out << "], n_full_rank:=" << l_full.size() << ", ListFullRankRay:=[";
-  IsFirst = true;
-  for (auto &M : l_full) {
+  for (auto &M : crr.l_full_rank_pd) {
     if (!IsFirst) {
       os_out << ",\n";
     }

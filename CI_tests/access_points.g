@@ -1599,7 +1599,7 @@ end;
 get_lattice_covering:=function(arg)
     local eMat, options, arith, print_info, TmpDir, FileI, FileN, FileO, FileE, output, strOut, eProg, U, UseMpi, runtime_str, list_arg, status;
     eMat:=arg[1];
-    arith:=DefaultArithmetic(GetBinaryFilename("LATT_MPI_ComputeDelaunay"), "gmp");
+    arith:=DefaultArithmetic(GetBinaryFilename("LATT_SerialComputeDelaunay"), "gmp");
     print_info:=false;
     if Length(arg) >= 2 then
         options:=arg[2];

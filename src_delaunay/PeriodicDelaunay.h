@@ -1238,12 +1238,11 @@ GetPeriodicIsoDelaunayDomainFromGram(
   }
   DelaunayTesselationIneq<Tint, Tgroup> DTI =
       BuildPeriodicDelaunayTesselationIneq(*opt, pps, ListGramRing, os);
-  MyMatrix<T> M = GetInteriorGramMatrix(data.LinSpa, DTI, os);
-  MyMatrix<Tint> M_ring = RemoveFractionMatrixPlusCoeffRing(M).TheMat;
-  MyMatrix<Tint> SHV =
-      ExtractInvariantVectorFamilyFullRank<Tint, Tint>(M_ring, os);
-  IsoDelaunayDomain<T, Tint, Tgroup> ret{std::move(DTI), std::move(M_ring),
-                                         std::move(SHV)};
+  CanonicalDomainForm<Tint> cdf =
+      GetCanonicalDomainFormOfTesselation<T, Tint, Tgroup>(data.LinSpa, DTI,
+                                                           os);
+  IsoDelaunayDomain<T, Tint, Tgroup> ret{std::move(DTI), std::move(cdf.GramMat),
+                                         std::move(cdf.SHV)};
   return ret;
 }
 
