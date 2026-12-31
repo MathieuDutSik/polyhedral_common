@@ -19,7 +19,10 @@ FullNamelist NAMELIST_GetStandard_COMPUTE_LATTICE_IsoKDelaunayDomains() {
   {
     std::map<std::string, std::string> ListIntValues_doc;
     ListIntValues_doc["max_runtime_second"] = "Default: 0\n\
-Not used: the enumeration of the (L,k)-types runs to completion";
+If positive, the enumeration stops after that many seconds and the result\n\
+is PARTIAL (a warning is printed): the domains found but not treated are\n\
+listed with fail for their covering optimum and full-rank rays.\n\
+If 0, the enumeration runs to completion";
     ListBlock["SYSTEM"].setListIntValues_doc(ListIntValues_doc);
   }
   // DATA
