@@ -39,15 +39,19 @@
         The cases of the quadratic mode (the answer being the expected one
         when given, otherwise decided), on which the indefinite LLL over
         O_K (IndefiniteLLLNumberField.h, an experiment) is run with each
-        rounding (coordinates, norm_greedy, and balanced: norm_greedy with
-        the balancing by the units of small size, when K has some): a line "NAME
-        ANSWER" then, per
-        rounding, "ROUNDING:HOW:n_swap:n_size_reduction:max_residual_norm",
+        rounding (coordinates, norm_greedy, closest, balanced: closest
+        with the balancing by the units of small size, and multiplier:
+        balanced with the generalized exchange, pseudo: multiplier on a
+        pseudo-basis): a line "NAME ANSWER" then, per rounding,
+        "ROUNDING:HOW:n_swap:n_size_reduction:max_residual_norm:n_gen_swap:
+        n_nontrivial_ideal",
         HOW being gs (an isotropic vector met by the Gram-Schmidt process),
         easy (read off the reduced form: a zero diagonal entry or a binary
         block of square discriminant) or none. Every vector found is checked
         (" FAIL_VECTOR" otherwise), and finding one for an anisotropic form
-        is a failure.
+        is a failure. Then "restarts:found|none:RUNS": the pseudo variant
+        rerun in random bases until a vector is found, at most
+        ISOTROPY_LLL_RESTARTS runs.
 
     GENUS_Isotropy hermitian File
         The same for the Hermitian spaces over E / K_0, the lines
@@ -60,6 +64,14 @@
         with that of the quadratic form h(x, x) of dimension 2m over K_0,
         isotropic iff h is, " FAIL_TRACE" when they differ.
  */
+
+/*
+  The runs of the indefinite LLL in random bases of the mode
+  quadratic_vector, and the seed of their generator: 8 runs show the gain
+  of the restarts on the success probability of one run.
+ */
+constexpr size_t ISOTROPY_LLL_RESTARTS = 8;
+constexpr uint64_t ISOTROPY_LLL_SEED = 1;
 
 void PrintUsage() {
   std::cerr << "GENUS_Isotropy quadratic|quadratic_vector|hermitian File\n";
@@ -281,47 +293,43 @@ bool ProcessQuadraticVector(std::string const &file) {
       KIndefiniteLLLOptions<T> opt;
     };
     std::vector<ElemE<T>> units = KSmallUnits(ord, std::cerr);
+    std::vector<ElemE<T>> multipliers = KSmallMultipliers(ord, std::cerr);
     std::vector<NamedOptions> l_opt{
-        {"coordinates", {KRounding::Coordinates, {}}},
-        {"norm_greedy", {KRounding::NormGreedy, {}}}};
-    if (!units.empty()) {
-      l_opt.push_back({"balanced", {KRounding::NormGreedy, units}});
-    }
+        {"coordinates", {KRounding::Coordinates, {}, {}}},
+        {"norm_greedy", {KRounding::NormGreedy, {}, {}}},
+        {"closest", {KRounding::Closest, {}, {}}},
+        {"balanced", {KRounding::Closest, units, {}}},
+        {"multiplier", {KRounding::Closest, units, multipliers, false}},
+        {"pseudo", {KRounding::Closest, units, multipliers, true}}};
+    auto check_vector = [&](std::vector<ElemE<T>> const &v) -> void {
+      bool nonzero = false;
+      for (auto const &x : v) {
+        nonzero |= !EIsZero(x, K);
+      }
+      if (!nonzero || !EIsZero(KEvaluateForm(c.G, v, K), K) ||
+          !res.isotropic) {
+        std::cout << " FAIL_VECTOR";
+        all_ok = false;
+      }
+    };
     for (NamedOptions const &nr : l_opt) {
       KIndefiniteLLLResult<T> lll = KIndefiniteLLL(ord, c.G, nr.opt);
-      std::string how = "none";
-      std::optional<std::vector<ElemE<T>>> v;
-      if (lll.isotropic) {
-        how = "gs";
-        v = lll.isotropic;
-      } else {
-        std::optional<std::vector<ElemE<T>>> w =
-            KIsotropicFromReducedGram(ord, lll.Gred);
-        if (w) {
-          how = "easy";
-          size_t n = c.G.n;
-          std::vector<ElemE<T>> u(n, EZero(K));
-          for (size_t i = 0; i < n; i++) {
-            for (size_t t = 0; t < n; t++) {
-              u[t] = EAdd(u[t], EMul((*w)[i], lll.B(i, t), K), K);
-            }
-          }
-          v = u;
-        }
-      }
+      std::optional<std::vector<ElemE<T>>> v = KIsotropicOfLLL(ord, lll);
+      std::string how = lll.isotropic ? "gs" : (v ? "easy" : "none");
       std::cout << " " << nr.name << ":" << how << ":" << lll.n_swap << ":"
-                << lll.n_size_reduction << ":" << lll.max_residual_norm;
+                << lll.n_size_reduction << ":" << lll.max_residual_norm << ":"
+                << lll.n_generalized_swap << ":" << lll.n_nontrivial_ideal;
       if (v) {
-        bool nonzero = false;
-        for (auto const &x : *v) {
-          nonzero |= !EIsZero(x, K);
-        }
-        if (!nonzero || !EIsZero(KEvaluateForm(c.G, *v, K), K) ||
-            !res.isotropic) {
-          std::cout << " FAIL_VECTOR";
-          all_ok = false;
-        }
+        check_vector(*v);
       }
+    }
+    // the pseudo variant with restarts in random bases
+    KIsotropicSearch<T> search = KIndefiniteLLLRestarts(
+        ord, c.G, l_opt.back().opt, ISOTROPY_LLL_RESTARTS, ISOTROPY_LLL_SEED);
+    std::cout << " restarts:" << (search.isotropic ? "found" : "none") << ":"
+              << search.n_run;
+    if (search.isotropic) {
+      check_vector(*search.isotropic);
     }
     std::cout << "\n";
   }
