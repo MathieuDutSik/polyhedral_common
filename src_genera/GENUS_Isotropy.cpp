@@ -5,6 +5,7 @@
 #include "NumberFieldOrder_parsing.h"
 #include "QuadraticIsotropy.h"
 #include "HermitianIsotropy.h"
+#include "IndefiniteLLLNumberField.h"
 #include "Isotropic.h"
 #include "parsing.h"
 #include <fstream>
@@ -34,6 +35,20 @@
         compared with is_isotropic of src_isotropy, " FAIL_Q" when they
         differ. The exit status is 2 when a case fails.
 
+    GENUS_Isotropy quadratic_vector File
+        The cases of the quadratic mode (the answer being the expected one
+        when given, otherwise decided), on which the indefinite LLL over
+        O_K (IndefiniteLLLNumberField.h, an experiment) is run with each
+        rounding (coordinates, norm_greedy, and balanced: norm_greedy with
+        the balancing by the units of small size, when K has some): a line "NAME
+        ANSWER" then, per
+        rounding, "ROUNDING:HOW:n_swap:n_size_reduction:max_residual_norm",
+        HOW being gs (an isotropic vector met by the Gram-Schmidt process),
+        easy (read off the reduced form: a zero diagonal entry or a binary
+        block of square discriminant) or none. Every vector found is checked
+        (" FAIL_VECTOR" otherwise), and finding one for an anisotropic form
+        is a failure.
+
     GENUS_Isotropy hermitian File
         The same for the Hermitian spaces over E / K_0, the lines
           NAME c_0,...,c_d s_0,...,s_{d-1} m h_11 h_12 ... h_mm [EXPECTED]
@@ -47,7 +62,7 @@
  */
 
 void PrintUsage() {
-  std::cerr << "GENUS_Isotropy quadratic|hermitian File\n";
+  std::cerr << "GENUS_Isotropy quadratic|quadratic_vector|hermitian File\n";
   std::cerr << "  with optionally arithmetic=NAME anywhere on the command "
                "line, default "
             << default_rational_integer_arithmetic_by_library()
@@ -237,6 +252,83 @@ FieldGram<T> HermitianTraceForm(NumberFieldOrder<T, Tint> const &ord,
 }
 
 template <typename T, typename Tint>
+bool ProcessQuadraticVector(std::string const &file) {
+  bool all_ok = true;
+  for (auto const &cl : ReadIsotropyCaseLines(file)) {
+    std::vector<std::string> const &tok = cl.tok;
+    if (tok.size() < 3) {
+      std::cerr << cl.input << ": a case needs a name, a field and a "
+                << "dimension\n";
+      throw TerminalException{1};
+    }
+    NumberFieldOrder<T, Tint> ord = QuadraticOrderOfPolynomial<T, Tint>(
+        STRING_Split(tok[1], ","), cl.input, true);
+    NumberField<T> const &K = ord.field;
+    IsotropyCase<T> c = ParseIsotropyCase(cl, 2, K, false);
+    // the expected answer when given (the forms of the experiments, whose
+    // diagonalization can have primes beyond the bound of
+    // QuadIsotropyOverK), the vectors found being checked anyway
+    QuadIsotropyResult res = c.expected
+                                 ? QuadIsotropyResult{*c.expected, "expected"}
+                                 : QuadIsotropyOverK(ord, c.G);
+    all_ok &= PrintIsotropyAnswer(tok[0], res, c.expected);
+    if (res.reason == "degenerate" || c.G.n < 2) {
+      std::cout << "\n";
+      continue;
+    }
+    struct NamedOptions {
+      std::string name;
+      KIndefiniteLLLOptions<T> opt;
+    };
+    std::vector<ElemE<T>> units = KSmallUnits(ord, std::cerr);
+    std::vector<NamedOptions> l_opt{
+        {"coordinates", {KRounding::Coordinates, {}}},
+        {"norm_greedy", {KRounding::NormGreedy, {}}}};
+    if (!units.empty()) {
+      l_opt.push_back({"balanced", {KRounding::NormGreedy, units}});
+    }
+    for (NamedOptions const &nr : l_opt) {
+      KIndefiniteLLLResult<T> lll = KIndefiniteLLL(ord, c.G, nr.opt);
+      std::string how = "none";
+      std::optional<std::vector<ElemE<T>>> v;
+      if (lll.isotropic) {
+        how = "gs";
+        v = lll.isotropic;
+      } else {
+        std::optional<std::vector<ElemE<T>>> w =
+            KIsotropicFromReducedGram(ord, lll.Gred);
+        if (w) {
+          how = "easy";
+          size_t n = c.G.n;
+          std::vector<ElemE<T>> u(n, EZero(K));
+          for (size_t i = 0; i < n; i++) {
+            for (size_t t = 0; t < n; t++) {
+              u[t] = EAdd(u[t], EMul((*w)[i], lll.B(i, t), K), K);
+            }
+          }
+          v = u;
+        }
+      }
+      std::cout << " " << nr.name << ":" << how << ":" << lll.n_swap << ":"
+                << lll.n_size_reduction << ":" << lll.max_residual_norm;
+      if (v) {
+        bool nonzero = false;
+        for (auto const &x : *v) {
+          nonzero |= !EIsZero(x, K);
+        }
+        if (!nonzero || !EIsZero(KEvaluateForm(c.G, *v, K), K) ||
+            !res.isotropic) {
+          std::cout << " FAIL_VECTOR";
+          all_ok = false;
+        }
+      }
+    }
+    std::cout << "\n";
+  }
+  return all_ok;
+}
+
+template <typename T, typename Tint>
 bool ProcessHermitian(std::string const &file) {
   bool all_ok = true;
   for (auto const &cl : ReadIsotropyCaseLines(file)) {
@@ -283,6 +375,8 @@ int main(int argc, char *argv[]) {
         dispatch, [&]<typename T, typename Tint>() -> void {
           if (mode == "quadratic") {
             all_ok = ProcessQuadratic<T, Tint>(file);
+          } else if (mode == "quadratic_vector") {
+            all_ok = ProcessQuadraticVector<T, Tint>(file);
           } else if (mode == "hermitian") {
             all_ok = ProcessHermitian<T, Tint>(file);
           } else {
