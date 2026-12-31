@@ -193,10 +193,12 @@ inline int HilbertSymbolDyadic(ElemE<T> a, ElemE<T> b, PrimeIdealLocal<T> &P,
 }
 
 /*
-  The diagonalization of a form over K: the diagonal entries, and whether
-  an isotropic vector was met on the way (a zero diagonal entry, as a
-  basis vector of the transformed form, before it is replaced) or the form
-  is degenerate (a zero row: the diagonal is then incomplete).
+  The diagonalization of a form over K, symmetric or, with hermitian,
+  Hermitian for the involution of K (the congruences of FieldGram.h; the
+  diagonal entries are then in the fixed field): the diagonal entries, and
+  whether an isotropic vector was met on the way (a zero diagonal entry,
+  as a basis vector of the transformed form, before it is replaced) or the
+  form is degenerate (a zero row: the diagonal is then incomplete).
  */
 template <typename T> struct KDiagonalization {
   std::vector<ElemE<T>> diag;
@@ -206,7 +208,8 @@ template <typename T> struct KDiagonalization {
 
 template <typename T>
 inline KDiagonalization<T> DiagonalizeKInfo(FieldGram<T> F,
-                                            NumberField<T> const &K) {
+                                            NumberField<T> const &K,
+                                            bool hermitian) {
   size_t n = F.n;
   KDiagonalization<T> res{{}, false, false};
   for (size_t i = 0; i < n; i++) {
@@ -227,13 +230,14 @@ inline KDiagonalization<T> DiagonalizeKInfo(FieldGram<T> F,
           res.degenerate = true;
           return res;
         }
-        // x_i <- x_i + c x_j, c = 1 / (2 F_ij)
-        F.add_multiple(i, j, EInv(EScale(T(2), F(i, j), K), K), K, false);
+        // x_i <- x_i + c x_j, c = 1 / (2 F_ji): the new F_ii is
+        // c F_ji + F_ij conj(c) = 1, F_ij being conj(F_ji)
+        F.add_multiple(i, j, EInv(EScale(T(2), F(j, i), K), K), K, hermitian);
       }
     }
     ElemE<T> dinv = EInv(F(i, i), K);
     for (size_t t = i + 1; t < n; t++) {
-      F.add_multiple(t, i, ENeg(EMul(F(t, i), dinv, K), K), K, false);
+      F.add_multiple(t, i, ENeg(EMul(F(t, i), dinv, K), K), K, hermitian);
     }
     res.diag.push_back(F(i, i));
   }
@@ -244,7 +248,7 @@ inline KDiagonalization<T> DiagonalizeKInfo(FieldGram<T> F,
 template <typename T>
 inline std::vector<ElemE<T>> DiagonalizeK(FieldGram<T> const &F,
                                           NumberField<T> const &K) {
-  KDiagonalization<T> res = DiagonalizeKInfo(F, K);
+  KDiagonalization<T> res = DiagonalizeKInfo(F, K, false);
 #ifdef SANITY_CHECK_QUADRATIC_DYADIC_SYMBOL
   if (res.degenerate) {
     std::cerr << "QDYADIC: a degenerate form\n";

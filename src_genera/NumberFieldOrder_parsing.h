@@ -115,6 +115,35 @@ QuadraticOrderOfPolynomial(std::vector<std::string> const &l_poly,
   return *opt_ord;
 }
 
+/*
+  The maximal order of the field E = Q(theta), theta a root of the monic
+  integral c_0 + c_1 x + ... + c_d x^d given by its coefficients, with the
+  involution theta -> conj(theta) given by its coordinates on the powers of
+  theta, not the identity: any number field (not only a CM field with its
+  complex conjugation), for the Hermitian spaces of GENUS_Isotropy; name
+  names the input in the messages. An input that is not such a field is an
+  error (NumberFieldOrderOfInput).
+ */
+template <typename T, typename Tint>
+NumberFieldOrder<T, Tint>
+HermitianOrderOfPolynomial(std::vector<std::string> const &l_poly,
+                           std::vector<std::string> const &l_conj,
+                           std::string const &name) {
+  NumberField<T> K = ParseNumberField<T>(l_poly, l_conj, name);
+  std::string error;
+  std::optional<NumberFieldOrder<T, Tint>> opt_ord =
+      NumberFieldOrderOfInput<T, Tint>(K, std::cerr, error, true);
+  if (!opt_ord) {
+    std::cerr << name << ": " << error << "\n";
+    throw TerminalException{1};
+  }
+  if (EAutIsIdentity(opt_ord->conj, *opt_ord)) {
+    std::cerr << name << ": the involution is the identity\n";
+    throw TerminalException{1};
+  }
+  return *opt_ord;
+}
+
 // clang-format off
 #endif  // SRC_GENERA_NUMBERFIELDORDER_PARSING_H_
 // clang-format on

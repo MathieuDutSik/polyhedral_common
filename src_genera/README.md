@@ -326,7 +326,7 @@ definite genus by the short vectors, and the certificates) and against
 SageMath (the normal forms of the discriminant forms, `genera()`, the
 classes of the genus by `representatives()`).
 
-## Isotropic vectors of a quadratic space over a number field
+## Isotropic vectors of quadratic and Hermitian spaces over number fields
 
 `GENUS_Isotropy quadratic File` decides whether a quadratic space over a
 number field K has an isotropic vector (`QuadIsotropyOverK` of
@@ -339,11 +339,26 @@ indefinite form at the real places. Only the primes dividing 2 and those
 of odd valuation of some a_i are looked at. A rational prime above 2^31
 dividing the norm of some a_i is not done.
 
-`TestIsotropy.g` runs it on `isotropy_cases.txt`: sums of squares over
-fields of known level, hyperbolic planes in random bases, binary forms
-whose answer is that of a square test, and the instances of Hecke.jl,
-SageMath and PARI/GP, each with its expected answer, and over Q the
-answers of `is_isotropic` of `src_isotropy`.
+`GENUS_Isotropy hermitian File` does the same for a Hermitian space over
+E / K_0, E any number field with an involution (not only a CM field:
+`HermIsotropyOverE` of `HermitianIsotropy.h`). With the diagonal form
+<a_1, ..., a_n>, a_i in K_0, h is isotropic iff the quadratic form
+h(x, x) = sum a_i N(x_i) of dimension 2n over K_0 is, so by
+Hasse-Minkowski: an indefinite form at the real places of K_0 ramified in
+E (the split real places and the complex places impose nothing), always
+for n >= 3, and for n = 2 -a_1 a_2 a norm from E (Hasse's norm theorem),
+checked at the ramified primes and those of odd valuation by
+`HermLocalNormClass`. The real places of K_0 are found on a generator of
+O_E cap K_0, and E is given by its polynomial and the image of theta.
+
+`TestIsotropy.g` runs the quadratic mode on `isotropy_cases.txt`: sums of
+squares over fields of known level, hyperbolic planes in random bases,
+binary forms whose answer is that of a square test, and the instances of
+Hecke.jl, SageMath and PARI/GP, each with its expected answer, and over Q
+the answers of `is_isotropic` of `src_isotropy`. It runs the Hermitian
+mode on `hermitian_isotropy_cases.txt` (CM and non-CM fields, the
+instances of Hecke.jl, random forms), every answer being compared with
+that of the quadratic form h(x, x) over K_0.
 
 ## The mass of a genus of lattices with an isometry
 

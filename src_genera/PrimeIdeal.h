@@ -264,14 +264,14 @@ PrimeIdealFindUniformizer(MyMatrix<Tint> const &B, PrimeIdeal<Tint> const &P,
 }
 
 /*
-  The elements of P fixed by the involution (P cap K_0, as the rows of a
-  Z-basis): the kernel of conj - 1 on P.
+  The elements of the Z-lattice of O_E spanned by the rows of Pc that are
+  fixed by the involution (its intersection with K_0, as the rows of a
+  Z-basis): the kernel of conj - 1 on it.
  */
 template <typename T, typename Tint>
-MyMatrix<Tint> PrimeIdealFixedPart(NumberFieldOrder<T, Tint> const &ord,
-                                   PrimeIdeal<Tint> const &P) {
+MyMatrix<Tint> OrderLatticeFixedPart(NumberFieldOrder<T, Tint> const &ord,
+                                     MyMatrix<Tint> const &Pc) {
   int d = ord.deg;
-  MyMatrix<Tint> const &Pc = P.ideal;
   MyMatrix<Tint> Diff(Pc.rows(), d);
   for (int r = 0; r < Pc.rows(); r++) {
     MyVector<Tint> v = GetMatrixRow(Pc, r);
@@ -281,6 +281,13 @@ MyMatrix<Tint> PrimeIdealFixedPart(NumberFieldOrder<T, Tint> const &ord,
     }
   }
   return NullspaceIntMat(Diff) * Pc;
+}
+
+// The elements of P fixed by the involution (P cap K_0).
+template <typename T, typename Tint>
+MyMatrix<Tint> PrimeIdealFixedPart(NumberFieldOrder<T, Tint> const &ord,
+                                   PrimeIdeal<Tint> const &P) {
+  return OrderLatticeFixedPart(ord, P.ideal);
 }
 
 /*

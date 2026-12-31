@@ -127,7 +127,7 @@ QuadIsotropyResult QuadIsotropyOverK(NumberFieldOrder<T, Tint> const &ord,
   if (n == 0) {
     return {false, "dimension_zero"};
   }
-  KDiagonalization<T> kd = DiagonalizeKInfo(G, K);
+  KDiagonalization<T> kd = DiagonalizeKInfo(G, K, false);
   if (kd.degenerate) {
     return {true, "degenerate"};
   }

@@ -141,7 +141,7 @@ jobs:
           CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
         run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestDiscriminantForm
 
-      - name: The isotropy of the quadratic spaces over number fields
+      - name: The isotropy of the quadratic and Hermitian spaces over number fields
         env:
           CI_TIER: ${{ github.event.inputs.tier || '10sec_a' }}
         run: CI_tests/15B_GenusEnumeration/RunSuite.sh TestIsotropy

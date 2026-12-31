@@ -96,8 +96,14 @@ template <typename T, typename Tint> struct NumberFieldOrder {
   std::vector<Tint> trace;
   // the number of real places of E
   int n_real = 0;
-  // the roots of unity; not computed for a totally complex field with the
-  // identity involution (only the Hermitian lattices need them)
+  // whether Tr(x conj(y)) is positive definite: a CM field with its
+  // complex conjugation or a totally real field with the identity (not a
+  // field with a complex place and the identity, nor one whose involution
+  // fixes a real place or is not the complex conjugation)
+  bool trace_pos_def = false;
+  // the roots of unity; not computed for a totally complex field whose
+  // Tr(x conj(y)) is not definite (only the Hermitian lattices, over a CM
+  // field, need them)
   std::optional<std::vector<MyVector<Tint>>> roots_of_unity;
   // The multiplication matrix of the element x (on the basis e).
   MyMatrix<Tint> mult_matrix(MyVector<Tint> const &x) const {
@@ -133,9 +139,7 @@ template <typename T, typename Tint> struct NumberFieldOrder {
     }
     return basis_theta_inv.transpose() * th;
   }
-  // Whether Tr(x conj(y)) is positive definite: a CM field with its
-  // complex conjugation or a totally real field with the identity.
-  bool trace_definite() const { return n_real == deg || !EAutIsIdentity(conj, *this); }
+  bool trace_definite() const { return trace_pos_def; }
   // A positive definite form on O_E for the searches of elements:
   // Tr(x conj(y)) when it is definite, otherwise the sum of the squares of
   // the coordinates on e.
@@ -388,6 +392,7 @@ NumberFieldOrder<T, Tint> NumberFieldOrderOfField(NumberField<T> const &K, bool 
   }
   MyMatrix<Tint> Q = ord.trace_norm_form();
   MyMatrix<T> Q_T = UniversalMatrixConversion<T, Tint>(Q);
+  ord.trace_pos_def = IsPositiveDefinite(Q_T, os);
   if (ord.trace_definite()) {
     // the roots of unity: Tr(x conj(x)) = d, one of each pair x, -x
     CVPSolver<T, Tint> solver(Q_T, os);
@@ -413,11 +418,6 @@ NumberFieldOrder<T, Tint> NumberFieldOrderOfField(NumberField<T> const &K, bool 
   }
   if (!EAutIsInvolution(ord.conj, ord)) {
     std::cerr << "NFORDER: the conjugation is not an involution\n";
-    throw TerminalException{1};
-  }
-  if (ord.trace_definite() && !IsPositiveDefinite(Q_T, os)) {
-    std::cerr << "NFORDER: Tr(x conj(x)) is not positive definite, E is not "
-                 "CM or totally real\n";
     throw TerminalException{1};
   }
   if (ord.roots_of_unity &&
@@ -453,9 +453,11 @@ NumberFieldOrder<T, Tint> NumberFieldOrderRationals(std::ostream &os) {
     indefinite form. This is checked first, the order needing the form to
     be definite (the roots of unity are its vectors of norm d). With
     allow_complex_places (the quadratic lattices over a field with a
-    complex place) an indefinite form is accepted for the identity
-    involution, the irreducibility being then tested by
-    IsIrreducibleOverQ (PrimeDecomposition.h).
+    complex place, the Hermitian spaces of GENUS_Isotropy over any field
+    with an involution) an indefinite form is accepted, the
+    irreducibility being then tested by IsIrreducibleOverQ
+    (PrimeDecomposition.h); the roots of unity are then +-1 when E has a
+    real place and are not computed otherwise.
   - Phi must be irreducible. In a field Tr(x conj(x)) >= d for every
     nonzero x of O_E (the arithmetic-geometric mean of the |sigma(x)|^2,
     with |N(x)| >= 1), while a product of fields has a nontrivial
@@ -474,13 +476,10 @@ NumberFieldOrderOfInput(NumberField<T> const &K, std::ostream &os,
     }
   }
   if (!IsPositiveDefinite(Q0, os)) {
-    if (!allow_complex_places || !EAutIsIdentity(K.conj, K)) {
+    if (!allow_complex_places) {
       error = "Tr(x conj(x)) is not positive definite: the field is not CM "
               "with its complex conjugation or totally real with the "
               "identity, or the polynomial is not squarefree";
-      if (allow_complex_places) {
-        error += " (a field with a complex place needs the identity)";
-      }
       return {};
     }
     if (!IsIrreducibleOverQ<T>(K.Phi)) {
