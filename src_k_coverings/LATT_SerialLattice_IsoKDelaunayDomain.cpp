@@ -51,14 +51,8 @@ template <typename T, typename Tint> void process_A(FullNamelist const &eFull) {
   using Tobj = IsoKDelaunayDomain_Obj<T, Tint, Tgroup>;
   using TadjO = IsoKDelaunayDomain_AdjO<Tint>;
   using Tout = DatabaseEntry_Serial<Tobj, TadjO>;
-  // The enumeration runs to completion: max_runtime_second is not used, an
-  // external limit has to stop it.
-  if (max_runtime_second > 0) {
-    std::cerr << "LATT_SerialLattice_IsoKDelaunayDomain: max_runtime_second is "
-                 "ignored by the enumeration of the (L,k)-types\n";
-  }
-  std::vector<Tout> l_tot =
-      EnumerateIsoKDelaunayDomains<T, Tint, Tgroup>(data, std::cerr);
+  std::vector<Tout> l_tot = EnumerateIsoKDelaunayDomains<T, Tint, Tgroup>(
+      data, max_runtime_second, std::cerr);
   //
   std::string PrefixIsoKDel =
       BlockDATA.get_string("PrefixIsoKDelaunayDomains");
@@ -80,15 +74,13 @@ template <typename T, typename Tint> void process_A(FullNamelist const &eFull) {
       if (i > 0) {
         os_out << ",\n";
       }
-      // Computed by f_adj on every processed domain; a domain that was found
-      // but not processed (a time limit) has no optimum.
+      // Computed on every processed domain; a domain that was found but not
+      // processed (max_runtime_second) has none and is written as fail.
       if (!l_tot[i].x.cov_opt) {
-        std::cerr << "LATT_SerialLattice_IsoKDelaunayDomain: domain " << i
-                  << " has no covering optimum, the enumeration was "
-                     "incomplete\n";
-        throw TerminalException{1};
+        os_out << "fail";
+      } else {
+        WriteKCoveringOptimumRecordGAP(os_out, k, *l_tot[i].x.cov_opt);
       }
-      WriteKCoveringOptimumRecordGAP(os_out, k, *l_tot[i].x.cov_opt);
     }
     os_out << "];\n";
   }
@@ -101,8 +93,13 @@ template <typename T, typename Tint> void process_A(FullNamelist const &eFull) {
       if (i > 0) {
         os_out << ",\n";
       }
-      WriteFullRankRaysGAP<T, Tint, Tgroup>(os_out, l_tot[i].x, LinSpa,
-                                           std::cerr);
+      // A domain not processed (max_runtime_second) has no inequalities.
+      if (!IsProcessedIsoKDelaunayDomain(l_tot[i].x)) {
+        os_out << "fail";
+      } else {
+        WriteFullRankRaysGAP<T, Tint, Tgroup>(os_out, l_tot[i].x, LinSpa,
+                                             std::cerr);
+      }
     }
     os_out << "];\n";
   }

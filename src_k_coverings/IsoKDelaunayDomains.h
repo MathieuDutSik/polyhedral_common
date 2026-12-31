@@ -2252,7 +2252,22 @@ struct DataIsoKDelaunayDomainsFunc {
   neighbours. The domains are processed first in first out, so that the
   parents whose children are pending are those of the last layer; a
   parent's tiling is freed when its last child has been processed.
+
+  With max_runtime_second > 0 the loop stops once that time is exceeded,
+  like EnumerateAndStore_Serial: the domains found but not processed are
+  returned too, with their interior form only (no inequalities, no tiling
+  summary, no covering optimum, no adjacencies), see
+  IsProcessedIsoKDelaunayDomain.
  */
+// Whether a domain returned by EnumerateIsoKDelaunayDomains was processed: a
+// processed domain is full-dimensional and has inequalities, a domain left
+// by a time limit has none.
+template <typename T, typename Tint, typename Tgroup>
+bool IsProcessedIsoKDelaunayDomain(
+    IsoKDelaunayDomain_Obj<T, Tint, Tgroup> const &x) {
+  return x.ListIneqRed.rows() > 0;
+}
+
 template <typename T, typename Tint, typename Tgroup> struct IsoKDomainStub {
   MyMatrix<Tint> GramMat;
   MyMatrix<Tint> SHV;
@@ -2279,7 +2294,8 @@ template <typename T, typename Tint, typename Tgroup>
 std::vector<DatabaseEntry_Serial<IsoKDelaunayDomain_Obj<T, Tint, Tgroup>,
                                  IsoKDelaunayDomain_AdjO<Tint>>>
 EnumerateIsoKDelaunayDomains(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
-                             std::ostream &os) {
+                             int const &max_runtime_second, std::ostream &os) {
+  SingletonTime start;
   using Tobj = IsoKDelaunayDomain_Obj<T, Tint, Tgroup>;
   using TadjO = IsoKDelaunayDomain_AdjO<Tint>;
   using Tstub = IsoKDomainStub<T, Tint, Tgroup>;
@@ -2311,6 +2327,18 @@ EnumerateIsoKDelaunayDomains(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
   // The flips replaced by a known adjacency.
   size_t n_flip_saved = 0;
   while (head < l_obj.size()) {
+    if (max_runtime_second > 0 && si(start) > max_runtime_second) {
+      // Said unconditionally, as in EnumerateAndStore_Serial: the partial
+      // result has the same form as a complete one, and left silent it
+      // would be read as the full list of the (L,k)-types.
+      os << "ISO_K_DELAUNAY: WARNING the enumeration stopped on "
+            "max_runtime_second="
+         << max_runtime_second << " with " << (l_obj.size() - head)
+         << " domain(s) still to treat out of " << l_obj.size()
+         << " found. The result is PARTIAL. Re-run with max_runtime_second = "
+            "0 for a complete enumeration.\n";
+      break;
+    }
     size_t i = head;
     head++;
     // The tiling of the domain: stored for the root, rebuilt from the
