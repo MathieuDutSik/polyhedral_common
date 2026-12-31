@@ -6,6 +6,7 @@
 #include "QuadraticIsotropy.h"
 #include "HermitianIsotropy.h"
 #include "IndefiniteLLLNumberField.h"
+#include "QuadraticIsotropicVector.h"
 #include "Isotropic.h"
 #include "parsing.h"
 #include <fstream>
@@ -53,6 +54,21 @@
         rerun in random bases until a vector is found, at most
         ISOTROPY_LLL_RESTARTS runs.
 
+    GENUS_Isotropy quadratic_find File
+        An isotropic vector of every case (QuadraticIsotropicVector.h): the
+        existence test, the Gram-Schmidt process, the indefinite LLL with
+        restarts, the minimization at the odd primes and the LLL on the
+        minimized module, then the enumeration, which always ends. A line
+        "NAME isotropic|anisotropic METHOD" per case, METHOD the step that
+        found the vector; " FAIL" when the answer differs from EXPECTED,
+        " FAIL_VECTOR" when the vector is zero or not isotropic.
+    GENUS_Isotropy quadratic_find_minimized File
+    GENUS_Isotropy quadratic_find_enumeration File
+    GENUS_Isotropy quadratic_find_enumeration_only File
+        The same without the first LLL, without the LLL (the minimization
+        then the enumeration), without the LLL and the minimization: the
+        tests of the later steps.
+
     GENUS_Isotropy hermitian File
         The same for the Hermitian spaces over E / K_0, the lines
           NAME c_0,...,c_d s_0,...,s_{d-1} m h_11 h_12 ... h_mm [EXPECTED]
@@ -74,7 +90,9 @@ constexpr size_t ISOTROPY_LLL_RESTARTS = 8;
 constexpr uint64_t ISOTROPY_LLL_SEED = 1;
 
 void PrintUsage() {
-  std::cerr << "GENUS_Isotropy quadratic|quadratic_vector|hermitian File\n";
+  std::cerr << "GENUS_Isotropy quadratic|quadratic_vector|quadratic_find|"
+               "quadratic_find_minimized|quadratic_find_enumeration|"
+               "quadratic_find_enumeration_only|hermitian File\n";
   std::cerr << "  with optionally arithmetic=NAME anywhere on the command "
                "line, default "
             << default_rational_integer_arithmetic_by_library()
@@ -263,6 +281,52 @@ FieldGram<T> HermitianTraceForm(NumberFieldOrder<T, Tint> const &ord,
   return Q;
 }
 
+/*
+  The mode quadratic_find: the isotropic vector of every case, by
+  QuadIsotropicVectorOverK with the steps of opt.
+ */
+template <typename T, typename Tint>
+bool ProcessQuadraticFind(std::string const &file,
+                          KIsotropicVectorOptions const &opt) {
+  bool all_ok = true;
+  for (auto const &cl : ReadIsotropyCaseLines(file)) {
+    std::vector<std::string> const &tok = cl.tok;
+    if (tok.size() < 3) {
+      std::cerr << cl.input << ": a case needs a name, a field and a "
+                << "dimension\n";
+      throw TerminalException{1};
+    }
+    NumberFieldOrder<T, Tint> ord = QuadraticOrderOfPolynomial<T, Tint>(
+        STRING_Split(tok[1], ","), cl.input, true);
+    NumberField<T> const &K = ord.field;
+    IsotropyCase<T> c = ParseIsotropyCase(cl, 2, K, false);
+    KIsotropicVectorResult<T> res =
+        QuadIsotropicVectorOverK(ord, c.G, opt, std::cerr);
+    bool found = res.isotropic.has_value();
+    std::cout << tok[0] << " " << (found ? "isotropic" : "anisotropic") << " "
+              << res.method;
+    if (res.too_long) {
+      std::cout << " TOO_LONG";
+    }
+    if (c.expected && *c.expected != found && !res.too_long) {
+      std::cout << " FAIL";
+      all_ok = false;
+    }
+    if (found) {
+      bool nonzero = false;
+      for (auto const &x : *res.isotropic) {
+        nonzero |= !EIsZero(x, K);
+      }
+      if (!nonzero || !EIsZero(KEvaluateForm(c.G, *res.isotropic, K), K)) {
+        std::cout << " FAIL_VECTOR";
+        all_ok = false;
+      }
+    }
+    std::cout << "\n";
+  }
+  return all_ok;
+}
+
 template <typename T, typename Tint>
 bool ProcessQuadraticVector(std::string const &file) {
   bool all_ok = true;
@@ -385,6 +449,23 @@ int main(int argc, char *argv[]) {
             all_ok = ProcessQuadratic<T, Tint>(file);
           } else if (mode == "quadratic_vector") {
             all_ok = ProcessQuadraticVector<T, Tint>(file);
+          } else if (mode == "quadratic_find") {
+            all_ok = ProcessQuadraticFind<T, Tint>(file, {});
+          } else if (mode == "quadratic_find_minimized") {
+            KIsotropicVectorOptions opt;
+            opt.use_lll = false;
+            all_ok = ProcessQuadraticFind<T, Tint>(file, opt);
+          } else if (mode == "quadratic_find_enumeration") {
+            KIsotropicVectorOptions opt;
+            opt.use_lll = false;
+            opt.use_minimized_lll = false;
+            all_ok = ProcessQuadraticFind<T, Tint>(file, opt);
+          } else if (mode == "quadratic_find_enumeration_only") {
+            KIsotropicVectorOptions opt;
+            opt.use_lll = false;
+            opt.use_minimization = false;
+            opt.use_minimized_lll = false;
+            all_ok = ProcessQuadraticFind<T, Tint>(file, opt);
           } else if (mode == "hermitian") {
             all_ok = ProcessHermitian<T, Tint>(file);
           } else {

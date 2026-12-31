@@ -102,6 +102,9 @@ enum class KRounding {
 inline constexpr int K_INDEFINITE_LLL_C_NUM = 3;
 inline constexpr int K_INDEFINITE_LLL_C_DEN = 4;
 
+// A fractional ideal: the Z-basis of its rows, on the integral basis e.
+template <typename T> using KFracIdeal = MyMatrix<T>;
+
 template <typename T> struct KIndefiniteLLLResult {
   // the reduced Gram matrix and the basis (rows, on the input basis)
   FieldGram<T> Gred;
@@ -116,6 +119,9 @@ template <typename T> struct KIndefiniteLLLResult {
   size_t n_size_reduction;
   // the largest |N(mu - r)| left by the size reductions
   T max_residual_norm;
+  // the coefficient ideals a_i of the rows of B (the module is the sum of
+  // the a_i b_i)
+  std::vector<KFracIdeal<T>> ideals = {};
 };
 
 /*
@@ -162,9 +168,9 @@ template <typename T> struct KIndefiniteLLLOptions {
   - Then each new pair is rescaled by a short element g of a_i:
     a_i <- a_i g^-1 and b_i <- g b_i, so that a_i contains O_K with a small
     index, and is O_K when the class of a_i is trivial and g generates it.
-  A fractional ideal is the Z-basis of its rows, on the integral basis e.
+  A fractional ideal is a KFracIdeal.
  */
-template <typename T> using KFracIdeal = MyMatrix<T>;
+
 
 /*
   The generalized exchange, for the rings that are not Euclidean. When
@@ -636,6 +642,38 @@ T KIntegralScale(NumberFieldOrder<T, Tint> const &ord, FieldGram<T> const &G) {
   return UniversalScalarConversion<T, Tint>(m);
 }
 
+/*
+  The integer m such that m a_i a_j G_ij is in O_K for all i, j: the form
+  m G is integral on the module of the a_i b_i (a_i = O_K for an empty
+  list).
+ */
+template <typename T, typename Tint>
+T KIntegralScaleIdeals(NumberFieldOrder<T, Tint> const &ord,
+                       FieldGram<T> const &G,
+                       std::vector<KFracIdeal<T>> const &ideals) {
+  if (ideals.empty()) {
+    return KIntegralScale(ord, G);
+  }
+  Tint m(1);
+  size_t n = G.n;
+  for (size_t i = 0; i < n; i++) {
+    for (size_t j = i; j < n; j++) {
+      if (EIsZero(G(i, j), ord.field)) {
+        continue;
+      }
+      KFracIdeal<T> A = KFracIdealProduct(
+          ord, KFracIdealProduct(ord, ideals[i], ideals[j]),
+          KFracIdealOfElement(ord, G(i, j)));
+      for (int r = 0; r < A.rows(); r++) {
+        for (int a = 0; a < A.cols(); a++) {
+          m = LCMpair(m, UniversalScalarConversion<Tint, T>(GetDenominator(A(r, a))));
+        }
+      }
+    }
+  }
+  return UniversalScalarConversion<T, Tint>(m);
+}
+
 // The element of the ideal J closest to mu for the form QR (on e).
 template <typename T, typename Tint>
 ElemE<T> KRoundInIdeal(NumberFieldOrder<T, Tint> const &ord,
@@ -663,14 +701,20 @@ ElemE<T> KShortInIdeal(NumberFieldOrder<T, Tint> const &ord,
   return ord.to_theta(MyVector<T>(J.transpose() * z));
 }
 
+/*
+  The indefinite LLL on the module a_1 b_1 + ... + a_n b_n of Gram matrix
+  G_in on the b_i, ideals_in the a_i (empty: O_K^n). The result B is on
+  the b_i.
+ */
 template <typename T, typename Tint>
 KIndefiniteLLLResult<T> KIndefiniteLLL(NumberFieldOrder<T, Tint> const &ord,
                                        FieldGram<T> const &G_in,
+                                       std::vector<KFracIdeal<T>> const &ideals_in,
                                        KIndefiniteLLLOptions<T> const &opt) {
   KRounder<T, Tint> rounder(ord, opt.rounding, std::cerr);
   NumberField<T> const &K = ord.field;
   size_t n = G_in.n;
-  T m = KIntegralScale(ord, G_in);
+  T m = KIntegralScaleIdeals(ord, G_in, ideals_in);
   FieldGram<T> G = G_in;
   for (auto &x : G.entries) {
     x = EScale(m, x, K);
@@ -692,6 +736,9 @@ KIndefiniteLLLResult<T> KIndefiniteLLL(NumberFieldOrder<T, Tint> const &ord,
     ideal_norm[i] = KFracIdealNorm(A);
     ideal_is_order[i] = KFracIdealIsOrder(A);
   };
+  for (size_t i = 0; i < ideals_in.size(); i++) {
+    set_ideal(i, ideals_in[i]);
+  }
   // a_i <- a_i g^-1, b_i <- g b_i for a short g of a_i
   auto normalize_ideal = [&](size_t i) -> void {
     if (ideal_is_order[i]) {
@@ -707,6 +754,9 @@ KIndefiniteLLLResult<T> KIndefiniteLLL(NumberFieldOrder<T, Tint> const &ord,
   };
 #ifdef SANITY_CHECK_INDEFINITE_LLL_NUMBER_FIELD
   T inv_start = KAbsNorm(G.determinant(K), K);
+  for (size_t i = 0; i < n; i++) {
+    inv_start *= ideal_norm[i] * ideal_norm[i];
+  }
 #endif
   auto finish = [&]() -> KIndefiniteLLLResult<T> {
 #ifdef SANITY_CHECK_INDEFINITE_LLL_NUMBER_FIELD
@@ -726,6 +776,7 @@ KIndefiniteLLLResult<T> KIndefiniteLLL(NumberFieldOrder<T, Tint> const &ord,
     }
     res.Gred = G;
     res.B = B;
+    res.ideals = ideal;
     for (size_t i = 0; i < n; i++) {
       if (!ideal_is_order[i]) {
         res.n_nontrivial_ideal++;
@@ -971,6 +1022,14 @@ KIndefiniteLLLResult<T> KIndefiniteLLL(NumberFieldOrder<T, Tint> const &ord,
   return finish();
 }
 
+// The indefinite LLL on O_K^n.
+template <typename T, typename Tint>
+KIndefiniteLLLResult<T> KIndefiniteLLL(NumberFieldOrder<T, Tint> const &ord,
+                                       FieldGram<T> const &G_in,
+                                       KIndefiniteLLLOptions<T> const &opt) {
+  return KIndefiniteLLL(ord, G_in, std::vector<KFracIdeal<T>>{}, opt);
+}
+
 /*
   The isotropic vector of an indefinite LLL run, met by the Gram-Schmidt
   process or read off the reduced form (KIsotropicFromReducedGram), on the
@@ -982,11 +1041,13 @@ KIsotropicOfLLL(NumberFieldOrder<T, Tint> const &ord,
                 KIndefiniteLLLResult<T> const &lll);
 
 /*
-  The indefinite LLL on G, then on U G U^T for random U in GL_n(O_K) (3 n
-  elementary operations x_i += c x_j, c of coordinates in {-1, 0, 1} on
-  e, and an exchange) until an isotropic vector is found, n_attempt runs
-  at most: the vector on the basis of G and the number of runs made (the
-  success probability of one run being what the experiments measure).
+  The indefinite LLL on G, then on U G U^T for random automorphisms U of
+  the module (3 n elementary operations x_i += c x_j, c in a_j a_i^-1 of
+  coordinates in {-1, 0, 1} on its Z-basis, and an exchange of two b_i with
+  their ideals) until an isotropic vector is found, n_attempt runs at most:
+  the vector on the basis of G and the number of runs made (the success
+  probability of one run being what the experiments measure). ideals: the
+  a_i of the module (empty: O_K^n).
  */
 template <typename T> struct KIsotropicSearch {
   std::optional<std::vector<ElemE<T>>> isotropic;
@@ -996,14 +1057,24 @@ template <typename T> struct KIsotropicSearch {
 template <typename T, typename Tint>
 KIsotropicSearch<T> KIndefiniteLLLRestarts(NumberFieldOrder<T, Tint> const &ord,
                                            FieldGram<T> const &G,
+                                           std::vector<KFracIdeal<T>> const &ideals,
                                            KIndefiniteLLLOptions<T> const &opt,
                                            size_t n_attempt, uint64_t seed) {
   NumberField<T> const &K = ord.field;
   size_t n = G.n;
   int d = ord.deg;
   std::mt19937_64 engine(seed);
+  // the Z-basis of a_j a_i^-1 (identity for O_K^n)
+  auto quotient_basis = [&](std::vector<KFracIdeal<T>> const &l_id, size_t i,
+                            size_t j) -> KFracIdeal<T> {
+    if (l_id.empty()) {
+      return IdentityMat<T>(d);
+    }
+    return KFracIdealProduct(ord, l_id[j], KFracIdealInverse(ord, l_id[i]));
+  };
   for (size_t attempt = 0; attempt < n_attempt; attempt++) {
     FieldGram<T> Gt = G;
+    std::vector<KFracIdeal<T>> ideals_t = ideals;
     FieldGram<T> U(n, K);
     for (size_t i = 0; i < n; i++) {
       U(i, i) = EOne(K);
@@ -1020,7 +1091,8 @@ KIsotropicSearch<T> KIndefiniteLLLRestarts(NumberFieldOrder<T, Tint> const &ord,
         for (int a = 0; a < d; a++) {
           ce(a) = UniversalScalarConversion<T, int>(random_int(engine, -1, 1));
         }
-        ElemE<T> c = ord.to_theta(ce);
+        KFracIdeal<T> J = quotient_basis(ideals_t, i, j);
+        ElemE<T> c = ord.to_theta(MyVector<T>(J.transpose() * ce));
         Gt.add_multiple(i, j, c, K, false);
         for (size_t t = 0; t < n; t++) {
           U(i, t) = EAdd(U(i, t), EMul(c, U(j, t), K), K);
@@ -1030,8 +1102,11 @@ KIsotropicSearch<T> KIndefiniteLLLRestarts(NumberFieldOrder<T, Tint> const &ord,
       size_t b = UniversalScalarConversion<size_t, int>(random_int(engine, 0, ni - 1));
       Gt.swap(a, b);
       U.swap_rows(a, b);
+      if (!ideals_t.empty()) {
+        std::swap(ideals_t[a], ideals_t[b]);
+      }
     }
-    KIndefiniteLLLResult<T> lll = KIndefiniteLLL(ord, Gt, opt);
+    KIndefiniteLLLResult<T> lll = KIndefiniteLLL(ord, Gt, ideals_t, opt);
     std::optional<std::vector<ElemE<T>>> w = KIsotropicOfLLL(ord, lll);
     if (w) {
       std::vector<ElemE<T>> v(n, EZero(K));
@@ -1044,6 +1119,15 @@ KIsotropicSearch<T> KIndefiniteLLLRestarts(NumberFieldOrder<T, Tint> const &ord,
     }
   }
   return {{}, n_attempt};
+}
+
+template <typename T, typename Tint>
+KIsotropicSearch<T> KIndefiniteLLLRestarts(NumberFieldOrder<T, Tint> const &ord,
+                                           FieldGram<T> const &G,
+                                           KIndefiniteLLLOptions<T> const &opt,
+                                           size_t n_attempt, uint64_t seed) {
+  return KIndefiniteLLLRestarts(ord, G, std::vector<KFracIdeal<T>>{}, opt,
+                                n_attempt, seed);
 }
 
 /*
