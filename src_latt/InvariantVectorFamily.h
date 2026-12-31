@@ -385,11 +385,31 @@ struct ShellFamilyBuilder {
       throw TerminalException{1};
     }
     T radius = norm_;
+    // Over a rational scalar type, the shell of norm exactly radius.
+    std::vector<MyVector<Tint>> shell;
     if constexpr (rational_scalars) {
       if (radius > max_norm_) {
         terminate_in_arithmetic_error<Tint>();
         std::cerr << "IVF: failed to find a relevant vector configuration\n";
         throw TerminalException{1};
+      }
+      shell = solver_.fixed_norm_vectors(radius);
+      if (shell.empty()) {
+        // An empty shell leaves the family as it is, so the next nonempty
+        // one is taken directly. Stepping by incr_ to it would cost one
+        // enumeration per multiple of incr_ in between, and the gcd of the
+        // entries is tiny beside the norms for a Gram matrix with large
+        // denominators: a trial form close to a wall of a domain, as in the
+        // recompute flip of the (L,k)-types, took more than 30 minutes for
+        // n = 2.
+        std::optional<T> opt = next_norm_above(radius);
+        if (!opt) {
+          terminate_in_arithmetic_error<Tint>();
+          std::cerr << "IVF: failed to find a relevant vector configuration\n";
+          throw TerminalException{1};
+        }
+        radius = *opt;
+        shell = solver_.fixed_norm_vectors(radius);
       }
     } else {
       // A ball of radius at least max_norm_ contains a full basis: the
@@ -404,7 +424,7 @@ struct ShellFamilyBuilder {
         exhausted_ = true;
       }
     }
-    MyMatrix<Tint> SHVtest = next_family(radius);
+    MyMatrix<Tint> SHVtest = next_family(radius, shell);
     FundInvariantVectorFamily<Tint> fi_test = f_invariant_(SHVtest);
     if (fi_ret_ < fi_test) {
       SHVret_ = SHVtest;
@@ -413,7 +433,7 @@ struct ShellFamilyBuilder {
         done_ = true;
       }
     }
-    norm_ += incr_;
+    norm_ = radius + incr_;
 #ifdef DEBUG_INVARIANT_VECTOR_FAMILY
     os << "IVF: shell up to norm " << norm_ << ", " << SHVret_.rows()
        << " vectors, done=" << done_ << "\n";
@@ -444,10 +464,9 @@ private:
     extends -- the two enumerations agree on their conventions, both returning
     the nonzero vectors one per antipodal pair.
    */
-  MyMatrix<Tint> next_family(T const &radius) const {
+  MyMatrix<Tint> next_family(T const &radius,
+                             std::vector<MyVector<Tint>> const &ListVect) const {
     if constexpr (rational_scalars) {
-      std::vector<MyVector<Tint>> ListVect =
-          solver_.fixed_norm_vectors(radius);
       int n_prev = SHVret_.rows();
       int n_new = ListVect.size();
       MyMatrix<Tint> SHVtest(n_prev + n_new, n_);
@@ -463,9 +482,36 @@ private:
       }
       return SHVtest;
     } else {
-      std::vector<MyVector<Tint>> ListVect =
-          solver_.at_most_norm_vectors(radius);
-      return MatrixFromVectorFamilyDim(n_, ListVect);
+      return MatrixFromVectorFamilyDim(n_, solver_.at_most_norm_vectors(radius));
+    }
+  }
+
+  /*
+    Over a rational scalar type, the smallest norm of a lattice vector that
+    is larger than radius and at most max_norm_, if any. The balls are of
+    radius radius + incr_, radius + 2 incr_, radius + 4 incr_, ..., clamped
+    to max_norm_, so that the cost is a few enumerations of a ball of about
+    the radius found.
+   */
+  std::optional<T> next_norm_above(T const &radius) const {
+    T gap = incr_;
+    while (true) {
+      T upper = radius + gap;
+      if (upper > max_norm_) {
+        upper = max_norm_;
+      }
+      std::optional<T> best;
+      auto f_ins = [&]([[maybe_unused]] MyVector<Tint> const &x,
+                       T const &norm) -> void {
+        if (norm > radius && (!best || norm < *best)) {
+          best = norm;
+        }
+      };
+      solver_.at_most_norm_vectors_f(upper, f_ins);
+      if (best || upper == max_norm_) {
+        return best;
+      }
+      gap *= 2;
     }
   }
 
