@@ -12,6 +12,7 @@
 #include "Tspace_General.h"
 #include "SystemNamelist.h"
 #include "TspaceConeRays.h"
+#include "TspaceStabilizerAction.h"
 #include <boost/serialization/version.hpp>
 #include <format>
 #include <functional>
@@ -1136,12 +1137,20 @@ GetCanonicalDomainForm(LinSpaceMatrix<T> const &LinSpa,
   return {std::move(M_ring), std::move(SHV)};
 }
 
-// The same for the domain of a tessellation.
+// The same for the domain of a tessellation. A tessellation listed up to
+// the automorphism group of a form (a fixed lattice) carries the walls of
+// one Delaunay polytope per orbit only: action is then that group, whose
+// orbit closure gives all the walls of the cone (TspaceStabilizerAction.h).
 template <typename T, typename Tint, typename Tgroup>
 CanonicalDomainForm<Tint> GetCanonicalDomainFormOfTesselation(
     LinSpaceMatrix<T> const &LinSpa,
-    DelaunayTesselationIneq<Tint, Tgroup> const &DTI, std::ostream &os) {
-  MyMatrix<T> FAC_T = UniversalMatrixConversion<T, Tint>(get_list_ineq(DTI, os));
+    DelaunayTesselationIneq<Tint, Tgroup> const &DTI, std::ostream &os,
+    std::optional<TspaceStabilizerAction<T>> const &action = {}) {
+  MyMatrix<Tint> FAC = get_list_ineq(DTI, os);
+  if (action) {
+    FAC = OrbitClosureInequalitiesRing<T, Tint>(FAC, *action);
+  }
+  MyMatrix<T> FAC_T = UniversalMatrixConversion<T, Tint>(FAC);
   return GetCanonicalDomainForm<T, Tint>(LinSpa, FAC_T, os);
 }
 
