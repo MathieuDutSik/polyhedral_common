@@ -605,6 +605,12 @@ RealifiedRing<T, Tint> NumberFieldOrderRealifiedRing(NumberFieldOrder<T, Tint> c
     ring.l_ring_basis.push_back(KroneckerWithIdentity(ord.mult[a], m));
   }
   ring.Conj = KroneckerWithIdentity(ord.conj.on_basis, m);
+  // not computed for a totally complex field with the identity involution
+  if (ord.roots_of_unity) {
+    for (auto const &u : *ord.roots_of_unity) {
+      ring.l_unit.push_back(KroneckerWithIdentity(ord.mult_matrix(u), m));
+    }
+  }
 #ifdef SANITY_CHECK_NUMBER_FIELD_ORDER
   std::optional<std::string> error =
       NumberFieldOrderRealifiedRingError(ord, m, h);

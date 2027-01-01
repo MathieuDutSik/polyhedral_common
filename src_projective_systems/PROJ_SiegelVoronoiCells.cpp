@@ -45,7 +45,7 @@ ProjectiveRing paramodular_ring(int const &g, int const &N) {
   ring.B = B;
   MyMatrix<Tint> id = IdentityMat<Tint>(n);
   ring.l_ring_basis.push_back(id);
-  ring.l_unit = {id, MyMatrix<Tint>(-id)};
+  ring.l_unit = {id, -id};
   return ring;
 }
 
@@ -424,7 +424,7 @@ std::optional<MyMatrix<Tint>> sp_equivalence(ProjectiveRing const &ring, MyMatri
   MyMatrix<T> J_T = UniversalMatrixConversion<T, Tint>(ring.B);
   auto f_gram = [&](MyMatrix<T> const &tot) -> MyMatrix<T> {
     MyMatrix<T> Q = tot.transpose() * tot;
-    return MyMatrix<T>(Inverse(Q) + J_T);
+    return Inverse(Q) + J_T;
   };
   std::optional<std::vector<Tidx>> opt =
       LinPolytope_Isomorphism_GramMat<T, Tidx>(tot1_T, f_gram(tot1_T), tot2_T, f_gram(tot2_T), os);

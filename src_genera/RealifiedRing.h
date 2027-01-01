@@ -43,6 +43,10 @@ template <typename T, typename Tint> struct RealifiedRing {
   // the complex conjugation on the realified E^m (NumberFieldOrder.h); empty for the
   // rings of the description files
   MyMatrix<Tint> Conj;
+  // the units of R acting on the realified E^m: the roots of unity (+-1
+  // when d = 1), used by the cell complexes of src_projective_systems
+  // (projective_complex.h)
+  std::vector<MyMatrix<Tint>> l_unit;
   std::vector<MyMatrix<Tint>> l_ring_basis;
   MyMatrix<Tint> B;
   int n() const { return d * m; }
