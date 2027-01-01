@@ -46,6 +46,9 @@ jobs:
           pwd
           echo "After compilation of LATT_SerialPeriodic_IsoDelaunayDomain"
 
+          make -C src_delaunay -f Makefile_serial_delaunay LATT_SerialComputeDelaunay
+          echo "After compilation of LATT_SerialComputeDelaunay"
+
           cd CI_tests/27B_CoveringMaxdet
           ../../gap.sh < TestCoveringMaxdet.g
           if [ ! -f "CI_CONCLUSION" ]; then

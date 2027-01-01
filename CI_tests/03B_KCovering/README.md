@@ -17,3 +17,11 @@ flip is cross-checked on two small cases against the recompute flip
 (DATA/FlipMethod = recompute). In the plane the optima
 agree with Blundon's thinnest k-fold lattice coverings: 4 pi / sqrt(27) for
 k = 2 and 25 pi / 18 (the square lattice) for k = 4.
+
+Phase 3 (FixedForm): `LATT_SerialComputeKDelaunay` with the query
+FileCoveringOptimum on a generic form whose automorphism group has order 12.
+The program lists one tile per orbit of that group, which acts non-trivially
+on the space of forms, so the domain and the simplices of the determinant
+maximization have to be closed under the orbits. The optimum over the
+domain, 1.463503, was checked by an independent computation over all the
+tiles; one simplex per orbit gives the wrong 1.424271.
