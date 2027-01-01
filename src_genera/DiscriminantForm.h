@@ -7,6 +7,7 @@
 #include "RootEmbeddings.h"
 #include "SignatureSymmetric.h"
 #include "MAT_MatrixInt.h"
+#include "ResidueQuotient.h"
 #include <algorithm>
 #include <functional>
 #include <limits>
@@ -167,6 +168,17 @@ MyMatrix<T> BlockDiagonalSum(MyMatrix<T> const &A,
   return M;
 }
 
+/*
+  The Brown invariant of the discriminant form of an even lattice of
+  signature (n_plus, n_minus): n_plus - n_minus mod 8, in [0, 8) (Milgram's
+  formula). Two even lattices with isometric discriminant forms have the
+  same one, and an even unimodular lattice of signature (n_plus, n_minus)
+  exists iff it is 0.
+ */
+inline int BrownInvariantOfSignature(int n_plus, int n_minus) {
+  return ResInt(n_plus - n_minus, 8);
+}
+
 // An even unimodular Gram matrix of signature (a, b), a = b mod 8: U^min(a,
 // b) (+) E_8^((a - b) / 8) or E_8(-1)^((b - a) / 8).
 template <typename T> MyMatrix<T> EvenUnimodularGram(int a, int b) {
@@ -230,13 +242,13 @@ bool DiscriminantFormsIsometricSymbols(GenusSymbol<Tint> const &s1,
                                        GenusSymbol<Tint> const &s2) {
   int p1 = s1.rank - s1.n_minus, m1 = s1.n_minus;
   int p2 = s2.rank - s2.n_minus, m2 = s2.n_minus;
-  if ((((p1 - m1) - (p2 - m2)) % 8 + 8) % 8 != 0) {
+  if (BrownInvariantOfSignature(p1, m1) != BrownInvariantOfSignature(p2, m2)) {
     return false;
   }
   if (GenusSymbolDeterminant(s1) != GenusSymbolDeterminant(s2)) {
     return false;
   }
-  int c = ((p2 - m2) % 8 + 8) % 8;
+  int c = BrownInvariantOfSignature(p2, m2);
   return GenusSymbolPlusEvenUnimodular(s1, p2, m2 + c) ==
          GenusSymbolPlusEvenUnimodular(s2, p1, m1 + c);
 }
@@ -254,11 +266,12 @@ bool DiscriminantFormsIsometric(MyMatrix<T> const &G1, MyMatrix<T> const &G2,
 #ifdef SANITY_CHECK_DISCRIMINANT_FORM
   LatticeSignature s1 = SignatureOfGram(G1, os);
   LatticeSignature s2 = SignatureOfGram(G2, os);
-  int brown1 = s1.n_plus - s1.n_minus, brown2 = s2.n_plus - s2.n_minus;
+  int brown1 = BrownInvariantOfSignature(s1.n_plus, s1.n_minus);
+  int brown2 = BrownInvariantOfSignature(s2.n_plus, s2.n_minus);
   bool iso_mat = false;
-  if (((brown1 - brown2) % 8 + 8) % 8 == 0 &&
+  if (brown1 == brown2 &&
       T_abs(DeterminantMat(G1)) == T_abs(DeterminantMat(G2))) {
-    int c = ((s2.n_plus - s2.n_minus) % 8 + 8) % 8;
+    int c = brown2;
     MyMatrix<T> M1 =
         BlockDiagonalSum(G1, EvenUnimodularGram<T>(s2.n_plus, s2.n_minus + c));
     MyMatrix<T> M2 =
@@ -916,14 +929,15 @@ PrimitiveEmbeddingComplements(MyMatrix<T> const &S, MyMatrix<T> const &M,
 /*
   The genera of the orthogonal complements K of the primitive embeddings of
   the even lattice L into the even unimodular lattices of signature (l_+,
-  l_-) (empty when l_+ - l_- is not 0 mod 8): the primitive embeddings into
-  the genus of the even unimodular lattice of that signature.
+  l_-): the primitive embeddings into the genus of the even unimodular
+  lattice of that signature, empty when there is none (the Brown invariant
+  l_+ - l_- mod 8 is not 0).
  */
 template <typename T, typename Tint>
 PrimitiveEmbeddingListing<T>
 UnimodularEmbeddingComplements(MyMatrix<T> const &G, int l_plus, int l_minus,
                                OverlatticeBounds const &bounds, std::ostream &os) {
-  if (((l_plus - l_minus) % 8 + 8) % 8 != 0) {
+  if (BrownInvariantOfSignature(l_plus, l_minus) != 0) {
     return {false, {}};
   }
   return PrimitiveEmbeddingComplements<T, Tint>(
