@@ -822,6 +822,18 @@ bool no_duplicated_scalar_multiple(MyMatrix<T> const& M) {
   return n_ent == n_row;
 }
 
+// The overloads on an Eigen expression (see EvalMatrix in MatrixTypes.h).
+template <EigenDenseExpression Derived>
+MyMatrix<typename Derived::Scalar>
+AddFirstZeroColumn(Derived const &M) {
+  return AddFirstZeroColumn(EvalMatrix(M));
+}
+template <EigenDenseExpression Derived>
+MyVector<typename Derived::Scalar>
+AddFirstZeroCoordinate(Derived const &V) {
+  return AddFirstZeroCoordinate(EvalVector(V));
+}
+
 // clang-format off
 #endif  // SRC_POLY_POLY_FUNDAMENTAL_H_
 // clang-format on

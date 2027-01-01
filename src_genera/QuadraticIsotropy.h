@@ -85,7 +85,7 @@ MyVector<Tint> QuadIsotropyIntegralRepresentative(
     den = LCMpair(den, UniversalScalarConversion<Tint, T>(GetDenominator(a(k))));
   }
   T den2 = UniversalScalarConversion<T, Tint>(den * den);
-  return UniversalVectorConversion<Tint, T>(MyVector<T>(den2 * a));
+  return UniversalVectorConversion<Tint, T>(den2 * a);
 }
 
 /*

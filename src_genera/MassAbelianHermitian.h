@@ -236,7 +236,7 @@ PrimeIdempotentsByRefinement(MyMatrix<T> const &B,
    */
   auto lift_idempotent = [&](MyMatrix<T> E) -> MyMatrix<T> {
 #ifdef SANITY_CHECK_ABELIAN_HERMITIAN_MASS
-    if (!IsZeroMatrixModInteger(MyMatrix<T>(E * E - E), q)) {
+    if (!IsZeroMatrixModInteger(E * E - E, q)) {
       std::cerr << "ABHERM: lift_idempotent of a matrix not idempotent "
                    "modulo q\n";
       throw TerminalException{1};
@@ -246,7 +246,7 @@ PrimeIdempotentsByRefinement(MyMatrix<T> const &B,
     while (true) {
       MyMatrix<T> E2 = E * E;
       MyMatrix<T> En =
-          MatrixResiduesModInteger(MyMatrix<T>(E2 * T(3) - E2 * E * T(2)), Q);
+          MatrixResiduesModInteger(E2 * T(3) - E2 * E * T(2), Q);
       if (En == E) {
         return E;
       }
@@ -291,7 +291,7 @@ PrimeIdempotentsByRefinement(MyMatrix<T> const &B,
           PolyQ e0 = EMul(Qp, PolyInverseMod(Qp, P, Rq), Rq);
           MyMatrix<T> Eg = lift_idempotent(
               MatrixResiduesModInteger(PolyOfMatrixQ(e0, S), Q));
-          MyMatrix<T> prod = MatrixResiduesModInteger(MyMatrix<T>(eps * Eg), Q);
+          MyMatrix<T> prod = MatrixResiduesModInteger(eps * Eg, Q);
           if (!IsZeroMatrixModInteger(prod, q)) {
             next.push_back(lift_idempotent(prod));
           }
@@ -331,9 +331,9 @@ UnramifiedFactorsByIdempotents(MyMatrix<T> const &B,
   std::vector<int> conj_of(idem.size(), -1);
   for (size_t i = 0; i < idem.size(); i++) {
     MyMatrix<T> Es = MatrixResiduesModInteger(
-        MyMatrix<T>((Binv * idem[i] * B).transpose()), Q);
+        (Binv * idem[i] * B).transpose(), Q);
     for (size_t j = 0; j < idem.size(); j++) {
-      if (IsZeroMatrixModInteger(MyMatrix<T>(Es - idem[j]), q)) {
+      if (IsZeroMatrixModInteger(Es - idem[j], q)) {
         conj_of[i] = UniversalScalarConversion<int, size_t>(j);
       }
     }

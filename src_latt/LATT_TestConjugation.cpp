@@ -59,8 +59,8 @@ void ComputeConjugation(std::string const &FileGram, std::string const &FileG,
               << " reads the first form only and does not apply\n";
     throw TerminalException{1};
   }
-  std::vector<MyMatrix<T>> ListMat1{A, MyMatrix<T>(A * g.transpose())};
-  std::vector<MyMatrix<T>> ListMat2{A, MyMatrix<T>(A * h.transpose())};
+  std::vector<MyMatrix<T>> ListMat1{A, A * g.transpose()};
+  std::vector<MyMatrix<T>> ListMat2{A, A * h.transpose()};
   std::vector<MyMatrix<Tint>> ListGenAut2;
   std::optional<MyMatrix<Tint>> opt = LatticeIsometry<T, Tint, Tgroup>(
       ListMat1, ListMat2, ListGenAut2, choice, std::cerr);

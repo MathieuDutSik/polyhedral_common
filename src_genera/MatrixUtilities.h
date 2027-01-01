@@ -7,6 +7,7 @@
 #include "MAT_MatrixInt.h"
 #include <optional>
 #include <set>
+#include <type_traits>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -52,8 +53,9 @@ template <typename T> MyVector<T> FlattenMatrix(MyMatrix<T> const &Y) {
 // Flat (FlattenMatrices of a free family), or nullopt when Y is not in
 // their span.
 template <typename T>
-std::optional<MyVector<T>> MatrixCoordinates(MyMatrix<T> const &Flat,
-                                             MyMatrix<T> const &Y) {
+std::optional<MyVector<T>>
+MatrixCoordinates(MyMatrix<T> const &Flat,
+                  MyMatrix<std::type_identity_t<T>> const &Y) {
   return SolutionMat(Flat, FlattenMatrix(Y));
 }
 
@@ -175,7 +177,8 @@ bool InRowLattice(MyMatrix<Tint> const &B, MyVector<Tint> const &a) {
   which must be exact.
  */
 template <typename Tint>
-bool InRowHermiteLattice(MyMatrix<Tint> const &H, MyVector<Tint> a) {
+bool InRowHermiteLattice(MyMatrix<Tint> const &H,
+                         MyVector<std::type_identity_t<Tint>> a) {
   int n = H.rows();
   for (int i = 0; i < n; i++) {
     if (a(i) == 0) {
@@ -245,7 +248,8 @@ MyMatrix<T> KroneckerWithIdentity(MyMatrix<T> const &U, int c) {
 
 // tr(X Y) = sum_{i,j} X(i, j) Y(j, i), without forming X Y.
 template <typename T>
-T TraceOfProduct(MyMatrix<T> const &X, MyMatrix<T> const &Y) {
+T TraceOfProduct(MyMatrix<T> const &X,
+                 MyMatrix<std::type_identity_t<T>> const &Y) {
   T t(0);
   for (int i = 0; i < X.rows(); i++) {
     for (int j = 0; j < X.cols(); j++) {
@@ -344,7 +348,7 @@ template <typename T> MyMatrix<T> EvenSublatticeBasis(MyMatrix<T> const &A) {
   }
 #ifdef SANITY_CHECK_MATRIX_UTILITIES
   if (T_abs(DeterminantMat(B)) != T(2) ||
-      !IsEvenDiagonal(MyMatrix<T>(B * A * B.transpose()))) {
+      !IsEvenDiagonal(B * A * B.transpose())) {
     std::cerr << "MATRIX_UTILITIES: the even sublattice is not of index 2 "
                  "with even norms\n";
     throw TerminalException{1};
@@ -372,6 +376,26 @@ MyMatrix<T> MatrixResiduesModInteger(MyMatrix<T> M, Tint const &mod) {
 template <typename T, typename Tint>
 bool IsZeroMatrixModInteger(MyMatrix<T> const &M, Tint const &mod) {
   return IsZeroMatrix(MatrixResiduesModInteger(M, mod));
+}
+
+// The overloads on an Eigen expression (see EvalMatrix in MatrixTypes.h).
+template <EigenDenseExpression Derived>
+typename Derived::Scalar MatrixDenominator(Derived const &M) {
+  return MatrixDenominator(EvalMatrix(M));
+}
+template <EigenDenseExpression Derived>
+bool IsEvenDiagonal(Derived const &M) {
+  return IsEvenDiagonal(EvalMatrix(M));
+}
+template <EigenDenseExpression Derived, typename Tint>
+MyMatrix<typename Derived::Scalar>
+MatrixResiduesModInteger(Derived const &M, Tint const &mod) {
+  return MatrixResiduesModInteger(EvalMatrix(M), mod);
+}
+template <EigenDenseExpression Derived, typename Tint>
+bool IsZeroMatrixModInteger(Derived const &M,
+                            Tint const &mod) {
+  return IsZeroMatrixModInteger(EvalMatrix(M), mod);
 }
 
 // clang-format off

@@ -222,7 +222,7 @@ template <typename T, typename Tint>
 OrderAutomorphism<Tint> EAutCompose(OrderAutomorphism<Tint> const &s,
                                     OrderAutomorphism<Tint> const &t,
                                     NumberFieldOrder<T, Tint> const &) {
-  return {MyMatrix<Tint>(t.on_basis * s.on_basis)};
+  return {t.on_basis * s.on_basis};
 }
 template <typename T, typename Tint>
 bool EAutEqual(OrderAutomorphism<Tint> const &s,
@@ -313,7 +313,7 @@ MyMatrix<T> NumberFieldOrderBasisStartingWith(MyMatrix<T> const &A,
     throw TerminalException{1};
   }
 #endif
-  return MyMatrix<T>(UniversalMatrixConversion<T, Tint>(U) * A);
+  return UniversalMatrixConversion<T, Tint>(U) * A;
 }
 
 template <typename T, typename Tint>
@@ -357,7 +357,7 @@ NumberFieldOrder<T, Tint> NumberFieldOrderOfField(NumberField<T> const &K, bool 
       e_a[i] = ord.basis_theta(a, i);
     }
     MyMatrix<T> M = EMulMatrix(e_a, K);
-    ord.mult.push_back(to_int(MyMatrix<T>(ord.basis_theta * M * Binv)));
+    ord.mult.push_back(to_int(ord.basis_theta * M * Binv));
   }
   std::optional<OrderAutomorphism<Tint>> opt_conj =
       OrderAutomorphismOfField(K.conj, ord);
@@ -399,13 +399,13 @@ NumberFieldOrder<T, Tint> NumberFieldOrderOfField(NumberField<T> const &K, bool 
     std::vector<MyVector<Tint>> l_root;
     for (auto &v : solver.fixed_norm_vectors(UniversalScalarConversion<T, int>(d))) {
       l_root.push_back(v);
-      l_root.push_back(MyVector<Tint>(-v));
+      l_root.push_back(-v);
     }
     ord.roots_of_unity = l_root;
   } else if (ord.n_real > 0) {
     MyVector<Tint> one = ZeroVector<Tint>(d);
     one(0) = 1;
-    ord.roots_of_unity = std::vector<MyVector<Tint>>{one, MyVector<Tint>(-one)};
+    ord.roots_of_unity = std::vector<MyVector<Tint>>{one, -one};
   }
 #ifdef SANITY_CHECK_NUMBER_FIELD_ORDER
   for (int a = 0; a < d; a++) {

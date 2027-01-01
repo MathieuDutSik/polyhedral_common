@@ -148,13 +148,13 @@ MyMatrix<T> CyclotomicKernel(MyMatrix<T> const &E, MyMatrix<T> const &P,
   MyMatrix<T> EPhi = E * Phi;
   MyMatrix<Tint> EPhi_i = UniversalMatrixConversion<Tint, T>(EPhi);
   // NullspaceIntTrMat gives the x with M x^T = 0
-  MyMatrix<Tint> K_i = NullspaceIntTrMat(MyMatrix<Tint>(EPhi_i.transpose()));
+  MyMatrix<Tint> K_i = NullspaceIntTrMat(EPhi_i.transpose());
   if (K_i.rows() == 0) {
     return MyMatrix<T>(0, E.cols());
   }
   MyMatrix<T> K = UniversalMatrixConversion<T, Tint>(K_i) * E;
 #ifdef SANITY_CHECK_ISOMETRY_MASS
-  if (!IsZeroMatrix(MyMatrix<T>(K * Phi))) {
+  if (!IsZeroMatrix(K * Phi)) {
     std::cerr << "ISOM_MASS: the kernel of Phi_" << d << " is wrong\n";
     throw TerminalException{1};
   }

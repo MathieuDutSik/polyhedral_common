@@ -56,7 +56,7 @@ template <typename Tint, typename Telt> struct LatticeFamilyPermutation {
     }
     // rows independent modulo p are independent over Q; otherwise over Q
     std::vector<int> rows =
-        ColumnRankProfileModPrime(MyMatrix<Tint>(Mfull.transpose()));
+        ColumnRankProfileModPrime(Mfull.transpose());
     if (static_cast<int>(rows.size()) != n) {
       using Tfield = typename overlying_field<Tint>::field_type;
       rows = TMat_SelectRowCol(UniversalMatrixConversion<Tfield, Tint>(Mfull))

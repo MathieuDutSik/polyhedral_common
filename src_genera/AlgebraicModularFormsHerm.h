@@ -15,6 +15,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <vector>
 // clang-format on
 
@@ -105,7 +106,8 @@ template <typename Tint> struct OrderPairInt {
 
 template <typename T, typename Tint>
 OrderPairInt<Tint>
-OrderPairOfBasisInt(RealifiedRing<T, Tint> const &ring, MyMatrix<T> const &A) {
+OrderPairOfBasisInt(RealifiedRing<T, Tint> const &ring,
+                    MyMatrix<std::type_identity_t<T>> const &A) {
   std::vector<MyMatrix<T>> l_mat = OrderPairOfBasis(ring, A);
   return {UniversalMatrixConversion<Tint, T>(l_mat[0]),
           UniversalMatrixConversion<Tint, T>(l_mat[1])};
@@ -898,7 +900,7 @@ AmfRow<Tint> OrderLatticeAmfComputeRow(NumberFieldOrder<T, Tint> const &ord,
     n_orbit = OrderLatticeAmfNeighbors(
         L, np, l_gen_i, [&](size_t size, MyMatrix<T> const &Bn) {
           OrderPairInt<Tint> GS =
-              OrderPairOfBasisInt(ring, MyMatrix<T>(Bn * A_i));
+              OrderPairOfBasisInt(ring, Bn * A_i);
           f(size, Bn,
             family_invariant_index<Tint, Tgroup>(family, GS.gram, os,
                                                  GS.gram_omega));
@@ -907,7 +909,7 @@ AmfRow<Tint> OrderLatticeAmfComputeRow(NumberFieldOrder<T, Tint> const &ord,
   // An isometry Q: L_j -> M, Q {G_j, S_j} Q^T = {G_M, S_M}
   auto isometry_to = [&](size_t j, MyMatrix<T> const &Bn) -> MyMatrix<T> {
     std::vector<MyMatrix<T>> l_j = OrderPairOfBasis(ring, l_basis[j]);
-    std::vector<MyMatrix<T>> l_M = OrderPairOfBasis(ring, MyMatrix<T>(Bn * A_i));
+    std::vector<MyMatrix<T>> l_M = OrderPairOfBasis(ring, Bn * A_i);
     std::optional<MyMatrix<Tint>> opt_iso =
         ArithmeticEquivalenceMultiple<T, Tint, Tgroup>(l_j, l_M, os);
 #ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_HERM

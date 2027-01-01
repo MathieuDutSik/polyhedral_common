@@ -270,7 +270,7 @@ std::vector<ModVector> CentralIdempotentsModP(Alg const &alg,
   T_small_prime p = alg.base.p;
   PrimeField const &F_p = alg.base;
   // x in J iff x NJ^T = 0
-  ModMatrix NJ = LeftNullspaceModP(MyMatrix<T_residue>(J.transpose()), p);
+  ModMatrix NJ = LeftNullspaceModP(J.transpose(), p);
   int c = NJ.rows();
   auto modJ = [&](ModVector const &x) -> ModVector {
     ModVector y(c, 0);

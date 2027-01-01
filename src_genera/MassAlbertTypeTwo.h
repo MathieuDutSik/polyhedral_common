@@ -324,13 +324,13 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
   MyMatrix<T> mu2 = mu * mu;
   T delta0 = -mu2(0, 0);
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
-  if (adj(mu) != MyMatrix<T>(-mu)) {
+  if (adj(mu) != -mu) {
     std::cerr << "ALB2_MASS: mu is not skew-adjoint\n";
     throw TerminalException{1};
   }
 #endif
 #ifdef SANITY_CHECK_ALBERT_TYPE_TWO_MASS
-  if (c == 1 && (mu2 != MyMatrix<T>(-delta0 * IdentityMat<T>(k)) ||
+  if (c == 1 && (mu2 != -delta0 * IdentityMat<T>(k) ||
                  delta0 <= 0)) {
     std::cerr << "ALB2_MASS: mu^2 is not a negative scalar\n";
     throw TerminalException{1};
@@ -426,7 +426,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
             x(j) = UniversalScalarConversion<T, int>(sgn);
           }
           MyMatrix<T> Pm = make_Pm(x);
-          T det = T_abs(DeterminantMat(MyMatrix<T>(Pm.transpose() * B * Pm)));
+          T det = T_abs(DeterminantMat(Pm.transpose() * B * Pm));
           if (det == 0) {
             continue;
           }
@@ -469,7 +469,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
           Zm(j, i) = (*sol)(j);
         }
       }
-      OmegaM.push_back(MyMatrix<T>(Zm.transpose()));
+      OmegaM.push_back(Zm.transpose());
     }
     // the primes ramified in E, those of disc(O_E)
     std::set<Tint> ram_E;
@@ -537,7 +537,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
     ld.FormsN = QuatIntegralForms(Bz, gens);
     std::vector<MyMatrix<T>> WT = gens;
     for (auto const &w : gens) {
-      WT.push_back(MyMatrix<T>(w * muz));
+      WT.push_back(w * muz);
     }
     ld.FormsT = QuatIntegralForms(Bz, WT);
     std::vector<MyMatrix<T>> u = IntegralCommutant<T, Tint>(gens, Bz.rows(), Bz);

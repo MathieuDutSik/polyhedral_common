@@ -3042,7 +3042,7 @@ LinearSpace_ModCanonicalize_Tmod(std::vector<MyMatrix<T>> const &ListMatr,
   size_t nbRow = helper.nbRow();
   auto f_apply = [&](MyMatrix<Tmod> const &M,
                      MyVector<Tmod> const &v) -> MyVector<Tmod> {
-    MyVector<Tmod> w = VectorMod(MyVector<Tmod>(M.transpose() * v), p);
+    MyVector<Tmod> w = VectorMod(M.transpose() * v, p);
     mc_normalize_line(w, p);
     return w;
   };
@@ -3073,7 +3073,7 @@ LinearSpace_ModCanonicalize_Tmod(std::vector<MyMatrix<T>> const &ListMatr,
         MyVector<Tmod> const eVect = ListVectS[pos];
         pos++;
         for (int i = 0; i < n; i++) {
-          f_insert(VectorMod(MyVector<Tmod>(eVect + GetMatrixRow(Space_mod, i)),
+          f_insert(VectorMod(eVect + GetMatrixRow(Space_mod, i),
                              p));
         }
       }

@@ -203,7 +203,7 @@ template <typename T> struct ParityFrame {
       return true;
     }
     MyVector<T> const &f = iter->second;
-    return f == e || f == MyVector<T>(-e);
+    return f == e || f == -e;
   }
 };
 
@@ -432,6 +432,13 @@ MyVector<T> GramToSymmetricCoordinates(MyMatrix<T> const &Q) {
   return x;
 }
 
+// The overload on an Eigen expression (see EvalMatrix in MatrixTypes.h).
+template <EigenDenseExpression Derived>
+MyVector<typename Derived::Scalar>
+GramToSymmetricCoordinates(Derived const &Q) {
+  return GramToSymmetricCoordinates(EvalMatrix(Q));
+}
+
 // The rows v_i - v_0 of a simplex given by its vertices.
 template <typename T> MyMatrix<T> DifferenceMatrix(MyMatrix<T> const &Vert) {
   int n = Vert.cols();
@@ -511,7 +518,7 @@ std::optional<MyMatrix<T>> PositiveDirection(MyMatrix<T> const &Vert,
   for (int j = 0; j < n; j++) {
     u(j) = sd.Minv(j, k2 - 1);
   }
-  return MyMatrix<T>(u * u.transpose());
+  return u * u.transpose();
 }
 
 struct PairBound {
@@ -981,7 +988,7 @@ SdpResult SolvePackCovConfiguration(std::vector<MyMatrix<T>> const &ListVert,
   MyMatrix<double> Id = IdentityMat<double>(n);
   double max_sq = MaxSquaredCircumRadius(cd, Id);
   MyVector<double> x0 =
-      GramToSymmetricCoordinates(MyMatrix<double>(Id / (2 * max_sq)));
+      GramToSymmetricCoordinates(Id / (2 * max_sq));
   return SolvePackCovData(cd, ListW_d, x0, os);
 }
 
@@ -1027,7 +1034,7 @@ PairBound BoundConfigPackCov(std::vector<MyMatrix<T>> const &ListVert,
   }
   for (size_t i = 0; i < ListPt.size(); i++) {
     for (size_t j = i + 1; j < ListPt.size(); j++) {
-      f_insert_w(MyVector<T>(ListPt[j] - ListPt[i]));
+      f_insert_w(ListPt[j] - ListPt[i]);
     }
   }
   // The vectors with coordinates in {-1, 0, 1}: they keep the optimum away
@@ -1102,8 +1109,8 @@ PairBound BoundConfigPackCov(std::vector<MyMatrix<T>> const &ListVert,
       for (int j = i + 1; j < n; j++) {
         MyVector<T> v_j =
             UniversalVectorConversion<T, Tint>(GetMatrixRow(lll.Pmat, j));
-        ListShort.push_back(MyVector<T>(v_i + v_j));
-        ListShort.push_back(MyVector<T>(v_i - v_j));
+        ListShort.push_back(v_i + v_j);
+        ListShort.push_back(v_i - v_j);
       }
     }
     size_t n_before = ListW.size();
@@ -1488,7 +1495,7 @@ StarSearch(SimplexData<T> const &sd,
   for (int i = 0; i <= n; i++) {
     for (int j = i + 1; j <= n; j++) {
       std::pair<int, int> pr =
-          eidx.get(MyVector<T>(GetRow(sd.Vert, j) - GetRow(sd.Vert, i)));
+          eidx.get(GetRow(sd.Vert, j) - GetRow(sd.Vert, i));
       slot0[pr.first] = pr.second;
     }
   }
@@ -1496,7 +1503,7 @@ StarSearch(SimplexData<T> const &sd,
     c.edges.clear();
     for (int j = 0; j <= n; j++) {
       if (j != c.k) {
-        c.edges.push_back(eidx.get(MyVector<T>(c.w - GetRow(sd.Vert, j))));
+        c.edges.push_back(eidx.get(c.w - GetRow(sd.Vert, j)));
       }
     }
     c.beta_d.resize(n + 1);

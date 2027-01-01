@@ -139,7 +139,7 @@ IgusaFaceData<T, Tint> igusa_face_data(IgusaSpace<T, Tint> const &space,
   face.k = face.K.rows();
   if (face.k > 0) {
     MyMatrix<Tint> Kt_int =
-        UniversalMatrixConversion<Tint, T>(MyMatrix<T>(face.K.transpose()));
+        UniversalMatrixConversion<Tint, T>(face.K.transpose());
     face.N = MyMatrix<T>(face.k, dim);
     for (int i = 0; i < face.k; i++) {
       MyVector<Tint> e = ZeroVector<Tint>(face.k);
@@ -384,7 +384,7 @@ MyVector<T> igusa_face_coercive_function(IgusaSpace<T, Tint> &space,
   MyMatrix<T> Mf = igusa_matrix(space, y);
   T lambda(0);
   for (int iter = 0; iter < 60; iter++) {
-    if (IsPositiveDefinite(MyMatrix<T>(Mf + lambda * face.Vsum), os)) {
+    if (IsPositiveDefinite(Mf + lambda * face.Vsum, os)) {
       break;
     }
     lambda = (lambda == 0) ? T(1) : T(2) * lambda;

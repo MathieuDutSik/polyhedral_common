@@ -203,7 +203,7 @@ EichlerDecomposition(MyMatrix<T> const &G, std::ostream &os) {
       for (size_t b = a + 1; b < result.size(); b++) {
         MyMatrix<T> Ba = UniversalMatrixConversion<T, Tint>(result[a].Basis);
         MyMatrix<T> Bb = UniversalMatrixConversion<T, Tint>(result[b].Basis);
-        if (!IsZeroMatrix(MyMatrix<T>(Ba * G * Bb.transpose()))) {
+        if (!IsZeroMatrix(Ba * G * Bb.transpose())) {
           std::cerr << "EICHLER: two summands are not orthogonal\n";
           throw TerminalException{1};
         }

@@ -861,7 +861,7 @@ ConjugacyLatticeIsometry(std::vector<MyMatrix<T>> const &ListMat1,
   if (!opt_y) {
     return {};
   }
-  return MyMatrix<Tint>(ff2->rep->matrix(*opt_y) * h);
+  return ff2->rep->matrix(*opt_y) * h;
 }
 
 /*
@@ -1171,6 +1171,14 @@ LatticeAutomorphismGroup(std::vector<MyMatrix<T>> const &ListMat,
 // The definitions of the method eichler_heuristic, which use the dispatchers
 // above on the summands.
 #include "LatticeEichlerHeuristic.h"
+
+// The overloads on an Eigen expression (see EvalMatrix in MatrixTypes.h).
+template <EigenDenseExpression Derived, typename Tint>
+MyMatrix<typename Derived::Scalar>
+LatticeMethodsChangeBasisForm(Derived const &M,
+                              MyMatrix<Tint> const &P) {
+  return LatticeMethodsChangeBasisForm(EvalMatrix(M), P);
+}
 
 // clang-format off
 #endif  // SRC_LATT_LATTICEMETHODS_H_

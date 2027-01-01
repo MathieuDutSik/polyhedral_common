@@ -526,7 +526,7 @@ GetInitialIsoKDelaunayDomain(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data) {
 // flip.
 template <typename Tint>
 bool HasReversedWall(MyMatrix<Tint> const &ListIneq, MyVector<Tint> const &V) {
-  MyVector<Tint> Vrev = ScalarCanonicalizationVector(MyVector<Tint>(-V));
+  MyVector<Tint> Vrev = ScalarCanonicalizationVector(-V);
   for (int i_ineq = 0; i_ineq < ListIneq.rows(); i_ineq++) {
     if (GetMatrixRow(ListIneq, i_ineq) == Vrev) {
       return true;

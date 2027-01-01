@@ -24,6 +24,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -105,13 +106,13 @@ MyMatrix<T> HermIntegralPreimage(MyMatrix<T> const &S,
   int n = S.cols();
   T denS = MatrixDenominator(S);
   // K: the current lattice scaled by denS, integral
-  MyMatrix<Tint> K = UniversalMatrixConversion<Tint, T>(MyMatrix<T>(S * denS));
+  MyMatrix<Tint> K = UniversalMatrixConversion<Tint, T>(S * denS);
   for (auto const &A : As) {
     // {y : y A in Z^n} = Z^n A^-1, scaled by denS: denS Z^n A^-1
     MyMatrix<T> Ainv = Inverse(A);
-    T den = MatrixDenominator(MyMatrix<T>(Ainv * denS));
+    T den = MatrixDenominator(Ainv * denS);
     MyMatrix<Tint> B =
-        UniversalMatrixConversion<Tint, T>(MyMatrix<T>(Ainv * denS * den));
+        UniversalMatrixConversion<Tint, T>(Ainv * denS * den);
     Tint den_i = UniversalScalarConversion<Tint, T>(den);
     MyMatrix<Tint> I = IntersectionLattice(MyMatrix<Tint>(K * den_i), B);
     for (int i = 0; i < I.rows(); i++) {
@@ -341,7 +342,8 @@ HermRestrictPair(MyMatrix<T> const &G, MyMatrix<T> const &P,
 }
 
 template <typename T, typename Tint>
-std::string HermitianPairInvariant(MyMatrix<T> const &G, MyMatrix<T> const &P,
+std::string HermitianPairInvariant(MyMatrix<T> const &G,
+                                   MyMatrix<std::type_identity_t<T>> const &P,
                                    int64_t d) {
   std::ostringstream os;
   os << GenusSymbolString(GenusSymbolOfGram<T, Tint>(G));
@@ -470,10 +472,10 @@ HermPairNeighbors(MyMatrix<T> const &G, MyMatrix<T> const &P, int64_t d,
       // integral), over L^#
       std::vector<MyMatrix<T>> As;
       if (cut.rows() > 0) {
-        As.push_back(MyMatrix<T>(cut * G));
+        As.push_back(cut * G);
       }
       MyMatrix<T> B = HermIntegralPreimage<T, Tint>(
-          MyMatrix<T>(Ginv * Inverse(pc.U)), As);
+          Ginv * Inverse(pc.U), As);
       bool stop = false;
       HermQuotientRepsForEach<T, Tint>(
           B, Ginv, [&](MyVector<T> const &w) -> bool {
@@ -482,8 +484,8 @@ HermPairNeighbors(MyMatrix<T> const &G, MyMatrix<T> const &P, int64_t d,
             }
             MyMatrix<T> Wd = GetZbasis(orbit_rows(Ginv, w));
             // the dual of the lattice of basis Wd: (Wd G Wd^T)^-1 Wd
-            stop = keep_if_even(GetZbasis(MyMatrix<T>(
-                Inverse(MyMatrix<T>(Wd * G * Wd.transpose())) * Wd)));
+            stop = keep_if_even(GetZbasis(
+                Inverse(Wd * G * Wd.transpose()) * Wd));
             return stop;
           });
       if (stop) {

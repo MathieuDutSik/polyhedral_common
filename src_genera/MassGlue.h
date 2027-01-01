@@ -843,7 +843,7 @@ std::vector<MyMatrix<Tint>> CayleyLocalElements(IsometryComponent<T> const &comp
       }
     }
   }
-  MyMatrix<Tint> ker = NullspaceIntTrMat(MyMatrix<Tint>(Eq.transpose()));
+  MyMatrix<Tint> ker = NullspaceIntTrMat(Eq.transpose());
   std::vector<MyMatrix<Tint>> ListSkew;
   for (int r = 0; r < ker.rows(); r++) {
     MyMatrix<Tint> Y = ZeroMatrix<Tint>(k, k);
@@ -885,7 +885,7 @@ std::vector<MyMatrix<Tint>> CayleyLocalElements(IsometryComponent<T> const &comp
     // (I - Y) adj(I + Y) det^{-1} modulo q^c
     MyMatrix<T> IpInv = Inverse(UniversalMatrixConversion<T, Tint>(Ip));
     MyMatrix<Tint> adj = UniversalMatrixConversion<Tint, T>(
-        MyMatrix<T>(IpInv * UniversalScalarConversion<T, Tint>(det)));
+        IpInv * UniversalScalarConversion<T, Tint>(det));
     int64_t dinv = ResInvI64(order_residue(det, qc64), qc64);
     MyMatrix<Tint> ImY = Id - Y;
     MyMatrix<Tint> g = ImY * adj;
@@ -1012,14 +1012,14 @@ LocalImageOnModule(IsometryComponent<T> const &comp, PrimaryQuadModule const &M,
   if (mbounds.method == LocalImageMethod::Generators) {
     T pe = MyPow<T>(UniversalScalarConversion<T, Tint>(q), e);
     ModRowsI64 Be =
-        ResidueRowsOfRational<T, Tint>(MyMatrix<T>(Ainv * pe), qW_r, false);
+        ResidueRowsOfRational<T, Tint>(Ainv * pe, qW_r, false);
     // the group on the columns: the transposes when the matrices act on
     // the rows (sigma A sigma^T = A)
     std::vector<MyMatrix<T>> ListX{comp.sigma};
     ListX.insert(ListX.end(), comp.extra_sigma.begin(), comp.extra_sigma.end());
     bool on_rows = true;
     for (auto const &X : ListX) {
-      if (MyMatrix<T>(X * comp.gram * X.transpose()) != comp.gram) {
+      if (X * comp.gram * X.transpose() != comp.gram) {
         on_rows = false;
       }
     }

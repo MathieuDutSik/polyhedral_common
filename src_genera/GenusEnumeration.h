@@ -1122,7 +1122,7 @@ struct GenusEnumerationState {
     GenusOrderData<T, Tint> const &od = order_data->get();
     CanonicalBasisData cb;
     LLLreduction<T, Tint> rec = LLLreducedBasis<T, Tint>(
-        MyMatrix<T>(A_in * od.B_T * A_in.transpose()), os);
+        A_in * od.B_T * A_in.transpose(), os);
     cb.A = UniversalMatrixConversion<T, Tint>(rec.Pmat) * A_in;
     cb.l_mat = OrderPairOfBasis(od.ring.get(), cb.A);
     cb.Pc = ComputeCanonicalFormMultiple<T, Tint, Tgroup>(cb.l_mat, os);

@@ -118,7 +118,7 @@ T HermLocalFactor(OrderLattice<T, Tint> const &L,
       std::vector<MyMatrix<T>> res;
       for (size_t idx = 0; idx < ls.n_line(); idx++) {
         MyVector<Tint> x = ls.line_vector<Tint>(idx);
-        res.push_back(MyMatrix<T>(HermAddIdealTimes(LB, P_inv, x) * B));
+        res.push_back(HermAddIdealTimes(LB, P_inv, x) * B);
       }
       return res;
     };
@@ -128,7 +128,7 @@ T HermLocalFactor(OrderLattice<T, Tint> const &L,
       std::vector<MyMatrix<T>> res;
       for (size_t idx = 0; idx < ls.n_line(); idx++) {
         ModVector c = ProjectiveLineOfIndex(ls.m, ls.F.q, idx);
-        res.push_back(MyMatrix<T>(HermHyperplaneSublattice(LB, ls, c) * B));
+        res.push_back(HermHyperplaneSublattice(LB, ls, c) * B);
       }
       return res;
     };
@@ -327,11 +327,11 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
   }
 #endif
   // O_{K_0}: the fixed points of the conjugation on O_E
-  MyMatrix<Tint> B0 = NullspaceIntMat(MyMatrix<Tint>(ord.conj.on_basis - IdentityMat<Tint>(d)));
+  MyMatrix<Tint> B0 = NullspaceIntMat(ord.conj.on_basis - IdentityMat<Tint>(d));
   MyMatrix<Tint> Q = ord.trace_norm_form();
   // Tr_{K_0}(x y) = Tr_E(x y) / [E : K_0] on K_0
   T rel_T = UniversalScalarConversion<T, int>(rel);
-  MyMatrix<T> TK = UniversalMatrixConversion<T, Tint>(MyMatrix<Tint>(B0 * Q * B0.transpose())) / rel_T;
+  MyMatrix<T> TK = UniversalMatrixConversion<T, Tint>(B0 * Q * B0.transpose()) / rel_T;
   MyMatrix<T> TKinv = Inverse(TK);
   MyMatrix<T> B0_T = UniversalMatrixConversion<T, Tint>(B0);
   // the dual basis, on e
@@ -567,7 +567,7 @@ PolyZ<Tint> HermMinimalPolynomial(NumberFieldOrder<T, Tint> const &ord,
   MyVector<Tint> pw = EOne(ord);
   for (int k = 0; k <= d; k++) {
     M.row(k) = UniversalVectorConversion<T, Tint>(pw).transpose();
-    MyMatrix<T> NSP = NullspaceMat(MyMatrix<T>(M.topRows(k + 1)));
+    MyMatrix<T> NSP = NullspaceMat(M.topRows(k + 1));
     if (NSP.rows() > 0) {
       PolyZ<Tint> res;
       T lead = NSP(0, k);
@@ -906,10 +906,10 @@ CMQuadHeckeLData(NumberFieldOrder<T, Tint> const &ord,
     return HermRootCountModQ(PhiE, q) - r0;
   };
   MyMatrix<Tint> Q = ord.trace_norm_form();
-  MyMatrix<Tint> B0 = NullspaceIntMat(MyMatrix<Tint>(ord.conj.on_basis - IdentityMat<Tint>(d)));
+  MyMatrix<Tint> B0 = NullspaceIntMat(ord.conj.on_basis - IdentityMat<Tint>(d));
   T dE = T_abs(UniversalScalarConversion<T, Tint>(DeterminantMat(Q)));
-  T dK = T_abs(DeterminantMat(MyMatrix<T>(
-      UniversalMatrixConversion<T, Tint>(MyMatrix<Tint>(B0 * Q * B0.transpose())) / T(2))));
+  T dK = T_abs(DeterminantMat(
+      UniversalMatrixConversion<T, Tint>(B0 * Q * B0.transpose()) / T(2)));
   T A2_T = dE / dK;
 #ifdef SANITY_CHECK_HERMITIAN_GENUS_MASS
   if (!IsInteger(A2_T)) {

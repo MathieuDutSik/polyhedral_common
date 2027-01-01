@@ -168,7 +168,7 @@ inline RowSpaceModP LargestStableSubspaceModP(RowSpaceModP W,
   while (W.basis.rows() > 0) {
     // the coordinates c on W with c W g in W for every g: c W g N^T = 0,
     // the rows of N spanning the annihilator of W
-    ModMatrix N = LeftNullspaceModP(MyMatrix<T_residue>(W.basis.transpose()), p);
+    ModMatrix N = LeftNullspaceModP(W.basis.transpose(), p);
     int r = W.basis.rows();
     int c = N.rows();
     if (c == 0) {
@@ -315,7 +315,7 @@ std::vector<MyMatrix<T>> DownNeighborBases(GroupLattice<T> const &L,
   T p_T = UniversalScalarConversion<T, T_small_prime>(p);
   std::vector<MyMatrix<T>> res;
   for (auto const &S : IrreducibleSubmodulesOf(full, gens_tr, p)) {
-    ModMatrix U = LeftNullspaceModP(MyMatrix<T_residue>(S.basis.transpose()),
+    ModMatrix U = LeftNullspaceModP(S.basis.transpose(),
                                     p);
     // the lifts of U and p L
     MyMatrix<T> Gen(U.rows() + n, n);
@@ -340,7 +340,7 @@ std::vector<GroupLattice<T>> FlipNeighbors(GroupLattice<T> const &L,
   std::vector<ModMatrix> gens_row;
   for (auto const &g : L.gens) {
     // rows: x -> x g^T
-    gens_row.push_back(ModMatrixOfMatrix(MyMatrix<T>(g.transpose()), p));
+    gens_row.push_back(ModMatrixOfMatrix(g.transpose(), p));
   }
   std::vector<GroupLattice<T>> res;
   T p_T = UniversalScalarConversion<T, T_small_prime>(p);

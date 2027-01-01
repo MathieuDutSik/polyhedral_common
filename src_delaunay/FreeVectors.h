@@ -40,7 +40,7 @@ MyVector<Tint> free_antipodal_canon(MyVector<Tint> const &v) {
   for (int i = 0; i < len; i++) {
     if (v(i) != 0) {
       if (v(i) < 0) {
-        return MyVector<Tint>(-v);
+        return -v;
       }
       return v;
     }

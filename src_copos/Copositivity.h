@@ -1105,7 +1105,7 @@ CopositivityTestResult<Tint> SearchByZeroInKernel(MyMatrix<T> const &eSymmMat,
   MyMatrix<T> NormRow = ToBeMinimized.transpose();
   NormRow(0, 0) = -1;
   MyMatrix<T> FAC =
-      Concatenate(AddFirstZeroColumn(MyMatrix<T>(NSP.transpose())), NormRow);
+      Concatenate(AddFirstZeroColumn(NSP.transpose()), NormRow);
   LpSolution<T> eSol = SIMPLEX_LinearProgramming(FAC, ToBeMinimized, os);
   if (!eSol.DirectSolution)
     return {true, "on the surface ok", eVectZero};

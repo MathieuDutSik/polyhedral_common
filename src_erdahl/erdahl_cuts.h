@@ -359,7 +359,7 @@ ErdahlCutSeparation<T, Tint> erdahl_cut_separation(MyMatrix<T> const &F,
     MyVector<Tint> v_alt = -v_in;
     v_alt(0) += 1;
     MyVector<Tint> v = std::min(v_in, v_alt);
-    if (IsZeroVector(v) || (v(0) == 1 && IsZeroVector(MyVector<Tint>(v.tail(np1 - 1))))) {
+    if (IsZeroVector(v) || (v(0) == 1 && IsZeroVector(v.tail(np1 - 1)))) {
       return;
     }
     if (set_v.insert(v).second) {
@@ -374,7 +374,7 @@ ErdahlCutSeparation<T, Tint> erdahl_cut_separation(MyMatrix<T> const &F,
   };
   auto insert_direction = [&](MyVector<Tint> const &u) -> void {
     MyVector<T> u_T = UniversalVectorConversion<T, Tint>(u);
-    MyVector<T> pr = erdahl_cut_pairing_row(MyMatrix<T>(u_T * u_T.transpose()));
+    MyVector<T> pr = erdahl_cut_pairing_row(u_T * u_T.transpose());
     MyVector<T> row(dim + 1);
     row(0) = 0;
     for (int i = 0; i < dim; i++) {
@@ -517,6 +517,13 @@ ErdahlCutSeparation<T, Tint> erdahl_cut_separation(MyMatrix<T> const &F,
       throw TerminalException{1};
     }
   }
+}
+
+// The overloads on an Eigen expression (see EvalMatrix in MatrixTypes.h).
+template <EigenDenseExpression Derived>
+MyVector<typename Derived::Scalar>
+erdahl_cut_pairing_row(Derived const &X) {
+  return erdahl_cut_pairing_row(EvalMatrix(X));
 }
 
 // clang-format off

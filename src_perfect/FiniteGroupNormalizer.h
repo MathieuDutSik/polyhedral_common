@@ -631,7 +631,7 @@ std::vector<int> FixedSpaceRanks(MyMatrix<Tint> const &g, int m) {
   for (int k = 1; k <= m; k++) {
     pw = pw * g_T;
     if (m % k == 0) {
-      res.push_back(n - RankMat(MyMatrix<T>(pw - IdentityMat<T>(n))));
+      res.push_back(n - RankMat(pw - IdentityMat<T>(n)));
     }
   }
   return res;

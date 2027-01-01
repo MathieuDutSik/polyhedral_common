@@ -939,7 +939,7 @@ Face ComputeSkeletonClarkson(MyMatrix<T> const &FACinp, std::ostream &os) {
     for (int i_ineq = 0; i_ineq < n_ineq; i_ineq++) {
       int idx = ListIdx[i_ineq];
       MyVector<T> eFAC = GetMatrixRow(FAC, idx);
-      AssignMatrixRow(FAC_local, i_ineq, MyVector<T>(NSP * eFAC));
+      AssignMatrixRow(FAC_local, i_ineq, NSP * eFAC);
     }
     std::vector<int> ListIrred =
         SIMPLEX_RedundancyReductionClarksonExt(FAC_local, os);
@@ -965,7 +965,7 @@ GetWitnessNotImplicitEquality(MyMatrix<T> const &FAC, int const &i0,
                               std::ostream &os) {
   // The cone rows, with the cap 1 - f_{i0}(x) >= 0, and -f_{i0} minimized.
   MyVector<T> f_i0 = GetMatrixRow(FAC, i0);
-  MyVector<T> ToBeMinimized = AddFirstZeroCoordinate(MyVector<T>(-f_i0));
+  MyVector<T> ToBeMinimized = AddFirstZeroCoordinate(-f_i0);
   MyMatrix<T> CapRow = ToBeMinimized.transpose();
   CapRow(0, 0) = T(1);
   MyMatrix<T> ListIneq = Concatenate(AddFirstZeroColumn(FAC), CapRow);

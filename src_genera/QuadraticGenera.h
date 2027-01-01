@@ -760,14 +760,14 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd, std::ostream &os) {
     }
     MyMatrix<Tint> const &B = gd.above(pl.ell)[pl.i_P].ideal;
     MyMatrix<T> B_T = UniversalMatrixConversion<T, Tint>(B);
-    LLLreduction<T, Tint> red = LLLreducedBasis<T, Tint>(MyMatrix<T>(B_T * Q * B_T.transpose()), os);
+    LLLreduction<T, Tint> red = LLLreducedBasis<T, Tint>(B_T * Q * B_T.transpose(), os);
     MyMatrix<Tint> R = red.Pmat * B;
     int d = R.rows();
     for (int i = 0; i < d; i++) {
       process(GetMatrixRow(R, i));
       for (int j = 0; j < i; j++) {
-        process(MyVector<Tint>(GetMatrixRow(R, i) + GetMatrixRow(R, j)));
-        process(MyVector<Tint>(GetMatrixRow(R, i) - GetMatrixRow(R, j)));
+        process(GetMatrixRow(R, i) + GetMatrixRow(R, j));
+        process(GetMatrixRow(R, i) - GetMatrixRow(R, j));
       }
     }
   }

@@ -237,7 +237,7 @@ igusa_bounded_face_vertices(IgusaSpace<T, Tint> &space, MyMatrix<T> const &F0,
         continue;
       }
       set_x.insert(x);
-      set_x.insert(MyVector<Tint>(-x));
+      set_x.insert(-x);
     }
     std::vector<MyVector<Tint>> l_x(set_x.begin(), set_x.end());
     std::vector<T> l_norm;
@@ -257,7 +257,7 @@ igusa_bounded_face_vertices(IgusaSpace<T, Tint> &space, MyMatrix<T> const &F0,
     for (auto &M : l_M) {
       std::vector<Tidx> eList(l_x.size());
       for (size_t i = 0; i < l_x.size(); i++) {
-        eList[i] = map_x.at(MyVector<Tint>(M * l_x[i]));
+        eList[i] = map_x.at(M * l_x[i]);
       }
       l_perm.push_back(Telt(eList));
     }

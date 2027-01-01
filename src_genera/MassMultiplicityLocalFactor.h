@@ -156,7 +156,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
   MyMatrix<T> F_c = Inverse(COL_T) * Ns_c;
   MyMatrix<T> F_inv = Inverse(F_c);
   // the index [L_rho : N]
-  T index = T_abs(DeterminantMat(MyMatrix<T>(N_c * Inverse(L_c))));
+  T index = T_abs(DeterminantMat(N_c * Inverse(L_c)));
 #ifdef DEBUG_MULTIPLICITY_LOCAL_FACTOR
   os << "MULT_FACTOR: [L_rho : N] = " << index << ", multiplicity " << m
      << "\n";
@@ -324,7 +324,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
               }
             }
           }
-          return UniversalMatrixConversion<Tint, T>(MyMatrix<T>(img * NbInv_c));
+          return UniversalMatrixConversion<Tint, T>(img * NbInv_c);
         };
         // the Cayley transforms commute with O_K when it acts on X (compX)
         std::vector<ModuleAut> lower{ModuleActionOfIsometry(
@@ -390,7 +390,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       Tint pW = MyPow<Tint>(p, MultiplicityNewtonPrecision(p));
       T pe = MyPow<T>(UniversalScalarConversion<T, Tint>(p), e);
       T_residue pW_r = UniversalScalarConversion<T_small_prime, Tint>(pW);
-      return {pW_r, ResidueRowsOfRational<T, Tint>(MyMatrix<T>(GramXinv * pe),
+      return {pW_r, ResidueRowsOfRational<T, Tint>(GramXinv * pe,
                                                    pW_r, false)};
     };
     // O_K, the K-linear maps and the Lie lattice of the K-linear
@@ -410,7 +410,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       std::vector<MyMatrix<Tint>> CommCols;
       for (auto const &Y : integral_commutant_X()) {
         kd.Lam.push_back(to_cols(UniversalMatrixConversion<T, Tint>(Y)));
-        CommCols.push_back(MyMatrix<Tint>(Y.transpose()));
+        CommCols.push_back(Y.transpose());
       }
       kd.Lie = ResidueMatrices(IntegralLieLatticeColumns<T, Tint>(GramX, CommCols),
                                pW_r);
@@ -467,7 +467,7 @@ std::optional<T> MultiplicityLocalFactor(MyMatrix<T> const &A,
       if (quaternionic) {
         std::vector<MyMatrix<T>> Ls;
         for (auto const &W2 : OmegaX) {
-          Ls.push_back(MyMatrix<T>(W2 * GramX));
+          Ls.push_back(W2 * GramX);
         }
         for (auto const &N : MatrixSpanIntegralPoints(Ls, m)) {
           Forms.push_back(ResidueRowsOfRational<T, Tint>(N, pW_r, false));

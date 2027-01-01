@@ -176,7 +176,7 @@ KIntegralMatrix<T, Tint> KScaledToIntegral(MyMatrix<T> const &M) {
     }
   }
   T den_T = UniversalScalarConversion<T, Tint>(den);
-  return {UniversalMatrixConversion<Tint, T>(MyMatrix<T>(den_T * M)), den_T};
+  return {UniversalMatrixConversion<Tint, T>(den_T * M), den_T};
 }
 
 // The intersection of two Z-lattices of full rank (rational rows).
@@ -187,8 +187,7 @@ MyMatrix<T> KZIntersection(MyMatrix<T> const &A, MyMatrix<T> const &B) {
   MyMatrix<Tint> A_int = AB.M.topRows(na);
   MyMatrix<Tint> B_int = AB.M.bottomRows(B.rows());
   MyMatrix<Tint> I_int = IntersectionLattice(A_int, B_int);
-  return MyMatrix<T>(UniversalMatrixConversion<T, Tint>(GetZbasis(I_int)) /
-                     AB.den);
+  return UniversalMatrixConversion<T, Tint>(GetZbasis(I_int)) / AB.den;
 }
 
 /*
@@ -238,7 +237,7 @@ KModule<T> KModuleOfZBasis(NumberFieldOrder<T, Tint> const &ord, size_t n,
     MyMatrix<T> Pc = colon->middleCols(col0, d);
     KIntegralMatrix<T, Tint> Pc_int = KScaledToIntegral<T, Tint>(Pc);
     MyVector<Tint> target = UniversalVectorConversion<Tint, T>(
-        MyVector<T>(Pc_int.den * one_e));
+        Pc_int.den * one_e);
     std::optional<MyVector<Tint>> sol = SolutionIntMat(Pc_int.M, target);
 #ifdef SANITY_CHECK_QUADRATIC_ISOTROPIC_VECTOR
     if (!sol) {
@@ -255,7 +254,7 @@ KModule<T> KModuleOfZBasis(NumberFieldOrder<T, Tint> const &ord, size_t n,
     if (k > 0) {
       KIntegralMatrix<T, Tint> P_int = KScaledToIntegral<T, Tint>(P);
       MyMatrix<Tint> Ker = NullspaceIntMat(P_int.M);
-      M = GetZbasis(MyMatrix<T>(UniversalMatrixConversion<T, Tint>(Ker) * M));
+      M = GetZbasis(UniversalMatrixConversion<T, Tint>(Ker) * M);
       // only the first k coordinates are left
       M = MyMatrix<T>(M.leftCols(col0));
       MyMatrix<T> Mfull = ZeroMatrix<T>(M.rows(), Z.cols());

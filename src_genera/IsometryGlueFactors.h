@@ -1076,7 +1076,7 @@ OddOverlatticeOrbits(MyMatrix<T> const &A0, std::vector<MyMatrix<T>> const &List
       LeftNullspaceModP(ModMatrixOfMatrix(A0, 2), 2));
   std::vector<std::vector<int>> kernel;
   for (int b = 0; b < K.rows(); b++) {
-    kernel.push_back(StdVectorFromVector(MyVector<int>(K.row(b))));
+    kernel.push_back(StdVectorFromVector(K.row(b)));
   }
   // the vectors are keyed by 64-bit masks
   if (n > 64) {

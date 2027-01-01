@@ -235,7 +235,7 @@ void ProcessCheckConjugates(MyMatrix<T> const &A, MyMatrix<T> const &g,
       continue;
     }
     IsometryMassResult<T> res = GroupGenusMass<T, Tint>(
-        A, {MyMatrix<T>(P.transpose())}, bounds, std::cerr);
+        A, {P.transpose()}, bounds, std::cerr);
     if (!res.mass) {
       std::cerr << "GENUS_IsometryMass: the check needs the masses of all "
                    "the components\n";
@@ -271,7 +271,7 @@ void ProcessCheckCentralizer(MyMatrix<T> const &A, MyMatrix<T> const &g,
     }
     n_cent++;
     IsometryMassResult<T> res = GroupGenusMass<T, Tint>(
-        A, {g, MyMatrix<T>(P.transpose())}, bounds, std::cerr);
+        A, {g, P.transpose()}, bounds, std::cerr);
     if (!res.mass) {
       std::cerr << "GENUS_IsometryMass: a component has no mass\n";
       throw TerminalException{1};

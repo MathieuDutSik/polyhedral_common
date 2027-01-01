@@ -766,7 +766,7 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
     MyMatrix<T> B_Tinv = Inverse(B_T);
     std::vector<MyMatrix<T>> extra;
     for (size_t k = 1; k < n_gen; k++) {
-      extra.push_back(MyMatrix<T>(B_T * ListP[k] * B_Tinv).transpose());
+      extra.push_back((B_T * ListP[k] * B_Tinv).transpose());
     }
     MyMatrix<T> Pred = B_T * ListP[0] * B_Tinv;
     res.push_back(

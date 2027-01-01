@@ -607,7 +607,7 @@ GroupLattice<T> SaturateByOperators(GroupLattice<T> const &L,
                                     std::vector<MyMatrix<T>> const &ops) {
   MyMatrix<T> Gen = IdentityMat<T>(L.gram.rows());
   for (auto const &u : ops) {
-    Gen = Concatenate(Gen, MyMatrix<T>(u.transpose()));
+    Gen = Concatenate(Gen, u.transpose());
   }
   return GroupLatticeOfRows(L, Gen);
 }
@@ -748,7 +748,7 @@ IsotypicPiecesTwisted(GroupLattice<T> const &M_in, int c,
   for (int a = 0; a < k; a++) {
     for (int b = 0; b < k; b++) {
       Q(a, b) = TraceOfProduct(MyMatrix<T>(Ainv * GB[a]),
-                               MyMatrix<T>(Ainv * GB[b]));
+                               Ainv * GB[b]);
     }
   }
   MyMatrix<T> Qinv = Inverse(Q);

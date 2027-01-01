@@ -846,7 +846,7 @@ template <typename T, typename Tint, typename Tgroup>
 std::vector<MyMatrix<Tint>> igusa_ridge_stabilizer(MyMatrix<T> const &G,
                                                    MyMatrix<T> const &Q,
                                                    std::ostream &os) {
-  std::vector<MyMatrix<T>> ListM{MyMatrix<T>(G + Q), G};
+  std::vector<MyMatrix<T>> ListM{G + Q, G};
   return igusa_functional_stabilizer<T, Tint, Tgroup>(ListM, os);
 }
 

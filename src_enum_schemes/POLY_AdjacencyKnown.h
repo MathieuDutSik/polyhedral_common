@@ -6,6 +6,7 @@
 #include "Boost_bitset.h"
 #include "MAT_MatrixFund.h"
 #include <optional>
+#include <type_traits>
 #include <unordered_map>
 #include <vector>
 // clang-format on
@@ -26,7 +27,8 @@
 // The rows of EXT among the rows of M, as a face of EXT. Every row of M has
 // to be a row of EXT, otherwise there is no face.
 template <typename T>
-std::optional<Face> FaceOfRows(MyMatrix<T> const &EXT, MyMatrix<T> const &M) {
+std::optional<Face> FaceOfRows(MyMatrix<T> const &EXT,
+                               MyMatrix<std::type_identity_t<T>> const &M) {
   ContainerMatrix<T> cont(EXT);
   Face f(EXT.rows());
   int n_row = M.rows();

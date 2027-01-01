@@ -1878,7 +1878,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
         if (ed.is_real) {
           MyMatrix<Tint> B =
               UniversalMatrixConversion<Tint, T_residue>(ed.space.basis);
-          form = ModMatrixOfMatrix(MyMatrix<Tint>(B * G_int * B.transpose()),
+          form = ModMatrixOfMatrix(B * G_int * B.transpose(),
                                    form_mod);
         }
         ProjectiveLineOrbitForEach<Tint>(k, p, ListGenEig,

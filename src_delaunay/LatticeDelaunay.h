@@ -951,7 +951,7 @@ template <typename T, typename Tint, typename Tgroup> struct DataLatticeFunc {
     }
     MyMatrix<Tint> Pinv = Inverse(adj.eBigMat);
 #ifdef SANITY_CHECK_DELAUNAY_ENUMERATION
-    if (!FaceOfRows(y.EXT, MyMatrix<Tint>(x.EXT * adj.eBigMat))) {
+    if (!FaceOfRows(y.EXT, x.EXT * adj.eBigMat)) {
       std::cerr << "DEL_ENUM: f_reverse, x.EXT eBigMat is not y.EXT\n";
       throw TerminalException{1};
     }

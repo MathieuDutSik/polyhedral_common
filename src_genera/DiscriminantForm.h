@@ -12,6 +12,7 @@
 #include <limits>
 #include <optional>
 #include <set>
+#include <type_traits>
 #include <vector>
 // clang-format on
 
@@ -149,7 +150,8 @@ LatticeSignature SignatureOfGram(MyMatrix<T> const &G, std::ostream &os) {
 }
 
 template <typename T>
-MyMatrix<T> BlockDiagonalSum(MyMatrix<T> const &A, MyMatrix<T> const &B) {
+MyMatrix<T> BlockDiagonalSum(MyMatrix<T> const &A,
+                             MyMatrix<std::type_identity_t<T>> const &B) {
   int na = A.rows(), nb = B.rows();
   MyMatrix<T> M = ZeroMatrix<T>(na + nb, na + nb);
   for (int i = 0; i < na; i++) {
@@ -852,7 +854,7 @@ PrimitiveEmbeddingComplements(MyMatrix<T> const &S, MyMatrix<T> const &M,
   }
   int n_s = S.rows();
   GenusSymbol<Tint> sym_M = GenusSymbolOfGram<T, Tint>(M);
-  MyMatrix<T> P = BlockDiagonalSum(S, MyMatrix<T>(-M));
+  MyMatrix<T> P = BlockDiagonalSum(S, -M);
   auto f_graph = [&](MyVector<T> const &v) -> bool {
     return BothPartsNonIntegral(v, n_s);
   };
@@ -873,7 +875,7 @@ PrimitiveEmbeddingComplements(MyMatrix<T> const &S, MyMatrix<T> const &M,
     }
     l_sym_n.push_back(sym_n);
     std::optional<MyMatrix<T>> opt_k = EvenGenusOfDiscriminantForm<T, Tint>(
-        MyMatrix<T>(-N.gram), k_plus, k_minus, os);
+        -N.gram, k_plus, k_minus, os);
     if (!opt_k) {
       continue;
     }

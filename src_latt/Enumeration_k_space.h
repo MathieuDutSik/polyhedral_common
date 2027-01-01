@@ -267,8 +267,8 @@ DualSublatticeList(std::vector<MyMatrix<Tint>> const &l_U,
 #ifdef SANITY_CHECK_ENUMERATION_K_SPACE
     MyMatrix<T> X_T = UniversalMatrixConversion<T, Tint>(X);
     MyMatrix<T> U_T = UniversalMatrixConversion<T, Tint>(U);
-    T detX = DeterminantMat(MyMatrix<T>(X_T * A * X_T.transpose()));
-    T detU = DeterminantMat(MyMatrix<T>(U_T * AInv * U_T.transpose()));
+    T detX = DeterminantMat(X_T * A * X_T.transpose());
+    T detU = DeterminantMat(U_T * AInv * U_T.transpose());
     T detA = DeterminantMat(A);
     T prod = detA * detU;
     if (X.rows() + U.rows() != A.rows() || detX != prod ||
@@ -927,7 +927,7 @@ Rankin_k_level_repinfo(SublatticeStabEquiData<T, Tint> const &data,
     for (auto &rep : l_prev) {
       SubspaceProjection<T, Tint> sp = GetSubspaceProjection(A, rep.X);
       MyMatrix<T> X_T = UniversalMatrixConversion<T, Tint>(rep.X);
-      T detX = DeterminantMat(MyMatrix<T>(X_T * A * X_T.transpose()));
+      T detX = DeterminantMat(X_T * A * X_T.transpose());
       T bound = MaxDet / detX;
       std::vector<MyMatrix<Tint>> l_gp;
       for (auto &g : rep.stab_gens) {
@@ -1026,7 +1026,7 @@ Rankin_k_level_orbits(MyMatrix<T> const &A, int const &k, T const &MaxDet,
     for (auto &e_orb : l_orb) {
       MyMatrix<T> Y_T =
           UniversalMatrixConversion<T, Tint>(e_orb.representative);
-      T det = DeterminantMat(MyMatrix<T>(Y_T * A * Y_T.transpose()));
+      T det = DeterminantMat(Y_T * A * Y_T.transpose());
       l_sign.push_back({det, e_orb.orbit_size});
     }
     std::sort(l_sign.begin(), l_sign.end());
@@ -1083,7 +1083,7 @@ Rankin_k_minimum_orbits(MyMatrix<T> const &A, int const &k, std::ostream &os) {
   }
   auto get_det = [&](MyMatrix<Tint> const &Y) -> T {
     MyMatrix<T> Y_T = UniversalMatrixConversion<T, Tint>(Y);
-    return DeterminantMat(MyMatrix<T>(Y_T * A * Y_T.transpose()));
+    return DeterminantMat(Y_T * A * Y_T.transpose());
   };
   std::vector<T> l_det;
   T min = get_det(l_orbit[0].representative);
@@ -1107,6 +1107,13 @@ Rankin_k_minimum_orbits(MyMatrix<T> const &A, int const &k, std::ostream &os) {
      << " |l_orbits_min|=" << l_orbits_min.size() << "\n";
 #endif
   return {std::move(min), std::move(l_orbits_min)};
+}
+
+// The overloads on an Eigen expression (see EvalMatrix in MatrixTypes.h).
+template <EigenDenseExpression Derived>
+MyMatrix<typename Derived::Scalar>
+CanonicalizeSublatticeBasis(Derived const &M) {
+  return CanonicalizeSublatticeBasis(EvalMatrix(M));
 }
 
 // clang-format off

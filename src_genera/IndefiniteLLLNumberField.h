@@ -358,7 +358,7 @@ MyMatrix<T> KRoundingForm(NumberFieldOrder<T, Tint> const &ord,
     e1(1) = 1;
     QN(0, 0) = norm_of(e0);
     QN(1, 1) = norm_of(e1);
-    QN(0, 1) = (norm_of(MyVector<T>(e0 + e1)) - QN(0, 0) - QN(1, 1)) / 2;
+    QN(0, 1) = (norm_of(e0 + e1) - QN(0, 0) - QN(1, 1)) / 2;
     QN(1, 0) = QN(0, 1);
     if (IsPositiveDefinite(QN, os)) {
       return QN;
@@ -423,9 +423,9 @@ std::optional<KBezout<T>> KBezoutInIdeals(NumberFieldOrder<T, Tint> const &ord,
     }
   }
   T den_T = UniversalScalarConversion<T, Tint>(den);
-  MyMatrix<Tint> M_int = UniversalMatrixConversion<Tint, T>(MyMatrix<T>(den_T * M));
+  MyMatrix<Tint> M_int = UniversalMatrixConversion<Tint, T>(den_T * M);
   MyVector<Tint> one = UniversalVectorConversion<Tint, T>(
-      MyVector<T>(den_T * ord.to_e(EOne(K))));
+      den_T * ord.to_e(EOne(K)));
   std::optional<MyVector<Tint>> opt = SolutionIntMat(M_int, one);
   if (!opt) {
     return {};
@@ -436,8 +436,8 @@ std::optional<KBezout<T>> KBezoutInIdeals(NumberFieldOrder<T, Tint> const &ord,
     s2(a) = UniversalScalarConversion<T, Tint>((*opt)(d + a));
   }
   // x u + y w = 1 with u = s1 A, w = s2 B, and v = -w
-  ElemE<T> u = ord.to_theta(MyVector<T>(A.transpose() * s1));
-  ElemE<T> w = ord.to_theta(MyVector<T>(B.transpose() * s2));
+  ElemE<T> u = ord.to_theta(A.transpose() * s1);
+  ElemE<T> w = ord.to_theta(B.transpose() * s2);
   return KBezout<T>{u, ENeg(w, K)};
 }
 
@@ -497,7 +497,7 @@ KFracIdeal<T> KFracIdealInverse(NumberFieldOrder<T, Tint> const &ord,
     }
   }
   auto dual = [&](MyMatrix<T> const &R) -> MyMatrix<T> {
-    return Inverse(MyMatrix<T>(QTr * R.transpose()));
+    return Inverse(QTr * R.transpose());
   };
   MyMatrix<T> Odual = Inverse(QTr);
   KFracIdeal<T> Ainv = dual(KFracIdealProduct(ord, A, Odual));
@@ -688,7 +688,7 @@ ElemE<T> KRoundInIdeal(NumberFieldOrder<T, Tint> const &ord,
   resultCVP<T, Tint> cvp = solver.nearest_vectors(target);
   MyVector<T> z = UniversalVectorConversion<T, Tint>(
       MyVector<Tint>(GetMatrixRow(cvp.ListVect, 0)));
-  return ord.to_theta(MyVector<T>(J.transpose() * z));
+  return ord.to_theta(J.transpose() * z);
 }
 
 // A shortest nonzero element of the ideal J for the form QR.
@@ -701,7 +701,7 @@ ElemE<T> KShortInIdeal(NumberFieldOrder<T, Tint> const &ord,
   Tshortest<T, Tint> sh = solver.shortest_vectors();
   MyVector<T> z = UniversalVectorConversion<T, Tint>(
       MyVector<Tint>(GetMatrixRow(sh.SHV, 0)));
-  return ord.to_theta(MyVector<T>(J.transpose() * z));
+  return ord.to_theta(J.transpose() * z);
 }
 
 /*
@@ -1095,7 +1095,7 @@ KIsotropicSearch<T> KIndefiniteLLLRestarts(NumberFieldOrder<T, Tint> const &ord,
           ce(a) = UniversalScalarConversion<T, int>(random_int(engine, -1, 1));
         }
         KFracIdeal<T> J = quotient_basis(ideals_t, i, j);
-        ElemE<T> c = ord.to_theta(MyVector<T>(J.transpose() * ce));
+        ElemE<T> c = ord.to_theta(J.transpose() * ce);
         Gt.add_multiple(i, j, c, K, false);
         for (size_t t = 0; t < n; t++) {
           U(i, t) = EAdd(U(i, t), EMul(c, U(j, t), K), K);

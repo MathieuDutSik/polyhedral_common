@@ -179,7 +179,7 @@ GroupLattice<T> UpToMaximalLattice(GroupLattice<T> const &L,
   }
   MyMatrix<T> Gen = IdentityMat<T>(nL);
   for (size_t k = n_gen; k < LL.gens.size(); k++) {
-    Gen = Concatenate(Gen, MyMatrix<T>(LL.gens[k].transpose()));
+    Gen = Concatenate(Gen, LL.gens[k].transpose());
   }
   LL = GroupLatticeOfRows(LL, Gen);
   T scale = MyPow<T>(UniversalScalarConversion<T, Tint>(p), 2 * order.a);

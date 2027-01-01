@@ -226,7 +226,7 @@ inline int ValuationIndexOverlattice(MyMatrix<T> const &M,
   T D_T = MatrixDenominator(M);
   Tint D = UniversalScalarConversion<Tint, T>(D_T);
   MyMatrix<Tint> G(M.rows() + r, r);
-  G.topRows(M.rows()) = UniversalMatrixConversion<Tint, T>(MyMatrix<T>(M * D_T));
+  G.topRows(M.rows()) = UniversalMatrixConversion<Tint, T>(M * D_T);
   G.bottomRows(r) = IdentityMat<Tint>(r) * D;
   MyMatrix<Tint> Bz = GetZbasis(G);
   T idx = T(1) / UniversalScalarConversion<T, Tint>(DeterminantMat(Bz));

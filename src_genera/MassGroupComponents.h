@@ -96,7 +96,7 @@ EndomorphismSpanSubmodule(MyMatrix<T> const &E,
     // L cap F, F the rows of span E: the integral x killed by the
     // annihilator of F
     MyMatrix<T> F = span * E;
-    MyMatrix<T> Ann = NullspaceMat(MyMatrix<T>(F.transpose()));
+    MyMatrix<T> Ann = NullspaceMat(F.transpose());
     MyMatrix<Tint> Ann_i(Ann.rows(), n);
     // the annihilator rows with their denominators cleared
     for (int i = 0; i < Ann.rows(); i++) {
@@ -171,7 +171,7 @@ FirstKernelOfDimension(std::vector<MyMatrix<T>> const &conditions,
     }
     MyMatrix<Tint> Big_i =
         UniversalMatrixConversion<Tint, T>(hconcat(all));
-    MyMatrix<Tint> K_i = NullspaceIntTrMat(MyMatrix<Tint>(Big_i.transpose()));
+    MyMatrix<Tint> K_i = NullspaceIntTrMat(Big_i.transpose());
     if (K_i.rows() != dim) {
       return {};
     }
@@ -400,7 +400,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
       // its minimal polynomial (exact, Horner on the coefficients)
       MyMatrix<T> act =
           blk.E * Rk * blk.E.transpose() *
-          Inverse(MyMatrix<T>(blk.E * blk.E.transpose()));
+          Inverse(blk.E * blk.E.transpose());
       std::vector<T> mp = MinimalPolynomialCoeffs(act);
       int tot = 0;
       auto add_eigenspace = [&](int64_t lambda) -> void {
@@ -408,7 +408,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
                                  IdentityMat<T>(n);
         MyMatrix<T> EM = blk.E * M;
         MyMatrix<Tint> EM_i = UniversalMatrixConversion<Tint, T>(EM);
-        MyMatrix<Tint> K_i = NullspaceIntTrMat(MyMatrix<Tint>(EM_i.transpose()));
+        MyMatrix<Tint> K_i = NullspaceIntTrMat(EM_i.transpose());
         if (K_i.rows() == 0) {
           return;
         }
@@ -684,7 +684,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
         }
 #ifdef SANITY_CHECK_ISOMETRY_MASS
         for (auto const &C : GensC) {
-          if (MyMatrix<T>(C.transpose() * Gram * C) != Gram) {
+          if (C.transpose() * Gram * C != Gram) {
             std::cerr << "ISOM_MASS: a generator is not an isometry of the "
                          "block\n";
             throw TerminalException{1};
@@ -753,8 +753,8 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
             // e g e on X (rows), the orthogonal projection onto F
             std::vector<MyMatrix<T>> DspanX;
             for (auto const &x : elts) {
-              DspanX.push_back(MyMatrix<T>(Xb * x * A * Xb.transpose() * GramXinv)
-                                   .transpose());
+              DspanX.push_back(
+                  (Xb * x * A * Xb.transpose() * GramXinv).transpose());
             }
             comp.precomputed_mass = quat_mass(GramX, DspanX, qbounds);
             std::vector<MyMatrix<T>> OmegaQ;
@@ -793,7 +793,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
       MyMatrix<T> found_basis;
       // the common +-1-eigenspaces of one or two elements
       if (std::optional<MyMatrix<T>> X = sign_eigenspace_submodule(blk, m)) {
-        found = MyMatrix<T>(*X * A * X->transpose());
+        found = *X * A * X->transpose();
         found_basis = *X;
       }
       if (!found) {
@@ -803,7 +803,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
         std::optional<MyMatrix<T>> Xq = CyclotomicKernelSubmodule<T, Tint>(
             elts, iorder, blk.conditions, n, m, false);
         if (Xq) {
-          found = MyMatrix<T>(*Xq * A * Xq->transpose());
+          found = *Xq * A * Xq->transpose();
           found_basis = *Xq;
         }
       }
@@ -811,7 +811,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
         // End_G x for a pure tensor x
         if (std::optional<MyMatrix<T>> X =
                 EndomorphismSpanSubmodule<T, Tint>(blk.E, End, m)) {
-          found = MyMatrix<T>(*X * A * X->transpose());
+          found = *X * A * X->transpose();
           found_basis = *X;
         }
       }
@@ -1125,7 +1125,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
             GramS *= den;
             std::vector<MyMatrix<T>> OmS;
             for (auto const &w : OK) {
-              OmS.push_back(MyMatrix<T>(Sb * w * SbInv));
+              OmS.push_back(Sb * w * SbInv);
             }
             std::optional<T> mass_S =
                 is_cm ? HermitianMassAbelianLattice(GramS, OmS, Fk)
@@ -1137,10 +1137,10 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
               mass_X = *mass_S;
               std::vector<MyMatrix<T>> gX, gS;
               for (auto const &w : Omega) {
-                gX.push_back(MyMatrix<T>(w.transpose()));
+                gX.push_back(w.transpose());
               }
               for (auto const &w : OmS) {
-                gS.push_back(MyMatrix<T>(w.transpose()));
+                gS.push_back(w.transpose());
               }
               std::vector<MyMatrix<T>> uX =
                   IntegralCommutant<T, Tint>(gX, GramX.rows(), GramX);

@@ -21,6 +21,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <type_traits>
 #include <unordered_set>
 #include <limits>
 #include <utility>
@@ -1008,7 +1009,7 @@ IntegralLieLatticeColumns(MyMatrix<T> const &A,
   }
   // A made integral: the condition is homogeneous
   T den = MatrixDenominator(A);
-  MyMatrix<Tint> Ai = UniversalMatrixConversion<Tint, T>(MyMatrix<T>(A * den));
+  MyMatrix<Tint> Ai = UniversalMatrixConversion<Tint, T>(A * den);
   int nb = UniversalScalarConversion<int, size_t>(B.size());
   MyMatrix<Tint> Eq(nb, m * m);
   for (int i = 0; i < nb; i++) {
@@ -1020,7 +1021,7 @@ IntegralLieLatticeColumns(MyMatrix<T> const &A,
     }
   }
   // the coefficient vectors x with x Eq = 0
-  MyMatrix<Tint> K = NullspaceIntTrMat(MyMatrix<Tint>(Eq.transpose()));
+  MyMatrix<Tint> K = NullspaceIntTrMat(Eq.transpose());
   std::vector<MyMatrix<Tint>> res;
   for (int r = 0; r < K.rows(); r++) {
     MyMatrix<Tint> Y = ZeroMatrix<Tint>(m, m);
@@ -1041,7 +1042,8 @@ IntegralLieLatticeColumns(MyMatrix<T> const &A,
   for the actions given to LocalOrthogonalImageGenerators.
  */
 template <typename T, typename Tint>
-ModRowsI64 ResidueRowsOfRational(MyMatrix<T> const &Y, T_residue M,
+ModRowsI64 ResidueRowsOfRational(MyMatrix<std::type_identity_t<T>> const &Y,
+                                 T_residue M,
                                  bool on_columns) {
   int nr = on_columns ? Y.cols() : Y.rows();
   int nc = on_columns ? Y.rows() : Y.cols();

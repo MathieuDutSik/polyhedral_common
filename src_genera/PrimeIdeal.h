@@ -19,6 +19,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -360,7 +361,7 @@ MyMatrix<Tint> const &PrimeIdealPowerHNF(NumberFieldOrder<T, Tint> const &ord,
  */
 template <typename T, typename Tint>
 int PrimeIdealVal(NumberFieldOrder<T, Tint> const &ord, PrimeIdeal<Tint> const &P,
-                 MyVector<T> const &a) {
+                 MyVector<std::type_identity_t<T>> const &a) {
   int d = ord.deg;
   if (IsZeroVector(a)) {
     return VALUATION_OF_ZERO;

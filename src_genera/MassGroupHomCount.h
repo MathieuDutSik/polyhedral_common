@@ -132,7 +132,7 @@ T HomomorphismClassMass(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &R,
     MyMatrix<T> cur(0, n);
     for (int i = 0; i < SHV.rows() && UniversalScalarConversion<int, size_t>(basis_idx.size()) < n;
          i++) {
-      MyMatrix<T> test = Concatenate(cur, MyMatrix<T>(SHV.row(i)));
+      MyMatrix<T> test = Concatenate(cur, SHV.row(i));
       if (RankMat(test) > UniversalScalarConversion<int, size_t>(basis_idx.size())) {
         cur = test;
         basis_idx.push_back(i);

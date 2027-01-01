@@ -535,7 +535,7 @@ template <typename T> struct OverlatticeSet {
 
 template <typename T> bool LatticeContained(MyMatrix<T> const &B1,
                                             MyMatrix<T> const &B2) {
-  return IsIntegralMatrix(MyMatrix<T>(B1 * Inverse(B2)));
+  return IsIntegralMatrix(B1 * Inverse(B2));
 }
 
 // A basis of the left kernel {c : c G = 0 mod p} of an integral G, one
@@ -546,7 +546,7 @@ ModMatrix KernelBasisModP(MyMatrix<T> const &G, Tint const &p_T) {
   T_small_prime p = UniversalScalarConversion<T_small_prime, Tint>(p_T);
   // the columns of G mod p, as the rows of the system c G = 0
   RowSpaceModP rs =
-      ComputeRowSpaceModP(ModMatrixOfMatrix(MyMatrix<T>(G.transpose()), p), p);
+      ComputeRowSpaceModP(ModMatrixOfMatrix(G.transpose(), p), p);
   return FreeKernelBasisModP(rs, G.rows(), p);
 }
 

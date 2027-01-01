@@ -463,7 +463,7 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
     int rnk = 0;
     for (int u = 0; u < n_row && rnk < n; u++) {
       B.row(rnk) = conf_T.row(reord[u]);
-      if (RankMat(MyMatrix<T>(B.topRows(rnk + 1))) == rnk + 1) {
+      if (RankMat(B.topRows(rnk + 1)) == rnk + 1) {
         rnk++;
       }
     }
@@ -506,7 +506,7 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
 #ifdef SANITY_CHECK_IMINIMUM
       if (sigma_T * GramMat * sigma_T.transpose() != GramMat ||
           CanonicalizeSublatticeBasis(
-              MyMatrix<Tint>(classes[i_class].rep * sigma)) != S) {
+              classes[i_class].rep * sigma) != S) {
         std::cerr << "find_or_register_section: wrong transport\n";
         throw TerminalException{1};
       }
@@ -538,7 +538,7 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
           SublatticeStabilizerGenerators<T, Tint, Tgroup>(stab_data, cls.sc,
                                                           os);
       MyMatrix<T> S_T = UniversalMatrixConversion<T, Tint>(cls.rep);
-      MyMatrix<T> Proj = S_T.transpose() * Inverse(MyMatrix<T>(S_T * S_T.transpose()));
+      MyMatrix<T> Proj = S_T.transpose() * Inverse(S_T * S_T.transpose());
       for (auto &h : l_gen) {
         MyMatrix<T> h_T = UniversalMatrixConversion<T, Tint>(h);
         MyMatrix<T> U_T = S_T * h_T * Proj;
@@ -563,7 +563,7 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
     for (int u = 0; u < y.size(); u++) {
       if (y(u) != 0) {
         if (y(u) < 0) {
-          return MyVector<Tint>(-y);
+          return -y;
         }
         return y;
       }
@@ -593,7 +593,7 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
         MyVector<Tint> y = l_active.back();
         l_active.pop_back();
         for (auto &A : l_gen) {
-          MyVector<Tint> z = sign_normalize(MyVector<Tint>(A * y));
+          MyVector<Tint> z = sign_normalize(A * y);
           if (done.count(z) == 0) {
             done.insert(z);
             l_active.push_back(z);
@@ -664,11 +664,11 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
     MyMatrix<T> sigma_T = UniversalMatrixConversion<T, Tint>(sigma);
     MyMatrix<T> S_T = UniversalMatrixConversion<T, Tint>(S);
     MyMatrix<T> U_T = Srep_T * sigma_T * S_T.transpose() *
-                      Inverse(MyMatrix<T>(S_T * S_T.transpose()));
+                      Inverse(S_T * S_T.transpose());
 #ifdef SANITY_CHECK_IMINIMUM
     MyMatrix<Tint> U = UniversalMatrixConversion<Tint, T>(U_T);
     if (UniversalMatrixConversion<T, Tint>(U) != U_T ||
-        MyMatrix<Tint>(U * S) != MyMatrix<Tint>(Srep * sigma)) {
+        U * S != Srep * sigma) {
       std::cerr << "map_result: the transport matrix is incorrect\n";
       throw TerminalException{1};
     }
@@ -816,10 +816,10 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
 #endif
         MyMatrix<Tint> K = NullspaceIntTrMat(MatrixFromVector(y));
         MyMatrix<Tint> Xfull =
-            CanonicalizeSublatticeBasis(MyMatrix<Tint>(K * S));
+            CanonicalizeSublatticeBasis(K * S);
 #ifdef SANITY_CHECK_IMINIMUM
         MyMatrix<T> K_T = UniversalMatrixConversion<T, Tint>(K);
-        T det_X = DeterminantMat(MyMatrix<T>(K_T * G_S * K_T.transpose()));
+        T det_X = DeterminantMat(K_T * G_S * K_T.transpose());
         T det_pred = DeterminantMat(G_S) * norm;
         if (det_X != det_pred) {
           std::cerr << "compute_entry: det(X)=" << det_X
@@ -936,7 +936,7 @@ template <typename T, typename Tint, typename Tgroup> struct IminimumBound {
       }
       MyMatrix<Tint> K = CanonicalizeSublatticeBasis(NullspaceIntTrMat(Ys));
       MyMatrix<Tint> Ssub = CanonicalizeSublatticeBasis(
-          MyMatrix<Tint>(K * S));
+          K * S);
       IminimumBoundResult<Tint> sub =
           bound_rec(Ssub, sub_target);
       if (sub.fails.empty()) {
@@ -1046,7 +1046,7 @@ ComputeIminimumCertified(MyMatrix<T> const &GramMat, int const &i,
   };
   auto get_det = [&](MyMatrix<Tint> const &X) -> T {
     MyMatrix<T> X_T = UniversalMatrixConversion<T, Tint>(X);
-    return DeterminantMat(MyMatrix<T>(X_T * GramMat * X_T.transpose()));
+    return DeterminantMat(X_T * GramMat * X_T.transpose());
   };
   std::vector<IminimumOrbitEntry<T, Tint>> l_entry;
   T R2(0);

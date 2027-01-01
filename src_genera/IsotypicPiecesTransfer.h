@@ -113,7 +113,7 @@ TransferStepsDown(GroupLattice<T> const &NG,
     // Lambda' L = N: the rows of B and their images span N
     MyMatrix<T> Gen = B;
     for (auto const &lam : lambda) {
-      Gen = Concatenate(Gen, MyMatrix<T>(B * lam.transpose()));
+      Gen = Concatenate(Gen, B * lam.transpose());
     }
     if (T_abs(DeterminantMat(GetZbasis(Gen))) != 1) {
       return;
@@ -131,7 +131,7 @@ TransferStepsDown(GroupLattice<T> const &NG,
     for (auto const &p : primes) {
       T_small_prime p_s = UniversalScalarConversion<T_small_prime, Tint>(p);
       for (auto const &Z : DownNeighborBases(L, p_s)) {
-        insert(MyMatrix<T>(Z * B));
+        insert(Z * B);
       }
     }
   }
@@ -324,7 +324,7 @@ IsotypicPiecesQuadraticTransfer(GroupLattice<T> const &M_in, int c,
     }
   }
   MyMatrix<T> Rb = GetZbasis(F);
-  MyMatrix<T> Dd = MyMatrix<T>(Inverse(Rb).transpose());
+  MyMatrix<T> Dd = Inverse(Rb).transpose();
   // t = s_b / g, g the content of dd (dd in g O_K, as large as possible)
   Tint den_dd(1);
   for (int i = 0; i < d; i++) {

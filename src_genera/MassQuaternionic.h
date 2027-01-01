@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <optional>
 #include <set>
+#include <type_traits>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -116,7 +117,8 @@ struct QuaternionicMassBounds {
 
 // Tr_{K/Q}(trd(x y)) for x, y in D acting on F of dimension 4 c r
 template <typename T>
-T QuatTrTrd(MyMatrix<T> const &X, MyMatrix<T> const &Y, int r) {
+T QuatTrTrd(MyMatrix<T> const &X, MyMatrix<std::type_identity_t<T>> const &Y,
+            int r) {
   return TraceOfProduct(X, Y) / T(2 * r);
 }
 
@@ -140,7 +142,7 @@ std::vector<MyMatrix<T>> QuatIntegralForms(MyMatrix<T> const &B,
                                            std::vector<MyMatrix<T>> const &W) {
   std::vector<MyMatrix<T>> L;
   for (auto const &w : W) {
-    L.push_back(MyMatrix<T>(w.transpose() * B));
+    L.push_back(w.transpose() * B);
   }
   return MatrixSpanIntegralPoints(L, B.rows());
 }
@@ -365,7 +367,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
         };
         auto product = [&](MyVector<T> const &x,
                            MyVector<T> const &y) -> MyVector<T> {
-          MyVector<T> cz = coordsZ(MyMatrix<T>(element(x) * element(y)));
+          MyVector<T> cz = coordsZ(element(x) * element(y));
           for (int t = 0; t < cc; t++) {
             cz(t) = ResInt(cz(t), p_T);
           }
@@ -401,7 +403,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
           // the coordinates of nz y in O, 0 modulo p
           std::vector<MyVector<T>> cols_n;
           for (int i = 0; i < d; i++) {
-            cols_n.push_back(coordsO(MyMatrix<T>(nz * O[i])));
+            cols_n.push_back(coordsO(nz * O[i]));
           }
           for (int t = 0; t < d; t++) {
             ModVector row(d);
@@ -446,7 +448,7 @@ QuatMaximalOrder(std::vector<MyMatrix<T>> O, int r, T const &dK,
       for (int i = 0; i < d; i++) {
         for (int j = 0; j < d; j++) {
           Tij[i][j] = ResModOfRational<T, Tint>(GramO(i, j), p2);
-          MyVector<T> cij = coordsO(MyMatrix<T>(O[i] * O[j]));
+          MyVector<T> cij = coordsO(O[i] * O[j]);
           Sij[i][j].resize(d);
           C2[i][j].resize(d);
           for (int t = 0; t < d; t++) {
@@ -659,7 +661,7 @@ QuatLocalImageOrdersGenerators(MyMatrix<T> const &B,
   T_residue pW_r = UniversalScalarConversion<T_small_prime, Tint>(pW);
   ModRowsI64 A_mod = ResidueRowsOfRational<T, Tint>(B, pW_r, false);
   ModRowsI64 Be =
-      ResidueRowsOfRational<T, Tint>(MyMatrix<T>(Binv * pe), pW_r, false);
+      ResidueRowsOfRational<T, Tint>(Binv * pe, pW_r, false);
   auto to_mod = [&](MyMatrix<T> const &Y) -> ModRowsI64 {
     return ResidueRowsOfRational<T, Tint>(Y, pW_r, false);
   };
@@ -955,7 +957,7 @@ std::optional<T> QuaternionicComponentMass(
     MyMatrix<T> Lw = ZeroMatrix<T>(kS, kS);
     for (int a = 0; a < d; a++) {
       std::optional<MyVector<T>> sv =
-          MatrixCoordinates(Obasis, MyMatrix<T>(w * O[a]));
+          MatrixCoordinates(Obasis, w * O[a]);
 #ifdef SANITY_CHECK_QUATERNIONIC_MASS
       if (!sv) {
         std::cerr << "QUAT_MASS: an element is not in the span of the order\n";
@@ -1101,7 +1103,7 @@ std::optional<T> QuaternionicComponentMass(
   // the adjoint of the left multiplication by w on S is that by w^*
   for (size_t ig = 0; ig < gens.size(); ig++) {
     MyMatrix<T> Lbar = left_mult_S(adj(gens[ig]));
-    if (MyMatrix<T>(gensS[ig].transpose() * BS) != MyMatrix<T>(BS * Lbar)) {
+    if (gensS[ig].transpose() * BS != BS * Lbar) {
       std::cerr << "QUAT_MASS: the adjoint on S is not the canonical "
                    "involution\n";
       throw TerminalException{1};

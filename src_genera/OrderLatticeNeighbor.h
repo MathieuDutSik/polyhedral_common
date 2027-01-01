@@ -330,14 +330,14 @@ OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
     }
     MyMatrix<T> Binv = Inverse(Basis);
     for (auto const &O_T : l_Omega_T) {
-      if (!IsIntegralMatrix(MyMatrix<T>(Basis * O_T * Binv))) {
+      if (!IsIntegralMatrix(Basis * O_T * Binv)) {
         std::cerr << "ORDNB: the neighbor is not an O_E-module\n";
         throw TerminalException{1};
       }
     }
-    if (!IsIntegralMatrix(MyMatrix<T>(
+    if (!IsIntegralMatrix(
             Basis * UniversalMatrixConversion<T, Tint>(L.G) *
-            Basis.transpose()))) {
+            Basis.transpose())) {
       std::cerr << "ORDNB: the neighbor is not integral\n";
       throw TerminalException{1};
     }

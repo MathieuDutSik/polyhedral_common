@@ -95,7 +95,7 @@ void WritePieces(int64_t d, int b, Tint const &N, std::string const &out) {
   os << 2 * pieces.size() << "\n";
   for (auto const &[G, P] : pieces) {
     WriteMatrix(os, G);
-    WriteMatrix(os, MyMatrix<T>(P.transpose()));
+    WriteMatrix(os, P.transpose());
   }
   std::cout << out << ": " << pieces.size() << " pieces" << std::endl;
 }
@@ -204,7 +204,7 @@ void ComparePieces(std::string const &file, int64_t d, int b,
   for (size_t i = 0; i + 1 < lst.size(); i += 2) {
     n_file++;
     std::string inv = HermitianPairInvariant<T, Tint>(
-        lst[i], MyMatrix<T>(lst[i + 1].transpose()), d);
+        lst[i], lst[i + 1].transpose(), d);
     if (ours.count(inv) == 0) {
       n_missing++;
       std::cout << "missing: " << inv << "\n";
@@ -221,7 +221,7 @@ void PrintInvariants(std::string const &file, int64_t d) {
   size_t n_dup = 0;
   for (size_t i = 0; i + 1 < lst.size(); i += 2) {
     std::string inv = HermitianPairInvariant<T, Tint>(
-        lst[i], MyMatrix<T>(lst[i + 1].transpose()), d);
+        lst[i], lst[i + 1].transpose(), d);
     std::cout << inv << "\n";
     if (!seen.insert(inv).second) {
       n_dup++;

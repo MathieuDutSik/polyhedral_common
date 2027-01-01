@@ -373,6 +373,17 @@ bool IsPositiveSemiDefinite(MyMatrix<T> const &SymMat,
   return test;
 }
 
+// The overloads on an Eigen expression (see EvalMatrix in MatrixTypes.h).
+template <EigenDenseExpression Derived>
+bool IsPositiveDefinite(Derived const &M, std::ostream &os) {
+  return IsPositiveDefinite(EvalMatrix(M), os);
+}
+template <EigenDenseExpression Derived>
+bool IsPositiveSemiDefinite(Derived const &M,
+                            std::ostream &os) {
+  return IsPositiveSemiDefinite(EvalMatrix(M), os);
+}
+
 // clang-format off
 #endif  //  SRC_LATT_SIGN_SIGNATURE_H_
 // clang-format on

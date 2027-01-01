@@ -298,8 +298,8 @@ PolytopePleskenSouvignierCanonicOrdering(
       }
       MyMatrix<Tint> NSP = NullspaceTrMat(Prefix);
 #ifdef SANITY_CHECK_POLYTOPE_PLESKEN_SOUVIGNIER
-      if (NSP.rows() != n - k || !IsZeroMatrix(MyMatrix<Tint>(
-                                     Prefix * NSP.transpose()))) {
+      if (NSP.rows() != n - k || !IsZeroMatrix(
+                                     Prefix * NSP.transpose())) {
         std::cerr << "PPS: wrong kernel of the prefix\n";
         throw TerminalException{1};
       }

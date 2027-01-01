@@ -300,7 +300,7 @@ bool HermIsNormIntegral(OrderLattice<T, Tint> const &L) {
       MyVector<Tint> el = ZeroVector<Tint>(n);
       el(l) = 1;
       MyVector<T> h = L.form(ek, el);
-      if (!IsIntegralVector(MyVector<T>(h + C * h))) {
+      if (!IsIntegralVector(h + C * h)) {
         return false;
       }
     }
@@ -1361,7 +1361,7 @@ HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
   MyMatrix<Tint> Cm = ord.conj.on_basis - IdentityMat<Tint>(d);
   MyMatrix<Tint> B0 = NullspaceIntMat(Cm);
   MyMatrix<Tint> Q = ord.trace_norm_form();
-  MyMatrix<T> Q0 = UniversalMatrixConversion<T, Tint>(MyMatrix<Tint>(B0 * Q * B0.transpose()));
+  MyMatrix<T> Q0 = UniversalMatrixConversion<T, Tint>(B0 * Q * B0.transpose());
   // the primes where the norm class of a is tested: those of N(a), of the
   // discriminant (the ramified ones) and of the symbol
   std::set<Tint> l_ell_fixed;

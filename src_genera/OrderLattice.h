@@ -9,6 +9,7 @@
 #include "MAT_MatrixInverse.h"
 #include <algorithm>
 #include <functional>
+#include <type_traits>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -117,7 +118,7 @@ OrderLattice<T, Tint> OrderSublatticeOfBasis(OrderLattice<T, Tint> const &L,
   MyMatrix<T> G_T = UniversalMatrixConversion<T, Tint>(L.G);
   OrderLattice<T, Tint> res{
       L.ord,
-      UniversalMatrixConversion<Tint, T>(MyMatrix<T>(A * G_T * A.transpose())),
+      UniversalMatrixConversion<Tint, T>(A * G_T * A.transpose()),
       {},
       L.tr_inv};
   MyMatrix<T> Ainv = Inverse(A);
@@ -188,8 +189,9 @@ OrderPairOfBasis_field(RealifiedRing<T, Tint> const &ring,
   discriminant 229.
  */
 template <typename T, typename Tint>
-std::vector<MyMatrix<T>> OrderPairOfBasis(RealifiedRing<T, Tint> const &ring,
-                                         MyMatrix<T> const &A) {
+std::vector<MyMatrix<T>>
+OrderPairOfBasis(RealifiedRing<T, Tint> const &ring,
+                 MyMatrix<std::type_identity_t<T>> const &A) {
   if constexpr (is_implementation_of_Q<T>::value) {
     using Tring = typename underlying_ring<T>::ring_type;
     FractionMatrixRing<T> fa = RemoveFractionMatrixPlusCoeffRing(A);
@@ -238,7 +240,7 @@ bool OrderLatticeIsUnimodularAt(OrderLattice<T, Tint> const &L, Tint const &ell)
   // coordinates of the h(y_i, x_j) on e have no ell in their denominators.
   std::vector<MyMatrix<T>> l_tr;
   for (auto const &O : L.Omega) {
-    l_tr.push_back(UniversalMatrixConversion<T, Tint>(MyMatrix<Tint>(O * L.G)));
+    l_tr.push_back(UniversalMatrixConversion<T, Tint>(O * L.G));
   }
   T ell_frac = UniversalScalarConversion<T, Tint>(ell);
   for (int c = 0; c < d; c++) {
@@ -295,7 +297,7 @@ int OrderLatticeNormValOfBasis(OrderLattice<T, Tint> const &L,
   std::vector<MyVector<Tint>> l_b;
   for (int i = 0; i < B.rows(); i++) {
     l_b.push_back(
-        UniversalVectorConversion<Tint, T>(MyVector<T>(D * GetMatrixRow(B, i))));
+        UniversalVectorConversion<Tint, T>(D * GetMatrixRow(B, i)));
   }
   int best = VALUATION_OF_ZERO;
   for (size_t k = 0; k < l_b.size(); k++) {
@@ -303,7 +305,7 @@ int OrderLatticeNormValOfBasis(OrderLattice<T, Tint> const &L,
     best = std::min(best, PrimeIdealVal(ord, P, hkk));
     for (size_t l = k + 1; l < l_b.size(); l++) {
       MyVector<T> h = L.form(l_b[k], l_b[l]);
-      best = std::min(best, PrimeIdealVal(ord, P, MyVector<T>((h + C * h) / D2)));
+      best = std::min(best, PrimeIdealVal(ord, P, (h + C * h) / D2));
     }
   }
   return best;

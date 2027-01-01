@@ -106,7 +106,7 @@ MyMatrix<Tint> IntegralKernelOfConditions(MyMatrix<Tint> const &Eq) {
   T_small_prime const p = 2147483629;
   PrimeField const F_p{p};
   auto fallback = [&]() -> MyMatrix<Tint> {
-    return NullspaceIntTrMat(MyMatrix<Tint>(Eq.transpose()));
+    return NullspaceIntTrMat(Eq.transpose());
   };
   std::vector<int> cols = ColumnRankProfileModPrime(Eq);
   int r = UniversalScalarConversion<int, size_t>(cols.size());
@@ -301,7 +301,7 @@ IntegralCommutant(std::vector<MyMatrix<T>> const &gens, int k,
   MyMatrix<Tint> Eq = CommutantConditions(gens_i, k);
   if (B_skew) {
     Eq = ConcatenateConditions(
-        Eq, AdjointConditions(MyMatrix<Tint>(UniversalMatrixConversion<Tint, T>(*B_skew)), 1));
+        Eq, AdjointConditions(UniversalMatrixConversion<Tint, T>(*B_skew), 1));
   }
   MyMatrix<Tint> ker = IntegralKernelOfConditions(Eq);
   return UnflattenMatrices(MyMatrix<T>(UniversalMatrixConversion<T, Tint>(ker)), k);
@@ -370,6 +370,13 @@ IntegralCenterOfSpan(std::vector<MyMatrix<T>> const &basis) {
   MyMatrix<Tint> Eq_i = UniversalMatrixConversion<Tint, T>(
       RemoveFractionMatrix(CenterConditions(basis)));
   return CombinationsOfBasis(MyMatrix<Tint>(NullspaceIntMat(Eq_i)), basis);
+}
+
+// The overloads on an Eigen expression (see EvalMatrix in MatrixTypes.h).
+template <EigenDenseExpression Derived>
+MyMatrix<typename Derived::Scalar>
+AdjointConditions(Derived const &B, int sign) {
+  return AdjointConditions(EvalMatrix(B), sign);
 }
 
 // clang-format off

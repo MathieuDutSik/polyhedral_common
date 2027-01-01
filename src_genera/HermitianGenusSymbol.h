@@ -231,7 +231,7 @@ int HermDyadicNormClass(NumberFieldOrder<T, Tint> const &ord,
     }
     MyVector<Tint> y = EMul(Pv, w, ord);
     MyVector<Tint> Ny = EMul(y, EApply(ord.conj, y, ord), ord);
-    if (InRowHermiteLattice(H_test, MyVector<Tint>(Ny - ai))) {
+    if (InRowHermiteLattice(H_test, Ny - ai)) {
       return 1;
     }
   }
@@ -638,7 +638,7 @@ LocalSymbol LocalSymbolOfOrderLattice(
             MyVector<T> x = ord.to_e(G(i, j));
             for (auto const &Ma : l_mult_e) {
               MyVector<T> xe = Ma * x;
-              nv = std::min(nv, PrimeIdealVal(ord, P, MyVector<T>(xe + Cj * xe)));
+              nv = std::min(nv, PrimeIdealVal(ord, P, xe + Cj * xe));
             }
           }
         }

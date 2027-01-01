@@ -6,6 +6,7 @@
 #include "erdahl_polytope.h"
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <vector>
 // clang-format on
 
@@ -263,7 +264,7 @@ size_t erdahl_invariant_hash(DelaunayPolyhedron<T, Tint> const &X,
 
 // The lift of the reduced transformation h from X1 to X2 (same d).
 template <typename Tint>
-MyMatrix<Tint> erdahl_lift(MyMatrix<Tint> const &h,
+MyMatrix<Tint> erdahl_lift(MyMatrix<std::type_identity_t<Tint>> const &h,
                            ErdahlAdaptedBasis<Tint> const &ab1,
                            ErdahlAdaptedBasis<Tint> const &ab2) {
   int np1 = ab1.n + 1;
@@ -547,7 +548,7 @@ erdahl_equivalence(ErdahlFunctionSpace<T> const &W,
   for (auto &elt : fg2.grp) {
     MyMatrix<T> k_T = FindTransformation(EXTred2_T, EXTred2_T, elt);
     MyMatrix<Tint> k = UniversalMatrixConversion<Tint, T>(k_T);
-    MyMatrix<Tint> gk = erdahl_lift(MyMatrix<Tint>(h * k), cfg1.ab, cfg2.ab);
+    MyMatrix<Tint> gk = erdahl_lift(h * k, cfg1.ab, cfg2.ab);
     if (erdahl_preserves_all(l_sd, gk)) {
       return finalize(gk);
     }

@@ -261,11 +261,11 @@ get_canonicalization_matrix(MyMatrix<Tint> const &SHVcan,
   int k = (static_cast<int>(profile.size()) == n) ? profile.back() + 1
                                                    : SHVcan.cols();
   MyMatrix<Tint> H =
-      ComputeRowHermiteNormalForm_second(MyMatrix<Tint>(SHVcan.leftCols(k)));
+      ComputeRowHermiteNormalForm_second(SHVcan.leftCols(k));
 #ifdef SANITY_CHECK_LATTICE_STAB_EQUI_CAN
   {
     MyMatrix<Tint> Hfull = ComputeRowHermiteNormalForm_second(SHVcan);
-    if (MyMatrix<Tint>(Hfull.leftCols(k)) != H) {
+    if (Hfull.leftCols(k) != H) {
       std::cerr << "LSEC: the normal form of the prefix differs\n";
       throw TerminalException{1};
     }

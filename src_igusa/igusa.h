@@ -1033,7 +1033,7 @@ igusa_local_cone(IgusaSpace<T, Tint> &space, MyMatrix<T> const &A,
 #endif
     for (auto &x : l_x) {
       for (int sign = -1; sign <= 1; sign += 2) {
-        MyVector<Tint> y = RemoveFractionVector(MyVector<Tint>(Tint(sign) * x));
+        MyVector<Tint> y = RemoveFractionVector(Tint(sign) * x);
         if (is_candidate(y)) {
           insert_orbit(y);
         }

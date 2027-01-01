@@ -861,7 +861,7 @@ PleskenSouvignierContext<Tint> PleskenSouvignierBuildContext(
 #ifdef SANITY_CHECK_PLESKEN_SOUVIGNIER
   for (auto &eMat : ListMat) {
     MyMatrix<Tint> eMatTr = eMat.transpose();
-    if (eMat != eMatTr && eMat != MyMatrix<Tint>(-eMatTr)) {
+    if (eMat != eMatTr && eMat != -eMatTr) {
       std::cerr << "PS: the matrices of the configuration have to be "
                 << "symmetric or antisymmetric\n";
       throw TerminalException{1};

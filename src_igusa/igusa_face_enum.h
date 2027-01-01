@@ -183,7 +183,7 @@ IgusaFace<T> igusa_transform_face(IgusaFace<T> const &face,
 template <typename T>
 MyMatrix<T> igusa_restrict_functional(MyMatrix<T> const &M,
                                       MyMatrix<T> const &B) {
-  MyMatrix<T> BBt_inv = Inverse(MyMatrix<T>(B * B.transpose()));
+  MyMatrix<T> BBt_inv = Inverse(B * B.transpose());
   MyMatrix<T> Fr = BBt_inv * B * M * B.transpose() * BBt_inv;
 #ifdef SANITY_CHECK_IGUSA_FACE_ENUM
   if (B.transpose() * Fr * B != M) {
@@ -251,7 +251,7 @@ IgusaFaceKey<T> igusa_face_key(IgusaFace<T> const &face,
   std::ostringstream os_key;
   os_key << face.rank << " " << face.l_vert.size();
   for (auto &L : ListM) {
-    os_key << " " << StringMatrixGAP(MyMatrix<T>(Bc_T * L * Bc_T.transpose()));
+    os_key << " " << StringMatrixGAP(Bc_T * L * Bc_T.transpose());
   }
   return {os_key.str(), Bc_T};
 }
@@ -368,7 +368,7 @@ IgusaValidity<T> igusa_face_validity(IgusaFaceContext<T, Tint, Tgroup> &ctx,
     while (h_eval(X + t * vvT) >= 0) {
       t *= 2;
     }
-    return {false, MyMatrix<T>(X + t * vvT), T(0)};
+    return {false, X + t * vvT, T(0)};
   }
   T mu(0);
   if (!IsZeroMatrix(F_phi)) {
@@ -377,7 +377,7 @@ IgusaValidity<T> igusa_face_validity(IgusaFaceContext<T, Tint, Tgroup> &ctx,
     for (int i = 0; i < 60; i++) {
       mu_max *= 2;
     }
-    while (!IsPositiveSemiDefinite(MyMatrix<T>(M_h + mu * F_phi), os)) {
+    while (!IsPositiveSemiDefinite(M_h + mu * F_phi, os)) {
       mu *= 2;
       if (mu > mu_max) {
         std::cerr << "IGUSA_FACE_ENUM: the functional is positive "
@@ -424,7 +424,7 @@ IgusaPair<T> igusa_extend_to_pair(IgusaFaceContext<T, Tint, Tgroup> &ctx,
     throw TerminalException{1};
   }
   T mu = v.mu + 1;
-  return {MyMatrix<T>(M_h + mu * phi.pair.F), c_h + mu * phi.pair.b};
+  return {M_h + mu * phi.pair.F, c_h + mu * phi.pair.b};
 }
 
 // The facets of the polytope Phi0, as faces of P (vertical facets of Phi).
@@ -481,7 +481,7 @@ std::optional<std::pair<T, T>> igusa_psd_threshold(MyMatrix<T> const &Qg,
     return {};
   }
   auto is_psd = [&](T const &s) -> bool {
-    return IsPositiveSemiDefinite(MyMatrix<T>(Qg + s * Qf), os);
+    return IsPositiveSemiDefinite(Qg + s * Qf, os);
   };
   T big(1);
   for (int i = 0; i < 60; i++) {
@@ -566,7 +566,7 @@ IgusaFace<T> igusa_face_flip(IgusaFaceContext<T, Tint, Tgroup> &ctx,
     consider(X);
     for (int i = 0; i < K.rows(); i++) {
       MyVector<T> v = GetMatrixRow(K, i);
-      consider(MyMatrix<T>(X + v * v.transpose()));
+      consider(X + v * v.transpose());
     }
   }
   if (!s_c) {

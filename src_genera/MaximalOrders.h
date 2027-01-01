@@ -121,7 +121,7 @@ MaximalOrderOfSpanAt(std::vector<MyMatrix<T>> const &mats, Tint const &p,
   // the coordinates of rows of B (rational span of Lam0) in the basis Lam0,
   // and the volume of a lattice of B relative to Lam0
   MyMatrix<T> Lam0T = Lam0.transpose();
-  MyMatrix<T> Pinv = Lam0T * Inverse(MyMatrix<T>(Lam0 * Lam0T));
+  MyMatrix<T> Pinv = Lam0T * Inverse(Lam0 * Lam0T);
   auto coords = [&](MyMatrix<T> const &S) -> MyMatrix<T> { return S * Pinv; };
   auto volume = [&](MyMatrix<T> const &S) -> T {
     return T_abs(DeterminantMat(coords(S)));
@@ -277,7 +277,7 @@ AlgebraOnBasis<T> AlgebraOfBasis(std::vector<MyMatrix<T>> const &O0) {
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < n; j++) {
       std::optional<MyVector<T>> s =
-          MatrixCoordinates(F, MyMatrix<T>(O0[i] * O0[j]));
+          MatrixCoordinates(F, O0[i] * O0[j]);
 #ifdef SANITY_CHECK_MAXIMAL_ORDERS
       if (!s) {
         std::cerr << "MAX_ORDER: a product is not in the algebra\n";
@@ -303,7 +303,7 @@ MyMatrix<T> IdealizerAt(AlgebraOnBasis<T> const &alg, MyMatrix<T> const &Bo,
                         MyMatrix<T> const &BI, T_small_prime pu, bool left) {
   int n = alg.dim;
   T pT = UniversalScalarConversion<T, T_small_prime>(pu);
-  MyMatrix<T> BIinvT = MyMatrix<T>(Inverse(BI).transpose());
+  MyMatrix<T> BIinvT = Inverse(BI).transpose();
   ModMatrix Cond(n, n * n);
   for (int i = 0; i < n; i++) {
     MyVector<T> x = GetMatrixRow(Bo, i);
@@ -441,7 +441,7 @@ CommutativeMaximalOrder(std::vector<MyMatrix<T>> const &O0) {
         gensI.push_back(a);
       }
       for (int i = 0; i < n; i++) {
-        gensI.push_back(MyVector<T>(pT * row(i)));
+        gensI.push_back(pT * row(i));
       }
       MyMatrix<T> BI = GetZbasis(MatrixFromVectorFamily(gensI));
       // O' = {x in p^{-1} O : x I in I}
@@ -495,7 +495,7 @@ OrderModPOf(AlgebraOnBasis<T> const &alg, MyMatrix<T> const &Bo,
             MyVector<T> const &one0, T_small_prime pu) {
   int n = alg.dim;
   size_t n_s = UniversalScalarConversion<size_t, int>(n);
-  MyMatrix<T> BoinvT = MyMatrix<T>(Inverse(Bo).transpose());
+  MyMatrix<T> BoinvT = Inverse(Bo).transpose();
   std::vector<ModVector> table(n_s * n_s, ModVector(n_s, 0));
   for (int i = 0; i < n; i++) {
     for (int k = 0; k < n; k++) {

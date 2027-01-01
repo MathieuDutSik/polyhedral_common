@@ -188,7 +188,7 @@ ErdahlPencilBound<T, Tint> erdahl_pencil_bound(MyMatrix<T> const &Q1,
       continue;
     }
     MyMatrix<T> N = Q2c - mu * Q1c;
-    if (RankMat(N) < dc && IsPositiveSemiDefinite(MyMatrix<T>(-N), os)) {
+    if (RankMat(N) < dc && IsPositiveSemiDefinite(-N, os)) {
       MyMatrix<Tint> K = integral_kernel(N);
       std::vector<MyVector<Tint>> l_dir;
       for (int i = 0; i < K.rows(); i++) {
@@ -242,7 +242,7 @@ erdahl_minimal_ratio_function(MyMatrix<T> const &F1, MyMatrix<T> const &F2,
     l_cand.push_back(erdahl_direction_row(vn));
   }
   auto is_psd = [&](T const &lambda) -> bool {
-    return IsPositiveSemiDefinite(MyMatrix<T>(Q1L - lambda * Q2L), os);
+    return IsPositiveSemiDefinite(Q1L - lambda * Q2L, os);
   };
   auto get_lambda = [&]() -> std::optional<T> {
     std::optional<T> opt;

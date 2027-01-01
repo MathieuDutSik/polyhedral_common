@@ -263,7 +263,7 @@ ComputeFundamentalInvariant(MyMatrix<Tint> const &M,
     // full rank modulo a prime certifies full rank
     if (M.rows() >= n &&
         static_cast<int>(
-            ColumnRankProfileModPrime(MyMatrix<Tint>(M.transpose())).size()) ==
+            ColumnRankProfileModPrime(M.transpose()).size()) ==
             n) {
       std::optional<MyMatrix<Tint>> optH = HermiteNormalFormModD_or_none(M);
       if (optH) {
@@ -1027,10 +1027,10 @@ MyMatrix<Tint> InnerSpanSaturation(MyMatrix<Tint> const &M) {
   if (r == n) {
     return IdentityMat<Tint>(n);
   }
-  MyMatrix<Tint> Ker = IntegralLeftKernelHermite(MyMatrix<Tint>(M.transpose()),
+  MyMatrix<Tint> Ker = IntegralLeftKernelHermite(M.transpose(),
                                                  n - r);
   MyMatrix<Tint> P1 =
-      IntegralLeftKernelHermite(MyMatrix<Tint>(Ker.transpose()), r);
+      IntegralLeftKernelHermite(Ker.transpose(), r);
 #ifdef SANITY_CHECK_INVARIANT_VECTOR_FAMILY
   if constexpr (!uses_deferred_overflow<Tint>::value) {
     if (ComputeRowHermiteNormalForm_second(P1) !=
@@ -1314,7 +1314,7 @@ std::vector<MyVector<Tint>> inner_span_iterated_shortest_rec(
     MyMatrix<T> G_T = G;
     MyMatrix<T> P1_T = UniversalMatrixConversion<T, Tint>(P1);
     MyMatrix<T> GP1t = G_T * P1_T.transpose();
-    MyMatrix<T> pr1 = GP1t * Inverse(MyMatrix<T>(P1_T * GP1t)) * P1_T;
+    MyMatrix<T> pr1 = GP1t * Inverse(P1_T * GP1t) * P1_T;
     MyMatrix<T> proj2_field = IdentityMat<T>(n) - pr1;
     FractionMatrix<T> fr_field = RemoveFractionMatrixPlusCoeff(proj2_field);
     if (fr_field.TheMult != fr.TheMult ||
@@ -1832,7 +1832,7 @@ template <typename Tint> struct CharVectSet_Accumulator {
       for (int i = 0; i < n; i++) {
         if (V(i) != 0) {
           if (V(i) < 0) {
-            TheSet.insert(MyVector<Tint>(-V));
+            TheSet.insert(-V);
             return;
           }
           break;
@@ -2145,7 +2145,7 @@ std::optional<MyMatrix<Tint>> CharacteristicVectorSetCV_cache(
         Gram1inv = UniversalMatrixConversion<T, Tring>(adj1.first) / det1_T;
         B2 = UniversalMatrixConversion<T, Tring>(B2s) / det1_T;
         Gram2_rec = RemoveFractionMatrix(UniversalMatrixConversion<T, Tring>(
-            MyMatrix<Tring>(B2s * G_ring * B2s.transpose())));
+            B2s * G_ring * B2s.transpose()));
       }
     }
     if (!integral) {

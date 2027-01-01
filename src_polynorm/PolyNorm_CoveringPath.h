@@ -608,7 +608,7 @@ MyVector<T> PolyNorm_PathPin(PolyNormPathData<T> const &data,
       d = -d;
     }
 #ifdef SANITY_CHECK_POLYNORM_COVERINGPATH
-    if (n_tight > 0 && !IsZeroVector(MyVector<T>(R * d))) {
+    if (n_tight > 0 && !IsZeroVector(R * d)) {
       std::cerr << "POLYNORM_COVERINGPATH: The direction is not in the "
                 << "kernel of the contacts\n";
       throw TerminalException{1};
