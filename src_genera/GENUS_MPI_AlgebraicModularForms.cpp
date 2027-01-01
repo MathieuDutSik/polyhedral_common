@@ -15,10 +15,10 @@
 #include <boost/mpi.hpp>
 #include <algorithm>
 #include <fstream>
-#include <map>
 #include <optional>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -108,7 +108,7 @@ template <typename Tint> struct AmfPhase1 {
   std::vector<size_t> my_index;
   std::vector<TintGroup> ListAutOrder;
   std::vector<AmfLevelData> ListLevel;
-  std::map<size_t, std::vector<MyMatrix<Tint>>> my_gen;
+  std::unordered_map<size_t, std::vector<MyMatrix<Tint>>> my_gen;
 };
 
 // The orders and level orbits of the classes of this node, shared.

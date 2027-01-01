@@ -5,13 +5,93 @@
 // clang-format off
 #include "GenusEnumeration.h"
 #include <fstream>
+#include <optional>
+#include <sstream>
 #include <string>
+#include <type_traits>
 // clang-format on
 
 /*
   The parsing of the input of an enumeration (GenusEnumeration.h): the
   namelist and the mass file.
  */
+
+/*
+  The values of the string options, by their names in the namelists:
+  nothing for another name, which the caller reports with the names it
+  accepts (ReadGenusSpec, ReadOrderEnumOptions of HermitianEnumeration.h).
+ */
+inline std::optional<NeighborStrategy> ParseNeighborStrategy(std::string const &s) {
+  if (s == "out_prime") {
+    return NeighborStrategy::OutPrime;
+  }
+  if (s == "iterate") {
+    return NeighborStrategy::Iterate;
+  }
+  if (s == "random_walk") {
+    return NeighborStrategy::RandomWalk;
+  }
+  if (s == "two_plus_jumps") {
+    return NeighborStrategy::TwoPlusJumps;
+  }
+  return {};
+}
+
+inline std::optional<GenusRecognition> ParseGenusRecognition(std::string const &s) {
+  if (s == "canonical") {
+    return GenusRecognition::Canonical;
+  }
+  if (s == "isomorphism") {
+    return GenusRecognition::Isomorphism;
+  }
+  if (s == "invariant") {
+    return GenusRecognition::Invariant;
+  }
+  return {};
+}
+
+inline std::optional<IsomorphismBucket> ParseIsomorphismBucket(std::string const &s) {
+  if (s == "shortest_family") {
+    return IsomorphismBucket::ShortestFamily;
+  }
+  if (s == "bv") {
+    return IsomorphismBucket::BV;
+  }
+  return {};
+}
+
+inline std::optional<GenusExpansionOrder> ParseGenusExpansionOrder(std::string const &s) {
+  if (s == "creation") {
+    return GenusExpansionOrder::Creation;
+  }
+  if (s == "deficit") {
+    return GenusExpansionOrder::Deficit;
+  }
+  if (s == "aut") {
+    return GenusExpansionOrder::Aut;
+  }
+  if (s == "mixed") {
+    return GenusExpansionOrder::Mixed;
+  }
+  return {};
+}
+
+// The string option name of the block B, parsed by f (one of the above):
+// an error naming the allowed values when f does not recognize it.
+template <typename F>
+typename std::invoke_result_t<F, std::string const &>::value_type
+ReadNamedOption(SingleBlock const &B, std::string const &name, F f,
+                std::string const &allowed) {
+  std::string value = B.get_string(name);
+  std::optional<typename std::invoke_result_t<F, std::string const &>::value_type>
+      res = f(value);
+  if (!res) {
+    std::cerr << "GENUS: unrecognized " << name << " \"" << value
+              << "\". Allowed: " << allowed << "\n";
+    throw TerminalException{1};
+  }
+  return *res;
+}
 
 /*
   The method part of the namelist. The genus itself is not described: the
@@ -29,49 +109,21 @@ GenusSpec<Tint> ReadGenusSpec(FullNamelist const &eFull) {
     std::cerr << "GENUS: prime = " << spec.prime << " is neither 0 nor a prime\n";
     throw TerminalException{1};
   }
-  std::string strat = BlockMETHOD.get_string("strategy");
-  if (strat == "out_prime") {
-    spec.strategy = NeighborStrategy::OutPrime;
-  } else if (strat == "iterate") {
-    spec.strategy = NeighborStrategy::Iterate;
-  } else if (strat == "random_walk") {
-    spec.strategy = NeighborStrategy::RandomWalk;
-  } else if (strat == "two_plus_jumps") {
-    spec.strategy = NeighborStrategy::TwoPlusJumps;
-  } else {
-    std::cerr << "GENUS: unrecognized strategy \"" << strat
-              << "\". Allowed: two_plus_jumps, out_prime, iterate, "
-                 "random_walk\n";
-    throw TerminalException{1};
-  }
+  spec.strategy =
+      ReadNamedOption(BlockMETHOD, "strategy", ParseNeighborStrategy,
+                      "two_plus_jumps, out_prime, iterate, random_walk");
   int jump_draws = BlockMETHOD.get_int("jump_draws");
   if (jump_draws <= 0) {
     std::cerr << "GENUS: jump_draws must be positive\n";
     throw TerminalException{1};
   }
   spec.rw.jump_draws = UniversalScalarConversion<size_t, int>(jump_draws);
-  std::string recognition = BlockMETHOD.get_string("recognition");
-  if (recognition == "canonical") {
-    spec.methods.recognition = GenusRecognition::Canonical;
-  } else if (recognition == "isomorphism") {
-    spec.methods.recognition = GenusRecognition::Isomorphism;
-  } else if (recognition == "invariant") {
-    spec.methods.recognition = GenusRecognition::Invariant;
-  } else {
-    std::cerr << "GENUS: unrecognized recognition \"" << recognition
-              << "\". Allowed: canonical, isomorphism, invariant\n";
-    throw TerminalException{1};
-  }
-  std::string bucket = BlockMETHOD.get_string("isomorphism_bucket");
-  if (bucket == "shortest_family") {
-    spec.methods.bucket_bv = false;
-  } else if (bucket == "bv") {
-    spec.methods.bucket_bv = true;
-  } else {
-    std::cerr << "GENUS: unrecognized isomorphism_bucket \"" << bucket
-              << "\". Allowed: shortest_family, bv\n";
-    throw TerminalException{1};
-  }
+  spec.methods.recognition =
+      ReadNamedOption(BlockMETHOD, "recognition", ParseGenusRecognition,
+                      "canonical, isomorphism, invariant");
+  spec.methods.bucket =
+      ReadNamedOption(BlockMETHOD, "isomorphism_bucket",
+                      ParseIsomorphismBucket, "shortest_family, bv");
   spec.methods.bv.function =
       ParseBVFunction(BlockMETHOD.get_string("bv_function"));
   spec.methods.bv.modulus = BlockMETHOD.get_int("bv_modulus");
@@ -105,20 +157,9 @@ GenusSpec<Tint> ReadGenusSpec(FullNamelist const &eFull) {
                  "invariant, whose result only the mass certifies\n";
     throw TerminalException{1};
   }
-  std::string order = BlockMETHOD.get_string("order");
-  if (order == "creation") {
-    spec.order.order = GenusExpansionOrder::Creation;
-  } else if (order == "deficit") {
-    spec.order.order = GenusExpansionOrder::Deficit;
-  } else if (order == "aut") {
-    spec.order.order = GenusExpansionOrder::Aut;
-  } else if (order == "mixed") {
-    spec.order.order = GenusExpansionOrder::Mixed;
-  } else {
-    std::cerr << "GENUS: unrecognized order \"" << order
-              << "\". Allowed: creation, deficit, aut, mixed\n";
-    throw TerminalException{1};
-  }
+  spec.order.order =
+      ReadNamedOption(BlockMETHOD, "order", ParseGenusExpansionOrder,
+                      "creation, deficit, aut, mixed");
   spec.order.mixed_deficit = BlockMETHOD.get_int("mixed_deficit");
   spec.order.mixed_aut = BlockMETHOD.get_int("mixed_aut");
   if (spec.order.mixed_deficit < 0 || spec.order.mixed_aut < 0 ||
@@ -144,28 +185,44 @@ GenusSpec<Tint> ReadGenusSpec(FullNamelist const &eFull) {
   return spec;
 }
 
-// The mass, as "num den" or as a single integer. A fraction, so it is read
-// over the field and not over the ring the Gram matrices live in.
+/*
+  The mass, the only word of the file: a rational "num/den" or an integer,
+  positive. It is read over the field Tmass, not over the ring the Gram
+  matrices live in.
+ */
 template <typename Tmass> Tmass ReadMassFile(std::string const &file_name) {
   if (!FILE_IsExistingFile(file_name)) {
     std::cerr << "GENUS: the file " << file_name << " does not exist\n";
     throw TerminalException{1};
   }
   std::ifstream is(file_name);
-  Tmass num, den;
-  if (!(is >> num)) {
-    std::cerr << "GENUS: failed to read the mass from " << file_name << "\n";
+  std::string word, extra;
+  if (!(is >> word) || (is >> extra)) {
+    std::cerr << "GENUS: the file " << file_name
+              << " should contain the mass, one rational num/den\n";
     throw TerminalException{1};
   }
-  if (!(is >> den)) {
-    den = Tmass(1);
-  }
-  if (den == Tmass(0)) {
+  size_t pos_slash = word.find('/');
+  if (pos_slash != std::string::npos &&
+      ParseScalar<Tmass>(word.substr(pos_slash + 1)) == Tmass(0)) {
     std::cerr << "GENUS: the denominator of the mass is zero in " << file_name
               << "\n";
     throw TerminalException{1};
   }
-  return num / den;
+  std::istringstream iss(word);
+  Tmass mass;
+  if (!(iss >> mass) || !(iss >> std::ws).eof()) {
+    std::cerr << "GENUS: the mass " << word << " of " << file_name
+              << " is not a rational\n";
+    throw TerminalException{1};
+  }
+  CanonicalizeAfterRead(mass);
+  if (mass <= Tmass(0)) {
+    std::cerr << "GENUS: the mass " << mass << " of " << file_name
+              << " is not positive\n";
+    throw TerminalException{1};
+  }
+  return mass;
 }
 
 // clang-format off

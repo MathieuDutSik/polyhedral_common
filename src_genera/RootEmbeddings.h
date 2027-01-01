@@ -5,12 +5,14 @@
 // clang-format off
 #include "MAT_MatrixFund.h"
 #include "SiegelSpecialValues.h"
+#include "RustHash.h"
 #include <algorithm>
 #include <compare>
 #include <cstdint>
 #include <functional>
 #include <map>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -54,6 +56,11 @@ struct AdeComponent {
   int rank;
   auto operator<=>(AdeComponent const &) const = default;
 };
+
+template <RustHasher H> void rust_hash(AdeComponent const &x, H &h) {
+  rust_hash(x.letter, h);
+  rust_hash(x.rank, h);
+}
 
 // An ADE type: sorted components, the empty one being the zero root
 // system. D_2 and D_3 are written A_1 + A_1 and A_3.
@@ -286,7 +293,7 @@ inline IrreducibleRootSystem BuildIrreducibleRootSystem(char letter, int r) {
   // the positive roots in the basis of the simple roots, by increasing
   // height: b + a_i is a root when b.a_i = -1 (simply laced)
   std::vector<std::vector<int>> roots;
-  std::map<std::vector<int>, int> index;
+  std::unordered_map<std::vector<int>, int> index;
   for (int i = 0; i < r; i++) {
     std::vector<int> v(r, 0);
     v[i] = 1;
@@ -528,7 +535,8 @@ inline std::vector<int64_t> ReduceModSpanUpToSign(SmallHermiteForm const &H,
 
 // For an irreducible type: for every irreducible R_1, the number of
 // subsystems isometric to R_1 with each type of orthogonal root system.
-using SplitTable = std::map<AdeType, std::map<AdeType, int64_t>>;
+using SplitTable =
+    std::unordered_map<AdeType, std::unordered_map<AdeType, int64_t>>;
 
 inline SplitTable ComputeSplitTable(char letter, int r) {
   IrreducibleRootSystem rs = BuildIrreducibleRootSystem(letter, r);
@@ -605,12 +613,17 @@ inline SplitTable ComputeSplitTable(char letter, int r) {
 struct RootEmbeddingKey {
   AdeType R;
   AdeType T;
-  auto operator<=>(RootEmbeddingKey const &) const = default;
+  bool operator==(RootEmbeddingKey const &) const = default;
 };
 
+template <RustHasher H> void rust_hash(RootEmbeddingKey const &x, H &h) {
+  rust_hash(x.R, h);
+  rust_hash(x.T, h);
+}
+
 template <typename Tint> struct RootEmbeddingCache {
-  std::map<AdeComponent, SplitTable> split;
-  std::map<RootEmbeddingKey, Tint> embeddings;
+  std::unordered_map<AdeComponent, SplitTable> split;
+  std::unordered_map<RootEmbeddingKey, Tint> embeddings;
 };
 
 template <typename Tint>

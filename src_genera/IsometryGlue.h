@@ -12,9 +12,9 @@
 #include "MAT_MatrixPolynomial.h"
 #include <algorithm>
 #include <functional>
-#include <map>
 #include <optional>
 #include <set>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -411,7 +411,7 @@ GlueSubgroups(PrimaryQuadModule const &M, size_t r1, int max_val,
   }
   GlueSubgroupList out;
   if (!action_gens.empty()) {
-    std::map<std::vector<size_t>, size_t> index;
+    std::unordered_map<std::vector<size_t>, size_t> index;
     for (size_t i = 0; i < res.size(); i++) {
       index[res[i].elements] = i;
     }
@@ -535,10 +535,10 @@ GlueGroupPairs(MyMatrix<T> const &A1, std::vector<MyMatrix<T>> const &gens1,
   MyMatrix<T> const &P2 = ListP2[0];
   IsometryComponent<T> comp1 = BuildIsometryComponent<T, Tint>(
       A1, IdentityMat<T>(n1), P1,
-      UniversalScalarConversion<int, size_t>(FiniteMatrixOrder(P1)));
+      FiniteMatrixOrder(P1));
   IsometryComponent<T> comp2 = BuildIsometryComponent<T, Tint>(
       A2, IdentityMat<T>(n2), P2,
-      UniversalScalarConversion<int, size_t>(FiniteMatrixOrder(P2)));
+      FiniteMatrixOrder(P2));
   // the further generators (the basis is that of L_i: sigma_k = P_k)
   for (size_t k = 1; k < n_gen; k++) {
     comp1.extra_sigma.push_back(ListP1[k]);

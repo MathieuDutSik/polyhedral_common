@@ -16,10 +16,10 @@
 #include "RootEmbeddings_parsing.h"
 #include <fstream>
 #include <limits>
-#include <map>
 #include <optional>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 // clang-format on
 
@@ -306,7 +306,7 @@ void ProcessTask(std::string const &task, std::string const &FileIn,
     n_written++;
   };
   LocalDensityCache<T, Tint> cache;
-  std::map<std::vector<T>, GenusDensityDataFull<T, Tint>> genus_data;
+  std::unordered_map<std::vector<T>, GenusDensityDataFull<T, Tint>> genus_data;
   FullRankOverlatticeCache<T, Tint> full_rank_cache;
   RootEmbeddingCache<Tint> root_cache;
   std::optional<RootMassSystem<Tint>> root_system;

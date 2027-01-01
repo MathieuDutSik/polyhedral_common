@@ -512,9 +512,9 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
     if (commuting) {
       // a cyclic quotient: the element of largest order on the block
       size_t i_best = 0;
-      size_t o_best = 0;
+      int o_best = 0;
       for (size_t i = 0; i < n_elt; i++) {
-        size_t o = FiniteMatrixOrder(action(elts[i]));
+        int o = FiniteMatrixOrder(action(elts[i]));
         if (o > o_best) {
           o_best = o;
           i_best = i;
@@ -522,7 +522,7 @@ FiniteGroupComponents(MyMatrix<T> const &A, std::vector<MyMatrix<T>> const &List
       }
       // on the block it acts by Phi_d, d its order
       res.push_back(BuildIsometryComponent<T, Tint>(
-          A, blk.E, elts[i_best], UniversalScalarConversion<int, size_t>(o_best)));
+          A, blk.E, elts[i_best], o_best));
       continue;
     }
     IsometryComponent<T> comp =

@@ -6,7 +6,7 @@
 #include "ArithmeticFunctions.h"
 #include "Basic_functions.h"
 #include <algorithm>
-#include <map>
+#include <unordered_map>
 #include <vector>
 // clang-format on
 
@@ -82,9 +82,9 @@ struct OddLevel {
 };
 
 // The levels of the diagonal D, by valuation.
-inline std::map<int, OddLevel>
+inline std::unordered_map<int, OddLevel>
 OddLevelsOfDiagonal(std::vector<OddSquareClass> const &D) {
-  std::map<int, OddLevel> levels;
+  std::unordered_map<int, OddLevel> levels;
   for (auto const &c : D) {
     OddLevel &lv = levels[c.val];
     lv.rank++;
@@ -101,7 +101,7 @@ OddLevelsOfDiagonal(std::vector<OddSquareClass> const &D) {
   with T' = pi T_0 + T_1 + pi T_2 + ...
  */
 template <typename T>
-T RankOneDensityOddLevelsSq(std::map<int, OddLevel> const &levels, int v,
+T RankOneDensityOddLevelsSq(std::unordered_map<int, OddLevel> const &levels, int v,
                             int u, OddResidueField<T> const &F) {
   int r0 = 0;
   int d0 = 1;
@@ -122,7 +122,7 @@ T RankOneDensityOddLevelsSq(std::map<int, OddLevel> const &levels, int v,
     c0 = (QuadraticFormValueCountSq<T>(r0, d0, true, 1, F) - T(1)) /
          MyPowSigned(F.q, r0 - 1);
   }
-  std::map<int, OddLevel> next;
+  std::unordered_map<int, OddLevel> next;
   for (auto const &[e, level] : levels) {
     OddLevel &lv = next[(e == 0) ? 1 : e - 1];
     lv.rank += level.rank;

@@ -27,6 +27,7 @@
 #include <numeric>
 #include <optional>
 #include <set>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -1811,7 +1812,7 @@ IndexTwoSubgroups(std::vector<int64_t> const &Hl, int64_t N) {
   size_t s = basis.size();
   // the coordinates of each element over F_2
   std::set<int64_t> Ssq = closure(squares);
-  std::map<int64_t, uint64_t> coord;
+  std::unordered_map<int64_t, uint64_t> coord;
   for (uint64_t c = 0; c < (uint64_t(1) << s); c++) {
     int64_t rep = 1 % N;
     for (size_t i = 0; i < s; i++) {

@@ -9,6 +9,7 @@
 #include "Namelist.h"
 #include "Arithmetic_dispatch_types.h"
 #include "Boost_bitset.h"
+#include "RustHash.h"
 #include <algorithm>
 #include <array>
 #include <compare>
@@ -16,6 +17,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 // clang-format on
 
@@ -88,12 +90,23 @@ struct AmfEntryKey {
   auto operator<=>(AmfEntryKey const &) const = default;
 };
 
+template <RustHasher H> void rust_hash(AmfEntryKey const &x, H &h) {
+  rust_hash(x.orbit_i, h);
+  rust_hash(x.j, h);
+  rust_hash(x.orbit_j, h);
+}
+
 // An orbit o of the level lines of L_i and an orbit o2 of those of L_j.
 struct AmfOrbitPair {
   size_t orbit_i;
   size_t orbit_j;
-  auto operator<=>(AmfOrbitPair const &) const = default;
+  bool operator==(AmfOrbitPair const &) const = default;
 };
+
+template <RustHasher H> void rust_hash(AmfOrbitPair const &x, H &h) {
+  rust_hash(x.orbit_i, h);
+  rust_hash(x.orbit_j, h);
+}
 
 template <typename Tint> struct AmfRow {
   std::map<AmfEntryKey, Tint> entries;
@@ -120,7 +133,7 @@ template <typename T, typename Tint, typename Fneighbor, typename Fisometry,
 AmfRow<Tint> AmfRowOfNeighbors(size_t i, std::vector<AmfLevelData> const &level,
                                bool has_level, Fneighbor for_each_neighbor,
                                Fisometry isometry_to, Fline line_map) {
-  std::map<AmfEntryKey, Tint> sums;
+  std::unordered_map<AmfEntryKey, Tint> sums;
   AmfRow<Tint> row;
   AmfLevelData const &level_i = level[i];
   auto f = [&](size_t size, MyMatrix<T> const &B, size_t j) -> void {
@@ -133,7 +146,7 @@ AmfRow<Tint> AmfRowOfNeighbors(size_t i, std::vector<AmfLevelData> const &level,
     MyMatrix<T> R = Inverse(B) * isometry_to(j, B);
     auto map = line_map(R, j);
     AmfLevelData const &level_j = level[j];
-    std::map<AmfOrbitPair, size_t> count;
+    std::unordered_map<AmfOrbitPair, size_t> count;
     for (size_t li = 0; li < level_i.orbit_of_line.size(); li++) {
       size_t o = level_i.orbit_of_line[li];
       if (o == AMF_NOT_LEVEL_LINE) {
@@ -282,7 +295,7 @@ void AmfStateBlocks(AmfResult<Tint, TintGroup> &res,
   for (auto const &[j, o1, o2] : local_merges) {
     uf.unite(res.offset[j] + o1, res.offset[j] + o2);
   }
-  std::map<size_t, size_t> index;
+  std::unordered_map<size_t, size_t> index;
   res.ListBlock.resize(res.n_state);
   for (size_t s = 0; s < res.n_state; s++) {
     size_t r = uf.find(s);

@@ -9,12 +9,14 @@
 #include "SiegelSpecialValues.h"
 #include "COMB_Combinatorics.h"
 #include "ClassicLLL.h"
+#include "RustHash.h"
 #include <compare>
 #include <cstdint>
 #include <functional>
 #include <map>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -412,6 +414,12 @@ template <typename Tint> struct QuadGeneraPrimeKey {
   std::weak_ordering operator<=>(QuadGeneraPrimeKey const &) const = default;
 };
 
+template <typename Tint, RustHasher H>
+void rust_hash(QuadGeneraPrimeKey<Tint> const &x, H &h) {
+  rust_hash(x.ell, h);
+  rust_hash(x.k, h);
+}
+
 /*
   The data of S and V: the places of S, the signs at the real places, W
   the image of G_S in V (the rows of the echelon form of pivot below
@@ -425,7 +433,7 @@ template <typename Tint> struct QuadGeneraPrimeKey {
  */
 template <typename T, typename Tint> struct QuadGeneraGlobalData {
   std::reference_wrapper<NumberFieldOrder<T, Tint> const> ord;
-  std::map<Tint, std::vector<PrimeIdeal<Tint>>> primes_above;
+  std::unordered_map<Tint, std::vector<PrimeIdeal<Tint>>> primes_above;
   std::vector<QuadGeneraPlace<T, Tint>> places;
   RealPlaceSigns<T> signs;
   size_t real_offset;
@@ -580,7 +588,7 @@ template <typename T, typename Tint>
 void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd, std::ostream &os) {
   NumberFieldOrder<T, Tint> const &ord = gd.ord.get();
   size_t target = gd.dim_V / 2;
-  std::map<QuadGeneraPrimeKey<Tint>, size_t> col_of;
+  std::unordered_map<QuadGeneraPrimeKey<Tint>, size_t> col_of;
   // the columns of the primes of norm at most the Minkowski bound B =
   // (4 / pi)^r2 n! / n^n sqrt|disc|, r2 the number of complex places, with
   // 4 / pi < 13 / 10: N(Q)^2 n^(2n) 10^(2 r2) <= (n!)^2 |disc| 13^(2 r2)
@@ -621,7 +629,7 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd, std::ostream &os) {
   size_t constexpr max_chi_try = 16;
   static_assert(max_chi_try <= 64, "the probe bits are one uint64_t");
   std::vector<QuadGeneraPrimeKey<Tint>> probes;
-  std::map<size_t, uint64_t> probe_chi;
+  std::unordered_map<size_t, uint64_t> probe_chi;
   auto probe_bits = [&](F2Vector const &c) -> uint64_t {
     if (probes.empty()) {
       QuadGeneraPrimeKey<Tint> Q =
@@ -1093,7 +1101,7 @@ template <typename Tint> struct QuadLatticePrimesS {
 template <typename T, typename Tint>
 QuadLatticePrimesS<Tint> QuadLatticePrimesSOf(
     OrderLattice<T, Tint> const &L,
-    std::map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> &gd_cache,
+    std::unordered_map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> &gd_cache,
     std::ostream &os) {
   NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   OrderGenusSymbol<Tint> base = GenusSymbolOfOrderLattice(L, false);
@@ -1131,7 +1139,7 @@ QuadLatticePrimesS<Tint> QuadLatticePrimesSOf(
 template <typename T, typename Tint>
 OrderGenusSymbol<Tint> QuadGenusSymbolOfOrderLattice(
     OrderLattice<T, Tint> const &L,
-    std::map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> &gd_cache,
+    std::unordered_map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> &gd_cache,
     std::ostream &os) {
   NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   QuadLatticePrimesS<Tint> ps = QuadLatticePrimesSOf(L, gd_cache, os);

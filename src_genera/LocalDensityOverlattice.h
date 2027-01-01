@@ -12,8 +12,8 @@
 #include "MAT_MatrixInt.h"
 #include "MAT_MatrixModPrime.h"
 #include "MatrixUtilities.h"
+#include "RustHash.h"
 #include <algorithm>
-#include <compare>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -738,8 +738,13 @@ template <typename T> struct ElementaryOverlatticeClass {
 struct IndexSymbolKey {
   int v;
   std::vector<int> sym;
-  auto operator<=>(IndexSymbolKey const &) const = default;
+  bool operator==(IndexSymbolKey const &) const = default;
 };
+
+template <RustHasher H> void rust_hash(IndexSymbolKey const &x, H &h) {
+  rust_hash(x.v, h);
+  rust_hash(x.sym, h);
+}
 
 /*
   Whether the sums of m^2 products x_i R_ij y_j, |x_i|, |y_j| <= bound, fit in
@@ -857,7 +862,7 @@ ElementaryOverlatticeClassesKernel(MyMatrix<T> const &R, Tint const &p) {
     }
 #endif
   }
-  std::map<IndexSymbolKey, size_t> index;
+  std::unordered_map<IndexSymbolKey, size_t> index;
   std::vector<ElementaryOverlatticeClass<T>> classes;
   int v_det_R = rational_prime_valuation(DeterminantMat(R), p);
   // A basis of R + W: the rows of W lifted to c_r / p replace the basis
@@ -1258,16 +1263,21 @@ std::optional<T> BruteForceDensity(MyMatrix<T> const &S, MyMatrix<T> const &Tgra
 // For every S and p, the number of even overlattices of S of each index p^v
 // and local symbol at p: the enumeration does not depend on the genus.
 template <typename T, typename Tint> struct FullRankOverlatticeCache {
-  using SymbolCount = std::map<IndexSymbolKey, size_t>;
-  std::map<Tint, std::unordered_map<MyMatrix<T>, SymbolCount>> counts;
+  using SymbolCount = std::unordered_map<IndexSymbolKey, size_t>;
+  std::unordered_map<Tint, std::unordered_map<MyMatrix<T>, SymbolCount>> counts;
   // the counts at one index p^h, by (p, h), then S
   struct PrimeIndex {
     Tint p;
     int h;
-    std::weak_ordering operator<=>(PrimeIndex const &) const = default;
+    bool operator==(PrimeIndex const &) const = default;
+    template <RustHasher H> friend void rust_hash(PrimeIndex const &x, H &h) {
+      rust_hash(x.p, h);
+      rust_hash(x.h, h);
+    }
   };
-  std::map<PrimeIndex,
-           std::unordered_map<MyMatrix<T>, std::map<std::vector<int>, size_t>>>
+  std::unordered_map<
+      PrimeIndex,
+      std::unordered_map<MyMatrix<T>, std::unordered_map<std::vector<int>, size_t>>>
       counts_at_index;
 };
 
@@ -1370,7 +1380,7 @@ std::vector<Tval> HermiteNormalFormModulusP(std::vector<std::vector<Tval>> M,
   needed, and the class from the modular Jordan splitting.
  */
 template <typename T, typename Tint, typename Tval>
-std::map<std::vector<int>, size_t>
+std::unordered_map<std::vector<int>, size_t>
 OverlatticeClassCountsAtIndexKernel(MyMatrix<T> const &R, Tint const &p, int h) {
   int m = R.rows();
   std::vector<std::vector<Tval>> Ri = MatrixToRows<Tval>(R);
@@ -1487,7 +1497,7 @@ OverlatticeClassCountsAtIndexKernel(MyMatrix<T> const &R, Tint const &p, int h) 
     frontier = std::move(next);
   }
   int v_det = rational_prime_valuation(DeterminantMat(R), p);
-  std::map<std::vector<int>, size_t> counts;
+  std::unordered_map<std::vector<int>, size_t> counts;
   for (auto const &key : frontier) {
     MyMatrix<Tval> G = gram_of(unpack(key)).G;
     std::optional<std::vector<int>> opt =
@@ -1501,7 +1511,7 @@ OverlatticeClassCountsAtIndexKernel(MyMatrix<T> const &R, Tint const &p, int h) 
 }
 
 template <typename T, typename Tint>
-std::map<std::vector<int>, size_t>
+std::unordered_map<std::vector<int>, size_t>
 OverlatticeClassCountsAtIndex(MyMatrix<T> const &R, Tint const &p, int h) {
   // the vectors have entries of absolute value below m p P
   Tint bound = UniversalScalarConversion<Tint, Eigen::Index>(R.rows()) *

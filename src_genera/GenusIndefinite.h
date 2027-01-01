@@ -10,9 +10,9 @@
 #include "SignatureSymmetric.h"
 #include <algorithm>
 #include <limits>
-#include <map>
 #include <optional>
 #include <random>
+#include <unordered_map>
 #include <vector>
 // clang-format on
 
@@ -164,7 +164,7 @@ GenusIndefiniteRepresentatives(MyMatrix<Tint> const &G, std::ostream &os) {
   bool even = s.even;
   Tint scale = even ? Tint(1) : Tint(2);
   // the lattices found, by their coset of K (reduced by the echelon basis)
-  std::map<uint64_t, size_t> coset_index;
+  std::unordered_map<uint64_t, size_t> coset_index;
   coset_index[K.reduce(0)] = 0;
   res.l_gram.push_back(G);
   std::vector<uint64_t> l_coset{K.reduce(0)};

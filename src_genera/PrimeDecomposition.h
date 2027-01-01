@@ -18,9 +18,9 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
-#include <map>
 #include <optional>
 #include <set>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -348,7 +348,7 @@ template <typename T> struct PrimeIdealLocal {
   size_t conj_index = 0;
   PrimeIdealType type = PrimeIdealType::Trivial;
   int f_K = 0;
-  std::map<int, PolyZ<Tint>> eps;
+  std::unordered_map<int, PolyZ<Tint>> eps;
 };
 
 // The prime (ell, g(theta)) of ramification index e, ell given in any

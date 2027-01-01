@@ -8,8 +8,8 @@
 #include <algorithm>
 #include <bit>
 #include <cstdint>
-#include <map>
 #include <optional>
+#include <unordered_map>
 #include <vector>
 // clang-format on
 
@@ -841,7 +841,7 @@ bool QuadSpinorChi(QuadGeneraGlobalData<T, Tint> &gd, Tint const &ell,
 template <typename T, typename Tint>
 QuadSpinorGenera<Tint> QuadSpinorGeneraOfOrderLattice(
     OrderLattice<T, Tint> const &L,
-    std::map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> &gd_cache,
+    std::unordered_map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> &gd_cache,
     std::ostream &os) {
   NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   NumberField<T> const &K = ord.field;

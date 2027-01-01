@@ -8,7 +8,7 @@
 #include "COMB_Combinatorics.h"
 #include <array>
 #include <cstdint>
-#include <map>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -334,7 +334,7 @@ QuadLocalGeneraDyadic(PrimeIdealLocal<T> &P, DyadicSquareClasses<T> const &C,
   NumberField<T> const &K = P.K;
   std::vector<std::vector<std::array<int, 2>>> l_sr;
   HermGeneraScaleRanks(m, min_scale, max_scale, dv, l_sr);
-  std::map<int, std::vector<QuadUnimodularDyadic<T>>> blocks_of_rank;
+  std::unordered_map<int, std::vector<QuadUnimodularDyadic<T>>> blocks_of_rank;
   std::vector<QuadLocalGenus<T>> res;
   for (auto const &sr : l_sr) {
     std::vector<std::vector<FieldGram<T>>> choices;

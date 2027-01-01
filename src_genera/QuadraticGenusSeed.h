@@ -6,11 +6,11 @@
 #include "QuadraticGenera.h"
 #include "HermitianGenusSeed.h"
 #include <cstdint>
-#include <map>
 #include <optional>
 #include <algorithm>
 #include <functional>
 #include <set>
+#include <unordered_map>
 #include <vector>
 // clang-format on
 
@@ -65,7 +65,7 @@
 // The places of S and, on demand, those of the odd primes outside S.
 template <typename T, typename Tint> struct QuadSeedPlaces {
   std::reference_wrapper<QuadGeneraGlobalData<T, Tint>> gd;
-  std::map<QuadGeneraPrimeKey<Tint>, QuadGeneraPlace<T, Tint>> extra;
+  std::unordered_map<QuadGeneraPrimeKey<Tint>, QuadGeneraPlace<T, Tint>> extra;
   QuadGeneraPlace<T, Tint> &at(Tint const &ell, size_t k) {
     for (auto &pl : gd.get().places) {
       if (pl.ell == ell && pl.i_P == k) {
@@ -186,7 +186,7 @@ QuadSeedSpace(QuadGeneraGlobalData<T, Tint> &gd, QuadGenus<Tint> const &G,
     return {d};
   }
   // the Hasse invariants at S
-  std::map<QuadGeneraPrimeKey<Tint>, int> hasse_S;
+  std::unordered_map<QuadGeneraPrimeKey<Tint>, int> hasse_S;
   for (auto const &pl : gd.places) {
     for (auto const &e : G.sym.entries) {
       if (e.ell == pl.ell && e.name == pl.name) {
@@ -273,7 +273,7 @@ QuadSeedSpace(QuadGeneraGlobalData<T, Tint> &gd, QuadGenus<Tint> const &G,
     }
     MyVector<Tint> delta = EMul(d, D1, ord);
     MyVector<Tint> mdelta = -delta;
-    std::map<QuadGeneraPrimeKey<Tint>, int> t_P;
+    std::unordered_map<QuadGeneraPrimeKey<Tint>, int> t_P;
     for (auto const &[ell, k] : l_P) {
       auto iter_h = hasse_S.find({ell, k});
       int t = (iter_h == hasse_S.end()) ? 1 : iter_h->second;
@@ -364,7 +364,7 @@ HermSeed<T, Tint> QuadSeedOfGenus(QuadGeneraGlobalData<T, Tint> &gd,
   // of the trace form or above the primes of G the unimodular one of the
   // determinant class of d
   HermPrimeCache<T, Tint> cache(ord);
-  std::map<HermK0Ref<Tint>, LocalSymbol> target;
+  std::unordered_map<HermK0Ref<Tint>, LocalSymbol> target;
   for (auto const &e : G.sym.entries) {
     std::vector<PrimeIdeal<Tint>> const &l_prime = cache.at(e.ell);
     std::vector<HermK0Prime<Tint>> l_k0 = HermK0PrimesAbove(ord, l_prime);

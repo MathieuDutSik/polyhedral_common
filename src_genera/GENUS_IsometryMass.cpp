@@ -16,6 +16,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 // clang-format on
 
@@ -110,13 +111,16 @@ std::vector<MyMatrix<T>> ReadGeneratorsFile(std::string const &file) {
   return ReadListMatrixFile<T>(file);
 }
 
+// The dimensions of the kernels of Phi_d(P), by the d with Phi_d dividing
+// the minimal polynomial of P: they give its characteristic polynomial, so
+// its order too.
 template <typename T, typename Tint>
-std::vector<int> KernelRanks(MyMatrix<T> const &P, size_t m) {
-  std::vector<int> res;
-  for (size_t d : DivisorsOf(m)) {
-    MyMatrix<T> Phi = EvaluatePolynomialMatrix(
-        CyclotomicPolynomial<Tint>(UniversalScalarConversion<int, size_t>(d)), P);
-    res.push_back(P.rows() - RankMat(Phi));
+std::unordered_map<int, int> KernelRanks(MyMatrix<T> const &P) {
+  std::unordered_map<int, int> res;
+  for (int d : CyclotomicFactorsOfMatrix(P)) {
+    MyMatrix<T> Phi =
+        EvaluatePolynomialMatrix(CyclotomicPolynomial<Tint>(d), P);
+    res[d] = P.rows() - RankMat(Phi);
   }
   return res;
 }
@@ -223,15 +227,13 @@ void ProcessCheckConjugates(MyMatrix<T> const &A, MyMatrix<T> const &g,
                             IsometryMassBounds const &bounds,
                             std::ostream &os) {
   MyMatrix<T> P0 = g.transpose();
-  size_t m = FiniteMatrixOrder(P0);
-  std::vector<int> ranks0 = KernelRanks<T, Tint>(P0, m);
+  std::unordered_map<int, int> ranks0 = KernelRanks<T, Tint>(P0);
   T order_T;
   std::vector<MyMatrix<T>> elts =
       OrthogonalGroupElements<T, Tint, Tgroup>(A, order_T);
   std::map<std::string, CheckGroupCount<T>> groups;
   for (auto const &P : elts) {
-    if (FiniteMatrixOrder(P) != m ||
-        KernelRanks<T, Tint>(P, m) != ranks0) {
+    if (KernelRanks<T, Tint>(P) != ranks0) {
       continue;
     }
     IsometryMassResult<T> res = GroupGenusMass<T, Tint>(

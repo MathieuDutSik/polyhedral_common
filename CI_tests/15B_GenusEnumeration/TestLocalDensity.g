@@ -974,7 +974,8 @@ test_genus_mass:=function(arith)
         fi;
     od;
     ListName:=["E8", "rank8_det9", "rank8_det25", "rank8_det8", "rank8_det12", "rank8_det16a", "rank8_det16b"];
-    ListMass:=List(ListName, name->EvalString(Concatenation("[", ReplacedString(Chomp(StringFile(Concatenation(name, "_mass.txt"))), " ", ","), "]")));
+    # the masses of name_mass.txt, a rational num/den
+    ListMass:=List(ListName, name->EvalString(Chomp(StringFile(Concatenation(name, "_mass.txt")))));
     ListVal:=get_genus_local_density(arith, "genus_mass",
         List(ListName, function(name)
             local G;
@@ -986,7 +987,7 @@ test_genus_mass:=function(arith)
     fi;
     for i in [1..Length(ListName)]
     do
-        if ListVal[i] <> ListMass[i][1] / ListMass[i][2] then
+        if ListVal[i] <> ListMass[i] then
             Print("  genus mass of ", ListName[i], ": got ", ListVal[i], " expected ", ListMass[i], "\n");
             n_error:=n_error + 1;
         fi;

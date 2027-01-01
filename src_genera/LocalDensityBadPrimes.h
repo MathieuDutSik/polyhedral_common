@@ -14,7 +14,6 @@
 #include <compare>
 #include <cstdint>
 #include <functional>
-#include <map>
 #include <unordered_map>
 #include <optional>
 #include <set>
@@ -738,7 +737,7 @@ std::optional<T> UnitChainDensity(MyMatrix<T> const &S,
 template <typename Tint> struct GenusDensityData {
   int n;
   Tint detT;
-  std::map<Tint, std::vector<PadicClass<Tint>>> odd_diagonal;
+  std::unordered_map<Tint, std::vector<PadicClass<Tint>>> odd_diagonal;
 };
 
 template <typename T, typename Tint>

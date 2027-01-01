@@ -16,6 +16,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 // clang-format on
 
@@ -238,7 +239,7 @@ bool process(FullNamelist const &eFull) {
       }
       return v ? *v : def;
     };
-    std::map<size_t, HermGeneraBounds> bmap;
+    std::unordered_map<size_t, HermGeneraBounds> bmap;
     for (auto const &p : HermK0PrimesAbove(ord, l_prime)) {
       int dv = val_of(l_det, p.i_P, 0);
       if (p.type == PrimeIdealType::Ramified && dv % 2 != 0) {
@@ -284,7 +285,7 @@ bool process(FullNamelist const &eFull) {
       throw TerminalException{1};
     }
     HermPrimeCache<T, Tint> cache(ord);
-    std::vector<std::map<HermK0Ref<Tint>, LocalSymbol>> l_ours, l_other;
+    std::vector<std::unordered_map<HermK0Ref<Tint>, LocalSymbol>> l_ours, l_other;
     std::vector<std::string> l_other_str;
     for (auto const &sym : l_genus) {
       std::optional<HermSymbolTarget<Tint>> opt_sym =

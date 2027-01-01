@@ -81,8 +81,8 @@ template <typename T> struct IsometryComponentMass {
 };
 
 template <typename T> struct IsometryMassResult {
-  // |G|, the group being listed
-  size_t order;
+  // |G|, the group being listed (0 when it was too large to be listed)
+  typename underlying_z_ring<T>::ring_type order;
   std::vector<IsometryComponent<T>> components;
   std::vector<IsometryComponentMass<T>> component_masses;
   T index;
@@ -203,14 +203,14 @@ ComponentMassValue<T> ComponentMass(IsometryComponent<T> const &comp,
  */
 template <typename T, typename Tint>
 IsometryMassResult<T>
-IsometryGenusMassComponents(MyMatrix<T> const &A, size_t order,
+IsometryGenusMassComponents(MyMatrix<T> const &A, Tint const &order,
                             std::vector<IsometryComponent<T>> const &components,
                             IsometryMassBounds const &bounds,
                             std::ostream &os) {
   using Tring = typename underlying_z_ring<T>::ring_type;
   int n = A.rows();
   IsometryMassResult<T> res;
-  res.order = order;
+  res.order = UniversalScalarConversion<typename underlying_z_ring<T>::ring_type, Tint>(order);
   res.components = components;
   res.image_assumed = false;
   // the component masses
@@ -482,9 +482,9 @@ IsometryMassResult<T> GroupGenusMass(MyMatrix<T> const &A,
     ListP.push_back(g.transpose());
   }
   if (ListP.size() == 1) {
-    size_t order = FiniteMatrixOrder(ListP[0]);
+    Tint order(FiniteMatrixOrder(ListP[0]));
     return IsometryGenusMassComponents<T, Tint>(
-        A, order, IsometryComponents<T, Tint>(A, ListP[0], order), bounds, os);
+        A, order, IsometryComponents<T, Tint>(A, ListP[0]), bounds, os);
   }
   bool commuting = true;
   for (size_t i = 0; i < ListP.size(); i++) {
@@ -507,7 +507,8 @@ IsometryMassResult<T> GroupGenusMass(MyMatrix<T> const &A,
       commuting ? AbelianGroupComponents<T, Tint>(A, *elts)
                 : FiniteGroupComponents<T, Tint>(A, ListP, *elts, bounds.image, os);
   return IsometryGenusMassComponents<T, Tint>(
-      A, elts->size(), components, bounds, os);
+      A, UniversalScalarConversion<Tint, size_t>(elts->size()), components,
+      bounds, os);
 }
 
 template <typename T>

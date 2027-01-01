@@ -11,8 +11,8 @@
 #include "InvariantVectorFamily.h"
 #include "PERM_Fct.h"
 #include <functional>
-#include <map>
 #include <optional>
+#include <unordered_map>
 #include <vector>
 // clang-format on
 
@@ -71,8 +71,8 @@ bool IsHomomorphismOfCharacter(std::vector<MyMatrix<T>> const &R,
                                bool check_traces) {
   int nR = R[0].rows();
   int nY = Y[0].rows();
-  // the graph R(g) -> rho(g), in the order of the list of the R(g)
-  std::map<MyMatrix<T>, size_t> graph;
+  // the graph R(g) -> rho(g), by the index in the list of the R(g)
+  std::unordered_map<MyMatrix<T>, size_t> graph;
   std::vector<MyMatrix<T>> work_R{IdentityMat<T>(nR)};
   std::vector<MyMatrix<T>> work_Y{IdentityMat<T>(nY)};
   graph[work_R[0]] = 0;

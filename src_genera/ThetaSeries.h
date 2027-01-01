@@ -4,7 +4,7 @@
 
 // clang-format off
 #include "Shvec_exact.h"
-#include <map>
+#include <unordered_map>
 #include <vector>
 // clang-format on
 
@@ -116,7 +116,7 @@ ThetaSeriesDegreeTwo(MyMatrix<T> const &G, int N, std::ostream &os) {
   for (int a = 1; a <= N; a++) {
     for (int c = a; c <= N; c++) {
       // the listed pairs by their inner product b, |2 b| <= a
-      std::map<int, Tint> by_b;
+      std::unordered_map<int, Tint> by_b;
       for (auto const &x : by_norm[a]) {
         MyVector<Tint> Gx = G_int * x;
         for (auto const &y : by_norm[c]) {

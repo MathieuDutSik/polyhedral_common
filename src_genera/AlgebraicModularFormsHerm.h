@@ -12,10 +12,10 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
-#include <map>
 #include <optional>
 #include <string>
 #include <type_traits>
+#include <unordered_map>
 #include <vector>
 // clang-format on
 
@@ -258,7 +258,7 @@ struct HermLevelSpace {
   MyMatrix<int64_t> rows_nL;
   std::vector<std::vector<int64_t>> l_mult;
   std::vector<std::vector<int64_t>> l_line;
-  std::map<std::vector<int64_t>, size_t> map_line;
+  std::unordered_map<std::vector<int64_t>, size_t> map_line;
   int64_t modulus() const { return general ? M : ls.ell(); }
   size_t n_line() const { return general ? l_line.size() : ls.n_line(); }
   std::vector<int64_t> line_residues(size_t const &idx) const {

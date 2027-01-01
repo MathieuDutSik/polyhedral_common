@@ -9,8 +9,8 @@
 #include "WeightMatrix.h"
 #include "MAT_Matrix.h"
 #include "MAT_MatrixInt.h"
-#include "factorizations.h"
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -164,14 +164,12 @@ MyMatrix<T> CyclotomicKernel(MyMatrix<T> const &E, MyMatrix<T> const &P,
 
 template <typename T, typename Tint>
 std::vector<IsometryComponent<T>> IsometryComponents(MyMatrix<T> const &A,
-                                                     MyMatrix<T> const &P,
-                                                     size_t m) {
+                                                     MyMatrix<T> const &P) {
   std::vector<IsometryComponent<T>> res;
   int n = A.rows();
   MyMatrix<T> Id = IdentityMat<T>(n);
   int tot = 0;
-  for (size_t d_s : DivisorsOf(m)) {
-    int d = UniversalScalarConversion<int, size_t>(d_s);
+  for (int d : CyclotomicFactorsOfMatrix(P)) {
     MyMatrix<T> E = CyclotomicKernel<T, Tint>(Id, P, d);
     if (E.rows() == 0) {
       continue;
@@ -210,11 +208,10 @@ AbelianGroupComponents(MyMatrix<T> const &A,
   };
   std::vector<Block> blocks{{IdentityMat<T>(n), {}}};
   for (auto const &h : elts) {
-    std::vector<size_t> divisors = DivisorsOf(FiniteMatrixOrder(h));
+    std::set<int> factors = CyclotomicFactorsOfMatrix(h);
     std::vector<Block> next;
     for (auto const &blk : blocks) {
-      for (size_t d_s : divisors) {
-        int d = UniversalScalarConversion<int, size_t>(d_s);
+      for (int d : factors) {
         MyMatrix<T> K = CyclotomicKernel<T, Tint>(blk.E, h, d);
         if (K.rows() == 0) {
           continue;

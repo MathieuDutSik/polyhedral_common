@@ -6,6 +6,7 @@
 #include "Shvec_exact.h"
 #include "Timings.h"
 #include "ResidueQuotient.h"
+#include "RustHash.h"
 #include <algorithm>
 #include <cstdint>
 #include <span>
@@ -95,6 +96,13 @@ template <typename T>
 bool operator==(LatticeBVInvariant<T> const &a,
                 LatticeBVInvariant<T> const &b) {
   return a.max_norm == b.max_norm && a.n_vect == b.n_vect && a.hash == b.hash;
+}
+
+template <typename T, RustHasher H>
+void rust_hash(LatticeBVInvariant<T> const &x, H &h) {
+  rust_hash(x.max_norm, h);
+  rust_hash(x.n_vect, h);
+  rust_hash(x.hash, h);
 }
 
 template <typename T>

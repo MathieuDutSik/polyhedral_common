@@ -11,11 +11,11 @@
 #include <compare>
 #include <cstdint>
 #include <functional>
-#include <map>
 #include <queue>
 #include <optional>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 // clang-format on
 
@@ -377,7 +377,7 @@ template <typename T, typename Tint> struct NeighborPrimeSchedule {
   // the primes brought in, with all the primes above their ell
   std::vector<NeighborPrime<T, Tint>> l_np;
   std::vector<std::vector<PrimeIdeal<Tint>>> l_above;
-  std::map<Tint, std::vector<PrimeIdeal<Tint>>> primes_above;
+  std::unordered_map<Tint, std::vector<PrimeIdeal<Tint>>> primes_above;
   // smallest N(P) first
   using Tpending = PendingNeighborPrime<Tint>;
   std::priority_queue<Tpending, std::vector<Tpending>, std::greater<Tpending>>

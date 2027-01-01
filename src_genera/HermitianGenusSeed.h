@@ -7,6 +7,7 @@
 #include "HermitianGenusSeed_parsing.h"
 #include "Basic_random.h"
 #include "MAT_MatrixRing.h"
+#include "RustHash.h"
 #include <algorithm>
 #include <compare>
 #include <limits>
@@ -18,6 +19,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -106,7 +108,7 @@ constexpr int HERM_SEED_MAX_SPACE_BOUND = 1000000;
 // The primes of O_E above each ell, kept so that their indices stay fixed.
 template <typename T, typename Tint> struct HermPrimeCache {
   std::reference_wrapper<NumberFieldOrder<T, Tint> const> ord;
-  std::map<Tint, std::vector<PrimeIdeal<Tint>>> primes;
+  std::unordered_map<Tint, std::vector<PrimeIdeal<Tint>>> primes;
   explicit HermPrimeCache(NumberFieldOrder<T, Tint> const &_ord) : ord(_ord) {}
   std::vector<PrimeIdeal<Tint>> const &at(Tint const &ell) {
     auto iter = primes.find(ell);
@@ -123,6 +125,12 @@ template <typename Tint> struct HermK0Ref {
   size_t i_P;
   std::weak_ordering operator<=>(HermK0Ref const &) const = default;
 };
+
+template <typename Tint, RustHasher H>
+void rust_hash(HermK0Ref<Tint> const &x, H &h) {
+  rust_hash(x.ell, h);
+  rust_hash(x.i_P, h);
+}
 
 // The representative i_P of the prime of K_0 under the prime j of E.
 template <typename Tint>
@@ -866,7 +874,7 @@ std::optional<HermSeed<T, Tint>>
 OrderSeedFromSpace(NumberFieldOrder<T, Tint> const &ord,
                    HermPrimeCache<T, Tint> &cache, int m,
                    std::vector<MyMatrix<T>> const &h,
-                   std::map<HermK0Ref<Tint>, LocalSymbol> target,
+                   std::unordered_map<HermK0Ref<Tint>, LocalSymbol> target,
                    [[maybe_unused]] std::ostream &os) {
   HermSeed<T, Tint> seed;
   seed.ring = NumberFieldOrderRealifiedRing<T, Tint>(ord, m, h);
@@ -1230,7 +1238,7 @@ OrderSeedFromSpace(NumberFieldOrder<T, Tint> const &ord,
 template <typename T, typename Tint>
 std::optional<std::string>
 HermDyadicNormsError(HermPrimeCache<T, Tint> &cache,
-                     std::map<HermK0Ref<Tint>, LocalSymbol> const &target,
+                     std::unordered_map<HermK0Ref<Tint>, LocalSymbol> const &target,
                      std::string const &str) {
   Tint two(2);
   std::vector<PrimeIdeal<Tint>> const &l_prime = cache.at(two);
@@ -1256,7 +1264,7 @@ HermDyadicNormsError(HermPrimeCache<T, Tint> &cache,
  */
 template <typename Tint> struct HermSymbolTarget {
   int m;
-  std::map<HermK0Ref<Tint>, LocalSymbol> target;
+  std::unordered_map<HermK0Ref<Tint>, LocalSymbol> target;
   std::set<HermK0Ref<Tint>> non_norm;
 };
 
@@ -1355,7 +1363,7 @@ HermSeedFromSymbol(NumberFieldOrder<T, Tint> const &ord,
     return {};
   }
   int m = opt_sym->m;
-  std::map<HermK0Ref<Tint>, LocalSymbol> const &target = opt_sym->target;
+  std::unordered_map<HermK0Ref<Tint>, LocalSymbol> const &target = opt_sym->target;
   std::set<HermK0Ref<Tint>> const &non_norm = opt_sym->non_norm;
   // 1. the space diag(1, ..., 1, a)
   MyMatrix<Tint> Cm = ord.conj.on_basis - IdentityMat<Tint>(d);

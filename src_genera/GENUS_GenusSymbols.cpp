@@ -21,6 +21,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -240,7 +241,7 @@ QuadFileSymbol<Tint> QuadSymbolOfFile(std::string const &file) {
     if (ord.deg == 1) {
       sym = GenusSymbolOfOrderLattice(L, false);
     } else {
-      std::map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> gd_cache;
+      std::unordered_map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> gd_cache;
       sym = QuadGenusSymbolOfOrderLattice(L, gd_cache, std::cerr);
     }
     res = QuadFileSymbol<Tint>{ord.field.Phi, sym, {}};
@@ -269,7 +270,7 @@ void ProcessSpinor(std::vector<std::string> const &files) {
                   << ", the spinor genera are done for rank >= 3\n";
         throw TerminalException{1};
       }
-      std::map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> gd_cache;
+      std::unordered_map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> gd_cache;
       QuadSpinorGenera<Tint> sg = QuadSpinorGeneraOfOrderLattice(L, gd_cache, std::cerr);
       QuadGeneraGlobalData<T, Tint> &gd = gd_cache.find(sg.key_S)->second;
       auto pow2 = [](size_t k) -> Tint {
@@ -593,7 +594,7 @@ bool ProcessGenera(std::string const &str_poly, int m, std::string const &str_de
   }
   std::cout << l_genus.size() << " genera\n";
   bool all_ok = true;
-  std::map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> gd_cache;
+  std::unordered_map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> gd_cache;
   for (size_t i = 0; i < l_genus.size(); i++) {
     QuadGenus<Tint> const &G = l_genus[i];
     std::cout << OrderGenusSymbolString(G.sym) << "\n";

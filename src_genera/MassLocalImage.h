@@ -19,10 +19,10 @@
 #include <algorithm>
 #include <cstdint>
 #include <functional>
-#include <map>
 #include <optional>
 #include <set>
 #include <type_traits>
+#include <unordered_map>
 #include <unordered_set>
 #include <limits>
 #include <utility>
@@ -1360,7 +1360,7 @@ inline std::optional<std::vector<ModRowsI64>> LocalOrthogonalImageGeneratorsCore
   int64_t pWfull = pow_p(W);
   // the inverse modulo p^k of the matrix S of the chosen rows of Lam,
   // computed once for each k (project is called at every node)
-  std::map<int, ModRowsI64> sinv_cache;
+  std::unordered_map<int, ModRowsI64> sinv_cache;
   auto lam_sinv = [&](int k) -> ModRowsI64 const & {
     auto iter = sinv_cache.find(k);
     if (iter != sinv_cache.end()) {

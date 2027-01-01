@@ -7,10 +7,10 @@
 #include "COMB_Combinatorics.h"
 #include <array>
 #include <functional>
-#include <map>
 #include <optional>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -75,7 +75,7 @@ struct HermGeneraBounds {
 // index i_P of their representative (HermK0PrimesAbove).
 template <typename Tint> struct HermEllBounds {
   Tint ell;
-  std::map<size_t, HermGeneraBounds> bounds;
+  std::unordered_map<size_t, HermGeneraBounds> bounds;
 };
 
 /*
@@ -136,11 +136,11 @@ struct HermRamifiedData {
 
 template <typename Tint> struct HermGeneraEllCache {
   std::vector<PrimeIdeal<Tint>> l_prime;
-  std::map<size_t, HermRamifiedData> ramified_data;
+  std::unordered_map<size_t, HermRamifiedData> ramified_data;
 };
 
 template <typename Tint>
-using HermGeneraPrimeCache = std::map<Tint, HermGeneraEllCache<Tint>>;
+using HermGeneraPrimeCache = std::unordered_map<Tint, HermGeneraEllCache<Tint>>;
 
 /*
   The local genera at the prime p of K_0 represented by l_prime[i_P]
@@ -359,8 +359,8 @@ HermitianGenera(NumberFieldOrder<T, Tint> const &ord, int m,
  */
 template <typename T, typename Tint>
 bool HermGenusEquivalent(HermPrimeCache<T, Tint> &cache, int m,
-                         std::map<HermK0Ref<Tint>, LocalSymbol> const &a,
-                         std::map<HermK0Ref<Tint>, LocalSymbol> const &b) {
+                         std::unordered_map<HermK0Ref<Tint>, LocalSymbol> const &a,
+                         std::unordered_map<HermK0Ref<Tint>, LocalSymbol> const &b) {
   LocalSymbol unimod;
   unimod.blocks.push_back({0, m, 1});
   std::set<HermK0Ref<Tint>> keys;

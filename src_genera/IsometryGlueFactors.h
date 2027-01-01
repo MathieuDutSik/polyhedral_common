@@ -67,36 +67,6 @@
     gluing)
  */
 
-// Phi_d with coefficients in T (CyclotomicPolynomial of
-// CyclotomicArithmetic.h).
-template <typename T> std::vector<T> CyclotomicPolynomialCoeffs(int d) {
-  using Tint = typename underlying_z_ring<T>::ring_type;
-  std::vector<T> res =
-      UniversalStdVectorScalarConversion<T, Tint>(CyclotomicPolynomial<Tint>(d));
-#ifdef SANITY_CHECK_ISOMETRY_GLUE_FACTORS
-  // of degree phi(d), and prod_{e | d} Phi_e = x^d - 1
-  if (UniversalScalarConversion<int, size_t>(res.size()) - 1 != EulerPhi(d)) {
-    std::cerr << "ISOM_FACTORS: Phi_" << d << " is not of degree phi(d)\n";
-    throw TerminalException{1};
-  }
-  std::vector<T> prod{T(1)};
-  for (int e : DivisorsOf(d)) {
-    std::vector<T> phi_e = UniversalStdVectorScalarConversion<T, Tint>(
-        CyclotomicPolynomial<Tint>(e));
-    prod = PolyProductCoeffs(prod, phi_e);
-  }
-  std::vector<T> target(d + 1, T(0));
-  target[0] = -1;
-  target[d] = 1;
-  if (prod != target) {
-    std::cerr << "ISOM_FACTORS: the Phi_e, e | " << d
-              << ", do not multiply to x^d - 1\n";
-    throw TerminalException{1};
-  }
-#endif
-  return res;
-}
-
 /*
   The possible determinants s e (s | S, e | d) of a sigma-stable primitive
   sublattice X of L, det L = d, S a multiple of the order of the glue (e.g.
@@ -241,57 +211,6 @@ IsometryFactor<T> MakeHermFactor(int64_t d, int b,
 }
 
 /*
-  A bound on the n with phi(n) <= deg: phi(n) >= sqrt(n / 2), so n <= 2
-  deg^2; the bound is taken with a margin.
- */
-inline int CyclotomicIndexBound(int deg) { return 4 * deg * deg + 6; }
-
-/*
-  The cyclotomic factors of the minimal polynomial mu of an element of
-  finite order (a product of distinct cyclotomic polynomials): the n with
-  Phi_n | mu, by trial division.
- */
-template <typename T> std::set<int> CyclotomicFactorsOf(std::vector<T> mu) {
-  std::set<int> res;
-  int deg = UniversalScalarConversion<int, size_t>(mu.size()) - 1;
-  int n_max = CyclotomicIndexBound(deg);
-  for (int n = 1; deg > 0 && n <= n_max; n++) {
-    std::vector<T> phi = CyclotomicPolynomialCoeffs<T>(n);
-    int dphi = UniversalScalarConversion<int, size_t>(phi.size()) - 1;
-    if (dphi > deg) {
-      continue;
-    }
-    // the division of mu by the monic phi
-    std::vector<T> rem = mu;
-    std::vector<T> quo(deg - dphi + 1, T(0));
-    for (int k = deg - dphi; k >= 0; k--) {
-      T q = rem[k + dphi];
-      quo[k] = q;
-      for (int i = 0; i <= dphi; i++) {
-        rem[k + i] -= q * phi[i];
-      }
-    }
-    bool zero = true;
-    for (int i = 0; i < dphi; i++) {
-      zero = zero && rem[i] == 0;
-    }
-    if (zero) {
-      res.insert(n);
-      mu = quo;
-      deg -= dphi;
-    }
-  }
-#ifdef SANITY_CHECK_ISOMETRY_GLUE_FACTORS
-  if (deg != 0) {
-    std::cerr << "ISOM_FACTORS: a minimal polynomial is not a product of "
-                 "cyclotomic polynomials\n";
-    throw TerminalException{1};
-  }
-#endif
-  return res;
-}
-
-/*
   The minimal polynomial of g_j on the sum of the factors in idx: the lcm
   of theirs, the product of the distinct cyclotomic polynomials dividing
   one of them.
@@ -347,21 +266,6 @@ int GlueGenerators(std::vector<IsometryFactor<T>> const &factors,
     return f.rank / (UniversalScalarConversion<int, size_t>(f.mus[j].size()) - 1);
   }
   return FactorsRank(factors, idx);
-}
-
-// n with Phi_n = mu (mu cyclotomic), by trying the n up to a bound.
-template <typename T> int64_t CyclotomicIndexOf(std::vector<T> const &mu) {
-  int n_max = CyclotomicIndexBound(UniversalScalarConversion<int, size_t>(mu.size()) - 1);
-  for (int n = 1; n <= n_max; n++) {
-    if (CyclotomicPolynomialCoeffs<T>(n) == mu) {
-      return n;
-    }
-  }
-#ifdef SANITY_CHECK_ISOMETRY_GLUE_FACTORS
-  std::cerr << "ISOM_FACTORS: a minimal polynomial is not cyclotomic\n";
-  throw TerminalException{1};
-#endif
-  __builtin_unreachable();
 }
 
 /*

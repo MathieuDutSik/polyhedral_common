@@ -15,12 +15,12 @@
 #include "MAT_MatrixInt.h"
 #include "NumberTheoryModular.h"
 #include <cstdint>
-#include <map>
 #include <numeric>
 #include <optional>
 #include <set>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 // clang-format on
 
@@ -287,7 +287,7 @@ std::optional<T> AlbertTypeTwoRankOneMass(MyMatrix<T> const &B,
   T discD = QuatOrderDisc(*opt_O, 1) / dK4;
   Tint discD_i = UniversalScalarConversion<Tint, T>(discD);
   std::set<Tint> ram;
-  std::map<Tint, int> g_ram;
+  std::unordered_map<Tint, int> g_ram;
   auto decomposition = [&](Tint const &p) -> PrimeDecompositionData {
     if (!FK) {
       return {1, 1, 1};

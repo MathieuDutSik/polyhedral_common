@@ -11,6 +11,7 @@
 #include "NumberTheoryModular.h"
 #include <algorithm>
 #include <map>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -1031,7 +1032,7 @@ KatsuradaTheorem42Coefficients(std::vector<SiegelJordanBlock<Tint>> const &b1,
   and a sweep over many matrices meets the same tails again and again.
  */
 template <typename T, typename Tint> struct SiegelSeriesCache {
-  std::map<SiegelJordanBlocks<Tint>, UnivariatePolynomial<T>> map;
+  std::unordered_map<SiegelJordanBlocks<Tint>, UnivariatePolynomial<T>> map;
 };
 
 template <typename T, typename Tint>

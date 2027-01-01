@@ -17,6 +17,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 // clang-format on
 
@@ -105,7 +106,7 @@ QuadIsotropyOddPrimes<Tint>
 QuadIsotropyOddValuationPrimes(NumberFieldOrder<T, Tint> const &ord,
                                std::vector<MyVector<Tint>> const &l_y) {
   QuadIsotropyOddPrimes<Tint> res;
-  std::map<Tint, std::vector<PrimeIdeal<Tint>>> primes_above;
+  std::unordered_map<Tint, std::vector<PrimeIdeal<Tint>>> primes_above;
   Tint limit = QuadGeneraPrimeLimit<Tint>();
   for (auto const &y : l_y) {
     MyVector<T> y_T = UniversalVectorConversion<T, Tint>(y);

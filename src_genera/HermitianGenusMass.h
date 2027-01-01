@@ -11,9 +11,9 @@
 #include <algorithm>
 #include <cstdint>
 #include <functional>
-#include <map>
 #include <optional>
 #include <set>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -344,7 +344,7 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
   // the c_j, j <= N
   std::vector<T> cj(N + 1, T(0));
   if (N >= 1) {
-    std::map<Tint, std::vector<PrimeIdeal<Tint>>> cache;
+    std::unordered_map<Tint, std::vector<PrimeIdeal<Tint>>> cache;
     auto primes = [&](Tint const &ell) -> std::vector<PrimeIdeal<Tint>> const & {
       auto it = cache.find(ell);
       if (it == cache.end()) {
@@ -353,7 +353,7 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
       return it->second;
     };
     // v_P(D), once per prime
-    std::map<HermK0Ref<Tint>, int> cache_vD;
+    std::unordered_map<HermK0Ref<Tint>, int> cache_vD;
     T dK = DeterminantMat(TK);
     int n0 = B0.rows();
     MyMatrix<T> Q_T = UniversalMatrixConversion<T, Tint>(Q);

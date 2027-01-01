@@ -8,11 +8,11 @@
 #include "Arithmetic_dispatch_types.h"
 #include "parsing.h"
 #include <fstream>
-#include <map>
 #include <optional>
 #include <set>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -129,7 +129,7 @@ template <typename T, typename Tint> struct CyclotomicGeneraData {
 };
 
 template <typename T, typename Tint>
-void PrintGenera(std::map<int64_t, CyclotomicGeneraData<T, Tint>> &data,
+void PrintGenera(std::unordered_map<int64_t, CyclotomicGeneraData<T, Tint>> &data,
                  int64_t d, int b, Tint const &N) {
   int64_t dn = NormalizeCyclotomicIndex(d);
   auto iter = data.find(dn);
@@ -157,7 +157,7 @@ void PrintGenera(std::map<int64_t, CyclotomicGeneraData<T, Tint>> &data,
     }
     std::vector<PrimeIdeal<Tint>> const &l_prime = cache.at(ell).l_prime;
     int vN = UniversalScalarConversion<int, size_t>(prime_valuation(N, ell));
-    std::map<size_t, HermGeneraBounds> bmap;
+    std::unordered_map<size_t, HermGeneraBounds> bmap;
     for (auto const &p : HermK0PrimesAbove(ord, l_prime)) {
       bmap[p.i_P] = HermGeneraBounds{{}, 0, l_prime[p.i_P].e * vN};
     }
@@ -175,7 +175,7 @@ template <typename T, typename Tint> void PrintGeneraFile(std::string const &fil
     std::cerr << "GENUS_HermitianPieces: cannot open " << file << "\n";
     throw TerminalException{1};
   }
-  std::map<int64_t, CyclotomicGeneraData<T, Tint>> data;
+  std::unordered_map<int64_t, CyclotomicGeneraData<T, Tint>> data;
   std::string line;
   while (std::getline(is, line)) {
     std::istringstream ls(line);
@@ -271,7 +271,7 @@ template <typename T, typename Tint> int process(int argc, char *argv[]) {
     return 0;
   }
   if (mode == "genera" && argc == 5) {
-    std::map<int64_t, CyclotomicGeneraData<T, Tint>> data;
+    std::unordered_map<int64_t, CyclotomicGeneraData<T, Tint>> data;
     int64_t d = ParseCheckedScalar<int64_t>(argv[2], "d");
     int b = ParseCheckedScalar<int>(argv[3], "b");
     Tint N = ParseCheckedScalar<Tint>(argv[4], "N");

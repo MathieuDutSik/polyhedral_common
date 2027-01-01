@@ -101,7 +101,7 @@ EnumValueOf:=function(lines, key)
 end;
 
 RunCaseTest:=function(eCase)
-    local lines, known, w;
+    local lines, known;
     lines:=EnumerateRun(eCase.lattice, fail);
     if lines = fail then
         return false;
@@ -112,10 +112,9 @@ RunCaseTest:=function(eCase)
         return false;
     fi;
     # where the mass of the genus is known independently (from Hecke,
-    # name_mass.txt as "num den"), it must be the mass computed
+    # name_mass.txt as a rational num/den), it must be the mass computed
     if IsExistingFile(Concatenation(eCase.lattice, "_mass.txt")) then
-        w:=SplitString(StringFile(Concatenation(eCase.lattice, "_mass.txt")), " \n", " \n");
-        known:=Concatenation(w[1], "/", w[2]);
+        known:=Chomp(StringFile(Concatenation(eCase.lattice, "_mass.txt")));
         Print("  target mass ", EnumValueOf(lines, "target mass"), " (known ", known, ")\n");
         return EnumValueOf(lines, "target mass") = known;
     fi;

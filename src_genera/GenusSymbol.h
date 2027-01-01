@@ -23,6 +23,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -1974,7 +1975,7 @@ bool OddSymbolFitsIn(GenusSymbol<Tint> const &g, GenusSymbol<Tint> const &s,
     }
   }
   for (Tint const &p : primes) {
-    std::map<int, int> rank_s;
+    std::unordered_map<int, int> rank_s;
     for (auto const &c : OddLocalComponents<Tint>(s, p)) {
       rank_s[c.scale] += c.rank;
     }

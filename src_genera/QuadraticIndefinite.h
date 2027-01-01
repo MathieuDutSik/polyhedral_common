@@ -9,10 +9,10 @@
 #include "LineSpaceOrbits.h"
 #include "Indefinite_LLL.h"
 #include <algorithm>
-#include <map>
 #include <optional>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 // clang-format on
 
@@ -108,7 +108,7 @@ QuadIndefiniteRepresentatives(NumberFieldOrder<T, Tint> const &ord,
                               std::ostream &os) {
   QuadIndefiniteResult<T, Tint> res;
   OrderLattice<T, Tint> L0 = OrderLatticeOfBasis(ord, ring, A);
-  std::map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> gd_cache;
+  std::unordered_map<std::vector<QuadGeneraPrimeKey<Tint>>, QuadGeneraGlobalData<T, Tint>> gd_cache;
   QuadSpinorGenera<Tint> sg = QuadSpinorGeneraOfOrderLattice(L0, gd_cache, os);
   QuadGeneraGlobalData<T, Tint> &gd = gd_cache.find(sg.key_S)->second;
   res.dim_proper = sg.dim_proper();

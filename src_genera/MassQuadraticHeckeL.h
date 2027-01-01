@@ -15,9 +15,9 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
-#include <map>
 #include <optional>
 #include <set>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -79,7 +79,7 @@ template <typename T> struct QuadHeckeCharacter {
   Tint norm_conductor;
   // 2 and the primes of disc(f) and of N(d)
   std::set<Tint> bad;
-  std::map<Tint, std::vector<QuadHeckePrime>> primes;
+  std::unordered_map<Tint, std::vector<QuadHeckePrime>> primes;
 };
 
 /*
@@ -618,7 +618,7 @@ std::vector<int64_t> QuadHeckeCoefficients(QuadHeckeCharacter<T> const &C,
   // the local series at the primes up to X, below the size of the tables
   using Tint = typename underlying_z_ring<T>::ring_type;
   Tint X_T = UniversalScalarConversion<Tint, int64_t>(X);
-  std::map<int64_t, std::vector<int64_t>> local;
+  std::unordered_map<int64_t, std::vector<int64_t>> local;
   for (auto const &[p_T, lp] : C.primes) {
     if (p_T <= X_T) {
       int64_t p = UniversalScalarConversion<int64_t, Tint>(p_T);
@@ -1096,7 +1096,7 @@ template <typename T> struct QuadHeckeLData {
   int64_t S;
   std::vector<QuadHeckeSmallPrime> small;
   std::vector<int64_t> a_small;
-  std::map<int64_t, int> c1_bad;
+  std::unordered_map<int64_t, int> c1_bad;
   // log p for the small primes, log j for j <= S
   std::vector<DoubleDouble> log_small;
   std::vector<DoubleDouble> log_j;
@@ -1115,7 +1115,7 @@ template <typename T> struct QuadHeckeLData {
   int64_t c1_hi;
   std::vector<std::pair<int64_t, int>> c1_nonzero;
   // primes_fn(p), kept across the extensions of QuadHeckeLExtend
-  std::map<int64_t, std::vector<QuadHeckePrime>> primes_cache;
+  std::unordered_map<int64_t, std::vector<QuadHeckePrime>> primes_cache;
 };
 
 template <typename T>

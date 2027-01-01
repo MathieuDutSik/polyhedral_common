@@ -5,6 +5,7 @@
 // clang-format off
 #include "PrimeSets.h"
 #include "GenusEnumeration.h"
+#include "GenusEnumeration_parsing.h"
 #include "HermitianGenusSeed.h"
 #include "MassAbelianHermitian.h"
 #include "CyclotomicArithmetic.h"
@@ -296,29 +297,21 @@ ReadOrderEnumOptions(SingleBlock const &B, std::string &error) {
   OrderEnumOptions<Tint> opt;
   opt.max_prime = UniversalScalarConversion<Tint, int>(B.get_int("max_prime"));
   std::string strat = B.get_string("strategy");
-  if (strat == "iterate") {
-    opt.strategy = NeighborStrategy::Iterate;
-  } else if (strat == "random_walk") {
-    opt.strategy = NeighborStrategy::RandomWalk;
-  } else if (strat == "out_prime") {
-    opt.strategy = NeighborStrategy::OutPrime;
-  } else {
+  std::optional<NeighborStrategy> strategy = ParseNeighborStrategy(strat);
+  // two_plus_jumps is a strategy of the Z-lattices only
+  if (!strategy || *strategy == NeighborStrategy::TwoPlusJumps) {
     error = "the strategy " + strat + " is not iterate, random_walk or out_prime";
     return {};
   }
+  opt.strategy = *strategy;
   std::string order = B.get_string("order");
-  if (order == "creation") {
-    opt.order.order = GenusExpansionOrder::Creation;
-  } else if (order == "deficit") {
-    opt.order.order = GenusExpansionOrder::Deficit;
-  } else if (order == "aut") {
-    opt.order.order = GenusExpansionOrder::Aut;
-  } else if (order == "mixed") {
-    opt.order.order = GenusExpansionOrder::Mixed;
-  } else {
+  std::optional<GenusExpansionOrder> expansion_order =
+      ParseGenusExpansionOrder(order);
+  if (!expansion_order) {
     error = "the order " + order + " is not creation, deficit, aut or mixed";
     return {};
   }
+  opt.order.order = *expansion_order;
   opt.hecke = B.get_bool("hecke");
   int seed = B.get_int("seed");
   int max_runtime = B.get_int("max_runtime_second");

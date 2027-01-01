@@ -8,21 +8,23 @@
 #include "ResidueArithmetic.h"
 #include "RingDescription.h"
 #include "MatrixFiniteOrder.h"
+#include "MAT_MatrixPolynomial.h"
 #include "GenusEnumeration.h"
 #include "LatticeOrbitSplitCanonical.h"
 #include "GroupNeighborModP.h"
+#include "RustHash.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <compare>
 #include <limits>
-#include <map>
 #include <memory>
 #include <optional>
 #include <random>
 #include <set>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -225,10 +227,12 @@ struct EigenspaceData {
 
 /*
   The eigenspaces of P over F_p, with their projectors modulo p^2, for p
-  not dividing the order k of P: the eigenvalues are k-th roots of unity,
-  and x^k - 1 annihilates P. The order of P itself is used, not the
-  exponent of the group: an element order is bounded in terms of the
-  dimension, the exponent is not.
+  not dividing the order of P. The minimal polynomial mu of P is a product
+  of distinct Phi_d, p not dividing d, so it is separable modulo p: the
+  eigenvalues are its roots lambda in F_p, lambda2 = lambda^p is the root
+  of mu modulo p^2 above lambda (the m-th root of unity above lambda, m the
+  order of P), and the projector on the eigenspace is R(P) / R(lambda2),
+  R = mu / (x - lambda2). Its degree is at most n, whatever the order of P.
  */
 template <typename Tint>
 std::vector<EigenspaceData> ComputeEigenspaces(MyMatrix<Tint> const &P,
@@ -247,30 +251,58 @@ std::vector<EigenspaceData> ComputeEigenspaces(MyMatrix<Tint> const &P,
     return res;
   }
   ModMatrix P2 = ModMatrixOfMatrix(P, p2);
-  uint64_t m = UniversalScalarConversion<uint64_t, size_t>(FiniteMatrixOrder(P));
+  using Tfield = typename overlying_field<Tint>::field_type;
+  // mu, monic with integral coefficients (its roots are roots of unity),
+  // modulo p^2
+  std::vector<Tfield> mu_f =
+      MinimalPolynomialCoeffs(UniversalMatrixConversion<Tfield, Tint>(P));
+  size_t deg = mu_f.size() - 1;
+  std::vector<T_residue> mu(deg + 1);
+  for (size_t k = 0; k <= deg; k++) {
+    mu[k] = ResModOf(UniversalScalarConversion<Tint, Tfield>(mu_f[k]), p2);
+  }
+  // the value of a polynomial of coefficients c at x, by Horner
+  auto poly_eval = [](std::vector<T_residue> const &c, T_residue x,
+                      auto const &R) -> T_residue {
+    T_residue val = 0;
+    for (size_t k = c.size(); k-- > 0;) {
+      val = EAdd(EMul(val, x, R), c[k], R);
+    }
+    return val;
+  };
+  std::vector<T_residue> mu_p(deg + 1);
+  for (size_t k = 0; k <= deg; k++) {
+    mu_p[k] = mu[k] % p;
+  }
   for (T_residue lambda = 1; lambda < p; lambda++) {
-    if (EPow(lambda, m, F_p) != 1) {
+    if (poly_eval(mu_p, lambda, F_p) != 0) {
       continue;
     }
     T_residue lambda2 = EPow(lambda, p, R_p2);
-    // R = (x^m - 1) / (x - lambda2) = sum_k r_k x^k, r_{m-1} = 1,
-    // r_{k-1} = lambda2 r_k
-    ModVector r(UniversalScalarConversion<size_t, uint64_t>(m), 0);
-    r[m - 1] = 1;
-    for (uint64_t k = m - 1; k >= 1; k--) {
-      r[k - 1] = EMul(lambda2, r[k], R_p2);
+#ifdef SANITY_CHECK_GENUS_ENUMERATION_GROUP
+    if (poly_eval(mu, lambda2, R_p2) != 0) {
+      std::cerr << "GENUS_GROUP: lambda^p is not a root of the minimal "
+                   "polynomial modulo p^2\n";
+      throw TerminalException{1};
+    }
+#endif
+    // R = mu / (x - lambda2) = sum_k r_k x^k, r_{deg-1} = 1,
+    // r_{k-1} = mu_k + lambda2 r_k
+    std::vector<T_residue> r(deg, 0);
+    r[deg - 1] = 1;
+    for (size_t k = deg - 1; k >= 1; k--) {
+      r[k - 1] = EAdd(mu[k], EMul(lambda2, r[k], R_p2), R_p2);
     }
     // R(P) by Horner
     ModMatrix RP = ZeroMatrix<T_residue>(n, n);
-    for (uint64_t k = m; k-- > 0;) {
+    for (size_t k = deg; k-- > 0;) {
       RP = ModMatrixProduct(RP, P2, p2);
       for (int i = 0; i < n; i++) {
         RP(i, i) = EAdd(RP(i, i), r[k], R_p2);
       }
     }
-    T_residue Rlambda = EMul(m % p2,
-                             EPow(lambda2, m - 1, R_p2), R_p2);
-    T_residue inv = EInv(Rlambda, R_p2);
+    // R(lambda2) = mu'(lambda2), a unit as mu is separable modulo p
+    T_residue inv = EInv(poly_eval(r, lambda2, R_p2), R_p2);
     for (int i = 0; i < n; i++) {
       for (int j = 0; j < n; j++) {
         RP(i, j) = EMul(RP(i, j), inv, R_p2);
@@ -1081,9 +1113,7 @@ ComputeGroupSeedData(MyMatrix<T> const &A,
         sd.commuting = false;
       }
     }
-    MyMatrix<Tint> P_int = UniversalMatrixConversion<Tint, T>(P);
-    sd.m_gen = LCMpair(sd.m_gen, UniversalScalarConversion<Tint, uint64_t>(
-                                     FiniteMatrixOrder(P_int)));
+    sd.m_gen = LCMpair(sd.m_gen, Tint(FiniteMatrixOrder(P)));
     sd.ListP.push_back(P);
   }
   return sd;
@@ -1117,9 +1147,7 @@ GroupSeedInvariantsOfFirst(GroupSeedData<T, Tint> const &sd) {
   Tint m = sd.m_gen;
   if (!sd.commuting) {
     for (auto const &x : GroupElementsAndInverses(sd.ListP).elements) {
-      MyMatrix<Tint> x_int = UniversalMatrixConversion<Tint, T>(x);
-      m = LCMpair(m, UniversalScalarConversion<Tint, uint64_t>(
-                         FiniteMatrixOrder(x_int)));
+      m = LCMpair(m, Tint(FiniteMatrixOrder(x)));
     }
   }
   return {m, sd.ListP.size(), sd.det, AllScalarIsometries(sd.ListP),
@@ -1175,6 +1203,20 @@ std::optional<std::string> GenusEnumerationAbelianGroupInputError(
   return {};
 }
 
+// The key of a bucket of GenusEnumerationAbelianGroup without roots: the
+// largest norm of the family and its size.
+template <typename T> struct GenusGroupFreeKey {
+  T max_norm;
+  size_t n_vect;
+  bool operator==(GenusGroupFreeKey const &) const = default;
+};
+
+template <typename T, RustHasher H>
+void rust_hash(GenusGroupFreeKey<T> const &x, H &h) {
+  rust_hash(x.max_norm, h);
+  rust_hash(x.n_vect, h);
+}
+
 /*
   The enumeration. ListSeed holds pairs (Gram, isometries on the columns),
   the isometries commuting and generating a finite abelian group G of
@@ -1203,7 +1245,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
   // the work list: the canonical pairs (Gram, isometries on the rows)
   std::vector<GramIsometries<T>> ListPairWork;
   std::vector<IntAutomorphismGroup<Tint, Tgroup>> ListAutInfo;
-  std::map<std::vector<MyMatrix<T>>, size_t> MapCanonic;
+  std::unordered_map<std::vector<MyMatrix<T>>, size_t> MapCanonic;
   // m: the exponent of the group, an unbounded integer: a least common
   // multiple of element orders; m, det, scalar and abelian are those of
   // the first seed (GroupSeedInvariantsOfFirst)
@@ -1342,15 +1384,9 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
     FamPtr fam;
     std::vector<size_t> classes;
   };
-  std::map<MyMatrix<T>, PairBucket> MapBucketRoot;
-  // the key of a bucket without roots: the largest norm of the family and
-  // its size
-  struct FreeKey {
-    T max_norm;
-    size_t n_vect;
-    std::weak_ordering operator<=>(FreeKey const &) const = default;
-  };
-  std::map<FreeKey, PairBucket> MapBucketFree;
+  std::unordered_map<MyMatrix<T>, PairBucket> MapBucketRoot;
+  using FreeKey = GenusGroupFreeKey<T>;
+  std::unordered_map<FreeKey, PairBucket> MapBucketFree;
   std::vector<std::vector<MyMatrix<Tint>>> ListFormsRed;
   std::vector<std::vector<MyMatrix<Tint>>> ListAutRed;
   std::vector<FamPtr> ListFamRed;
@@ -1358,7 +1394,7 @@ GenusEnumerationGroupResult<T, Tint, Tgroup> GenusEnumerationAbelianGroup(
   // invariant of the pair since the family is: unequal values rule a class
   // out before the backtrack, which on non-isometric pairs searches to the
   // end
-  using FormValues = std::map<std::vector<Tint>, size_t>;
+  using FormValues = std::unordered_map<std::vector<Tint>, size_t>;
   std::vector<FormValues> ListValues;
   std::vector<uint8_t> ListInBucket;
   std::vector<uint8_t> ListHasKey;

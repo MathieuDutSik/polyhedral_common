@@ -26,10 +26,10 @@
 #include "Namelist.h"
 #include "Arithmetic_dispatch_types.h"
 #include "Basic_random.h"
+#include "RustHash.h"
 #include <algorithm>
 #include <bit>
 #include <chrono>
-#include <compare>
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
@@ -38,6 +38,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 // clang-format on
@@ -642,11 +643,13 @@ GenusNeighbor(MyMatrix<Tint> const &G, ModVector const &v_line,
  */
 enum class GenusRecognition { Canonical, Isomorphism, Invariant };
 
+// With the recognition Isomorphism, the classes are bucketed by
+// GenusIsoInvariant (ShortestFamily) or by the BV invariant (BV).
+enum class IsomorphismBucket { ShortestFamily, BV };
+
 struct GenusMethods {
   GenusRecognition recognition = GenusRecognition::Canonical;
-  // with Isomorphism, the buckets by the BV invariant rather than by
-  // GenusIsoInvariant
-  bool bucket_bv = false;
+  IsomorphismBucket bucket = IsomorphismBucket::ShortestFamily;
   LatticeBVOptions bv;
   LatticeMethodChoice canonical = LatticeStabCanIsomMethod::WeylChamber;
   LatticeMethodChoice isomorphism = LatticeStabCanIsomMethod::PleskenSouvignier;
@@ -845,12 +848,14 @@ struct GenusEnumerationState {
   // is a dictionary lookup. Isomorphism recognition: classes bucketed by
   // the cheap invariant, a bucket holding the indices of the classes with
   // that invariant.
-  std::map<MyMatrix<T>, size_t> MapCanonic;
-  std::map<std::map<T, int>, std::vector<size_t>> MapInvariant;
-  // the buckets by the BV invariant (Isomorphism with bucket_bv), and the
+  std::unordered_map<MyMatrix<T>, size_t> MapCanonic;
+  // the key, GenusIsoInvariant, stays a std::map: its hash is that of its
+  // ordered entries
+  std::unordered_map<std::map<T, int>, std::vector<size_t>> MapInvariant;
+  // the buckets by the BV invariant (Isomorphism with the bucket BV), and the
   // classes by their BV invariant (Invariant)
-  std::map<LatticeBVInvariant<T>, std::vector<size_t>> MapBucketBV;
-  std::map<LatticeBVInvariant<T>, size_t> MapBV;
+  std::unordered_map<LatticeBVInvariant<T>, std::vector<size_t>> MapBucketBV;
+  std::unordered_map<LatticeBVInvariant<T>, size_t> MapBV;
   // Lattices over an order (see GenusOrderData): its data, absent for the
   // Z-lattices, the bases of the classes, and the classes by the canonical
   // pair (G, W) of their basis.
@@ -860,9 +865,14 @@ struct GenusEnumerationState {
   struct CanonicPair {
     MyMatrix<T> G;
     MyMatrix<T> W;
-    std::weak_ordering operator<=>(CanonicPair const &) const = default;
+    bool operator==(CanonicPair const &) const = default;
+    template <RustHasher H>
+    friend void rust_hash(CanonicPair const &x, H &h) {
+      rust_hash(x.G, h);
+      rust_hash(x.W, h);
+    }
   };
-  std::map<CanonicPair, size_t> MapCanonicPair;
+  std::unordered_map<CanonicPair, size_t> MapCanonicPair;
   std::vector<MyMatrix<T>> ListGramWork;
   // The automorphism data is kept alongside: it is the expensive part, it is
   // needed twice (the order for the mass, the generators for the orbits of
@@ -904,7 +914,8 @@ struct GenusEnumerationState {
   // classes of the genus: one number per prime.
   std::vector<std::optional<size_t>> hecke_npoint;
 #ifdef SANITY_CHECK_GENUS_ENUMERATION_EXTENSIVE
-  std::vector<std::map<size_t, std::map<size_t, size_t>>> hecke_row;
+  std::vector<std::unordered_map<size_t, std::unordered_map<size_t, size_t>>>
+      hecke_row;
 #endif
 
   // The time limit: 0 for none. When it is reached the enumeration stops as
@@ -932,7 +943,7 @@ struct GenusEnumerationState {
   // The end of the enumeration, and for each prime the number of classes
   // fully expanded at it (a class is expanded once per prime).
   GenusStopOptions<Tint> stop;
-  std::map<Tint, size_t> n_class_expanded;
+  std::unordered_map<Tint, size_t> n_class_expanded;
 
   bool is_mass_closed() const { return result.accumulated_mass == TotalMass; }
 
@@ -1065,7 +1076,7 @@ struct GenusEnumerationState {
     // test against the same-invariant classes, with the automorphism
     // generators of the known class.
     std::vector<size_t> &bucket =
-        methods.bucket_bv
+        methods.bucket == IsomorphismBucket::BV
             ? MapBucketBV[LatticeBV<T, Tint>(GramMat, methods.bv, os)]
             : MapInvariant[GenusIsoInvariant<T, Tint>(GramMat, os)];
     for (size_t idx : bucket) {
@@ -1488,7 +1499,7 @@ struct GenusEnumerationState {
       }
     }
     // the row T(pos, .) of the expansion, for the bookkeeping
-    std::map<size_t, size_t> row;
+    std::unordered_map<size_t, size_t> row;
     // the representatives are indices; the line vectors are instantiated
     // one at a time, so nothing of the size of the projective space exists
     auto record = [&](GenusInsertion const &ins, size_t i_orbit) -> void {
@@ -1565,7 +1576,8 @@ struct GenusEnumerationState {
         hecke_row.resize(i_prime + 1);
       }
       auto &rows = hecke_row[i_prime];
-      auto get = [](std::map<size_t, size_t> const &m, size_t k) -> size_t {
+      auto get = [](std::unordered_map<size_t, size_t> const &m,
+                    size_t k) -> size_t {
         auto iter = m.find(k);
         return iter == m.end() ? 0 : iter->second;
       };
