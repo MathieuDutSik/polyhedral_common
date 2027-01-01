@@ -8,6 +8,7 @@
 #include "LocalJordan.h"
 #include "CheckedArithmetic.h"
 #include "RingDescription.h"
+#include "ResidueQuotient.h"
 #include <algorithm>
 #include <optional>
 #include <type_traits>
@@ -201,7 +202,7 @@ struct FieldResidueRing {
       int64_t t = z[c];
       if (t != 0) {
         for (int a = 0; a < dP; a++) {
-          z[c - dP + a] = ((z[c - dP + a] - t * F[a]) % mod + mod) % mod;
+          z[c - dP + a] = ResInt(z[c - dP + a] - t * F[a], mod);
         }
       }
     }
@@ -767,7 +768,7 @@ std::optional<T> FieldBruteForceDensity(FieldGram<T> const &S,
         int64_t t = z[c];
         z[c] = 0;
         for (int a = 0; a < d; a++) {
-          z[c - d + a] = ((z[c - d + a] - t * fr[a]) % pk2 + pk2) % pk2;
+          z[c - d + a] = ResInt(z[c - d + a] - t * fr[a], pk2);
         }
       }
       z.resize(d);

@@ -10,6 +10,7 @@
 #include "ResidueArithmeticLegacy.h"
 #include "MassLocalImage.h"
 #include "ArithmeticFunctions.h"
+#include "ResidueQuotient.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -733,7 +734,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
         for (int b = m - 1; b >= 0; b--) {
           std::vector<int64_t> cf = coeffs(y[b]);
           for (int u = fr - 1; u >= 0; u--) {
-            idx = idx * p_sz + UniversalScalarConversion<size_t, int64_t>(((cf[u] % p) + p) % p);
+            idx = idx * p_sz + UniversalScalarConversion<size_t, int64_t>(ResInt(cf[u], p));
           }
         }
         return idx;

@@ -241,7 +241,7 @@ SparseSolutionMat_Exact(MySparseMatrix<T> const &A, MyVector<T> const &b,
  */
 // The inverse of a modulo the prime p < 2^31, by Fermat.
 inline int64_t inverse_mod_p(int64_t const &a, int64_t const &p) {
-  int64_t res = 1, base = ((a % p) + p) % p, e = p - 2;
+  int64_t res = 1, base = ResInt(a, p), e = p - 2;
   while (e > 0) {
     if (e & 1) {
       res = (res * base) % p;
@@ -372,7 +372,7 @@ SparseSolveStatus SparseSystemConsistent_Mod_Budget(MySparseMatrix<T> const &A, 
           occ[i].insert(f);
           n_entries += 1;
         } else {
-          iter->second = ((iter->second - sub) % p + p) % p;
+          iter->second = ResInt(iter->second - sub, p);
           if (iter->second == 0) {
             eq[f].erase(iter);
             occ[i].erase(f);
@@ -383,7 +383,7 @@ SparseSolveStatus SparseSystemConsistent_Mod_Budget(MySparseMatrix<T> const &A, 
       eq[f].erase(u);
       occ[u].erase(f);
       n_entries -= 1;
-      rhs[f] = ((rhs[f] - (factor * rhs[e]) % p) % p + p) % p;
+      rhs[f] = ResInt(rhs[f] - (factor * rhs[e]) % p, p);
       by_size.insert({eq[f].size(), f});
     }
     for (auto &kv : eq[e]) {

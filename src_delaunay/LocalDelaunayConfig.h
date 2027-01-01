@@ -5,6 +5,7 @@
 // clang-format off
 #include "CoveringMaxdet.h"
 #include "SignatureSymmetric.h"
+#include "ResidueQuotient.h"
 #include <cmath>
 #include <map>
 #include <functional>
@@ -179,7 +180,7 @@ template <typename T> struct ParityFrame {
     for (int i = 0; i < e.size(); i++) {
       // e is integral with small coordinates: its class mod 2.
       int v = UniversalScalarConversion<int, T>(e(i));
-      c[i] = ((v % 2) + 2) % 2;
+      c[i] = ResInt(v, 2);
     }
     return c;
   }
@@ -243,7 +244,7 @@ CosetRepresentatives(SimplexData<T> const &sd) {
     for (int j = 0; j < n; j++) {
       T val = T(sd.V) * sd.Minv(i, j);
       int64_t v = UniversalScalarConversion<int64_t, T>(val);
-      ListStep[i][j] = ((v % V) + V) % V;
+      ListStep[i][j] = ResInt(v, V);
     }
   }
   std::vector<std::vector<int64_t>> ListRep{std::vector<int64_t>(n, 0)};
@@ -373,7 +374,7 @@ EnumerateNeighborCandidates(SimplexData<T> const &sd,
         // b_i = a_{i-1} mod V, |b_i| <= bmax.
         int64_t r = a[i - 1];
         // The smallest v >= -bmax with v = r mod V.
-        int64_t v_first = -bmax + (((r + bmax) % V) + V) % V;
+        int64_t v_first = -bmax + ResInt(r + bmax, V);
         for (int64_t v = v_first; v <= bmax; v += V) {
           double nv = partial + double(v) * double(v);
           if (nv > cap_now) {
@@ -388,7 +389,7 @@ EnumerateNeighborCandidates(SimplexData<T> const &sd,
       } else {
         int64_t r = a[k - 1];
         for (int64_t vk = -1; vk >= -Vmax; vk--) {
-          if ((((vk - r) % V) + V) % V != 0) {
+          if ((vk - r) % V != 0) {
             continue;
           }
           b[k] = vk;
@@ -1450,7 +1451,7 @@ template <typename T> struct EdgeIndex {
     for (int i = 0; i < n; i++) {
       long v = UniversalScalarConversion<long, T>(e(i));
       key[i] = v;
-      if (((v % 2) + 2) % 2 == 1) {
+      if (v % 2 != 0) {
         cls |= (1 << i);
       }
     }
@@ -1760,7 +1761,7 @@ ExtendResult ExtendConfiguration(std::vector<MyMatrix<T>> const &ListStart,
     int cls = 0;
     for (int i = 0; i < n; i++) {
       e[i] = b[i] - a[i];
-      if (((e[i] % 2) + 2) % 2 == 1) {
+      if (e[i] % 2 != 0) {
         cls |= (1 << i);
       }
     }

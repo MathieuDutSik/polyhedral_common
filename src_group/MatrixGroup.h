@@ -19,6 +19,7 @@
 #include "MatrixGroupNest.h"
 #include "MatrixGroupLemma.h"
 #include "TestGroup.h"
+#include "ResidueQuotient.h"
 #include <limits>
 #include <unordered_map>
 #include <unordered_set>
@@ -2940,7 +2941,7 @@ Tmod mc_inverse_mod(Tmod const &a, Tmod const &p) {
     s1 = s2;
   }
   int64_t pp = UniversalScalarConversion<int64_t, Tmod>(p);
-  int64_t inv = ((s0 % pp) + pp) % pp;
+  int64_t inv = ResInt(s0, pp);
   return UniversalScalarConversion<Tmod, int64_t>(inv);
 }
 

@@ -726,7 +726,7 @@ HermHermiteStarts(int64_t d, int b, Tint const &N, std::ostream &os) {
     trace_table[j] = UniversalScalarConversion<T, int64_t>(RamanujanSum(dn, j));
   }
   auto trace_zeta = [&](int64_t j) -> T {
-    return trace_table[((j % dn) + dn) % dn];
+    return trace_table[ResInt(j, dn)];
   };
   // the multiplication by x = sum_k c_k zeta^k, on the row coordinates
   auto mult_matrix = [&](MyVector<T> const &c) -> MyMatrix<T> {

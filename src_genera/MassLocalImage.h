@@ -15,6 +15,7 @@
 #include "MatrixUtilities.h"
 #include "factorizations.h"
 #include "ResidueModInteger.h"
+#include "ResidueQuotient.h"
 #include <algorithm>
 #include <cstdint>
 #include <functional>
@@ -651,7 +652,7 @@ ModRowsI64 HowellFormPrimePower(ModRowsI64 rows, Tint const &p_T, int C) {
   size_t r = rows.empty() ? 0 : rows[0].size();
   for (auto &row : rows) {
     for (auto &x : row) {
-      x = ((x % N) + N) % N;
+      x = ResInt(x, N);
     }
   }
   ModRowsI64 W = rows;
@@ -687,7 +688,7 @@ ModRowsI64 HowellFormPrimePower(ModRowsI64 rows, Tint const &p_T, int C) {
       }
       int64_t q = row[j] / pv;
       for (size_t b = 0; b < r; b++) {
-        row[b] = ((row[b] - mulmod(q, pr[b])) % N + N) % N;
+        row[b] = ResInt(row[b] - mulmod(q, pr[b]), N);
       }
     }
     // the saturation row p^{C - vmin} pr, zero in column j
@@ -715,7 +716,7 @@ ModRowsI64 HowellFormPrimePower(ModRowsI64 rows, Tint const &p_T, int C) {
       int64_t q = R[k][j] / pv;
       if (q != 0) {
         for (size_t b = 0; b < r; b++) {
-          R[k][b] = ((R[k][b] - mulmod(q, R[i][b])) % N + N) % N;
+          R[k][b] = ResInt(R[k][b] - mulmod(q, R[i][b]), N);
         }
       }
     }

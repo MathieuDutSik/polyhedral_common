@@ -5,6 +5,7 @@
 // clang-format off
 #include "Shvec_exact.h"
 #include "Timings.h"
+#include "ResidueQuotient.h"
 #include <algorithm>
 #include <cstdint>
 #include <span>
@@ -236,7 +237,7 @@ LatticeBVInvariant<T> LatticeBV(MyMatrix<T> const &GramMat,
       if (opt.function == BVFunction::Absolute) {
         return (x < 0) ? -x : x;
       }
-      int64_t r = ((x % q) + q) % q;
+      int64_t r = ResInt(x, q);
       return std::min(r, q - r);
     };
     std::vector<int64_t> A(N * N);

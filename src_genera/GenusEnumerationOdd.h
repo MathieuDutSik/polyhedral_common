@@ -204,7 +204,8 @@ void GenusOddOverlattices(MyMatrix<T> const &GramM,
         }
       }
     }
-    return ((s % 8) + 8) % 8;
+    // s >= 0, a sum of residues
+    return s % 8;
   };
   std::vector<uint64_t> cand;
   for (uint64_t c = 1; c < (uint64_t(1) << r); c++) {

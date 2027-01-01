@@ -4,6 +4,7 @@
 
 // clang-format off
 #include "QuadraticGenera.h"
+#include "ResidueQuotient.h"
 #include <algorithm>
 #include <bit>
 #include <cstdint>
@@ -745,7 +746,7 @@ F2Span64 DyadicSpinorNorm(FieldGram<T> const &H, PrimeIdealLocal<T> &P,
     for (size_t i = 0; i + 2 < n; i++) {
       if (vb[i] == vb[i + 2]) {
         int half = (vb[i + 1] - vb[i]) / 2;
-        if (((half % 2) + 2) % 2 != e % 2) {
+        if (ResInt(half, 2) != ResInt(e, 2)) {
           return DyadicSpinorAll(D);
         }
       }
