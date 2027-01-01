@@ -34,7 +34,7 @@ void process_A(FullNamelist const &eFull, int max_s, int n_try,
   SingleBlock const &BlockSYSTEM = eFull.get_block("SYSTEM");
   SingleBlock const &BlockTSPACE = eFull.get_block("TSPACE");
   LinSpaceMatrix<T> LinSpa =
-      ReadTspace<T, Tint, Tgroup>(BlockTSPACE, std::cerr);
+      ReadIsoDelaunayTspace<T, Tint, Tgroup>(BlockTSPACE, std::cerr);
   int dimEXT = LinSpa.n + 1;
   //
   std::string Prefix = BlockSYSTEM.get_string("Prefix");

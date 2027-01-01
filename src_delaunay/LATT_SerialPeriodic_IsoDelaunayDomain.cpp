@@ -23,7 +23,7 @@ template <typename T, typename Tint> void process_A(FullNamelist const &eFull) {
   SingleBlock const &BlockSYSTEM = eFull.get_block("SYSTEM");
   SingleBlock const &BlockTSPACE = eFull.get_block("TSPACE");
   LinSpaceMatrix<T> LinSpa =
-      ReadTspace<T, Tint, Tgroup>(BlockTSPACE, std::cerr);
+      ReadIsoDelaunayTspace<T, Tint, Tgroup>(BlockTSPACE, std::cerr);
   int dimEXT = LinSpa.n + 1;
   // The defining inequalities of the domains are expressed in the
   // coordinates of this T-space, so the downstream analysis has to be given
@@ -67,14 +67,11 @@ template <typename T, typename Tint> void process_A(FullNamelist const &eFull) {
   PolyHeuristicSerial<TintGroup> AllArr =
       Read_AllStandardHeuristicSerial_File<T, TintGroup>(FileDualDesc, dimEXT,
                                                          std::cerr);
+  // No common Gram matrix for the periodic domains.
   std::optional<MyMatrix<T>> CommonGramMat;
-  RecordDualDescOperation<T, Tgroup> rddo(AllArr, std::cerr);
-  LinSpaceMatrix<Tint> LinSpaRing = LINSPA_GetRingVersion(LinSpa);
-  std::optional<MyMatrix<Tint>> CommonGramMatRing =
-      GetCommonGramMatRing<Tint, T>(CommonGramMat);
-  DataIsoDelaunayDomains<T, Tint, Tgroup> data{
-      std::move(LinSpa), std::move(LinSpaRing), std::move(rddo), CommonGramMat,
-      CommonGramMatRing};
+  DataIsoDelaunayDomains<T, Tint, Tgroup> data =
+      get_data_isodelaunay_domains_kernel<T, Tint, Tgroup>(
+          std::move(LinSpa), CommonGramMat, AllArr, std::cerr);
 
   using Tdata = PeriodicDataIsoDelaunayDomainsFunc<T, Tint, Tgroup>;
   Tdata data_func{std::move(data), std::move(pps)};

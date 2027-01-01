@@ -1256,11 +1256,14 @@ IsoDelaunayDomain<T, Tint, Tgroup> GetInitialPeriodicIsoDelaunayDomain(
     DataIsoDelaunayDomains<T, Tint, Tgroup> &data,
     PeriodicPointSet<Tint> const &pps) {
   std::ostream &os = data.rddo.os;
+#ifdef SANITY_CHECK_PERIODIC_DELAUNAY
+  // Checked on input by CheckIsoDelaunayTspace.
   if (!is_integrally_saturated_matrix_space(data.LinSpa.ListMat)) {
     std::cerr << "PERIODIC_DELAUNAY: The space should be integral and fully "
                  "span it\n";
     throw TerminalException{1};
   }
+#endif
   if (data.CommonGramMat) {
     std::cerr << "PERIODIC_DELAUNAY: CommonGramMat is not supported for the "
                  "periodic iso-Delaunay domains\n";

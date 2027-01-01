@@ -51,7 +51,7 @@ void process_A(FullNamelist const &eFull) {
   SingleBlock const &BlockSYSTEM = eFull.get_block("SYSTEM");
   SingleBlock const &BlockSEARCH = eFull.get_block("SEARCH");
   SingleBlock const &BlockTSPACE = eFull.get_block("TSPACE");
-  LinSpaceMatrix<T> LinSpa = ReadTspace<T, Tint, Tgroup>(BlockTSPACE, os);
+  LinSpaceMatrix<T> LinSpa = ReadIsoDelaunayTspace<T, Tint, Tgroup>(BlockTSPACE, os);
   int n = LinSpa.n;
   int dimEXT = n + 1;
   //
@@ -121,15 +121,12 @@ void process_A(FullNamelist const &eFull) {
   PolyHeuristicSerial<TintGroup> AllArr =
       Read_AllStandardHeuristicSerial_File<T, TintGroup>(FileDualDesc, dimEXT,
                                                          os);
+  // No common Gram matrix for the periodic domains.
   std::optional<MyMatrix<T>> CommonGramMat;
-  RecordDualDescOperation<T, Tgroup> rddo(AllArr, os);
-  LinSpaceMatrix<Tint> LinSpaRing = LINSPA_GetRingVersion(LinSpa);
-  std::optional<MyMatrix<Tint>> CommonGramMatRing =
-      GetCommonGramMatRing<Tint, T>(CommonGramMat);
   LinSpaceMatrix<T> LinSpaCopy = LinSpa;
-  DataIsoDelaunayDomains<T, Tint, Tgroup> data{
-      std::move(LinSpa), std::move(LinSpaRing), std::move(rddo), CommonGramMat,
-      CommonGramMatRing};
+  DataIsoDelaunayDomains<T, Tint, Tgroup> data =
+      get_data_isodelaunay_domains_kernel<T, Tint, Tgroup>(
+          std::move(LinSpa), CommonGramMat, AllArr, os);
   //
   // The stabilizer of a domain for the point set rather than for the
   // lattice: this is the single place where the walk differs from the

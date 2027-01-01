@@ -113,6 +113,7 @@ void process(FullNamelist const &eFull, std::ostream &os_out) {
   LinSpaceMatrix<T> LinSpa = FileLinSpace == "null"
                                  ? ComputeCanonicalSpace<T>(n)
                                  : ReadLinSpaceFile<T>(FileLinSpace, os);
+  CheckIsoDelaunayTspace(LinSpa, "FileLinSpace=" + FileLinSpace);
   os << "ANA: n=" << n << " sym_dim=" << sym_dim
      << " |DT|=" << x.DT.l_dels.size() << "\n";
   // Always-computed combinatorial data:

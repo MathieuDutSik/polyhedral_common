@@ -470,11 +470,14 @@ IsoKDelaunayDomain<T, Tint, Tgroup>
 GetInitialIsoKDelaunayDomain(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data) {
   std::ostream &os = data.data.rddo.os;
   LinSpaceMatrix<T> const &LinSpa = data.data.LinSpa;
+#ifdef SANITY_CHECK_ISO_K_DELAUNAY
+  // Checked on input by CheckIsoDelaunayTspace.
   if (!is_integrally_saturated_matrix_space(LinSpa.ListMat)) {
     std::cerr << "ISO_K_DELAUNAY: The space should be integral and fully "
                  "span it\n";
     throw TerminalException{1};
   }
+#endif
   // The order-k tiling of a form has many more tiles than its Delaunay
   // tessellation, and an integer form with small entries almost always has
   // an accidentally co-spherical tile in dimension 4 and above. The
@@ -2491,7 +2494,9 @@ get_data_iso_k_delaunay_domains(FullNamelist const &eFull,
   std::optional<MyMatrix<T>> CommonGramMat;
   DataIsoDelaunayDomains<T, Tint, Tgroup> data =
       get_data_isodelaunay_domains_kernel<T, Tint, Tgroup>(
-          eFull.get_block("TSPACE"), CommonGramMat, AllArr, os);
+          ReadIsoDelaunayTspace<T, Tint, Tgroup>(eFull.get_block("TSPACE"),
+                                                 os),
+          CommonGramMat, AllArr, os);
   std::vector<std::vector<Tint>> ListGramRing =
       GetListGramRing(data.LinSpa.ListLineMat);
   DataIsoKDelaunayDomains<T, Tint, Tgroup> data_k{
