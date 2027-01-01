@@ -46,6 +46,16 @@ constants, so what is checked is what is known independently:
 * no domain beats `A_3^*`, the best lattice covering of dimension 3 and
   conjecturally the best covering of dimension 3 altogether.
 
+**The domain of a fixed symmetric form.** `LATT_SerialComputeDelaunay` writes
+the iso-Delaunay domain of the generic form
+`[[288,96,-96],[96,440,172],[-96,172,440]]` (query `FileIsoDelaunayDomain`),
+and the covering density is optimized over it. The form has an automorphism
+group of order 12, which acts non-trivially on the space of forms, and the
+program lists one Delaunay polytope per orbit. The walls and the simplices
+have to be closed under the orbits first: one simplex per orbit gives 1.360350,
+below the proven optimum. The expected value is that of `A_3^*`, since the
+domain is the single one of dimension 3.
+
 **The random-walk record search.** `PERIODIC_LookForRecordCovering` is run on
 that same point set, where the enumeration above has just established the
 answer independently. Three things are checked:

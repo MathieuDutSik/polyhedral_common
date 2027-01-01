@@ -10,12 +10,15 @@ Print("Beginning TestKCovering\n");
 # Phase 2 checks, per T-space and k, the number of (L,k)-types and the minimum
 # over the types of the normalized k-covering density obtained by the
 # determinant maximization.
+# Phase 3 checks the covering optimum over the (L,k)-domain of one fixed form
+# with extra symmetry.
 
 # --------------------------------------------------------------------------- #
 # Phase 1: the tiling of one lattice. The Gram matrix and the namelist are
-# written in TmpDir; the output file, the volume file and the covering file
-# are returned for the caller to read.
-RunKDelaunay:=function(TmpDir, eG, k, OutFormat, FileVol)
+# written in TmpDir; the output file is returned, and the volume file and the
+# covering optimum file (each "null" if not wanted) are left for the caller to
+# read.
+RunKDelaunay:=function(TmpDir, eG, k, OutFormat, FileVol, FileCov)
     local FileG, FileN, FileO, FileE, strOut, eProg, TheCommand;
     FileG:=Filename(TmpDir, "Gram.in");
     FileN:=Filename(TmpDir, "KDel.nml");
@@ -36,6 +39,7 @@ RunKDelaunay:=function(TmpDir, eG, k, OutFormat, FileVol)
     strOut:=Concatenation(strOut, "/\n\n");
     strOut:=Concatenation(strOut, "&QUERIES\n");
     strOut:=Concatenation(strOut, " FileTilingVolume = \"", FileVol, "\"\n");
+    strOut:=Concatenation(strOut, " FileCoveringOptimum = \"", FileCov, "\"\n");
     strOut:=Concatenation(strOut, "/\n");
     WriteStringFile(FileN, strOut);
     #
@@ -52,7 +56,7 @@ TestTiling:=function(eRec)
     TmpDir:=DirectoryTemporary();
     FileVol:=Filename(TmpDir, "KDel.vol");
     # The tiles and the volume identity.
-    FileO:=RunKDelaunay(TmpDir, eRec.eG, eRec.k, "GAP", FileVol);
+    FileO:=RunKDelaunay(TmpDir, eRec.eG, eRec.k, "GAP", FileVol, "null");
     if IsExistingFile(FileO)=false or IsExistingFile(FileVol)=false then
         Print("The output files are not existing. That qualifies as a fail\n");
         return false;
@@ -69,7 +73,7 @@ TestTiling:=function(eRec)
         return false;
     fi;
     # The squared k-covering radius.
-    FileO:=RunKDelaunay(TmpDir, eRec.eG, eRec.k, "GAP_Covering", FileVol);
+    FileO:=RunKDelaunay(TmpDir, eRec.eG, eRec.k, "GAP_Covering", FileVol, "null");
     if IsExistingFile(FileO)=false then
         Print("The covering output file is not existing. That qualifies as a fail\n");
         return false;
@@ -192,9 +196,52 @@ ListRecEnumeration:=function()
 end;
 
 # --------------------------------------------------------------------------- #
+# Phase 3: the covering optimum over the (L,k)-domain of one fixed form.
+# LATT_SerialComputeKDelaunay lists one tile per orbit of Aut(GramMat). The
+# form below is generic but |Aut| = 12, so its automorphisms act non-trivially
+# on the space of forms: the domain and the simplices of the determinant
+# maximization have to be closed under the orbits before the optimization
+# (with one simplex per Aut-orbit the result was 1.424271, below the true
+# value, and the program aborted before the fix). The expected value is the
+# optimum over that domain, one of the (L,2)-types of dimension 3; it was
+# checked by an independent computation over all the tiles.
+TestFixedFormCovering:=function(eRec)
+    local TmpDir, FileCov, FileO, U, tol;
+    TmpDir:=DirectoryTemporary();
+    FileCov:=Filename(TmpDir, "KDel.cov");
+    FileO:=RunKDelaunay(TmpDir, eRec.eG, eRec.k, "GAP", "null", FileCov);
+    if IsExistingFile(FileCov)=false then
+        Print("The covering optimum file is not existing. That qualifies as a fail\n");
+        return false;
+    fi;
+    U:=ReadAsFunction(FileCov)();
+    RemoveFileIfExist(FileO);
+    RemoveFile(FileCov);
+    if U.success=false then
+        Print("name=", eRec.name, " the optimization did not converge: ", U.message, "\n");
+        return false;
+    fi;
+    tol:=1.0e-6;
+    if AbsoluteValue(U.k_covering_radius_sq - 1) > tol then
+        Print("name=", eRec.name, " k_covering_radius_sq=", U.k_covering_radius_sq, " is not 1 at the optimum\n");
+        return false;
+    fi;
+    if AbsoluteValue(U.k_covering_density_normalized - eRec.density) > tol then
+        Print("name=", eRec.name, " density=", U.k_covering_density_normalized, " expected ", eRec.density, "\n");
+        return false;
+    fi;
+    return true;
+end;
+
+ListRecFixedForm:=function()
+    return [rec(name:="sym12_k2", eG:=[[288, 96, -96], [96, 440, 172], [-96, 172, 440]], k:=2, density:=1.4635030689668180)];
+end;
+
+# --------------------------------------------------------------------------- #
 AllCategories:=[
 rec(label:="Tiling",      tester:=TestTiling,      cases:=ListRecTiling()),
-rec(label:="Enumeration", tester:=TestEnumeration, cases:=ListRecEnumeration())
+rec(label:="Enumeration", tester:=TestEnumeration, cases:=ListRecEnumeration()),
+rec(label:="FixedForm",   tester:=TestFixedFormCovering, cases:=ListRecFixedForm())
 ];
 
 FullTest:=function()

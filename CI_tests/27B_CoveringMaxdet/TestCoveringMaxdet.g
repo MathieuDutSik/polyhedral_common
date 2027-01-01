@@ -5,6 +5,7 @@ prog_enum := GetBinaryFilename("LATT_SerialLattice_IsoDelaunayDomain");
 prog_per := GetBinaryFilename("LATT_SerialPeriodic_IsoDelaunayDomain");
 prog_ana := GetBinaryFilename("LATT_AnalysisIsoDelaunay");
 prog_rec := GetBinaryFilename("PERIODIC_LookForRecordCovering");
+prog_del := GetBinaryFilename("LATT_SerialComputeDelaunay");
 
 TmpDir := DirectoryTemporary();
 tmp := function(name)
@@ -239,6 +240,76 @@ test_periodic := function()
 end;
 
 # ---------------------------------------------------------------------------
+# The domain of one fixed form with extra symmetry.
+#
+# LATT_SerialComputeDelaunay lists one Delaunay polytope per orbit of
+# Aut(GramMat). The form below is generic (its Delaunay subdivision is a
+# triangulation, in the single domain of dimension 3) but |Aut| = 12, so its
+# automorphisms act non-trivially on the space of forms. Only the pointwise
+# stabilizer of the T-space may be used to reduce to orbits: the domain has
+# to be closed under the orbits of its walls and of its simplices before the
+# optimization. With one simplex per Aut-orbit the covering density comes
+# out as 1.360350, below the proven optimum; the correct value is that of
+# A_3^*.
+# ---------------------------------------------------------------------------
+
+write_del_nml := function(FileNml, FileGram, OutFile, FileDom)
+    local os;
+    RemoveFileIfExist(FileNml);
+    os := OutputTextFile(FileNml, true);
+    SetPrintFormattingStatus(os, false);
+    AppendTo(os, "&SYSTEM\n");
+    AppendTo(os, " OutFormat = \"GAP_Covering\"\n");
+    AppendTo(os, " OutFile = \"", OutFile, "\"\n");
+    AppendTo(os, " max_runtime_second = 0\n");
+    AppendTo(os, " Saving = F\n");
+    AppendTo(os, "/\n");
+    AppendTo(os, "&DATA\n");
+    AppendTo(os, " arithmetic = \"gmp\"\n");
+    AppendTo(os, " GRAMfile = \"", FileGram, "\"\n");
+    AppendTo(os, " SVRfile = \"unset\"\n");
+    AppendTo(os, " CacheFile = \"none\"\n");
+    AppendTo(os, "/\n");
+    AppendTo(os, "&QUERIES\n");
+    AppendTo(os, " FileIsoDelaunayDomain = \"", FileDom, "\"\n");
+    AppendTo(os, "/\n");
+    CloseStream(os);
+end;
+
+test_fixed_form := function(eGram, expected_best)
+    local FileGram, FileNml, FileOut, FileDom, ListRec, best;
+    Print("Domain of the fixed form ", eGram, " (|Aut| = 12)\n");
+    FileGram := tmp("fixed.gram");
+    FileNml := tmp("fixed.nml");
+    FileOut := tmp("fixed.out");
+    FileDom := Filename(TmpDir, "fixeddom_");
+    RemoveFileIfExist(FileGram);
+    WriteMatrixFile(FileGram, eGram);
+    # optimize_all reads the domains DomPrefix<i>, here the single one i = 0.
+    write_del_nml(FileNml, FileGram, FileOut, Concatenation(FileDom, "0"));
+    Exec(Concatenation(prog_del, " ", FileNml));
+    if IsExistingFile(Concatenation(FileDom, "0")) = false then
+        Print("  FOUND ERROR: no domain written by LATT_SerialComputeDelaunay\n");
+        return false;
+    fi;
+    ListRec := optimize_all(1, FileDom, "null", "null");
+    if ListRec = fail then
+        return false;
+    fi;
+    if check_radius_one(ListRec) = false then
+        return false;
+    fi;
+    best := ListRec[1].covering_density;
+    Print("  best_density=", best, " (expected ", expected_best, ")\n");
+    if AbsoluteValue(best - expected_best) > tol then
+        Print("  FOUND ERROR: wrong covering density for the domain of a ",
+              "symmetric form\n");
+        return false;
+    fi;
+    return true;
+end;
+
+# ---------------------------------------------------------------------------
 # The random-walk record search, on the point set whose answer the full
 # enumeration above gives.
 #
@@ -346,6 +417,10 @@ for eCase in ListCases do
     fi;
 od;
 if test_periodic() = false then
+    n_error := n_error + 1;
+fi;
+if test_fixed_form([[288, 96, -96], [96, 440, 172], [-96, 172, 440]],
+                   1.4635030689668180) = false then
     n_error := n_error + 1;
 fi;
 if test_record_search(1.856151125516228, 1.4635030689668180) = false then

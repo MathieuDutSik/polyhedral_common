@@ -242,17 +242,18 @@ void process_A(FullNamelist const &eFull, std::ostream &os) {
                 << sym_dim << " but rigidity=" << rigidity << "\n";
       throw TerminalException{1};
     }
-    // Compute SHV (full-rank invariant family), then bundle DT + GramMat
-    // + SHV as an IsoDelaunayDomain and write it via boost::serialization
-    // (text_oarchive — same format used by SerializeMatrix and friends).
+    // The domain is written as the enumerations write theirs: its
+    // tessellation with its canonical form and the invariant family of that
+    // form (GetCanonicalDomainFormOfTesselation), so that it can be compared
+    // with theirs, via boost::serialization.
     // DT holds one Delaunay polytope per orbit of Aut(GramMat), not of the
-    // pointwise stabilizer {+-1} of the space: the readers of the file
-    // (LATT_AnalysisIsoDelaunay, the quantizer export) complete the walls
-    // and the polytopes by the orbit closure of TspaceStabilizerAction.h.
-    MyMatrix<Tint> SHV =
-        ExtractInvariantVectorFamilyZbasis<T, Tint>(GramMat, os);
-    MyMatrix<Tint> GramMat_ring =
-        RemoveFractionMatrixPlusCoeffRing(GramMat).TheMat;
+    // pointwise stabilizer {+-1} of the space: the walls of the cone are
+    // completed by the orbit closure under Aut(GramMat) before its interior
+    // point is computed. Aut(GramMat) preserves the domain, hence fixes its
+    // canonical form, so the readers of the file (LATT_AnalysisIsoDelaunay,
+    // the quantizer export), which complete the walls and the polytopes by
+    // the orbit closure under the stabilizer of the canonical form
+    // (TspaceStabilizerAction.h), get all of them.
     // The rigidity check above guarantees the tesselation is generic over the
     // full canonical space, so its Voronoi inequalities are well defined.
     LinSpaceMatrix<T> LinSpa = ComputeCanonicalSpace<T>(n);
@@ -260,7 +261,13 @@ void process_A(FullNamelist const &eFull, std::ostream &os) {
         GetListGramRing(LinSpa.ListLineMat);
     DelaunayTesselationIneq<Tint, Tgroup> DTI =
         BuildDelaunayTesselationIneq(DT, ListGramRing, os);
-    IsoDelaunayDomain<T, Tint, Tgroup> x_iso{DTI, GramMat_ring, SHV};
+    TspaceStabilizerAction<T> action =
+        GetTspaceStabilizerAction<T, Tint, Tgroup>(LinSpa, GramMat, os);
+    CanonicalDomainForm<Tint> cdf =
+        GetCanonicalDomainFormOfTesselation<T, Tint, Tgroup>(LinSpa, DTI, os,
+                                                             action);
+    IsoDelaunayDomain<T, Tint, Tgroup> x_iso{DTI, std::move(cdf.GramMat),
+                                             std::move(cdf.SHV)};
     std::ofstream ofs(FileIsoDelaunayDomain);
     boost::archive::text_oarchive oa(ofs);
     oa << x_iso;
