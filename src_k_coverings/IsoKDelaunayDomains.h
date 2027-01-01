@@ -443,9 +443,21 @@ struct DataIsoKDelaunayDomains {
   std::unique_ptr<DataLattice<T, Tint, Tgroup>> data_ref;
 };
 
+// The reference form has to be generic in the T-space: its automorphisms
+// are then those of all the forms of the T-space (the pointwise stabilizer
+// G_T), which the stabilizers and equivalences of the incremental flip
+// need. A form with a larger group would give too large stabilizers.
 template <typename T, typename Tint, typename Tgroup>
 void SetReferenceForm(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
                       MyMatrix<T> const &GramMat) {
+#ifdef SANITY_CHECK_ISO_K_DELAUNAY
+  if (!IsSymmetryGroupCorrect<T, Tint, Tgroup>(GramMat, data.data.LinSpa,
+                                               data.data.rddo.os)) {
+    std::cerr << "ISO_K_DELAUNAY: the reference form has automorphisms "
+                 "acting non-trivially on the T-space\n";
+    throw TerminalException{1};
+  }
+#endif
   data.data_ref = std::make_unique<DataLattice<T, Tint, Tgroup>>(
       GetDataLattice<T, Tint, Tgroup>(GramMat, data.data.rddo.AllArr,
                                       data.data.rddo.os));
