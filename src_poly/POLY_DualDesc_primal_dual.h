@@ -121,7 +121,7 @@ vectface DualDescription_incd(MyMatrix<T> const &FAC, std::ostream &os) {
   MyMatrix<T> EXT = DualDescription(FAC, os);
   vectface vf(FAC.rows());
   for (int i_ext = 0; i_ext < EXT.rows(); i_ext++)
-    vf.push_back(facet_incidence(FAC, MyVector<T>(GetMatrixRow(EXT, i_ext))));
+    vf.push_back(facet_incidence(FAC, GetMatrixRow(EXT, i_ext)));
 #ifdef DEBUG_PRIMAL_DUAL
   os << "|vf|=" << vf.size() << "\n";
 #endif

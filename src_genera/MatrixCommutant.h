@@ -304,7 +304,7 @@ IntegralCommutant(std::vector<MyMatrix<T>> const &gens, int k,
         Eq, AdjointConditions(UniversalMatrixConversion<Tint, T>(*B_skew), 1));
   }
   MyMatrix<Tint> ker = IntegralKernelOfConditions(Eq);
-  return UnflattenMatrices(MyMatrix<T>(UniversalMatrixConversion<T, Tint>(ker)), k);
+  return UnflattenMatrices(UniversalMatrixConversion<T, Tint>(ker), k);
 }
 
 // A basis of the rational Y with Y C = C Y for the C of gens: the
@@ -369,7 +369,7 @@ std::vector<MyMatrix<T>>
 IntegralCenterOfSpan(std::vector<MyMatrix<T>> const &basis) {
   MyMatrix<Tint> Eq_i = UniversalMatrixConversion<Tint, T>(
       RemoveFractionMatrix(CenterConditions(basis)));
-  return CombinationsOfBasis(MyMatrix<Tint>(NullspaceIntMat(Eq_i)), basis);
+  return CombinationsOfBasis(NullspaceIntMat(Eq_i), basis);
 }
 
 // The overloads on an Eigen expression (see EvalMatrix in MatrixTypes.h).

@@ -147,7 +147,7 @@ MyMatrix<T> KZBasisOfModule(NumberFieldOrder<T, Tint> const &ord,
   MyMatrix<T> Z(n * d, n * d);
   for (size_t i = 0; i < n; i++) {
     for (int r = 0; r < d; r++) {
-      ElemE<T> g = ord.to_theta(MyVector<T>(GetMatrixRow(M.ideals[i], r)));
+      ElemE<T> g = ord.to_theta(GetMatrixRow(M.ideals[i], r));
       std::vector<ElemE<T>> x(n);
       for (size_t t = 0; t < n; t++) {
         x[t] = EMul(g, M.B(i, t), K);
@@ -219,11 +219,11 @@ KModule<T> KModuleOfZBasis(NumberFieldOrder<T, Tint> const &ord, size_t n,
     std::optional<MyMatrix<T>> colon;
     for (int r = 0; r < d; r++) {
       ElemE<T> g_inv =
-          EInv(ord.to_theta(MyVector<T>(GetMatrixRow(a, r))), K);
+          EInv(ord.to_theta(GetMatrixRow(a, r)), K);
       MyMatrix<T> Mg(M.rows(), M.cols());
       for (int i = 0; i < M.rows(); i++) {
         std::vector<ElemE<T>> x =
-            KVectorOfCoordinates(ord, MyVector<T>(GetMatrixRow(M, i)));
+            KVectorOfCoordinates(ord, GetMatrixRow(M, i));
         for (auto &y : x) {
           y = EMul(g_inv, y, K);
         }
@@ -270,7 +270,7 @@ KModule<T> KModuleOfZBasis(NumberFieldOrder<T, Tint> const &ord, size_t n,
     MyMatrix<Tint> A_int = AB.M.topRows(A.rows());
     MyMatrix<Tint> B_int = AB.M.bottomRows(B.rows());
     for (int i = 0; i < A_int.rows(); i++) {
-      if (!SolutionIntMat(B_int, MyVector<Tint>(GetMatrixRow(A_int, i)))) {
+      if (!SolutionIntMat(B_int, GetMatrixRow(A_int, i))) {
         return false;
       }
     }
@@ -546,7 +546,7 @@ MyMatrix<T> KZBasisOfIdealTimesVector(NumberFieldOrder<T, Tint> const &ord,
   int d = ord.deg;
   MyMatrix<T> Zy(A.rows(), UniversalScalarConversion<int, size_t>(n * d));
   for (int r = 0; r < A.rows(); r++) {
-    ElemE<T> g = ord.to_theta(MyVector<T>(GetMatrixRow(A, r)));
+    ElemE<T> g = ord.to_theta(GetMatrixRow(A, r));
     std::vector<ElemE<T>> gy(n);
     for (size_t t = 0; t < n; t++) {
       gy[t] = EMul(g, y[t], K);
@@ -872,7 +872,7 @@ KIsotropicByEnumeration(NumberFieldOrder<T, Tint> const &ord,
   int nd = Z.rows();
   std::vector<std::vector<ElemE<T>>> xs;
   for (int j = 0; j < nd; j++) {
-    xs.push_back(KVectorOfCoordinates(ord, MyVector<T>(GetMatrixRow(Z, j))));
+    xs.push_back(KVectorOfCoordinates(ord, GetMatrixRow(Z, j)));
   }
   MyMatrix<T> Q = ZeroMatrix<T>(nd, nd);
   for (size_t i = 0; i < n; i++) {

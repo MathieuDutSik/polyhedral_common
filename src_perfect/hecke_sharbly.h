@@ -971,7 +971,7 @@ public:
       WriteMatrix(os, V);
       os << "HECKE: local fill b=" << StringVectorGAP(b) << "\n";
       for (int i_D = 0; i_D < n_D; i_D++) {
-        os << "HECKE: local fill A(" << i_D << ")=" << StringVectorGAP(MyVector<T>(GetMatrixRow(A, i_D))) << "\n";
+        os << "HECKE: local fill A(" << i_D << ")=" << StringVectorGAP(GetMatrixRow(A, i_D)) << "\n";
         for (int k = 0; k < l_D[i_D].rows(); k++) {
           MyMatrix<Tint> W = remove_row(l_D[i_D], k);
           os << "HECKE: local fill   k=" << k << " det_norm=" << reducer.get_geometry().det_norm(W)

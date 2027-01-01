@@ -571,7 +571,7 @@ MaximalOrderOfSpanRadicalAt(std::vector<MyMatrix<T>> const &mats,
   T_small_prime pu = UniversalScalarConversion<T_small_prime, Tint>(p);
   T pT = UniversalScalarConversion<T, Tint>(p);
   std::optional<MyVector<T>> opt_one = MatrixCoordinates(
-      FlattenMatrices(O0), MyMatrix<T>(IdentityMat<T>(nm)));
+      FlattenMatrices(O0), IdentityMat<T>(nm));
 #ifdef SANITY_CHECK_MAXIMAL_ORDERS
   if (!opt_one) {
     std::cerr << "MAX_ORDER: the identity is not in the order\n";

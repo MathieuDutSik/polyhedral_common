@@ -83,12 +83,12 @@ bool ILP_ScipRepresentable(MyMatrix<T> const &ListIneq,
                            MyMatrix<T> const &ListEqua,
                            MyVector<T> const &ToBeMinimized) {
   for (int i = 0; i < ListIneq.rows(); i++) {
-    if (!ILP_ScipRowRepresentable(MyVector<T>(GetMatrixRow(ListIneq, i)))) {
+    if (!ILP_ScipRowRepresentable(GetMatrixRow(ListIneq, i))) {
       return false;
     }
   }
   for (int i = 0; i < ListEqua.rows(); i++) {
-    if (!ILP_ScipRowRepresentable(MyVector<T>(GetMatrixRow(ListEqua, i)))) {
+    if (!ILP_ScipRowRepresentable(GetMatrixRow(ListEqua, i))) {
       return false;
     }
   }

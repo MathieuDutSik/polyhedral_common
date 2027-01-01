@@ -480,7 +480,7 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
           if (it == cache_vD.end()) {
             int v_D = VALUATION_OF_ZERO;
             for (int r = 0; r < Dual.rows(); r++) {
-              v_D = std::min(v_D, PrimeIdealVal(ord, lp[i], MyVector<T>(GetMatrixRow(Dual, r))) / e_rel);
+              v_D = std::min(v_D, PrimeIdealVal(ord, lp[i], GetMatrixRow(Dual, r)) / e_rel);
             }
             it = cache_vD.emplace(HermK0Ref<Tint>{ell, i}, v_D).first;
           }

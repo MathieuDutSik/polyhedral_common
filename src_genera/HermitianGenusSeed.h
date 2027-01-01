@@ -435,7 +435,7 @@ MakeHermScaledResidue(OrderLattice<T, Tint> const &L,
   // y -> y pi (product(pi, y) = mult_matrix(pi)^T y), and its inverse
   MyMatrix<T> M_pi_t = M_pi.transpose();
   return {L, l_prime, i_P,
-          (scale <= 0) ? M_pi_t : MyMatrix<T>(Inverse(M_pi_t)),
+          (scale <= 0) ? M_pi_t : Inverse(M_pi_t),
           (scale <= 0) ? -scale : scale};
 }
 
@@ -635,7 +635,7 @@ HermBlockHyperplanes(OrderLattice<T, Tint> const &L, MyMatrix<T> const &A,
       std::vector<std::vector<int64_t>> rows;
       for (int i = 0; i < n; i++) {
         MyVector<Tint> b =
-            UniversalVectorConversion<Tint, T>(MyVector<T>(GetMatrixRow(W, i)));
+            UniversalVectorConversion<Tint, T>(GetMatrixRow(W, i));
         std::vector<int64_t> row(n * f);
         for (int k = 0; k < n; k++) {
           uint64_t c = res_s(basis_vector(k), b);

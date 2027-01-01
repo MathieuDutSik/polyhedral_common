@@ -268,7 +268,7 @@ T CoveringRadiusSquaredBabai(MyMatrix<T> const &H) {
   T sum(0);
   T prev(1);
   for (int j = 1; j <= k; j++) {
-    T d = DeterminantMat(MyMatrix<T>(H.topLeftCorner(j, j)));
+    T d = DeterminantMat(H.topLeftCorner(j, j));
     sum += d / prev;
     prev = d;
   }

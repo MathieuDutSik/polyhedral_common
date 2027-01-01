@@ -1683,7 +1683,7 @@ CompactDomain(IsoKDelaunayDomain<T, Tint, Tgroup> const &dom) {
     c.l_tile.push_back(std::move(t));
   }
   for (int i = 0; i < dom.ListIneq.rows(); i++) {
-    c.ListIneq.push_back(CompactVector(MyVector<Tint>(GetMatrixRow(dom.ListIneq, i))));
+    c.ListIneq.push_back(CompactVector(GetMatrixRow(dom.ListIneq, i)));
   }
   c.GramMat = dom.GramMat;
   c.SHV = dom.SHV;
@@ -2458,7 +2458,7 @@ EnumerateIsoKDelaunayDomains(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
       x.dom.n = n;
       for (int i_row = 0; i_row < stub.ListIneqRed.rows(); i_row++) {
         x.dom.ListIneq.push_back(CompactVector(
-            MyVector<Tint>(GetMatrixRow(stub.ListIneqRed, i_row))));
+            GetMatrixRow(stub.ListIneqRed, i_row)));
       }
       x.dom.GramMat = stub.GramMat;
       x.dom.SHV = stub.SHV;

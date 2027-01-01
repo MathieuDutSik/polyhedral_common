@@ -407,7 +407,7 @@ std::optional<KBezout<T>> KBezoutInIdeals(NumberFieldOrder<T, Tint> const &ord,
   MyMatrix<T> M(2 * d, d);
   auto set_rows = [&](ElemE<T> const &z, KFracIdeal<T> const &I, int shift) {
     for (int a = 0; a < d; a++) {
-      ElemE<T> g = ord.to_theta(MyVector<T>(GetMatrixRow(I, a)));
+      ElemE<T> g = ord.to_theta(GetMatrixRow(I, a));
       MyVector<T> c = ord.to_e(EMul(z, g, K));
       for (int t = 0; t < d; t++) {
         M(shift + a, t) = c(t);
@@ -463,9 +463,9 @@ KFracIdeal<T> KFracIdealProduct(NumberFieldOrder<T, Tint> const &ord,
   int d = ord.deg;
   MyMatrix<T> Gen(A.rows() * B.rows(), d);
   for (int i = 0; i < A.rows(); i++) {
-    ElemE<T> ai = ord.to_theta(MyVector<T>(GetMatrixRow(A, i)));
+    ElemE<T> ai = ord.to_theta(GetMatrixRow(A, i));
     for (int j = 0; j < B.rows(); j++) {
-      ElemE<T> bj = ord.to_theta(MyVector<T>(GetMatrixRow(B, j)));
+      ElemE<T> bj = ord.to_theta(GetMatrixRow(B, j));
       MyVector<T> v = ord.to_e(EMul(ai, bj, ord.field));
       for (int t = 0; t < d; t++) {
         Gen(i * B.rows() + j, t) = v(t);
@@ -547,7 +547,7 @@ template <typename T, typename Tint> struct KRounder {
     if (solver) {
       resultCVP<T, Tint> cvp = solver->nearest_vectors(c);
       return o.to_theta(UniversalVectorConversion<T, Tint>(
-          MyVector<Tint>(GetMatrixRow(cvp.ListVect, 0))));
+          GetMatrixRow(cvp.ListVect, 0)));
     }
     MyVector<T> r(d);
     for (int a = 0; a < d; a++) {
@@ -687,7 +687,7 @@ ElemE<T> KRoundInIdeal(NumberFieldOrder<T, Tint> const &ord,
   MyVector<T> target = Inverse(J).transpose() * ord.to_e(mu);
   resultCVP<T, Tint> cvp = solver.nearest_vectors(target);
   MyVector<T> z = UniversalVectorConversion<T, Tint>(
-      MyVector<Tint>(GetMatrixRow(cvp.ListVect, 0)));
+      GetMatrixRow(cvp.ListVect, 0));
   return ord.to_theta(J.transpose() * z);
 }
 
@@ -700,7 +700,7 @@ ElemE<T> KShortInIdeal(NumberFieldOrder<T, Tint> const &ord,
   CVPSolver<T, Tint> solver(GJ, os);
   Tshortest<T, Tint> sh = solver.shortest_vectors();
   MyVector<T> z = UniversalVectorConversion<T, Tint>(
-      MyVector<Tint>(GetMatrixRow(sh.SHV, 0)));
+      GetMatrixRow(sh.SHV, 0));
   return ord.to_theta(J.transpose() * z);
 }
 
