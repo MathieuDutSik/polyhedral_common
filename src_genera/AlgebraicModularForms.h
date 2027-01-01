@@ -8,10 +8,11 @@
 #include "ResidueModInteger.h"
 #include "Namelist.h"
 #include "Arithmetic_dispatch_types.h"
+#include "Boost_bitset.h"
 #include <algorithm>
 #include <array>
 #include <compare>
-#include <cstdint>
+#include <limits>
 #include <map>
 #include <optional>
 #include <string>
@@ -54,8 +55,13 @@
 // level: the orbit of every line, -1 for a line that is not a level line,
 // and the size of every orbit. A single orbit of size 1, and no line,
 // without a level.
+// The orbit_of_line of a line that is not a level line, and, during the
+// computation of the orbits, of a level line not reached yet.
+inline constexpr size_t AMF_NOT_LEVEL_LINE = std::numeric_limits<size_t>::max();
+inline constexpr size_t AMF_LINE_NOT_REACHED = AMF_NOT_LEVEL_LINE - 1;
+
 struct AmfLevelData {
-  std::vector<int64_t> orbit_of_line;
+  std::vector<size_t> orbit_of_line;
   std::vector<size_t> orbit_size;
 };
 
@@ -129,20 +135,18 @@ AmfRow<Tint> AmfRowOfNeighbors(size_t i, std::vector<AmfLevelData> const &level,
     AmfLevelData const &level_j = level[j];
     std::map<AmfOrbitPair, size_t> count;
     for (size_t li = 0; li < level_i.orbit_of_line.size(); li++) {
-      int64_t o = level_i.orbit_of_line[li];
-      if (o < 0) {
+      size_t o = level_i.orbit_of_line[li];
+      if (o == AMF_NOT_LEVEL_LINE) {
         continue;
       }
       std::optional<size_t> opt = map(li);
 #ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS
-      if (!opt || level_j.orbit_of_line[*opt] < 0) {
+      if (!opt || level_j.orbit_of_line[*opt] == AMF_NOT_LEVEL_LINE) {
         std::cerr << "AMF: a level line is not sent to a level line\n";
         throw TerminalException{1};
       }
 #endif
-      count[{UniversalScalarConversion<size_t, int64_t>(o),
-             UniversalScalarConversion<size_t, int64_t>(
-                 level_j.orbit_of_line[*opt])}]++;
+      count[{o, level_j.orbit_of_line[*opt]}]++;
     }
     for (auto const &[key, c] : count) {
       sums[{key.orbit_i, j, key.orbit_j}] +=
@@ -268,7 +272,7 @@ struct AmfUnionFind {
 template <typename Tint, typename TintGroup>
 void AmfStateBlocks(AmfResult<Tint, TintGroup> &res,
                     std::vector<std::array<size_t, 3>> const &local_merges,
-                    std::vector<std::vector<uint8_t>> const &orbit_isotropic) {
+                    std::vector<Face> const &orbit_isotropic) {
   AmfUnionFind uf(res.n_state);
   for (auto const &H : res.ListHecke) {
     for (auto const &[key, val] : H) {
@@ -295,7 +299,7 @@ void AmfStateBlocks(AmfResult<Tint, TintGroup> &res,
     for (size_t j = 0; j < orbit_isotropic.size(); j++) {
       for (size_t o = 0; o < orbit_isotropic[j].size(); o++) {
         uint8_t &ref = res.ListBlockIsotropic[res.ListBlock[res.offset[j] + o]];
-        uint8_t val = orbit_isotropic[j][o];
+        uint8_t val = orbit_isotropic[j][o] ? 1 : 0;
 #ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS
         if (ref != 2 && ref != val) {
           std::cerr << "AMF: the block of the state " << (res.offset[j] + o)

@@ -113,21 +113,19 @@ AmfLevelData AmfZLevelOrbits(MyMatrix<Tint> const &G,
           coder.coords(FlattenModMatrix(ModMatrixOfMatrix(eGen, N))));
     }
   }
-  // -1: not isotropic, -2: isotropic and not reached yet
-  data.orbit_of_line.assign(n_line, -1);
+  data.orbit_of_line.assign(n_line, AMF_NOT_LEVEL_LINE);
   for (size_t i_line = 0; i_line < n_line; i_line++) {
     if (AmfZIsotropicLine(G_2N, ProjectiveLineOfIndex(n, N, i_line), N)) {
-      data.orbit_of_line[i_line] = -2;
+      data.orbit_of_line[i_line] = AMF_LINE_NOT_REACHED;
     }
   }
   std::vector<ProjectiveLineCoder::T_coord> v(n), w(n);
   std::vector<size_t> ListActive;
   for (size_t i_line = 0; i_line < n_line; i_line++) {
-    if (data.orbit_of_line[i_line] != -2) {
+    if (data.orbit_of_line[i_line] != AMF_LINE_NOT_REACHED) {
       continue;
     }
-    int64_t i_orbit =
-        UniversalScalarConversion<int64_t, size_t>(data.orbit_size.size());
+    size_t i_orbit = data.orbit_size.size();
     data.orbit_of_line[i_line] = i_orbit;
     ListActive.push_back(i_line);
     size_t size = 0;
@@ -138,7 +136,7 @@ AmfLevelData AmfZLevelOrbits(MyMatrix<Tint> const &G,
       coder.decode(pos, v);
       for (auto const &gred : ListGenRed) {
         size_t img = coder.image(v, gred, w);
-        if (data.orbit_of_line[img] == -2) {
+        if (data.orbit_of_line[img] == AMF_LINE_NOT_REACHED) {
           data.orbit_of_line[img] = i_orbit;
           ListActive.push_back(img);
         }
@@ -262,8 +260,8 @@ AmfRow<Tint> AmfZComputeRow(size_t i, Tint const &p_T, InvariantFamily<Tint> con
     auto for_each_order = [&](auto f) -> void {
       OrderLatticeAmfNeighbors(L_Z, np, ListGen_i,
                                [&](size_t size, MyMatrix<T> const &Bn) {
-        MyMatrix<Tint> GramN = UniversalMatrixConversion<Tint, T>(
-            MyMatrix<T>(Bn * G_iT * Bn.transpose()));
+        MyMatrix<Tint> GramN =
+            UniversalMatrixConversion<Tint, T>(Bn * G_iT * Bn.transpose());
         f(size, Bn, family_invariant_index<Tint, Tgroup>(family, GramN, os));
       });
     };

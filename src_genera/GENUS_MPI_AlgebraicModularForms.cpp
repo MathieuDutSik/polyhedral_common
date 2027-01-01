@@ -149,8 +149,7 @@ void AmfAssembleAndWrite(boost::mpi::communicator &comm,
                          std::string const &OutFile,
                          std::optional<std::vector<std::array<size_t, 3>>> const
                              &local_merges = std::nullopt,
-                         std::vector<std::vector<uint8_t>> const
-                             &orbit_isotropic = {}) {
+                         std::vector<Face> const &orbit_isotropic = {}) {
   std::vector<std::vector<int64_t>> all_entries, all_neighbor;
   std::vector<std::vector<Tint>> all_values;
   boost::mpi::gather(comm, my_entries, all_entries, 0);
@@ -325,7 +324,7 @@ void AmfRunPhases(boost::mpi::communicator &comm, size_t h, size_t n_op,
   res.mass = mass;
   res.mass_formula = mass_formula;
   std::optional<std::vector<std::array<size_t, 3>>> local_merges;
-  std::vector<std::vector<uint8_t>> orbit_isotropic;
+  std::vector<Face> orbit_isotropic;
   if (i_rank == 0) {
     f_blocks(ph.ListLevel, local_merges, orbit_isotropic);
   }
@@ -338,7 +337,7 @@ void AmfRunPhases(boost::mpi::communicator &comm, size_t h, size_t n_op,
 template <typename Tint>
 void AmfNoBlocks(std::vector<AmfLevelData> const &,
                  std::optional<std::vector<std::array<size_t, 3>>> &,
-                 std::vector<std::vector<uint8_t>> &) {}
+                 std::vector<Face> &) {}
 
 template <typename T, typename Tint>
 void RunAmfZ(boost::mpi::communicator &comm, FullNamelist const &eFull,
@@ -554,10 +553,11 @@ void RunAmfOrder(boost::mpi::communicator &comm, FullNamelist const &eFull,
     N_trace = HermGetLevel<T, Tint>(ord, l_fact, l_exp);
     N = HermLevelOfLattice(L0, *N_trace);
     // the cases of LevelBlocks, local invariants of the genus
-    std::string blocks_error;
-    if (level_blocks && !HermLevelBlocksDone(L0, *N, blocks_error)) {
-      std::cerr << "AMFH: " << blocks_error << "\n";
-      throw TerminalException{1};
+    if (level_blocks) {
+      if (std::optional<std::string> error = HermLevelBlocksDone(L0, *N)) {
+        std::cerr << "AMFH: " << *error << "\n";
+        throw TerminalException{1};
+      }
     }
   }
   // The Hecke operators: every prime of E above the primes of ListPrime.
@@ -655,13 +655,13 @@ void RunAmfOrder(boost::mpi::communicator &comm, FullNamelist const &eFull,
   // and the type Gamma_0 of the orbits (HermLevelOrbitIsotropic)
   auto f_blocks = [&](std::vector<AmfLevelData> const &ListLevel,
                       std::optional<std::vector<std::array<size_t, 3>>> &local_merges,
-                      std::vector<std::vector<uint8_t>> &orbit_isotropic) -> void {
+                      std::vector<Face> &orbit_isotropic) -> void {
     if (!level_blocks || !N) {
       return;
     }
     local_merges = std::vector<std::array<size_t, 3>>{};
     for (size_t j = 0; j < h; j++) {
-      std::optional<std::vector<uint8_t>> opt_isotropic;
+      std::optional<Face> opt_isotropic;
       if (HermLevelLocalMerges(l_lat[j], j, level_ls[j], *N, ListLevel[j],
                                max_level_lines, *local_merges)) {
         opt_isotropic = HermLevelOrbitIsotropic(l_lat[j], level_ls[j], *N,
