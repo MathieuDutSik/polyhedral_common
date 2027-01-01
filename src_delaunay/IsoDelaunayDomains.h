@@ -3175,10 +3175,13 @@ size_t ComputeInvariantIsoDelaunayDomain(
 template <typename T, typename Tint, typename Tgroup>
 IsoDelaunayDomain<T, Tint, Tgroup>
 GetInitialIsoDelaunayDomain(DataIsoDelaunayDomains<T, Tint, Tgroup> &data) {
+#ifdef SANITY_CHECK_ISO_DELAUNAY_DOMAIN
+  // Checked on input by CheckIsoDelaunayTspace.
   if (!is_integrally_saturated_matrix_space(data.LinSpa.ListMat)) {
     std::cerr << "ISODEL: The space should be integral and fully span it\n";
     throw TerminalException{1};
   }
+#endif
   std::ostream &os = data.rddo.os;
   DelaunayTesselation<Tint, Tgroup> DT =
       GetInitialGenericDelaunayTesselation(data);
@@ -4179,19 +4182,44 @@ struct DataIsoDelaunayDomainsFunc {
   }
 };
 
-// The data of the enumeration from the TSPACE block and the common Gram
-// matrix, if any. The order-k enumeration, which does not support a common
-// Gram matrix, calls it directly.
+/*
+  The T-space of an iso-Delaunay computation (the lattice and periodic
+  iso-Delaunay domains, the (L,k)-types) has to be integral and integrally
+  saturated: the domains are described by integral inequalities in the
+  integer coordinates of the T-space, the forms of the seed searches and of
+  the walks are integral combinations of its basis, and the orbit
+  computations act on those coordinates. A T-space that is not saturated
+  gives wrong domains without any error, so it is checked for every input
+  T-space, where it is read. source names the input in the message.
+ */
+template <typename T>
+void CheckIsoDelaunayTspace(LinSpaceMatrix<T> const &LinSpa,
+                            std::string const &source) {
+  if (!is_integrally_saturated_matrix_space(LinSpa.ListMat)) {
+    std::cerr << "ISODEL: the T-space of " << source
+              << " should be integral and integrally saturated (its basis "
+                 "spans all the integral matrices of its span)\n";
+    throw TerminalException{1};
+  }
+}
+
+// The T-space of an iso-Delaunay computation from its TSPACE block, checked.
+template <typename T, typename Tint, typename Tgroup>
+LinSpaceMatrix<T> ReadIsoDelaunayTspace(SingleBlock const &BlockTSPACE,
+                                        std::ostream &os) {
+  LinSpaceMatrix<T> LinSpa = ReadTspace<T, Tint, Tgroup>(BlockTSPACE, os);
+  CheckIsoDelaunayTspace(LinSpa, "the TSPACE block");
+  return LinSpa;
+}
+
+// The data of the enumeration from the T-space (read with
+// ReadIsoDelaunayTspace) and the common Gram matrix, if any. The order-k
+// enumeration and the periodic programs, which do not support a common Gram
+// matrix, call it directly.
 template <typename T, typename Tint, typename Tgroup>
 DataIsoDelaunayDomains<T, Tint, Tgroup> get_data_isodelaunay_domains_kernel(
-    SingleBlock const &BlockTSPACE,
-    std::optional<MyMatrix<T>> const &CommonGramMat,
+    LinSpaceMatrix<T> LinSpa, std::optional<MyMatrix<T>> const &CommonGramMat,
     PolyHeuristicSerial<typename Tgroup::Tint> &AllArr, std::ostream &os) {
-  LinSpaceMatrix<T> LinSpa = ReadTspace<T, Tint, Tgroup>(BlockTSPACE, os);
-#ifdef DEBUG_ISO_DELAUNAY_DOMAIN
-  os << "We have LinSpa\n";
-#endif
-  //
   RecordDualDescOperation<T, Tgroup> rddo(AllArr, os);
 #ifdef DEBUG_ISO_DELAUNAY_DOMAIN
   os << "We have rddo\n";
@@ -4201,7 +4229,7 @@ DataIsoDelaunayDomains<T, Tint, Tgroup> get_data_isodelaunay_domains_kernel(
   std::optional<MyMatrix<Tint>> CommonGramMatRing =
       GetCommonGramMatRing<Tint, T>(CommonGramMat);
   DataIsoDelaunayDomains<T, Tint, Tgroup> data{
-      LinSpa, std::move(LinSpaRing), std::move(rddo), CommonGramMat,
+      std::move(LinSpa), std::move(LinSpaRing), std::move(rddo), CommonGramMat,
       CommonGramMatRing};
   return data;
 }
@@ -4225,8 +4253,10 @@ get_data_isodelaunay_domains(FullNamelist const &eFull,
 #ifdef DEBUG_ISO_DELAUNAY_DOMAIN
   os << "We have CommonGramMat\n";
 #endif
+  LinSpaceMatrix<T> LinSpa =
+      ReadIsoDelaunayTspace<T, Tint, Tgroup>(BlockTSPACE, os);
   return get_data_isodelaunay_domains_kernel<T, Tint, Tgroup>(
-      BlockTSPACE, CommonGramMat, AllArr, os);
+      std::move(LinSpa), CommonGramMat, AllArr, os);
 }
 
 // clang-format off

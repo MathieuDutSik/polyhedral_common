@@ -24,7 +24,7 @@ void ComputeLatticeIsoDelaunayDomains_MPI(boost::mpi::communicator &comm,
   SingleBlock const &BlockSYSTEM = eFull.get_block("SYSTEM");
   SingleBlock const &BlockDATA = eFull.get_block("DATA");
   SingleBlock const &BlockTSPACE = eFull.get_block("TSPACE");
-  LinSpaceMatrix<T> LinSpa = ReadTspace<T, Tint, Tgroup>(BlockTSPACE, os);
+  LinSpaceMatrix<T> LinSpa = ReadIsoDelaunayTspace<T, Tint, Tgroup>(BlockTSPACE, os);
   int dimEXT = LinSpa.n + 1;
   //
   bool STORAGE_Saving = BlockSYSTEM.get_bool("Saving");

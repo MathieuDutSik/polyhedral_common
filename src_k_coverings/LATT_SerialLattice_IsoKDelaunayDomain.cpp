@@ -29,7 +29,7 @@ template <typename T, typename Tint> void process_A(FullNamelist const &eFull) {
   SingleBlock const &BlockSYSTEM = eFull.get_block("SYSTEM");
   SingleBlock const &BlockTSPACE = eFull.get_block("TSPACE");
   LinSpaceMatrix<T> LinSpa =
-      ReadTspace<T, Tint, Tgroup>(BlockTSPACE, std::cerr);
+      ReadIsoDelaunayTspace<T, Tint, Tgroup>(BlockTSPACE, std::cerr);
   int dimEXT = LinSpa.n + 1;
   //
   int max_runtime_second = BlockSYSTEM.get_int("max_runtime_second");
