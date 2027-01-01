@@ -13,6 +13,7 @@
 #include "ScalarFiniteField.h"
 #include "ScalarPolynomialModQ.h"
 #include "NumberTheoryModular.h"
+#include "Valuation.h"
 #include <any>
 #include <cstdint>
 #include <functional>
@@ -360,11 +361,12 @@ MyMatrix<Tint> const &PrimeIdealPowerHNF(NumberFieldOrder<T, Tint> const &ord,
   successive powers of P, kept in P.powers.
  */
 template <typename T, typename Tint>
-int PrimeIdealVal(NumberFieldOrder<T, Tint> const &ord, PrimeIdeal<Tint> const &P,
-                 MyVector<std::type_identity_t<T>> const &a) {
+Valuation PrimeIdealVal(NumberFieldOrder<T, Tint> const &ord,
+                        PrimeIdeal<Tint> const &P,
+                        MyVector<std::type_identity_t<T>> const &a) {
   int d = ord.deg;
   if (IsZeroVector(a)) {
-    return VALUATION_OF_ZERO;
+    return Valuation::infinite();
   }
   Tint const &ell_T = P.ell;
   Tint den(1);

@@ -8,6 +8,7 @@
 #include "Basic_random.h"
 #include "MAT_MatrixRing.h"
 #include "RustHash.h"
+#include "Valuation.h"
 #include <algorithm>
 #include <compare>
 #include <limits>
@@ -966,7 +967,7 @@ OrderSeedFromSpace(NumberFieldOrder<T, Tint> const &ord,
         std::optional<std::vector<ModVector>> l_radical;
         bool split = P.type == PrimeIdealType::Split;
         {
-          int sc = VALUATION_OF_ZERO;
+          Valuation sc = Valuation::infinite();
           for (int k = 0; k < n; k++) {
             MyVector<Tint> ek = ZeroVector<Tint>(n);
             ek(k) = 1;
@@ -980,7 +981,7 @@ OrderSeedFromSpace(NumberFieldOrder<T, Tint> const &ord,
           }
           if (sc == t_min - 1) {
             std::vector<std::vector<uint64_t>> R =
-                HermResidueFormMatrix(L, l_prime, j, ls, sc, split);
+                HermResidueFormMatrix(L, l_prime, j, ls, sc.value(), split);
             size_t max_lines =
                 split ? size_t(1) : std::numeric_limits<size_t>::max();
             l_radical = HermFqSpanLines(HermFqLeftKernel(R, ls.F), max_lines, ls.F);

@@ -4,7 +4,7 @@
 
 // clang-format off
 #include "AlgebraicModularFormsZ.h"
-#include "ValuationOfZero.h"
+#include "Valuation.h"
 #include "HermitianEnumeration.h"
 #include "HermitianGenusMass.h"
 #include "Boost_bitset.h"
@@ -124,7 +124,7 @@ template <typename Tint> struct HermLevel {
   std::vector<int> l_exp;
   MyMatrix<Tint> ideal;
   Tint norm = Tint(1);
-  std::vector<int> l_tau;
+  std::vector<Valuation> l_tau;
   std::string name;
   bool is_prime() const { return l_prime.size() == 1 && l_exp[0] == 1; }
 };
@@ -162,8 +162,7 @@ HermLevel<Tint> HermGetLevel(NumberFieldOrder<T, Tint> const &ord,
   // Tr(n) is the Z-span of the traces of a Z-basis (it is an O_{K_0}
   // module), so its valuation is the least one of these traces.
   for (auto const &P : l_prime) {
-    // the valuation of 0 counts as infinite
-    int tau = VALUATION_OF_ZERO;
+    Valuation tau = Valuation::infinite();
     for (int a = 0; a < lev.ideal.rows(); a++) {
       MyVector<Tint> b = GetMatrixRow(lev.ideal, a);
       MyVector<Tint> tr = EAdd(b, EApply(ord.conj, b, ord), ord);
@@ -571,8 +570,9 @@ bool HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
     T ell_T = UniversalScalarConversion<T, Tint>(ell);
     MyVector<T> two = ZeroVector<T>(d);
     two(0) = 2;
-    int v2 = PrimeIdealVal<T, Tint>(ord, P, two);
-    int vtheta = PrimeIdealVal<T, Tint>(ord, P, theta0);
+    int v2 = PrimeIdealVal<T, Tint>(ord, P, two).value();
+    // theta_0 is nonzero
+    int vtheta = PrimeIdealVal<T, Tint>(ord, P, theta0).value();
     int M = k + v2;
     HermLevel<Tint> levM = HermGetLevel<T, Tint>(ord, {P}, {M});
     // a transversal of L / P^M L: the box of the diagonal of its Hermite
@@ -603,7 +603,7 @@ bool HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
           continue;
         }
         Tint const &ell2 = lev.l_prime[i2].ell;
-        int big = lev.l_exp[i2] + PrimeIdealVal<T, Tint>(ord, lev.l_prime[i2], theta0) + 2;
+        int big = lev.l_exp[i2] + PrimeIdealVal<T, Tint>(ord, lev.l_prime[i2], theta0).value() + 2;
         others.push_back({ell2, lev.l_exp[i2]});
         mod_oth *= MyPow<Tint>(ell2, big);
       }
@@ -614,7 +614,7 @@ bool HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
     while (box.next()) {
       MyVector<Tint> const &s0 = box.z;
       // s primitive: h(L, s) = O
-      int ws = VALUATION_OF_ZERO;
+      Valuation ws = Valuation::infinite();
       for (int b = 0; b < n; b++) {
         MyVector<Tint> eb = ZeroVector<Tint>(n);
         eb(b) = 1;
@@ -626,10 +626,11 @@ bool HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
       MyVector<Tint> s = a * s0;
       MyVector<T> s_T = UniversalVectorConversion<T, Tint>(s);
       MyVector<T> sigma0 = L.form(s, s) / T(2);
-      int vsig0 = PrimeIdealVal<T, Tint>(ord, P, sigma0);
+      // sigma_0 is 0 for an isotropic s
+      Valuation vsig0 = PrimeIdealVal<T, Tint>(ord, P, sigma0);
       for (int w = 0; w > -k; w--) {
         int prec = k + 2 * w;
-        int lo = std::min(w, vsig0);
+        int lo = std::min(Valuation(w), vsig0).value();
         int j0 = ceil_div(lo - vtheta, P.e);
         int j1 = std::max(j0, ceil_div(prec - vtheta, P.e));
         Tint n_rep = MyPow<Tint>(ell, j1 - j0);
@@ -660,7 +661,7 @@ bool HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
 #endif
           }
           MyVector<T> sigma = sigma0 + c * theta0;
-          if (IsZeroVector(sigma) || PrimeIdealVal<T, Tint>(ord, P, sigma) != w) {
+          if (PrimeIdealVal<T, Tint>(ord, P, sigma) != w) {
             continue;
           }
           // S(x) = x - (sigma^{-1} h(x, s)) s, row b the image of e_b
@@ -827,7 +828,7 @@ HermLevelOrbitIsotropic(OrderLattice<T, Tint> const &L,
     int k = lev.l_exp[i];
     MyVector<T> two = ZeroVector<T>(d);
     two(0) = 2;
-    int v2 = PrimeIdealVal<T, Tint>(ord, P, two);
+    int v2 = PrimeIdealVal<T, Tint>(ord, P, two).value();
     int T_val = std::max(2 * v2 + 1, k + v2);
     // a transversal of P^k L / P^T L: the box of the diagonal of the key of
     // P^T L in the coordinates of P^k L, the quotient being killed by

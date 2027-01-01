@@ -21,6 +21,7 @@
 #include "MAT_MatrixModPrime.h"
 #include "MatrixUtilities.h"
 #include "COMB_Combinatorics.h"
+#include "Valuation.h"
 #include <algorithm>
 #include <functional>
 #include <optional>
@@ -478,8 +479,8 @@ ComputeHermitianLocalGram(MyMatrix<T> const &B,
  */
 template <typename T> struct GenericDyadic {
   NumberField<T> K;
-  // the valuation v_P (an int of a nonzero ElemE)
-  std::function<int(ElemE<T> const &)> val;
+  // the valuation v_P
+  std::function<Valuation(ElemE<T> const &)> val;
   ElemE<T> one;
   ElemE<T> pi;
   ElemE<T> pi_inv;
@@ -492,24 +493,24 @@ template <typename T> struct GenericDyadic {
 };
 
 template <typename T>
-inline int GDVal(ElemE<T> const &x, GenericDyadic<T> const &C) {
-  return EIsZero(x, C.K) ? VALUATION_OF_ZERO : C.val(x);
+inline Valuation GDVal(ElemE<T> const &x, GenericDyadic<T> const &C) {
+  return C.val(x);
 }
 
 template <typename T>
-inline int GDTraceVal(ElemE<T> const &c, GenericDyadic<T> const &C) {
-  int v = GDVal(c, C);
-  if (v >= VALUATION_OF_ZERO / 2) {
+inline Valuation GDTraceVal(ElemE<T> const &c, GenericDyadic<T> const &C) {
+  Valuation v = GDVal(c, C);
+  if (v.is_infinite()) {
     return v;
   }
-  int num = v + C.d;
+  int num = v.value() + C.d;
   int vp = (num >= 0) ? num / 2 : -((-num + 1) / 2);
   return 2 * vp;
 }
 
 template <typename T>
-inline int GDNormVal(FieldGram<T> const &G, GenericDyadic<T> const &C) {
-  int res = VALUATION_OF_ZERO;
+inline Valuation GDNormVal(FieldGram<T> const &G, GenericDyadic<T> const &C) {
+  Valuation res = Valuation::infinite();
   for (size_t i = 0; i < G.n; i++) {
     res = std::min(res, GDVal(G(i, i), C));
     for (size_t j = i + 1; j < G.n; j++) {
@@ -540,7 +541,8 @@ inline ElemE<T> UnitPartByPiPiBar(ElemE<T> x, int w, ElemE<T> const &pipibar,
 template <typename T>
 inline bool GDIsLocalNorm(ElemE<T> x, GenericDyadic<T> const &C) {
   NumberField<T> const &K = C.K;
-  x = UnitPartByPiPiBar(x, GDVal(x, C), C.pipibar, C.pipibar_inv, K);
+  // x is nonzero
+  x = UnitPartByPiPiBar(x, GDVal(x, C).value(), C.pipibar, C.pipibar_inv, K);
   size_t nr = C.reps.size();
   int len = 2 * C.d;
   // y = sum_{i < len} a_i pi^i, a_0 a nonzero representative
@@ -652,7 +654,7 @@ GDKirschmerSymbol(FieldGram<T> const &H, GenericDyadic<T> const &C) {
   std::vector<int> scales, nvals, ranks;
   std::vector<ElemE<T>> dets;
   for (auto const &comp : comps) {
-    int nv = VALUATION_OF_ZERO;
+    Valuation nv = Valuation::infinite();
     int rk = 0;
     ElemE<T> det = C.one;
     for (auto &G : comp.pieces) {
@@ -661,7 +663,8 @@ GDKirschmerSymbol(FieldGram<T> const &H, GenericDyadic<T> const &C) {
       det = EMul(det, G.determinant(C.K), C.K);
     }
     scales.push_back(comp.s);
-    nvals.push_back(nv);
+    // a nondegenerate component: of a finite norm
+    nvals.push_back(nv.value());
     ranks.push_back(rk);
     dets.push_back(det);
   }
@@ -669,13 +672,13 @@ GDKirschmerSymbol(FieldGram<T> const &H, GenericDyadic<T> const &C) {
   ElemE<T> det_partial = C.one;
   size_t t = scales.size();
   for (size_t i = 0; i < t; i++) {
-    int v = VALUATION_OF_ZERO;
+    Valuation v = Valuation::infinite();
     for (size_t j = 0; j < t; j++) {
       int shift = std::max(0, scales[i] - scales[j]);
-      v = std::min(v, nvals[j] + 2 * shift);
+      v = std::min(v, Valuation(nvals[j] + 2 * shift));
     }
     det_partial = EMul(det_partial, dets[i], C.K);
-    sym.push_back({ranks[i], scales[i], nvals[i] == scales[i], v, det_partial});
+    sym.push_back({ranks[i], scales[i], nvals[i] == scales[i], v.value(), det_partial});
   }
   return sym;
 }
@@ -705,7 +708,8 @@ inline bool GDIsLocallyIsometric(std::vector<GDSymbolEntry<T>> const &S1,
     if (GDIsLocalNorm(x, C)) {
       continue;
     }
-    int defect = GDVal(x, C) / 2 + C.d - 1;
+    // x, a ratio of determinants, is nonzero
+    int defect = GDVal(x, C).value() / 2 + C.d - 1;
     if (2 * defect < S1[i].v + S1[i + 1].v - 2 * S1[i].scale) {
       return false;
     }
@@ -742,7 +746,7 @@ inline T HermitianDyadicChainFactor(FieldGram<T> const &H,
     T qm = MyPow<T>(qK, m);
     return (qm - 1) / (2 * qK + 2);
   };
-  int nL = GDNormVal(H, C);
+  Valuation nL = GDNormVal(H, C);
   auto find_over =
       [&](FieldGram<T> const &H0) -> std::optional<FieldGram<T>> {
     for (auto const &a : lines) {
@@ -804,7 +808,7 @@ HermitianLocalFactorDyadic(MyMatrix<T> const &B,
   GenericDyadic<T> C;
   C.K = hlg.K;
   // 1 - zeta is alone over 2, of residue degree 1: v_P = v_2 o N
-  C.val = [K = C.K](ElemE<T> const &x) -> int {
+  C.val = [K = C.K](ElemE<T> const &x) -> Valuation {
     return ENormValuation(x, K, 2);
   };
   C.one = EZetaPower(0, C.K);
@@ -842,8 +846,8 @@ inline T HermitianRamifiedOddFactor(FieldGram<T> const &H,
     int det = 0;
     if (comp.s % 2 == 0) {
       ElemE<T> u = LocalComponentDet(comp, K);
-      int w = EIsZero(u, K) ? VALUATION_OF_ZERO : val(u);
-      det = unit_class(UnitPartByPiPiBar(u, w, pipibar, pinv, K));
+      // the determinant of a nondegenerate component is nonzero
+      det = unit_class(UnitPartByPiPiBar(u, val(u).value(), pipibar, pinv, K));
     }
     blocks.push_back({comp.s, comp.rank(), det});
   }
@@ -868,7 +872,7 @@ HermitianLocalFactorRamified(MyMatrix<T> const &B,
   NumberField<T> const &K = hlg.K;
   // the prime of E over q is alone (1 - zeta for q | d), of residue degree
   // 1: v_P = v_q o N
-  auto vP = [&](ElemE<T> const &x) -> int {
+  auto vP = [&](ElemE<T> const &x) -> Valuation {
     return ENormValuation(x, K, q);
   };
   // (1 - zeta)(1 - zeta^{-1}) = 2 - zeta - zeta^{-1}

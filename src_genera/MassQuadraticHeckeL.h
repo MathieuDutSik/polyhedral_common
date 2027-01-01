@@ -520,7 +520,8 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
         ElemE<T> const &dp = bp.dp;
         PrimeIdealLocal<T> P = MakePrimeIdealLocal(bp.lg, g, e, p_T);
         int fr = P.f_res;
-        int v = LocalVal(dp, P);
+        // dp is nonzero
+        int v = LocalVal(dp, P).value();
         // the unit part, when v is even
         ElemE<T> u = (v % 2 == 0) ? LocalShift(dp, v, P) : dp;
         QuadHeckePrime hp{fr, 0, 0};
@@ -537,14 +538,14 @@ std::optional<QuadHeckeCharacter<T>> ComputeQuadHeckeCharacter(
             hp.chi = 0;
             hp.cond_exp = 2 * e + 1;
           } else {
-            int dl = QuadDefectUnit(u, P, F).defect;
-            if (dl == VALUATION_OF_ZERO) {
+            Valuation dl = QuadDefectUnit(u, P, F).defect;
+            if (dl.is_infinite()) {
               hp.chi = 1;
             } else if (dl == 2 * e) {
               hp.chi = -1;
             } else {
               hp.chi = 0;
-              hp.cond_exp = 2 * e + 1 - dl;
+              hp.cond_exp = 2 * e + 1 - dl.value();
             }
           }
         }

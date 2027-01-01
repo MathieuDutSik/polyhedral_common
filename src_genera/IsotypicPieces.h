@@ -4,7 +4,7 @@
 
 // clang-format off
 #include "MaximalLattices.h"
-#include "ValuationOfZero.h"
+#include "Valuation.h"
 #include "GenusSymbol.h"
 #include "MatrixUtilities.h"
 #include <algorithm>
@@ -300,26 +300,29 @@ IsotypicPiecesCertified(GroupLattice<T> const &M, int c,
   int n = M.gram.rows();
   int rank = n * c;
   // per prime of G: a_p, the content and det valuations of M, the range
-  std::vector<int> a, v_cont, v_detM, hi, lo;
+  // lo is +infinity when dets is empty: no determinant is admissible
+  std::vector<int> a, v_cont, v_detM, hi;
+  std::vector<Valuation> lo;
   for (auto const &p : group_primes) {
     std::optional<int> opt = ConductorExponent<T, Tint>(M, p);
     if (!opt) {
       return {};
     }
     a.push_back(*opt);
-    int vc = VALUATION_OF_ZERO;
+    Valuation vc = Valuation::infinite();
     for (int i = 0; i < n; i++) {
       for (int j = 0; j < n; j++) {
         if (M.gram(i, j) != 0) {
-          vc = std::min(vc, RationalValuation<T, Tint>(M.gram(i, j), p));
+          vc = std::min(vc, Valuation(RationalValuation<T, Tint>(M.gram(i, j), p)));
         }
       }
     }
-    v_cont.push_back(vc);
+    // the form of M is nondegenerate: nonzero
+    v_cont.push_back(vc.value());
     v_detM.push_back(RationalValuation<T, Tint>(DeterminantMat(M.gram), p));
-    int l = VALUATION_OF_ZERO;
+    Valuation l = Valuation::infinite();
     for (auto const &D : dets) {
-      l = std::min(l, RationalValuation<T, Tint>(UniversalScalarConversion<T, Tint>(D), p));
+      l = std::min(l, Valuation(RationalValuation<T, Tint>(UniversalScalarConversion<T, Tint>(D), p)));
     }
     hi.push_back(MaxValuationOfDets<T, Tint>(dets, p));
     lo.push_back(l - 2 * a.back() * rank);

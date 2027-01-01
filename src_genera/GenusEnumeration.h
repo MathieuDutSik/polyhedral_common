@@ -4,7 +4,7 @@
 
 // clang-format off
 #include "FiniteFieldProjective.h"
-#include "ValuationOfZero.h"
+#include "Valuation.h"
 #include "OrderLatticeNeighbor.h"
 #include "ArithmeticFunctions.h"
 #include "PrimeSets.h"
@@ -337,7 +337,8 @@ template <typename Tint> struct GenusNeighborLine {
   MyVector<Tint> w;
   int jpiv;
   Tint nrm;
-  int val;
+  // v_p(nrm), +infinity for an isotropic v
+  Valuation val;
 };
 
 /*
@@ -370,7 +371,7 @@ GenusNeighborLineData(MyMatrix<Tint> const &G, ModVector const &v_line,
   Tint nrm = v.dot(w);
   // an isotropic v (nrm = 0, which only an indefinite form has) is of
   // infinite valuation: v / p is then in the neighbor as it is
-  int val = (nrm == 0) ? VALUATION_OF_ZERO : IntegerValuation(nrm, p);
+  Valuation val = (nrm == 0) ? Valuation::infinite() : Valuation(IntegerValuation(nrm, p));
   if (val <= e) {
     return {};
   }
@@ -471,7 +472,7 @@ GenusNeighborKernel(MyMatrix<Tint> const &G, ModVector const &v_line,
   MyVector<Tint> w = opt_line->w;
   int jpiv = opt_line->jpiv;
   Tint nrm = opt_line->nrm;
-  int val = opt_line->val;
+  Valuation val = opt_line->val;
   int e = (p == 2) ? 1 : 0;
   if (val == e + 1) {
     // correct v so that the valuation rises to at least e + 2, by

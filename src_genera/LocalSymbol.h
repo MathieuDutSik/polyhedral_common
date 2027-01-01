@@ -4,7 +4,7 @@
 
 // clang-format off
 #include "LocalJordanBlock.h"
-#include "ValuationOfZero.h"
+#include "Valuation.h"
 #include "ExceptionsFunc.h"
 #include <bit>
 #include <compare>
@@ -55,9 +55,9 @@ inline int DyadicHilbert(DyadicSquareClassData const &D, uint64_t x,
 /*
   The order of the quadratic defect of a unit class x (bit 0 not set):
   the least odd level with a bit, else 2 e for the bit of 1 + 4 delta, else
-  VALUATION_OF_ZERO (a square).
+  +infinity (a square).
  */
-inline int DyadicUnitDefect(DyadicSquareClassData const &D, uint64_t x) {
+inline Valuation DyadicUnitDefect(DyadicSquareClassData const &D, uint64_t x) {
 #ifdef SANITY_CHECK_LOCAL_SYMBOL
   if (x & 1) {
     std::cerr << "LOCSYM: the defect of a class of odd valuation\n";
@@ -74,7 +74,7 @@ inline int DyadicUnitDefect(DyadicSquareClassData const &D, uint64_t x) {
   if ((x >> DyadicTraceBit(D.e, D.f)) & 1) {
     return 2 * D.e;
   }
-  return VALUATION_OF_ZERO;
+  return Valuation::infinite();
 }
 
 /*

@@ -152,7 +152,7 @@ inline T AbelianLocalFactorRamified(MyMatrix<T> const &B,
     }
     return FqQuadraticCharacter(ur, ap.F);
   };
-  auto val = [&](ElemE<T> const &x) -> int { return LocalVal(x, ap); };
+  auto val = [&](ElemE<T> const &x) -> Valuation { return LocalVal(x, ap); };
   return HermitianRamifiedOddFactor(H, K, val, pipibar, qK, unit_class);
 }
 
@@ -169,7 +169,7 @@ inline T AbelianLocalFactorDyadic(MyMatrix<T> const &B,
   FieldGram<T> H = AbelianLocalHermitianGram<T>(B, lg, ap, basis);
   GenericDyadic<T> C;
   C.K = ap.K;
-  C.val = [&ap](ElemE<T> const &x) -> int { return LocalVal(x, ap); };
+  C.val = [&ap](ElemE<T> const &x) -> Valuation { return LocalVal(x, ap); };
   NumberField<T> const &K = C.K;
   C.one = EZetaPower(0, K);
   C.pi = EPolyOfTheta(ap.g, K);

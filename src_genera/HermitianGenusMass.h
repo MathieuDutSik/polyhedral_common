@@ -8,6 +8,7 @@
 #include "ClassicalGroupOrders.h"
 #include "LocalFactorNonDyadic.h"
 #include "MassQuadraticHeckeL.h"
+#include "Valuation.h"
 #include <algorithm>
 #include <cstdint>
 #include <functional>
@@ -475,14 +476,17 @@ T DedekindZetaTotallyRealExact(NumberFieldOrder<T, Tint> const &ord, int k,
             continue;
           }
           int e_rel = (lp[i].type == PrimeIdealType::Ramified) ? 2 : 1;
-          int v_nu = PrimeIdealVal(ord, lp[i], nu) / e_rel;
+          // nu is nonzero
+          int v_nu = PrimeIdealVal(ord, lp[i], nu).value() / e_rel;
           auto it = cache_vD.find(HermK0Ref<Tint>{ell, i});
           if (it == cache_vD.end()) {
-            int v_D = VALUATION_OF_ZERO;
+            Valuation v_D = Valuation::infinite();
             for (int r = 0; r < Dual.rows(); r++) {
-              v_D = std::min(v_D, PrimeIdealVal(ord, lp[i], GetMatrixRow(Dual, r)) / e_rel);
+              v_D = std::min(v_D, PrimeIdealVal(ord, lp[i], GetMatrixRow(Dual, r)));
             }
-            it = cache_vD.emplace(HermK0Ref<Tint>{ell, i}, v_D).first;
+            // the rows of Dual, a basis, are nonzero; the division by e_rel
+            // is monotone, so it commutes with the minimum
+            it = cache_vD.emplace(HermK0Ref<Tint>{ell, i}, v_D.value() / e_rel).first;
           }
           int v = v_nu - it->second;
           T Np = UniversalScalarConversion<T, Tint>(HermK0Norm(lp[i]));

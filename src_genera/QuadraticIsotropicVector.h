@@ -333,7 +333,7 @@ FqElt KResidueAtPrime(NumberFieldOrder<T, Tint> const &ord,
     if (j == i_P) {
       continue;
     }
-    int v = PrimeIdealVal(ord, l_prime[j], ord.to_e(y));
+    int v = PrimeIdealVal(ord, l_prime[j], ord.to_e(y)).value();
     if (v < 0) {
       ElemE<T> u = ord.to_theta(UniversalVectorConversion<T, Tint>(
           PrimeIdealUniformizer<T, Tint>(l_prime, j)));
@@ -432,7 +432,7 @@ int KFracIdealVal(NumberFieldOrder<T, Tint> const &ord, PrimeIdeal<Tint> const &
     if (IsZeroVector(row)) {
       continue;
     }
-    int v = PrimeIdealVal(ord, P, row);
+    int v = PrimeIdealVal(ord, P, row).value();
     if (!best || v < *best) {
       best = v;
     }
@@ -444,7 +444,8 @@ int KFracIdealVal(NumberFieldOrder<T, Tint> const &ord, PrimeIdeal<Tint> const &
 template <typename T, typename Tint>
 int KModuleDetVal(NumberFieldOrder<T, Tint> const &ord, PrimeIdeal<Tint> const &P,
                   FieldGram<T> const &Gb, KModule<T> const &M) {
-  int v = PrimeIdealVal(ord, P, ord.to_e(Gb.determinant(ord.field)));
+  // Gb is nondegenerate
+  int v = PrimeIdealVal(ord, P, ord.to_e(Gb.determinant(ord.field))).value();
   for (auto const &a : M.ideals) {
     v += 2 * KFracIdealVal(ord, P, a);
   }

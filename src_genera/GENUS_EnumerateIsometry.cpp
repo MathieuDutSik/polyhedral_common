@@ -111,7 +111,7 @@ int main(int argc, char *argv[]) {
       std::cerr << "                   (consecutive), generating a finite\n";
       std::cerr << "                   group\n";
       std::cerr << "Mass     (input) : the mass of the genus of the pair, as\n";
-      std::cerr << "                   \"num den\" (GENUS_IsometryMass)\n";
+      std::cerr << "                   a rational num/den (GENUS_IsometryMass)\n";
       std::cerr << "OutFormat        : Summary (default) or GAP\n";
       std::cerr << "OutFile          : stderr (default), stdout or a file\n";
       std::cerr << "prime            : 0 (default): the good primes in\n";

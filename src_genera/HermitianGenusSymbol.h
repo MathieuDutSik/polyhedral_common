@@ -16,6 +16,7 @@
 #include "LocalGramOverOK.h"
 #include "LocalJordan.h"
 #include "QuadraticDyadicSymbol.h"
+#include "Valuation.h"
 #include <algorithm>
 #include <any>
 #include <map>
@@ -167,7 +168,8 @@ int HermDifferentVal(NumberFieldOrder<T, Tint> const &ord,
   PrimeIdeal<Tint> const &P = l_prime[i_P];
   MyVector<Tint> Pi = PrimeIdealUniformizer<T, Tint>(l_prime, i_P);
   MyVector<Tint> diff = ESub(Pi, EApply(ord.conj, Pi, ord), ord);
-  return PrimeIdealVal(ord, P, UniversalVectorConversion<T, Tint>(diff));
+  // Pi - conj(Pi) is nonzero at a ramified prime
+  return PrimeIdealVal(ord, P, UniversalVectorConversion<T, Tint>(diff)).value();
 }
 
 /*
@@ -213,7 +215,8 @@ int HermDyadicNormClass(NumberFieldOrder<T, Tint> const &ord,
   T den2 = UniversalScalarConversion<T, Tint>(den * den);
   MyVector<T> a_int = a * den2;
   MyVector<Tint> ai = UniversalVectorConversion<Tint, T>(a_int);
-  int va = PrimeIdealVal(ord, P, UniversalVectorConversion<T, Tint>(ai));
+  // a is nonzero
+  int va = PrimeIdealVal(ord, P, UniversalVectorConversion<T, Tint>(ai)).value();
   MyMatrix<Tint> const &H_test = PrimeIdealPowerHNF(ord, P, M + va);
   // Pi^v, v = v_P(a) / 2
   MyVector<Tint> Pi = PrimeIdealUniformizer<T, Tint>(l_prime, i_P);
@@ -256,10 +259,12 @@ FqElt HermResidueAtP(NumberFieldOrder<T, Tint> const &ord,
     if (j == i_P) {
       continue;
     }
-    int v = PrimeIdealVal(ord, l_prime[j], yu);
-    if (v >= 0) {
+    // +infinity for u = 0, whose residue is 0
+    Valuation v_val = PrimeIdealVal(ord, l_prime[j], yu);
+    if (v_val >= 0) {
       continue;
     }
+    int v = v_val.value();
     MyVector<Tint> pi =
         PrimeIdealUniformizer<T, Tint>(l_prime, j);
     MyMatrix<T> Mpi =
@@ -323,7 +328,8 @@ int HermLocalNormClass(NumberFieldOrder<T, Tint> const &ord,
   if (P.type == PrimeIdealType::Split) {
     return 1;
   }
-  int v = PrimeIdealVal(ord, P, a);
+  // a is nonzero
+  int v = PrimeIdealVal(ord, P, a).value();
   if (P.type == PrimeIdealType::Inert) {
     return (v % 2 == 0) ? 1 : -1;
   }
@@ -550,8 +556,8 @@ LocalSymbol LocalSymbolOfOrderLattice(
       H(i, j) = ord.to_theta(L.form(l_v[i], l_v[j]));
     }
   }
-  auto val = [&](ElemE<T> const &x) -> int {
-    return EIsZero(x, K) ? VALUATION_OF_ZERO : PrimeIdealVal(ord, P, ord.to_e(x));
+  auto val = [&](ElemE<T> const &x) -> Valuation {
+    return PrimeIdealVal(ord, P, ord.to_e(x));
   };
   if (P.type == PrimeIdealType::Split) {
     /*
@@ -567,10 +573,10 @@ LocalSymbol LocalSymbolOfOrderLattice(
     while (M.n > 0) {
       size_t sz = M.n;
       size_t bi = 0, bj = 0;
-      int bv = VALUATION_OF_ZERO;
+      Valuation bv = Valuation::infinite();
       for (size_t i = 0; i < sz; i++) {
         for (size_t j = 0; j < sz; j++) {
-          int v = val(M(i, j));
+          Valuation v = val(M(i, j));
           if (v < bv) {
             bv = v;
             bi = i;
@@ -579,12 +585,12 @@ LocalSymbol LocalSymbolOfOrderLattice(
         }
       }
 #ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
-      if (bv == VALUATION_OF_ZERO) {
+      if (bv.is_infinite()) {
         std::cerr << "HERMSYM: the form is degenerate at a split prime\n";
         throw TerminalException{1};
       }
 #endif
-      count[bv]++;
+      count[bv.value()]++;
       ElemE<T> inv = EInv(M(bi, bj), K);
       // clear the column bj and the row bi, then remove them
       for (size_t i = 0; i < sz; i++) {
@@ -630,7 +636,7 @@ LocalSymbol LocalSymbolOfOrderLattice(
     if (dyadic_ram) {
       // the norm: the diagonal entries and the traces Tr_{E/K_0}(x O_E) of
       // the others (_get_normsuation_from_gram_matrix of Hecke.jl)
-      int nv = VALUATION_OF_ZERO;
+      Valuation nv = Valuation::infinite();
       for (auto const &G : C.pieces) {
         for (size_t i = 0; i < G.n; i++) {
           nv = std::min(nv, PrimeIdealVal(ord, P, ord.to_e(G(i, i))));
@@ -643,13 +649,15 @@ LocalSymbol LocalSymbolOfOrderLattice(
           }
         }
       }
+      // a nondegenerate component: of a finite norm
+      int nv_int = nv.value();
 #ifdef SANITY_CHECK_HERMITIAN_GENUS_SYMBOL
-      if (nv % 2 != 0) {
+      if (nv_int % 2 != 0) {
         std::cerr << "HERMSYM: the norm valuation is odd at a ramified prime\n";
         throw TerminalException{1};
       }
 #endif
-      sym.norms.push_back(nv / 2);
+      sym.norms.push_back(nv_int / 2);
     }
   }
   return sym;

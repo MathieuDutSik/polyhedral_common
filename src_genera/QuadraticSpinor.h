@@ -5,6 +5,7 @@
 // clang-format off
 #include "QuadraticGenera.h"
 #include "ResidueQuotient.h"
+#include "Valuation.h"
 #include <algorithm>
 #include <bit>
 #include <cstdint>
@@ -194,8 +195,8 @@ inline F2Span64 DyadicSpinorSpan(uint64_t x) {
 }
 
 // The order of the relative quadratic defect d(x) / x of a class:
-// 0 at an odd valuation, VALUATION_OF_ZERO for the squares.
-inline int DyadicRelativeDefect(DyadicSquareClassData const &D, uint64_t x) {
+// 0 at an odd valuation, +infinity for the squares.
+inline Valuation DyadicRelativeDefect(DyadicSquareClassData const &D, uint64_t x) {
   if (x & 1) {
     return 0;
   }
@@ -263,12 +264,13 @@ F2Span64 BeliG(ElemE<T> const &a, PrimeIdealLocal<T> &P,
   DyadicSquareClassData const &D = C.data;
   NumberField<T> const &K = P.K;
   int e = D.e;
-  int R = LocalVal(a, P);
+  int R = LocalVal(a, P).value();
   uint64_t ca = DyadicSquareClassOf(a, C, P);
   uint64_t cm1 = DyadicSquareClassOf(ENeg(EOne(K), K), C, P);
   uint64_t cma = ca ^ cm1;
   bool minus_a_square = (cma == 0);
-  int d = minus_a_square ? VALUATION_OF_ZERO : DyadicRelativeDefect(D, cma);
+  // finite unless -a is a square (cma = 0)
+  Valuation d = minus_a_square ? Valuation::infinite() : DyadicRelativeDefect(D, cma);
   // a in the set A of Beli (2003, Lemma 3.5): D(-a) in O_P, or -a a
   // square and v(a) >= -2 e
   bool in_A = minus_a_square ? (R >= -2 * e) : (R + d >= 0);
@@ -282,8 +284,8 @@ F2Span64 BeliG(ElemE<T> const &a, PrimeIdealLocal<T> &P,
     return DyadicSpinorSpan(ca);
   }
   if (R > 2 * e) {
-    if (!minus_a_square && 2 * d <= 4 * e - R) {
-      F2Span64 U = DyadicOnePlusPower(D, R + d - 2 * e);
+    if (!minus_a_square && 2 * d.value() <= 4 * e - R) {
+      F2Span64 U = DyadicOnePlusPower(D, R + d.value() - 2 * e);
       U.add(ca);
       return F2SpanIntersection(DyadicNormGroup(D, cma), U);
     }
@@ -297,10 +299,10 @@ F2Span64 BeliG(ElemE<T> const &a, PrimeIdealLocal<T> &P,
     U.add(ca);
     return U;
   }
-  if (!minus_a_square && 2 * d <= 2 * e - R) {
+  if (!minus_a_square && 2 * d.value() <= 2 * e - R) {
     return DyadicNormGroup(D, cma);
   }
-  if (!minus_a_square && 4 * d <= 6 * e - R) {
+  if (!minus_a_square && 4 * d.value() <= 6 * e - R) {
 #ifdef SANITY_CHECK_QUADRATIC_SPINOR
     if (R % 2 != 0) {
       std::cerr << "QSPIN: case D of the function G at an odd valuation\n";
@@ -308,7 +310,7 @@ F2Span64 BeliG(ElemE<T> const &a, PrimeIdealLocal<T> &P,
     }
 #endif
     return F2SpanIntersection(DyadicNormGroup(D, cma),
-                              DyadicOnePlusPower(D, R / 2 + d - e));
+                              DyadicOnePlusPower(D, R / 2 + d.value() - e));
   }
   // the floor of e / 2 - R / 4, 2 e - R >= 0 here
   return DyadicOnePlusPower(D, e - (2 * e - R) / 4);
@@ -371,22 +373,18 @@ std::vector<ElemE<T>> DyadicRowCombination(std::vector<ElemE<T>> x,
   return x;
 }
 
-template <typename T>
-int DyadicVal(ElemE<T> const &x, PrimeIdealLocal<T> &P) {
-  return EIsZero(x, P.K) ? VALUATION_OF_ZERO : LocalVal(x, P);
-}
-
 // The order of the scale of each component, the least order of its entries.
 template <typename T>
 std::vector<int> DyadicSplittingScales(DyadicSplitting<T> const &S,
                                        PrimeIdealLocal<T> &P) {
   std::vector<int> res;
   for (auto const &H : S.G) {
-    int v = VALUATION_OF_ZERO;
+    Valuation v = Valuation::infinite();
     for (auto const &x : H.entries) {
-      v = std::min(v, DyadicVal(x, P));
+      v = std::min(v, LocalVal(x, P));
     }
-    res.push_back(v);
+    // a nondegenerate component
+    res.push_back(v.value());
   }
   return res;
 }
@@ -411,22 +409,20 @@ DyadicSplittingNorms DyadicSplittingNormsOf(DyadicSplitting<T> const &S,
   DyadicSplittingNorms res{DyadicSplittingScales(S, P), {}, {}};
   size_t t = S.G.size();
   for (size_t i = 0; i < t; i++) {
-    int vd = VALUATION_OF_ZERO;
+    Valuation vd = Valuation::infinite();
     for (size_t a = 0; a < S.G[i].n; a++) {
-      vd = std::min(vd, DyadicVal(S.G[i](a, a), P));
+      vd = std::min(vd, LocalVal(S.G[i](a, a), P));
     }
-    res.norm.push_back(std::min(vd, e + res.sL[i]));
-    int vu = VALUATION_OF_ZERO;
+    Valuation twice_scale = e + res.sL[i];
+    res.norm.push_back(std::min(vd, twice_scale).value());
+    Valuation vu = Valuation::infinite();
     for (size_t j = 0; j < t; j++) {
       int shift = (j < i) ? 2 * (res.sL[i] - res.sL[j]) : 0;
       for (size_t a = 0; a < S.G[j].n; a++) {
-        int v = DyadicVal(S.G[j](a, a), P);
-        if (v != VALUATION_OF_ZERO) {
-          vu = std::min(vu, v + shift);
-        }
+        vu = std::min(vu, LocalVal(S.G[j](a, a), P) + shift);
       }
     }
-    res.upscaled.push_back(std::min(vu, e + res.sL[i]));
+    res.upscaled.push_back(std::min(vu, twice_scale).value());
   }
   return res;
 }
@@ -444,7 +440,7 @@ void BeliCorrection(DyadicSplitting<T> &S, size_t i, size_t j,
   NumberField<T> const &K = P.K;
   size_t si = S.start[i], sj = S.start[j];
   if (S.size[j] == 2 &&
-      DyadicVal(S.G[j](0, 0), P) > DyadicVal(S.G[j](1, 1), P)) {
+      LocalVal(S.G[j](0, 0), P) > LocalVal(S.G[j](1, 1), P)) {
     std::swap(S.JJ[sj], S.JJ[sj + 1]);
     DyadicSplittingUpdate(S, j, K);
   }
@@ -459,7 +455,7 @@ void BeliCorrection(DyadicSplitting<T> &S, size_t i, size_t j,
     ElemE<T> lambda = ENeg(EMul(b, gi00, K), K);
     ElemE<T> mu = ENeg(EMul(b, gi01, K), K);
 #ifdef SANITY_CHECK_QUADRATIC_SPINOR
-    if (DyadicVal(lambda, P) < 0 || DyadicVal(mu, P) < 0) {
+    if (LocalVal(lambda, P) < 0 || LocalVal(mu, P) < 0) {
       std::cerr << "QSPIN: a correction of Beli with non-integral "
                    "coefficients\n";
       throw TerminalException{1};
@@ -586,7 +582,7 @@ std::vector<FieldGram<T>> DyadicMaximalNormSplitting(FieldGram<T> const &H,
 #endif
     // the j of least value, those after i first (as Hecke.jl)
     std::optional<size_t> best_j;
-    int best = VALUATION_OF_ZERO;
+    Valuation best = Valuation::infinite();
     auto consider = [&](size_t j, int val) -> void {
       if (!best_j || val < best) {
         best = val;
@@ -665,8 +661,9 @@ std::vector<ElemE<T>> DyadicGoodBong(FieldGram<T> const &H,
       bong.push_back(Gk(0, 0));
       continue;
     }
-    int v00 = DyadicVal(Gk(0, 0), P), v11 = DyadicVal(Gk(1, 1), P);
-    int vn = std::min({v00, v11, P.e + DyadicVal(Gk(0, 1), P)});
+    // a diagonal entry may be 0, the component is nondegenerate
+    Valuation v00 = LocalVal(Gk(0, 0), P), v11 = LocalVal(Gk(1, 1), P);
+    Valuation vn = std::min({v00, v11, LocalVal(Gk(0, 1), P) + P.e});
     ElemE<T> nrm;
     if (v00 == vn) {
       nrm = Gk(0, 0);
@@ -676,7 +673,7 @@ std::vector<ElemE<T>> DyadicGoodBong(FieldGram<T> const &H,
       nrm = EAdd(EAdd(Gk(0, 0), Gk(1, 1), K), EScale(T(2), Gk(0, 1), K), K);
     }
 #ifdef SANITY_CHECK_QUADRATIC_SPINOR
-    if (DyadicVal(nrm, P) != vn) {
+    if (LocalVal(nrm, P) != vn) {
       std::cerr << "QSPIN: no norm generator found in a binary component\n";
       throw TerminalException{1};
     }
@@ -729,7 +726,8 @@ F2Span64 DyadicSpinorNorm(FieldGram<T> const &H, PrimeIdealLocal<T> &P,
   size_t n = bong.size();
   std::vector<int> vb;
   for (auto const &b : bong) {
-    vb.push_back(LocalVal(b, P));
+    // the elements of a bong are nonzero
+    vb.push_back(LocalVal(b, P).value());
   }
   auto ratio = [&](size_t i) -> ElemE<T> {
     return EMul(bong[i + 1], EInv(bong[i], K), K);
@@ -872,9 +870,9 @@ QuadSpinorGenera<Tint> QuadSpinorGeneraOfOrderLattice(
       // a norm generator: the diagonal entries of a Jordan splitting and
       // the norms x + y of its binary pieces
       std::optional<ElemE<T>> best;
-      int best_v = VALUATION_OF_ZERO;
+      Valuation best_v = Valuation::infinite();
       auto consider = [&](ElemE<T> const &x) -> void {
-        int v = DyadicVal(x, Dl.P);
+        Valuation v = LocalVal(x, Dl.P);
         if (v < best_v) {
           best_v = v;
           best = x;
@@ -993,7 +991,8 @@ QuadSpinorGenera<Tint> QuadSpinorGeneraOfOrderLattice(
   for (Tint const &ell : QuadGeneraNormPrimes(ord, q_e)) {
     std::vector<PrimeIdeal<Tint>> const &l_prime = gd.above(ell);
     for (size_t k = 0; k < l_prime.size(); k++) {
-      if (!gd.in_S(ell, k) && PrimeIdealVal(ord, l_prime[k], q_T) % 2 != 0) {
+      // q is nonzero (a prime of its norm)
+      if (!gd.in_S(ell, k) && PrimeIdealVal(ord, l_prime[k], q_T).value() % 2 != 0) {
         odd_q.push_back({ell, k});
       }
     }

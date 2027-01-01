@@ -20,6 +20,7 @@
 #include "MassAbelianHermitian.h"
 #include "ClassicLLL.h"
 #include "PolynomialRealRoots.h"
+#include "Valuation.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -305,7 +306,8 @@ template <typename T>
 inline int DyadicUnramifiedSquareClass(ElemE<T> const &d, PrimeIdealLocal<T> &P,
                                        FiniteField const &F) {
   NumberField<T> const &K = P.K;
-  int v = LocalVal(d, P);
+  // d is nonzero
+  int v = LocalVal(d, P).value();
   if (v % 2 != 0) {
     return 3;
   }
@@ -313,7 +315,8 @@ inline int DyadicUnramifiedSquareClass(ElemE<T> const &d, PrimeIdealLocal<T> &P,
   ElemE<T> w = ResidueSqrtLift(u, P, F);
   ElemE<T> x = EMul(u, EInv(EMul(w, w, K), K), K);
   ElemE<T> x1 = ESub(x, EOne(K), K);
-  int vx = LocalVal(x1, P);
+  // x1 = 0 for x = 1, of valuation +infinity
+  Valuation vx = LocalVal(x1, P);
   if (vx == 1) {
     return 2;
   }
@@ -527,26 +530,25 @@ inline T LocalFactorCho(FieldGram<T> const &H, PrimeIdealLocal<T> &P) {
 
 template <typename T>
 inline int NormValK(FieldGram<T> const &G, PrimeIdealLocal<T> &P) {
-  int v = VALUATION_OF_ZERO;
+  Valuation v = Valuation::infinite();
   for (size_t i = 0; i < G.n; i++) {
     v = std::min(v, LocalVal(G(i, i), P));
     for (size_t j = i + 1; j < G.n; j++) {
-      int w = LocalVal(G(i, j), P);
-      if (w != VALUATION_OF_ZERO) {
-        v = std::min(v, w + P.e);
-      }
+      v = std::min(v, LocalVal(G(i, j), P) + P.e);
     }
   }
-  return v;
+  // G is nondegenerate
+  return v.value();
 }
 
 template <typename T>
 inline int ScaleValK(FieldGram<T> const &G, PrimeIdealLocal<T> &P) {
-  int v = VALUATION_OF_ZERO;
+  Valuation v = Valuation::infinite();
   for (auto const &x : G.entries) {
     v = std::min(v, LocalVal(x, P));
   }
-  return v;
+  // G is nondegenerate
+  return v.value();
 }
 
 // Hecke: _local_factor_maximal, on the space of G
@@ -562,7 +564,8 @@ inline T LocalFactorMaximalDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
   int w = WittInvariantDyadic(G, P, F);
   ElemE<T> d = G.discriminant(K);
   T q = UniversalScalarConversion<T, typename underlying_z_ring<T>::ring_type>(P.qf);
-  int vd = LocalVal(d, P);
+  // G is nondegenerate
+  int vd = LocalVal(d, P).value();
   if (m % 2 == 1) {
     if (vd % 2 != 0) {
       return (QPowRat(q, r) + w) / 2;
@@ -570,15 +573,15 @@ inline T LocalFactorMaximalDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
       return (QPowRat(q, m - 1) - 1) / T(q + 1) / 2;
     }
   } else {
-    int qd = QuadDefect(d, P, F);
+    Valuation qd = QuadDefect(d, P, F);
     if (vd % 2 != 0) {
       return T(1) / T(2);
-    } else if (qd == VALUATION_OF_ZERO) {
+    } else if (qd.is_infinite()) {
       if (w == -1) {
         return (QPowRat(q, r - 1) - 1) * (QPowRat(q, r) - 1) /
                T(q + 1) / 2;
       }
-    } else if (qd % 2 != 0) {
+    } else if (qd.value() % 2 != 0) {
       return T(1) / T(2);
     } else if (w == -1) {
       return (QPowRat(q, r - 1) + 1) * (QPowRat(q, r) + 1) /
@@ -684,7 +687,7 @@ inline std::optional<FieldGram<T>> IntegralOverlattice(FieldGram<T> const &G,
           bj = EAdd(bj, EMul(cl[i], G(i, j), K), K);
         }
       }
-      if (!EIsZero(bj, K) && LocalVal(bj, P) < 1 - P.e) {
+      if (LocalVal(bj, P) < 1 - P.e) {
         ok = false;
       }
       if (!EIsZero(cl[j], K)) {
@@ -694,7 +697,7 @@ inline std::optional<FieldGram<T>> IntegralOverlattice(FieldGram<T> const &G,
     if (!ok) {
       continue;
     }
-    if (!EIsZero(Qy, K) && LocalVal(Qy, P) < 2) {
+    if (LocalVal(Qy, P) < 2) {
       continue;
     }
     return SuperlatticeGram(G, c, P);
@@ -830,7 +833,7 @@ inline T LocalFactorUnimodularDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &
 #endif
     return QPowRat(q, UniversalScalarConversion<int64_t, Tint>(GetNumerator_z(x)));
   };
-  auto eps = [&](int c) -> int { return (c == VALUATION_OF_ZERO) ? 1 : -1; };
+  auto eps = [&](Valuation c) -> int { return (c.is_infinite()) ? 1 : -1; };
   T lf;
   if (d % 2 == 0) {
     int r = d / 2;
@@ -838,16 +841,16 @@ inline T LocalFactorUnimodularDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &
     if (r % 2 == 1) {
       disc = ENeg(disc, K);
     }
-    int c = QuadDefect(disc, P, F);
+    Valuation c = QuadDefect(disc, P, F);
     T rh = UniversalScalarConversion<T, int>(r) - T(1) / T(2);
     if (d == 2) {
       // Kirschmer, Habilitation, Thm 4.4.6: the case a < b = e <= c/2, c
-      // infinite (c = VALUATION_OF_ZERO) included. Hecke tests b == 2 && c == 2 * e,
+      // infinite included. Hecke tests b == 2 && c == 2 * e,
       // which agrees only for e = 2, q = 2.
       if (a < b && b == e && c >= 2 * e) {
         lf = qp((e - a - 1) / 2) * (q - eps(c));
       } else if (b == e && a + e + 1 <= c && c < 2 * e) {
-        lf = 2 * qp((c - e - a) / 2);
+        lf = 2 * qp((c.value() - e - a) / 2);
       } else {
         lf = 1;
       }
@@ -857,9 +860,10 @@ inline T LocalFactorUnimodularDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &
       } else if (c >= 2 * e) {
         lf = qp(UniversalScalarConversion<T, int>(e - a) * rh - r) * (QPowRat(q, r) - eps(c));
       } else if (a + e + 1 <= c) {
-        lf = 2 * qp(UniversalScalarConversion<T, int>(c - e - a - 1) * rh);
+        // c < 2 e from here: c is finite
+        lf = 2 * qp(UniversalScalarConversion<T, int>(c.value() - e - a - 1) * rh);
       } else {
-        lf = qp(T((c - e - a - 1) * (r - 1)));
+        lf = qp(T((c.value() - e - a - 1) * (r - 1)));
       }
     } else {
       if (c == a + b) {
@@ -878,14 +882,12 @@ inline T LocalFactorUnimodularDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &
                (QPowRat(q, 2 * r - 2) - 1) / 2;
       } else if (c >= 2 * e) {
         // b = e
-        int hs = (c == VALUATION_OF_ZERO || a % 2 == 0) ? 1 : -1;
-        int cc;
-        if (WittInvariantDyadic(G, P, F) == hs) {
-          cc = c;
-        } else {
-          cc = (c == VALUATION_OF_ZERO) ? 2 * e : VALUATION_OF_ZERO;
+        int hs = (c.is_infinite() || a % 2 == 0) ? 1 : -1;
+        Valuation cc = c;
+        if (WittInvariantDyadic(G, P, F) != hs) {
+          cc = c.is_infinite() ? Valuation(2 * e) : Valuation::infinite();
         }
-        if (cc == VALUATION_OF_ZERO) {
+        if (cc.is_infinite()) {
           int ee = eps(c);
           lf = qp(UniversalScalarConversion<T, int>(e - a - 1) * rh) * (QPowRat(q, r) - ee) *
                (QPowRat(q, r - 1) + ee) / 2;
@@ -900,9 +902,9 @@ inline T LocalFactorUnimodularDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &
                      HilbertSymbolDyadic(S.aL[0], disc, P, F))
                         ? 1
                         : -1;
-        lf = qp(UniversalScalarConversion<T, int>(c - e - a) * rh - (r - 1)) * (QPowRat(q, r - 1) + eps_M);
+        lf = qp(UniversalScalarConversion<T, int>(c.value() - e - a) * rh - (r - 1)) * (QPowRat(q, r - 1) + eps_M);
       } else {
-        lf = (QPowRat(q, 2 * r - 2) - 1) * qp(UniversalScalarConversion<T, int>(c - a - b - 2) * rh + 1);
+        lf = (QPowRat(q, 2 * r - 2) - 1) * qp(UniversalScalarConversion<T, int>(c.value() - a - b - 2) * rh + 1);
       }
     }
   } else {
@@ -1045,10 +1047,12 @@ LocalDensityDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
   }
   int st = comps.back().s - s0;
   int imax = st + e;
-  auto val = [&](ElemE<T> const &x) -> int {
-    return EIsZero(x, K) ? VALUATION_OF_ZERO : LocalVal(x, P);
-  };
-  std::vector<int> lambda(imax + 1), nu(imax + 1), om(imax + 1);
+  // the valuations of the pivots, finite (below e), and nu, om those of
+  // the two norms of B_i, +infinity when absent
+  auto val = [&](ElemE<T> const &x) -> Valuation { return LocalVal(x, P); };
+  std::vector<int> lambda(imax + 1);
+  std::vector<Valuation> nu(imax + 1, Valuation::infinite()),
+      om(imax + 1, Valuation::infinite());
   std::vector<QuadFormTypeCharTwo> V(imax + 1);
   for (int i = 0; i <= imax; i++) {
     std::vector<FieldGram<T>> blocks_i;
@@ -1064,12 +1068,13 @@ LocalDensityDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
         if (std::find(piv.begin(), piv.end(), b) != piv.end()) {
           continue;
         }
-        int vb = val(M(b, b));
-        if (vb >= e) {
+        Valuation vb_val = val(M(b, b));
+        if (vb_val >= e) {
           continue;
         }
+        int vb = vb_val.value();
         for (int a : piv) {
-          int va = val(M(a, a));
+          int va = val(M(a, a)).value();
           if ((vb - va) % 2 == 0) {
             // g(v_b + c v_a) = g(v_b) + c^2 g(v_a) mod 2, c = u pi^k with
             // u^2 the residue of g(v_b) / (pi^2k g(v_a)) (characteristic 2)
@@ -1087,12 +1092,13 @@ LocalDensityDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
       if (changed) {
         continue;
       }
-      int best = -1, best_v = e;
+      int best = -1;
+      Valuation best_v = e;
       for (int b = 0; b < n; b++) {
         if (std::find(piv.begin(), piv.end(), b) != piv.end()) {
           continue;
         }
-        int vb = val(M(b, b));
+        Valuation vb = val(M(b, b));
         if (vb < best_v) {
           best_v = vb;
           best = b;
@@ -1105,16 +1111,15 @@ LocalDensityDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
     }
 #ifdef SANITY_CHECK_ABELIAN_QUADRATIC_MASS
     if (piv.size() > 2 ||
-        (piv.size() == 2 && (val(M(piv[0], piv[0])) - val(M(piv[1], piv[1]))) % 2 == 0)) {
+        (piv.size() == 2 &&
+         (val(M(piv[0], piv[0])).value() - val(M(piv[1], piv[1])).value()) % 2 == 0)) {
       std::cerr << "ABQUAD: the reduction of Lemma 6.1 failed\n";
       throw TerminalException{1};
     }
 #endif
-    nu[i] = VALUATION_OF_ZERO;
-    om[i] = VALUATION_OF_ZERO;
     lambda[i] = 0;
     for (int a : piv) {
-      int va = val(M(a, a));
+      int va = val(M(a, a)).value();
       if (va < nu[i]) {
         om[i] = nu[i];
         nu[i] = va;
@@ -1176,8 +1181,8 @@ LocalDensityDyadic(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
   for (int i = 0; i + 2 <= imax; i++) {
     // g_{i+1} represents a norm of valuation e - 1
     bool ell = false;
-    for (int v : {nu[i + 1], om[i + 1]}) {
-      if (v <= e - 1 && (e - 1 - v) % 2 == 0) {
+    for (Valuation v : {nu[i + 1], om[i + 1]}) {
+      if (v <= e - 1 && (e - 1 - v.value()) % 2 == 0) {
         ell = true;
       }
     }
@@ -1239,21 +1244,22 @@ inline T LocalFactorDyadic(FieldGram<T> const &H, PrimeIdealLocal<T> &P) {
     if (r % 2 == 1) {
       Delta = ENeg(Delta, K);
     }
-    int vd = LocalVal(Delta, P);
+    // H is nondegenerate
+    int vd = LocalVal(Delta, P).value();
     int dD, chi;
     if (vd % 2 != 0) {
       dD = 2 * e + 1;
       chi = 0;
     } else {
-      int c = QuadDefect(Delta, P, F);
-      if (c == VALUATION_OF_ZERO) {
+      Valuation c = QuadDefect(Delta, P, F);
+      if (c.is_infinite()) {
         dD = 0;
         chi = 1;
-      } else if (c - vd == 2 * e) {
+      } else if (c.value() - vd == 2 * e) {
         dD = 0;
         chi = -1;
       } else {
-        dD = 2 * e - (c - vd) + 1;
+        dD = 2 * e - (c.value() - vd) + 1;
         chi = 0;
       }
     }

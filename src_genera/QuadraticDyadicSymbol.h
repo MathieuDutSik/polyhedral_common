@@ -7,6 +7,7 @@
 #include "ScalarFiniteField.h"
 #include "LocalJordan.h"
 #include "LocalSymbol.h"
+#include "Valuation.h"
 #include <algorithm>
 #include <cstdint>
 #include <utility>
@@ -54,7 +55,7 @@
   on the normalized form of the class it is pi^w for the least odd level w
   with a nonzero bit (the residue of (u - 1) / pi^w is then not 0, and a
   unit 1 + b pi^w with an odd w < 2 e and b a unit has defect pi^w), 4 when
-  only the bit of 1 + 4 delta is set, and 0 (VALUATION_OF_ZERO) for the squares. The
+  only the bit of 1 + 4 delta is set, and 0 (of valuation +infinity) for the squares. The
   Hilbert symbol is bilinear and is kept as the pairing of the basis.
 
   References:
@@ -98,8 +99,8 @@ inline ElemE<T> ResidueSqrtLift(ElemE<T> const &x, PrimeIdealLocal<T> &P,
 
 // The quadratic defect of a unit at a dyadic prime.
 template <typename T> struct QuadUnitDefect {
-  // the defect (VALUATION_OF_ZERO for a square)
-  int defect;
+  // the defect (+infinity for a square)
+  Valuation defect;
   // a unit in the same square class whose difference with 1 has that
   // valuation
   ElemE<T> unit;
@@ -111,43 +112,43 @@ inline QuadUnitDefect<T> QuadDefectUnit(ElemE<T> a, PrimeIdealLocal<T> &P,
   NumberField<T> const &K = P.K;
   ElemE<T> s = ResidueSqrtLift(a, P, F);
   a = EMul(a, EInv(EMul(s, s, K), K), K);
-  auto val1 = [&](ElemE<T> const &x) -> int {
-    ElemE<T> y = ESub(x, EOne(K), K);
-    return EIsZero(y, K) ? VALUATION_OF_ZERO : LocalVal(y, P);
+  auto val1 = [&](ElemE<T> const &x) -> Valuation {
+    return LocalVal(ESub(x, EOne(K), K), P);
   };
-  int w = val1(a);
+  Valuation w = val1(a);
   int ee = 2 * P.e;
-  while (w < ee && w % 2 == 0) {
+  // w < ee: w is finite
+  while (w < ee && w.value() % 2 == 0) {
     ElemE<T> am1 = ESub(a, EOne(K), K);
-    ElemE<T> t = ResidueSqrtLift(LocalShift(am1, w, P), P, F);
-    ElemE<T> c = EAdd(EOne(K), EMul(t, PiPower(w / 2, P), K), K);
+    ElemE<T> t = ResidueSqrtLift(LocalShift(am1, w.value(), P), P, F);
+    ElemE<T> c = EAdd(EOne(K), EMul(t, PiPower(w.value() / 2, P), K), K);
     a = EMul(a, EInv(EMul(c, c, K), K), K);
     w = val1(a);
   }
   if (w > ee) {
-    return {VALUATION_OF_ZERO, EOne(K)};
+    return {Valuation::infinite(), EOne(K)};
   }
   if (w == ee) {
     ElemE<T> am1 = ESub(a, EOne(K), K);
     FqElt c = LocalResidue(EScale(T(1) / T(4), am1, K), P);
     if (FqTrace(c, F) == 0) {
-      return {VALUATION_OF_ZERO, EOne(K)};
+      return {Valuation::infinite(), EOne(K)};
     }
   }
   return {w, a};
 }
 
 template <typename T>
-inline int QuadDefect(ElemE<T> const &a, PrimeIdealLocal<T> &P, FiniteField const &F) {
+inline Valuation QuadDefect(ElemE<T> const &a, PrimeIdealLocal<T> &P,
+                            FiniteField const &F) {
   if (EIsZero(a, P.K)) {
-    return VALUATION_OF_ZERO;
+    return Valuation::infinite();
   }
-  int v = LocalVal(a, P);
+  int v = LocalVal(a, P).value();
   if (v % 2 != 0) {
     return v;
   }
-  int w = QuadDefectUnit(LocalShift(a, v, P), P, F).defect;
-  return (w == VALUATION_OF_ZERO) ? VALUATION_OF_ZERO : w + v;
+  return QuadDefectUnit(LocalShift(a, v, P), P, F).defect + v;
 }
 
 // The Hilbert symbol (a, b)_p at the dyadic prime p (Kirschmer).
@@ -155,8 +156,9 @@ template <typename T>
 inline int HilbertSymbolDyadic(ElemE<T> a, ElemE<T> b, PrimeIdealLocal<T> &P,
                                FiniteField const &F) {
   NumberField<T> const &K = P.K;
-  int v = LocalVal(a, P);
-  int w = LocalVal(b, P);
+  // a and b are nonzero
+  int v = LocalVal(a, P).value();
+  int w = LocalVal(b, P).value();
   if (v % 2 != 0) {
     if (w % 2 == 0) {
       std::swap(a, b);
@@ -168,19 +170,23 @@ inline int HilbertSymbolDyadic(ElemE<T> a, ElemE<T> b, PrimeIdealLocal<T> &P,
   }
   a = LocalShift(a, v, P);
   QuadUnitDefect<T> qd = QuadDefectUnit(a, P, F);
-  int vd = qd.defect;
+  Valuation vd = qd.defect;
   a = qd.unit;
+  // a finite odd defect (+infinity for a square)
+  auto odd_defect = [](Valuation x) -> bool {
+    return x.is_finite() && x.value() % 2 != 0;
+  };
   int wf = (w >= 0) ? w / 2 : -((-w + 1) / 2);
   b = LocalShift(b, 2 * wf, P);
   w -= 2 * wf;
-  if (vd != VALUATION_OF_ZERO && vd % 2 != 0 && w == 0) {
+  if (odd_defect(vd) && w == 0) {
     ElemE<T> oma = ESub(EOne(K), a, K);
-    b = LocalShift(EMul(oma, b, K), vd - 1, P);
+    b = LocalShift(EMul(oma, b, K), vd.value() - 1, P);
     w = 1;
   }
-  while (vd != VALUATION_OF_ZERO && vd % 2 != 0) {
+  while (odd_defect(vd)) {
     // t = b pi^{vd - 1}
-    ElemE<T> t = LocalShift(b, 1 - vd, P);
+    ElemE<T> t = LocalShift(b, 1 - vd.value(), P);
     ElemE<T> am1 = ESub(a, EOne(K), K);
     ElemE<T> sq = ResidueSqrtLift(EMul(am1, EInv(t, K), K), P, F);
     ElemE<T> fac = ESub(EOne(K), EMul(EMul(sq, sq, K), t, K), K);
@@ -189,7 +195,7 @@ inline int HilbertSymbolDyadic(ElemE<T> a, ElemE<T> b, PrimeIdealLocal<T> &P,
     vd = pr.defect;
     a = pr.unit;
   }
-  return (vd != VALUATION_OF_ZERO && w % 2 != 0) ? -1 : 1;
+  return (vd.is_finite() && w % 2 != 0) ? -1 : 1;
 }
 
 /*
@@ -342,9 +348,10 @@ inline QuadKirschmerSymbol<T> KirschmerSymbolDyadic(FieldGram<T> const &G,
                     : x);
       }
     }
-    int mv = VALUATION_OF_ZERO, pos = -1;
+    Valuation mv = Valuation::infinite();
+    int pos = -1;
     for (size_t k = 0; k < D.size(); k++) {
-      int v = EIsZero(D[k], K) ? VALUATION_OF_ZERO : LocalVal(D[k], P);
+      Valuation v = LocalVal(D[k], P);
       if (v < mv) {
         mv = v;
         pos = UniversalScalarConversion<int, size_t>(k);
@@ -352,14 +359,15 @@ inline QuadKirschmerSymbol<T> KirschmerSymbolDyadic(FieldGram<T> const &G,
     }
     ElemE<T> a = (e + S.sL[i] <= mv) ? PiPower(e + S.sL[i], P) : D[pos];
     S.aL.push_back(a);
-    int u = LocalVal(a, P);
+    // a is nonzero
+    int u = LocalVal(a, P).value();
     S.uL.push_back(u);
     int w = e + S.sL[i];
     ElemE<T> ainv = EInv(a, K);
     for (auto const &x : D) {
-      int qd = QuadDefect(EMul(x, ainv, K), P, F);
-      if (qd != VALUATION_OF_ZERO) {
-        w = std::min(w, u + qd);
+      Valuation qd = QuadDefect(EMul(x, ainv, K), P, F);
+      if (qd.is_finite()) {
+        w = std::min(w, u + qd.value());
       }
     }
     S.wL.push_back(w);
@@ -370,9 +378,12 @@ inline QuadKirschmerSymbol<T> KirschmerSymbolDyadic(FieldGram<T> const &G,
     if (ex % 2 != 0) {
       val = ex;
     } else {
+      // finite: the last three are
       val = std::min({QuadDefect(EMul(S.aL[k], S.aL[k + 1], K), P, F),
-                      S.uL[k] + S.wL[k + 1], S.uL[k + 1] + S.wL[k],
-                      e + ex / 2 + S.sL[k]});
+                      Valuation(S.uL[k] + S.wL[k + 1]),
+                      Valuation(S.uL[k + 1] + S.wL[k]),
+                      Valuation(e + ex / 2 + S.sL[k])})
+                .value();
     }
     S.fL.push_back(val - 2 * S.sL[k]);
   }
@@ -393,7 +404,7 @@ inline bool IsLocallyIsometricDyadic(QuadKirschmerSymbol<T> const &S1,
   int e = P.e;
   for (size_t k = 0; k < S1.aL.size(); k++) {
     ElemE<T> b = EMul(S1.aL[k], EInv(S2.aL[k], K), K);
-    int qd = QuadDefect(b, P, F);
+    Valuation qd = QuadDefect(b, P, F);
     if (qd < S1.wL[k] - S2.uL[k]) {
       return false;
     }
@@ -465,7 +476,7 @@ uint64_t DyadicSquareClassOf(ElemE<T> const &x,
     throw TerminalException{1};
   }
 #endif
-  int v = LocalVal(x, P);
+  int v = LocalVal(x, P).value();
   uint64_t cls = (v % 2 != 0) ? uint64_t(1) : uint64_t(0);
   ElemE<T> a = LocalShift(x, v, P);
   auto am1_of = [&](ElemE<T> const &y) -> ElemE<T> {
@@ -476,10 +487,11 @@ uint64_t DyadicSquareClassOf(ElemE<T> const &x,
   a = EMul(a, EInv(EMul(s, s, K), K), K);
   while (true) {
     ElemE<T> am1 = am1_of(a);
-    int w = EIsZero(am1, K) ? VALUATION_OF_ZERO : LocalVal(am1, P);
-    if (w > 2 * e) {
+    Valuation w_val = LocalVal(am1, P);
+    if (w_val > 2 * e) {
       return cls;
     }
+    int w = w_val.value();
     if (w == 2 * e) {
       FqElt c = LocalResidue(EScale(T(1) / T(4), am1, K), P);
       if (FqTrace(c, F) != 0) {

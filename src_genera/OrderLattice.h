@@ -7,6 +7,7 @@
 #include "RealifiedRing.h"
 #include "MAT_MatrixInt.h"
 #include "MAT_MatrixInverse.h"
+#include "Valuation.h"
 #include <algorithm>
 #include <functional>
 #include <type_traits>
@@ -299,7 +300,7 @@ int OrderLatticeNormValOfBasis(OrderLattice<T, Tint> const &L,
     l_b.push_back(
         UniversalVectorConversion<Tint, T>(D * GetMatrixRow(B, i)));
   }
-  int best = VALUATION_OF_ZERO;
+  Valuation best = Valuation::infinite();
   for (size_t k = 0; k < l_b.size(); k++) {
     MyVector<T> hkk = L.form(l_b[k], l_b[k]) / D2;
     best = std::min(best, PrimeIdealVal(ord, P, hkk));
@@ -308,7 +309,8 @@ int OrderLatticeNormValOfBasis(OrderLattice<T, Tint> const &L,
       best = std::min(best, PrimeIdealVal(ord, P, (h + C * h) / D2));
     }
   }
-  return best;
+  // B spans a nondegenerate lattice, of a nonzero norm
+  return best.value();
 }
 
 // The P-valuation of the norm ideal n(L) at a prime P.

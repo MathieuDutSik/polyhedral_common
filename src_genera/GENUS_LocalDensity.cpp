@@ -204,10 +204,8 @@ void CheckFieldGramAtPrime(FieldGram<T> const &G, PrimeIdealLocal<T> &P,
   bool dyadic = (P.ell == 2);
   for (size_t i = 0; i < G.n; i++) {
     for (size_t j = 0; j < G.n; j++) {
-      if (EIsZero(G(i, j), P.K)) {
-        continue;
-      }
-      int v = LocalVal(G(i, j), P);
+      // v(0) = +infinity
+      Valuation v = LocalVal(G(i, j), P);
       if (v < 0) {
         std::cerr << "GENUS_LocalDensity: the Gram matrix " << name
                   << " is not integral at the prime over " << P.ell << " in "

@@ -495,7 +495,7 @@ std::optional<T> FieldCountingDensity(FieldGram<T> const &S, FieldGram<T> const 
   {
     // the splitting is a change of basis over O_P: the same valuation of
     // the determinant
-    int v_pieces = 0;
+    Valuation v_pieces = 0;
     for (auto const &piece : pieces) {
       v_pieces += LocalVal(piece.determinant(K), P);
     }

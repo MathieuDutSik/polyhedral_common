@@ -6,6 +6,7 @@
 #include "PrimeDecomposition.h"
 #include "FieldGram.h"
 #include "LocalSymbol.h"
+#include "Valuation.h"
 #include <optional>
 #include <type_traits>
 #include <utility>
@@ -79,7 +80,7 @@ inline ElemE<T> LocalComponentDet(LocalJordanComponent<T> const &C,
 }
 
 /*
-  The splitting, for the valuation val (an int of an ElemE) of a prime
+  The splitting, for the valuation val (a Valuation of an ElemE) of a prime
   dyadic or not. pi is the uniformizer of P, used by the quadratic form at
   a dyadic prime only (std::nullopt otherwise).
  */
@@ -137,11 +138,11 @@ LocalJordanSplitVal(FieldGram<T> G, NumberField<T> const &K, Fval const &val,
     // the minimum is reached on the diagonal, else the first off the
     // diagonal (k = 0 in the Hermitian case, the vectors done being
     // removed; the quadratic form is symmetric, so j >= i suffices there)
-    int vmin = VALUATION_OF_ZERO;
+    Valuation vmin = Valuation::infinite();
     size_t bi = n, bj = n;
     for (size_t i = k; i < n; i++) {
       for (size_t j = hermitian ? k : i; j < n; j++) {
-        int v = val(G(i, j));
+        Valuation v = val(G(i, j));
         if (v < vmin || (v == vmin && i == j && bi != bj)) {
           vmin = v;
           bi = i;
@@ -155,6 +156,8 @@ LocalJordanSplitVal(FieldGram<T> G, NumberField<T> const &K, Fval const &val,
       throw TerminalException{1};
     }
 #endif
+    // a nondegenerate form: an entry is nonzero
+    int s = vmin.value();
     if (bi != bj && !hermitian && !dyadic) {
       // the small off-diagonal entry moved to the diagonal
       G.add_multiple(bi, bj, EOne(K), K, false);
@@ -163,12 +166,12 @@ LocalJordanSplitVal(FieldGram<T> G, NumberField<T> const &K, Fval const &val,
     if (bi == bj) {
       if (hermitian) {
         clear_against({bi});
-        add_piece(vmin, {bi});
+        add_piece(s, {bi});
         G.remove({bi});
       } else {
         G.swap(bi, k);
         clear_against({k});
-        add_piece(vmin, {k});
+        add_piece(s, {k});
         k++;
       }
       continue;
@@ -180,7 +183,7 @@ LocalJordanSplitVal(FieldGram<T> G, NumberField<T> const &K, Fval const &val,
       bi = k;
       bj = k + 1;
       // dyadic: x_i <- pi^v / G_ij x_i, the off-diagonal entry pi^v
-      int v12 = val(G(bi, bj));
+      int v12 = val(G(bi, bj)).value();
       ElemE<T> c = EInv(G(bi, bj), K);
       for (int i = 0; i < v12; i++) {
         c = EMul(c, *pi, K);
@@ -192,7 +195,7 @@ LocalJordanSplitVal(FieldGram<T> G, NumberField<T> const &K, Fval const &val,
       G.scale(bi, c, K, false);
     }
     clear_against({bi, bj});
-    add_piece(vmin, {bi, bj});
+    add_piece(s, {bi, bj});
     if (hermitian) {
       G.remove({bi, bj});
     } else {
@@ -206,7 +209,7 @@ LocalJordanSplitVal(FieldGram<T> G, NumberField<T> const &K, Fval const &val,
 template <typename T>
 inline std::vector<LocalJordanComponent<T>>
 LocalJordanSplit(FieldGram<T> G, PrimeIdealLocal<T> &P, JordanForm form) {
-  auto val = [&](ElemE<T> const &x) -> int { return LocalVal(x, P); };
+  auto val = [&](ElemE<T> const &x) -> Valuation { return LocalVal(x, P); };
   return LocalJordanSplitVal<T>(std::move(G), P.K, val, P.ell == 2, form,
                                 P.pi);
 }

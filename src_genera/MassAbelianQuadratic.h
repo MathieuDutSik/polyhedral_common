@@ -279,7 +279,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
     {
       ElemE<T> th = EZetaPower(1, K);
       ElemE<T> d = ESub(EApply(K.conj, th, K), th, K);
-      if (!EIsZero(d, K) && LocalVal(d, P) < 1) {
+      if (LocalVal(d, P) < 1) {
         return {};
       }
     }
@@ -310,7 +310,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
 #endif
       for (auto const &x : Inv->entries) {
         if (!EIsZero(x, K)) {
-          eH = std::max(eH, -(LocalVal(x, P) + s0));
+          eH = std::max(eH, -(LocalVal(x, P).value() + s0));
         }
       }
     }
@@ -523,7 +523,7 @@ LocalImagePiAdic(MyMatrix<T> const &B,
         for (int b = 0; b < m; b++) {
           E(a, b) = ESub(E(a, b), H(a, b), K);
 #ifdef SANITY_CHECK_ABELIAN_QUADRATIC_MASS
-          if (!EIsZero(E(a, b), K) && LocalVal(E(a, b), P) < j + s0) {
+          if (LocalVal(E(a, b), P) < j + s0) {
             std::cerr << "ABQUAD: not a solution at level " << j << "\n";
             throw TerminalException{1};
           }

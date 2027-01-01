@@ -478,7 +478,7 @@ uint64_t QuadGeneraPlaceBits(QuadGeneraGlobalData<T, Tint> &gd,
     return DyadicSquareClassOf(x, D.C, D.P);
   }
   std::vector<PrimeIdeal<Tint>> const &l_prime = gd.above(pl.ell);
-  int v = PrimeIdealVal(ord, l_prime[pl.i_P], y_T);
+  int v = PrimeIdealVal(ord, l_prime[pl.i_P], y_T).value();
   int cls = HermLocalNormClass(ord, l_prime, pl.i_P, y_T);
   return ((v % 2 != 0) ? uint64_t(1) : uint64_t(0)) |
          ((cls == -1) ? uint64_t(2) : uint64_t(0));
@@ -712,7 +712,8 @@ void QuadGeneraComputeW(QuadGeneraGlobalData<T, Tint> &gd, std::ostream &os) {
         if (gd.in_S(ell, k)) {
           continue;
         }
-        int v = PrimeIdealVal(ord, l_prime[k], y_T);
+        // y is nonzero (a prime of its norm)
+        int v = PrimeIdealVal(ord, l_prime[k], y_T).value();
         if (v % 2 != 0) {
           auto iter = col_of.find({ell, k});
           if (iter == col_of.end()) {

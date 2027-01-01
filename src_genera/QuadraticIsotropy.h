@@ -124,7 +124,8 @@ QuadIsotropyOddValuationPrimes(NumberFieldOrder<T, Tint> const &ord,
       }
       std::vector<PrimeIdeal<Tint>> const &l_prime = iter->second;
       for (size_t k = 0; k < l_prime.size(); k++) {
-        if (PrimeIdealVal(ord, l_prime[k], y_T) % 2 != 0) {
+        // y is nonzero (a prime of its norm)
+        if (PrimeIdealVal(ord, l_prime[k], y_T).value() % 2 != 0) {
           res.dv_of[{ell, k}] = 1;
         }
       }

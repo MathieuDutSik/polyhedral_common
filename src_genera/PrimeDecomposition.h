@@ -15,6 +15,7 @@
 #include "MAT_MatrixModPrime.h"
 #include "factorizations.h"
 #include "MAT_MatrixPolynomial.h"
+#include "Valuation.h"
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
@@ -413,10 +414,10 @@ ClearDenominators(ElemE<T> const &x) {
 }
 
 template <typename T>
-inline int LocalVal(ElemE<T> const &x, PrimeIdealLocal<T> &P) {
+inline Valuation LocalVal(ElemE<T> const &x, PrimeIdealLocal<T> &P) {
   using Tint = typename underlying_z_ring<T>::ring_type;
   if (EIsZero(x, P.K)) {
-    return VALUATION_OF_ZERO;
+    return Valuation::infinite();
   }
   auto [y, d] = ClearDenominators(x);
   int k = IntegerValuation(d, P.ell);

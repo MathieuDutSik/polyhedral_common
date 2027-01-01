@@ -168,7 +168,8 @@ FieldGram<T> QuadUnimodularGramDyadic(PrimeIdealLocal<T> &P,
   ElemE<T> dd = (m % 4 == 0 || m % 4 == 1) ? U.d : ENeg(U.d, K);
   ElemE<T> gamma = ESub(QuadDefectUnit(dd, P, F).unit, EOne(K), K);
   ElemE<T> ainv = EInv(U.alpha, K);
-  int va = LocalVal(U.alpha, P);
+  // the norm generator alpha is nonzero
+  int va = LocalVal(U.alpha, P).value();
   if ((va + U.w) % 2 == 0) {
 #ifdef SANITY_CHECK_QUADRATIC_LOCAL_GENERA
     if (U.w != e) {
@@ -261,7 +262,7 @@ QuadUnimodularBlocksDyadic(PrimeIdealLocal<T> &P,
       for (auto const &[cls_d, d] : U) {
         ElemE<T> dis = (m % 4 == 0 || m % 4 == 1) ? d : ENeg(d, K);
         ElemE<T> gamma = ESub(QuadDefectUnit(dis, P, F).unit, EOne(K), K);
-        if (!EIsZero(gamma, K) && LocalVal(gamma, P) < w + n) {
+        if (LocalVal(gamma, P) < w + n) {
           continue;
         }
 #ifdef SANITY_CHECK_QUADRATIC_LOCAL_GENERA

@@ -9,6 +9,7 @@
 #include "MassOrderLattice.h"
 #include "NumberFieldOrder_parsing.h"
 #include "MAT_MatrixPolynomial.h"
+#include "Valuation.h"
 #include <algorithm>
 #include <functional>
 #include <map>
@@ -394,12 +395,13 @@ IsotypicPiecesQuadraticTransfer(GroupLattice<T> const &M_in, int c,
       // v_P >= c w, w = v_P(2 t a), the scale of X~ being in 2 t a
       std::vector<int> lo(l_prime.size(), 0), up(l_prime.size(), tot);
       for (size_t k = 0; k < l_prime.size(); k++) {
-        int w = VALUATION_OF_ZERO;
+        Valuation w = Valuation::infinite();
         for (int i = 0; i < d; i++) {
           MyVector<T> y = two_t / s_b * GetMatrixRow(Dd, i);
           w = std::min(w, PrimeIdealVal(ord, l_prime[k], y));
         }
-        lo[k] = c * w;
+        // the rows of Dd, a basis, are nonzero
+        lo[k] = c * w.value();
       }
       std::vector<std::vector<int>> l_vec;
       std::vector<int> cur(l_prime.size(), 0);
