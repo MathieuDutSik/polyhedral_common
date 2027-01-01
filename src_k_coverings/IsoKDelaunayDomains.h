@@ -498,15 +498,34 @@ GetInitialIsoKDelaunayDomain(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data) {
   is listed up to its automorphism group, and one tile per orbit of a larger
   group would miss inequalities (see TspaceStabilizerAction.h). A trial form
   failing that test is replaced by another random one with half the step,
-  the random directions at a given step being finitely many.
+  the random directions at a given step being finitely many. The domain
+  accepted has the crossed wall, reversed, as one of its inequalities: the
+  domains form a fan and TestPt is in the relative interior of the wall,
+  which is checked under SANITY_CHECK_ISO_K_DELAUNAY, as in the incremental
+  flip.
  */
+// Whether the wall V, reversed, is one of the inequalities ListIneq (which
+// are scalar canonicalized): the domain is then across V. Used to certify a
+// flip.
+template <typename Tint>
+bool HasReversedWall(MyMatrix<Tint> const &ListIneq, MyVector<Tint> const &V) {
+  MyVector<Tint> Vrev = ScalarCanonicalizationVector(MyVector<Tint>(-V));
+  for (int i_ineq = 0; i_ineq < ListIneq.rows(); i_ineq++) {
+    if (GetMatrixRow(ListIneq, i_ineq) == Vrev) {
+      return true;
+    }
+  }
+  return false;
+}
+
 template <typename T, typename Tint, typename Tgroup>
 IsoKDelaunayDomain<T, Tint, Tgroup>
 FlipIsoKDelaunayDomain(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
-                       MyVector<T> const &TestPt, MyVector<T> const &eIneq) {
+                       MyVector<T> const &TestPt, MyVector<Tint> const &V) {
   std::ostream &os = data.data.rddo.os;
   LinSpaceMatrix<T> const &LinSpa = data.data.LinSpa;
   int dimSpace = LinSpa.ListMat.size();
+  MyVector<T> eIneq = UniversalVectorConversion<T, Tint>(V);
   T norm_pt(0), norm_ineq(0);
   for (int u = 0; u < dimSpace; u++) {
     norm_pt += T_abs(TestPt(u));
@@ -597,6 +616,13 @@ FlipIsoKDelaunayDomain(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
       eps = eps * (*t_min) / 2;
       continue;
     }
+#ifdef SANITY_CHECK_ISO_K_DELAUNAY
+    if (!HasReversedWall(dom.ListIneq, V)) {
+      std::cerr << "ISO_K_DELAUNAY: FlipIsoKDelaunayDomain: the reversed wall "
+                   "is not an inequality of the flipped domain\n";
+      throw TerminalException{1};
+    }
+#endif
     return dom;
   }
 }
@@ -1427,8 +1453,6 @@ FlipIsoKDelaunayDomainIncremental(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data
     MyMatrix<T> FAC_T = UniversalMatrixConversion<T, Tint>(dom.ListIneq);
     int n_ineq = FAC_T.rows();
     int dimSpace = FAC_T.cols();
-    bool has_reverse = false;
-    MyVector<Tint> Vrev = ScalarCanonicalizationVector(MyVector<Tint>(-V));
     for (int i_ineq = 0; i_ineq < n_ineq; i_ineq++) {
       T val(0);
       for (int u = 0; u < dimSpace; u++) {
@@ -1441,11 +1465,8 @@ FlipIsoKDelaunayDomainIncremental(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data
                   << " has value " << val << "\n";
         throw TerminalException{1};
       }
-      if (SameVector(MyVector<Tint>(GetMatrixRow(dom.ListIneq, i_ineq)), Vrev)) {
-        has_reverse = true;
-      }
     }
-    if (!has_reverse) {
+    if (!HasReversedWall(dom.ListIneq, V)) {
       std::cerr << "ISO_K_FLIP: the reversed wall is not an inequality of the "
                    "flipped domain\n";
       throw TerminalException{1};
@@ -1931,8 +1952,7 @@ get_result_iso_k_delaunay_adj(IsoKDelaunayDomain<T, Tint, Tgroup> const &x,
     MyVector<Tint> eIneq = GetMatrixRow(FACred, i);
     IsoKDelaunayDomain<T, Tint, Tgroup> dom = [&]() {
       if (data.FlipMethod == "recompute") {
-        MyVector<T> eIneq_T = GetMatrixRow(FACred_T, i);
-        return FlipIsoKDelaunayDomain<T, Tint, Tgroup>(data, TestPt, eIneq_T);
+        return FlipIsoKDelaunayDomain<T, Tint, Tgroup>(data, TestPt, eIneq);
       }
       if (data.FlipMethod == "incremental") {
         return FlipIsoKDelaunayDomainIncremental<T, Tint, Tgroup>(
