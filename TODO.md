@@ -871,24 +871,24 @@ forms later, Hein-Tornaria-Voight and the LMFDB Hilbert modular forms.
 * SageMath's local tools for quadratic forms (representation numbers, local
   normal forms): partly.
 
-## src_genera: isotropy at the primes above 2^31 (not done)
+## src_genera: isotropy at the primes above 2^31 (partly done)
 
-`GENUS_Isotropy` (quadratic and hermitian) throws "not done" when the norm of
-a diagonal entry (or of -a_1 a_2 for a binary Hermitian form) has a rational
-prime ell above 2^QUAD_GENERA_MAX_PRIME_BITS = 2^31
-(`QuadIsotropyOddValuationPrimes`, `HermIsotropyOverE`). The bound comes from
-`PrimeIdealsAbove`, whose factorization of Phi modulo ell and residue fields
-use the small-prime arithmetic (`T_small_prime`, the 2^28 bounds of
-`PowXModMonicSmall`); the genera code avoids such elements in its searches,
-but the isotropy test cannot choose its elements. Random forms over fields of
-degree 4 and 6 with entries of 2 or 3 digits already reach it (18 of 220 such
-cases, 2026-12-30). What it would take: only the primes where an entry has an
-odd valuation matter, and there only the residue character (the Legendre
-symbol, or the quadratic character of F_{ell^f}) is needed. The primes of
-residue degree 1, (ell, theta - r) for a root r of Phi modulo ell, are the
-common case and only need the root and the Legendre symbol in Tint; the
-higher residue degrees need the factorization of Phi and F_{ell^f} with Tint
-coefficients.
+Done for the quadratic existence test (2027-01-01): the primes above a
+rational prime ell > 2^QUAD_GENERA_MAX_PRIME_BITS = 2^31 not dividing
+disc(Phi) are those of `PrimeIdealLarge.h`, in Tint (`PrimeFieldInt` and
+the factorization of basic_common_cpp, the Legendre symbol of the norm of
+a unit). What remains:
+* such an ell dividing disc(Phi) (ramified, or dividing the index of
+  Z[theta]): still "not done";
+* the Hermitian test (`HermIsotropyOverE`, the norm classes at the primes
+  of odd valuation of -a_1 a_2): still "not done" above 2^31;
+* the minimization and the Legendre steps of `QuadraticIsotropicVector.h`
+  skip such primes (correct, but the enumeration may then be longer);
+* the factorization of the norms of the entries (`PrimeDivisors`): the rho
+  method (Brent's variant now) is slow for prime factors of 10^13 and
+  more, and `MillerRabinPrimality` is deterministic only below psi_13 =
+  3.3 10^24, beyond which a prime cofactor is not recognized and rho runs
+  without end (2^89 - 1).
 
 ## src_genera: the night of 2026-11-27 to 28, Hermitian genera and glue
 

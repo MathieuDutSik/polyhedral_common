@@ -8,11 +8,14 @@
 #include "NumberFieldSquareRoot.h"
 #include "FieldGram.h"
 #include "PrimeIdeal.h"
+#include "PrimeIdealLarge.h"
 #include "ExceptionsFunc.h"
 #include <cstddef>
+#include <cstdint>
 #include <iostream>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 // clang-format on
@@ -45,6 +48,11 @@
   integral by squares, the square classes at P are those of
   QuadGeneraPlaceBits and the Hilbert symbols those of
   QuadGeneraPlaceHilbert (QuadraticGenera.h, odd and dyadic primes).
+  The odd primes above an ell beyond QuadGeneraPrimeLimit, whose residue
+  fields are beyond the machine residues of PrimeIdeal.h, are those of
+  PrimeIdealLarge.h, in Tint: the valuation, the square class of the unit
+  part (by its norm to F_ell) and (pi, pi)_P from ell^f mod 4; an ell
+  dividing disc(Phi) there is not done.
 
   For n = 2 the local condition is not automatic at the other primes (-d
   may be a unit non square there): the form is isotropic iff -d is a
@@ -81,15 +89,22 @@ MyVector<Tint> QuadIsotropyIntegralRepresentative(
 }
 
 /*
-  The rational primes of the norms of the y and, for each, the indices of
-  the primes P above it at which some y has an odd valuation, as the
-  valuations dv_of of QuadGeneraPlacesSetup.
+  The odd rational primes of the norms of the y: for those below
+  QuadGeneraPrimeLimit, the indices of the primes P above them at which
+  some y has an odd valuation, as the valuations dv_of of
+  QuadGeneraPlacesSetup; the others, whose primes are those of
+  PrimeIdealLarge.h, as a list.
  */
+template <typename Tint> struct QuadIsotropyOddPrimes {
+  std::map<QuadGeneraPrimeKey<Tint>, int> dv_of;
+  std::set<Tint> large;
+};
+
 template <typename T, typename Tint>
-std::map<QuadGeneraPrimeKey<Tint>, int>
+QuadIsotropyOddPrimes<Tint>
 QuadIsotropyOddValuationPrimes(NumberFieldOrder<T, Tint> const &ord,
                                std::vector<MyVector<Tint>> const &l_y) {
-  std::map<QuadGeneraPrimeKey<Tint>, int> dv_of;
+  QuadIsotropyOddPrimes<Tint> res;
   std::map<Tint, std::vector<PrimeIdeal<Tint>>> primes_above;
   Tint limit = QuadGeneraPrimeLimit<Tint>();
   for (auto const &y : l_y) {
@@ -99,10 +114,8 @@ QuadIsotropyOddValuationPrimes(NumberFieldOrder<T, Tint> const &ord,
         continue;
       }
       if (ell > limit) {
-        std::cerr << "QISO: a prime " << ell << " above 2^"
-                  << QUAD_GENERA_MAX_PRIME_BITS
-                  << " in the diagonal is not done\n";
-        throw TerminalException{1};
+        res.large.insert(ell);
+        continue;
       }
       auto iter = primes_above.find(ell);
       if (iter == primes_above.end()) {
@@ -111,12 +124,25 @@ QuadIsotropyOddValuationPrimes(NumberFieldOrder<T, Tint> const &ord,
       std::vector<PrimeIdeal<Tint>> const &l_prime = iter->second;
       for (size_t k = 0; k < l_prime.size(); k++) {
         if (PrimeIdealVal(ord, l_prime[k], y_T) % 2 != 0) {
-          dv_of[{ell, k}] = 1;
+          res.dv_of[{ell, k}] = 1;
         }
       }
     }
   }
-  return dv_of;
+  return res;
+}
+
+// The square class of the nonzero y of O_K at a prime of PrimeIdealLarge.h,
+// as the bits of QuadGeneraPlaceBits: the parity of v_P(y), and whether its
+// unit part is a non square.
+template <typename T, typename Tint>
+uint64_t QuadIsotropyLargeBits(NumberFieldOrder<T, Tint> const &ord,
+                               PrimeIdealLarge<Tint> const &P,
+                               MyVector<Tint> const &y) {
+  PrimeIdealLargeValuation<Tint> vu = PrimeIdealLargeVal(ord, P, y);
+  bool square = PrimeIdealLargeIsSquare(ord, P, vu.unit);
+  return ((vu.val % 2 != 0) ? uint64_t(1) : uint64_t(0)) |
+         (square ? uint64_t(0) : uint64_t(2));
 }
 
 template <typename T, typename Tint>
@@ -167,17 +193,17 @@ QuadIsotropyResult QuadIsotropyOverK(NumberFieldOrder<T, Tint> const &ord,
     }
     return {false, "not_a_square"};
   }
-  QuadGeneraGlobalData<T, Tint> gd =
-      QuadGeneraPlacesSetup(ord, QuadIsotropyOddValuationPrimes(ord, l_y));
-  MyVector<T> minus_one = UniversalVectorConversion<T, Tint>(
-      MyVector<Tint>(-EOne(ord)));
-  for (auto &pl : gd.places) {
-    std::vector<uint64_t> bits;
+  QuadIsotropyOddPrimes<Tint> odd = QuadIsotropyOddValuationPrimes(ord, l_y);
+  QuadGeneraGlobalData<T, Tint> gd = QuadGeneraPlacesSetup(ord, odd.dv_of);
+  MyVector<Tint> minus_one_e = -EOne(ord);
+  MyVector<T> minus_one = UniversalVectorConversion<T, Tint>(minus_one_e);
+  // the local isotropy at the place pl, from the square classes of the a_i
+  // and of -1
+  auto local_isotropic = [&](QuadGeneraPlace<T, Tint> const &pl,
+                             std::vector<uint64_t> const &bits,
+                             uint64_t m1) -> bool {
     uint64_t d = 0;
-    for (auto const &y : l_y) {
-      uint64_t b =
-          QuadGeneraPlaceBits(gd, pl, UniversalVectorConversion<T, Tint>(y));
-      bits.push_back(b);
+    for (uint64_t b : bits) {
       d ^= b;
     }
     int c_v = 1;
@@ -186,12 +212,47 @@ QuadIsotropyResult QuadIsotropyOverK(NumberFieldOrder<T, Tint> const &ord,
         c_v *= QuadGeneraPlaceHilbert(pl, bits[i], bits[j]);
       }
     }
-    uint64_t m1 = QuadGeneraPlaceBits(gd, pl, minus_one);
-    bool local_iso = (n == 3)
-                         ? c_v == QuadGeneraPlaceHilbert(pl, m1, m1 ^ d)
-                         : (d != 0 || c_v == QuadGeneraPlaceHilbert(pl, m1, m1));
-    if (!local_iso) {
+    return (n == 3) ? c_v == QuadGeneraPlaceHilbert(pl, m1, m1 ^ d)
+                    : (d != 0 || c_v == QuadGeneraPlaceHilbert(pl, m1, m1));
+  };
+  for (auto &pl : gd.places) {
+    std::vector<uint64_t> bits;
+    for (auto const &y : l_y) {
+      bits.push_back(
+          QuadGeneraPlaceBits(gd, pl, UniversalVectorConversion<T, Tint>(y)));
+    }
+    if (!local_isotropic(pl, bits, QuadGeneraPlaceBits(gd, pl, minus_one))) {
       return {false, "prime:" + pl.name};
+    }
+  }
+  for (Tint const &ell : odd.large) {
+    std::optional<std::vector<PrimeIdealLarge<Tint>>> opt =
+        PrimeIdealsAboveLarge(ord, ell);
+    if (!opt) {
+      std::cerr << "QISO: the prime " << ell << " above 2^"
+                << QUAD_GENERA_MAX_PRIME_BITS
+                << " divides the discriminant of the polynomial of theta:"
+                   " not done\n";
+      throw TerminalException{1};
+    }
+    for (auto const &P : *opt) {
+      std::vector<uint64_t> bits;
+      bool any_odd = false;
+      for (auto const &y : l_y) {
+        uint64_t b = QuadIsotropyLargeBits(ord, P, y);
+        any_odd = any_odd || (b & 1) != 0;
+        bits.push_back(b);
+      }
+      if (!any_odd) {
+        continue;
+      }
+      // the offset and the index are those of a place of V, unused here
+      QuadGeneraPlace<T, Tint> pl =
+          QuadGeneraOddPlace<T, Tint>(ell, 0, P.name, 1, 0, P.f);
+      if (!local_isotropic(pl, bits,
+                           QuadIsotropyLargeBits(ord, P, minus_one_e))) {
+        return {false, "prime:" + P.name};
+      }
     }
   }
   return {true, "local"};

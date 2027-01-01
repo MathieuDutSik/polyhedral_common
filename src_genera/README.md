@@ -336,8 +336,11 @@ conditions are that -d is a square (n = 2, a global test,
 `NumberFieldSquareRoot.h`), c_v = (-1, -d)_v (n = 3), d not a square or
 c_v = (-1, -1)_v (n = 4), none at the finite places for n >= 5, and an
 indefinite form at the real places. Only the primes dividing 2 and those
-of odd valuation of some a_i are looked at. A rational prime above 2^31
-dividing the norm of some a_i is not done.
+of odd valuation of some a_i are looked at. The primes above a rational
+prime beyond 2^31 are those of `PrimeIdealLarge.h`, in Tint (the
+factorization of the polynomial of theta modulo ell by `PrimeFieldInt`,
+the square class of a unit by the Legendre symbol of its norm); such a
+prime dividing the discriminant of that polynomial is not done.
 
 `GENUS_Isotropy hermitian File` does the same for a Hermitian space over
 E / K_0, E any number field with an involution (not only a CM field:
@@ -355,7 +358,9 @@ O_E cap K_0, and E is given by its polynomial and the image of theta.
 squares over fields of known level, hyperbolic planes in random bases,
 binary forms whose answer is that of a square test, and the instances of
 Hecke.jl, SageMath and PARI/GP, each with its expected answer, and over Q
-the answers of `is_isotropic` of `src_isotropy`. It runs the Hermitian
+the answers of `is_isotropic` of `src_isotropy`, among them forms whose
+entries have prime factors above 2^31 (over Q and Q(sqrt 2), the latter
+checked with PARI/GP `nfhilbert`). It runs the Hermitian
 mode on `hermitian_isotropy_cases.txt` (CM and non-CM fields, the
 instances of Hecke.jl, random forms), every answer being compared with
 that of the quadratic form h(x, x) over K_0.
