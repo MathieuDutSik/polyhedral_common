@@ -276,7 +276,9 @@ RandomWalkStab(IsoDelaunayDomain<T, Tint, Tgroup> const &x,
       break;
     }
     size_t pos = random_index(n_adj);
-    Work = get_adjacent(Work, data, pre.ListIneqRed[l_flippable[pos]]).DT_gram;
+    Work = get_adjacent(Work, data,
+                        pre.ListIneqRed[pre.l_rep[l_flippable[pos]]])
+               .DT_gram;
   }
   return Work;
 }

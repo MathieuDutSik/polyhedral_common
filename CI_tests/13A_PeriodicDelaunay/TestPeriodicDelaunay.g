@@ -154,7 +154,9 @@ RunPeriodicDelaunay:=function(arg)
 end;
 
 # The invariants of an iso-Delaunay run, in a shape that does not depend
-# on the order the orbits came out in
+# on the order the orbits came out in. n_ineq_red is the number of
+# irredundant walls of the domain (before 2026-12-31 it was the number of
+# their orbits under its stabilizer).
 IsoSummary:=function(TheRec)
     return SortedList(List(TheRec.ListEntry,
                            x->[x.GRPpermSize, x.n_ineq_red, x.det, x.n_shv]));
@@ -172,7 +174,7 @@ RunIsoDelaunayCases:=function()
       rec(name:="Z2_third",   cosets:=[[0,0],[1/3,0]], dim:=2, nb:=1,
           summary:=[[1,3,2,4]]),
       rec(name:="Z2_quarter", cosets:=[[0,0],[1/4,0]], dim:=2, nb:=3,
-          summary:=[[1,3,2,4],[2,2,1,4],[2,2,2,4]]),
+          summary:=[[1,3,2,4],[2,3,1,4],[2,3,2,4]]),
       rec(name:="Z2_fifth",   cosets:=[[0,0],[1/5,0]], dim:=2, nb:=4,
           summary:=[[1,3,1,4],[1,3,2,4],[1,3,20,4],[1,3,35,4]])
     ];

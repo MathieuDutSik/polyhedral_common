@@ -484,9 +484,12 @@ FindAdjacentKDelaunayTile(CVPSolver<T, Tint> const &solver,
         return eMove;
       }
     }
+#ifdef SANITY_CHECK_K_DELAUNAY
     std::cerr << "K_DELAUNAY: no move of the lattice goes to the negative "
                  "side of the facet\n";
     throw TerminalException{1};
+#endif
+    __builtin_unreachable();
   };
   MyVector<T> eMove = get_move();
   MyVector<T> cand = b;

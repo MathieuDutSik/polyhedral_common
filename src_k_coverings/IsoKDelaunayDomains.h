@@ -294,11 +294,13 @@ MyMatrix<Tint> FillKDelaunayInequalities(
           subset[u] = subset[u - 1] + 1;
         }
       }
+#ifdef SANITY_CHECK_ISO_K_DELAUNAY
       if (!found) {
         std::cerr << "ISO_K_DELAUNAY: no vertex of the adjacent tile is off "
                      "the shared facet\n";
         throw TerminalException{1};
       }
+#endif
 #ifdef SANITY_CHECK_ISO_K_DELAUNAY
       // The vertices of the adjacent tile off the facet all express the
       // same wall, so their inequalities are proportional.
@@ -429,10 +431,10 @@ struct DataIsoKDelaunayDomains {
   // "incremental" (the flip of the tiling across the wall) or "recompute"
   // (the tiling of a trial form beyond the wall).
   std::string FlipMethod = "incremental";
-  // Whether to drop the stabilizers and the adjacency records of the tiling
-  // of a domain once its neighbours have been computed. They are the bulk
-  // of the memory of a domain and are not needed afterwards: the tiles
-  // themselves are kept for the covering optimization and the outputs.
+  // Whether the domains returned by the enumeration are without their
+  // tiling, with their irredundant inequalities only. The tiling is the
+  // bulk of the memory of a domain; when false it is kept for the outputs
+  // (ObjectGAP, the archives of PrefixIsoKDelaunayDomains).
   bool SlimDomains = true;
   // Whether f_adj computes the k-covering optimum of each domain (needed
   // when the tilings are dropped).
@@ -443,9 +445,21 @@ struct DataIsoKDelaunayDomains {
   std::unique_ptr<DataLattice<T, Tint, Tgroup>> data_ref;
 };
 
+// The reference form has to be generic in the T-space: its automorphisms
+// are then those of all the forms of the T-space (the pointwise stabilizer
+// G_T), which the stabilizers and equivalences of the incremental flip
+// need. A form with a larger group would give too large stabilizers.
 template <typename T, typename Tint, typename Tgroup>
 void SetReferenceForm(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
                       MyMatrix<T> const &GramMat) {
+#ifdef SANITY_CHECK_ISO_K_DELAUNAY
+  if (!IsSymmetryGroupCorrect<T, Tint, Tgroup>(GramMat, data.data.LinSpa,
+                                               data.data.rddo.os)) {
+    std::cerr << "ISO_K_DELAUNAY: the reference form has automorphisms "
+                 "acting non-trivially on the T-space\n";
+    throw TerminalException{1};
+  }
+#endif
   data.data_ref = std::make_unique<DataLattice<T, Tint, Tgroup>>(
       GetDataLattice<T, Tint, Tgroup>(GramMat, data.data.rddo.AllArr,
                                       data.data.rddo.os));
@@ -498,15 +512,34 @@ GetInitialIsoKDelaunayDomain(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data) {
   is listed up to its automorphism group, and one tile per orbit of a larger
   group would miss inequalities (see TspaceStabilizerAction.h). A trial form
   failing that test is replaced by another random one with half the step,
-  the random directions at a given step being finitely many.
+  the random directions at a given step being finitely many. The domain
+  accepted has the crossed wall, reversed, as one of its inequalities: the
+  domains form a fan and TestPt is in the relative interior of the wall,
+  which is checked under SANITY_CHECK_ISO_K_DELAUNAY, as in the incremental
+  flip.
  */
+// Whether the wall V, reversed, is one of the inequalities ListIneq (which
+// are scalar canonicalized): the domain is then across V. Used to certify a
+// flip.
+template <typename Tint>
+bool HasReversedWall(MyMatrix<Tint> const &ListIneq, MyVector<Tint> const &V) {
+  MyVector<Tint> Vrev = ScalarCanonicalizationVector(MyVector<Tint>(-V));
+  for (int i_ineq = 0; i_ineq < ListIneq.rows(); i_ineq++) {
+    if (GetMatrixRow(ListIneq, i_ineq) == Vrev) {
+      return true;
+    }
+  }
+  return false;
+}
+
 template <typename T, typename Tint, typename Tgroup>
 IsoKDelaunayDomain<T, Tint, Tgroup>
 FlipIsoKDelaunayDomain(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
-                       MyVector<T> const &TestPt, MyVector<T> const &eIneq) {
+                       MyVector<T> const &TestPt, MyVector<Tint> const &V) {
   std::ostream &os = data.data.rddo.os;
   LinSpaceMatrix<T> const &LinSpa = data.data.LinSpa;
   int dimSpace = LinSpa.ListMat.size();
+  MyVector<T> eIneq = UniversalVectorConversion<T, Tint>(V);
   T norm_pt(0), norm_ineq(0);
   for (int u = 0; u < dimSpace; u++) {
     norm_pt += T_abs(TestPt(u));
@@ -597,6 +630,13 @@ FlipIsoKDelaunayDomain(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
       eps = eps * (*t_min) / 2;
       continue;
     }
+#ifdef SANITY_CHECK_ISO_K_DELAUNAY
+    if (!HasReversedWall(dom.ListIneq, V)) {
+      std::cerr << "ISO_K_DELAUNAY: FlipIsoKDelaunayDomain: the reversed wall "
+                   "is not an inequality of the flipped domain\n";
+      throw TerminalException{1};
+    }
+#endif
     return dom;
   }
 }
@@ -753,11 +793,13 @@ RepInfo<Tint> GetRepInfo(KDelaunay_Entry<Tint, Tgroup> const &ent,
         }
       }
       auto iter = map.find(V);
+#ifdef SANITY_CHECK_ISO_K_DELAUNAY
       if (iter == map.end()) {
         std::cerr << "ISO_K_FLIP: GetRepInfo: the image of a vertex is not a "
                      "vertex\n";
         throw TerminalException{1};
       }
+#endif
       l_pos[i_vert] = iter->second;
     }
     l_perm.push_back(l_pos);
@@ -959,11 +1001,13 @@ ClusterClass<Tint> ComputeClusterClass(Cluster<Tint> const &C,
   int m = C.P0w.rows();
   int iw = C.Pmw.rows();
   int jw = k - iw;
+#ifdef SANITY_CHECK_ISO_K_DELAUNAY
   if (jw <= 0 || jw >= m) {
     std::cerr << "ISO_K_FLIP: ComputeClusterClass: jw=" << jw << " m=" << m
               << " is not a valid merged tile\n";
     throw TerminalException{1};
   }
+#endif
   // The lifted points: the sums of the k-subsets and their heights.
   MyVector<Tint> base = ZeroVector<Tint>(n);
   T h_base(0);
@@ -1026,11 +1070,13 @@ ClusterClass<Tint> ComputeClusterClass(Cluster<Tint> const &C,
     }
   }
   MyMatrix<T> LIFT = MatrixFromVectorFamily(l_lift);
+#ifdef SANITY_CHECK_ISO_K_DELAUNAY
   if (RankMat(LIFT) != n + 2) {
     std::cerr << "ISO_K_FLIP: the lifted points of a cluster do not span, "
                  "the form is on the wall\n";
     throw TerminalException{1};
   }
+#endif
   MyMatrix<T> FAC = DirectDualDescription_mat(LIFT, os);
   int n_fac = FAC.rows();
   int n_lift = l_lift.size();
@@ -1070,12 +1116,14 @@ ClusterClass<Tint> ComputeClusterClass(Cluster<Tint> const &C,
     }
     NewTile<Tint> nt;
     nt.tile = {MatrixFromRows(l_ext, n + 1), MatrixFromRows(l_int, n + 1)};
+#ifdef SANITY_CHECK_ISO_K_DELAUNAY
     if (!IsValidKDelaunayTile(nt.tile, k)) {
       std::cerr << "ISO_K_FLIP: a new tile is not valid |INT|="
                 << nt.tile.INT.rows() << " |EXT|=" << nt.tile.EXT.rows()
                 << "\n";
       throw TerminalException{1};
     }
+#endif
     nt.vert = GetKDelaunayTileVertices(nt.tile, k);
     MyMatrix<T> EXTsum_T = UniversalMatrixConversion<T, Tint>(nt.vert.EXTsum);
     MyMatrix<T> FACtile_T = DirectDualDescription_mat(EXTsum_T, os);
@@ -1125,9 +1173,9 @@ ClusterClass<Tint> ComputeClusterClass(Cluster<Tint> const &C,
 
 /*
   The domain across the wall V of the domain x, by the incremental flip of
-  its tiling. TestPt (an interior point of the facet) certifies the result:
-  it has to lie in the closure of the new domain, which has to have the
-  reversed wall among its inequalities.
+  its tiling. TestPt (an interior point of the facet) certifies the result
+  under SANITY_CHECK_ISO_K_DELAUNAY: it has to lie in the closure of the new
+  domain, which has to have the reversed wall among its inequalities.
  */
 template <typename T, typename Tint, typename Tgroup>
 IsoKDelaunayDomain<T, Tint, Tgroup>
@@ -1135,7 +1183,7 @@ FlipIsoKDelaunayDomainIncremental(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data
                                   IsoKDelaunayDomain<T, Tint, Tgroup> const &x,
                                   std::vector<iso_k_flip::RepInfo<Tint>> const &l_info,
                                   MyVector<Tint> const &V,
-                                  MyVector<T> const &TestPt) {
+                                  [[maybe_unused]] MyVector<T> const &TestPt) {
   using namespace iso_k_flip;
   std::ostream &os = data.data.rddo.os;
   LinSpaceMatrix<T> const &LinSpa = data.data.LinSpa;
@@ -1275,9 +1323,12 @@ FlipIsoKDelaunayDomainIncremental(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data
         }
       }
     }
+#ifdef SANITY_CHECK_ISO_K_DELAUNAY
     std::cerr << "ISO_K_FLIP: resolve: no facet of the new tiles of the "
                  "cluster has the requested points\n";
     throw TerminalException{1};
+#endif
+    __builtin_unreachable();
   };
   // Phase B: the records of the facets of the new tiles, in the coordinates
   // of their class. The boundary facets are reached from the facets of the
@@ -1306,19 +1357,23 @@ FlipIsoKDelaunayDomainIncremental(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data
     auto assign = [&](Tkey<Tint> const &pts, int rec_orb,
                       MyMatrix<Tint> const &rec_M) -> void {
       auto iter = map_boundary.find(pts);
+#ifdef SANITY_CHECK_ISO_K_DELAUNAY
       if (iter == map_boundary.end()) {
         std::cerr << "ISO_K_FLIP: a facet reached from the outside is not a "
                      "boundary facet of the new tiles\n";
         throw TerminalException{1};
       }
+#endif
       NewFacet<Tint> &nf =
           cl.l_new[iter->second.first].l_facet[iter->second.second];
       if (nf.assigned) {
+#ifdef SANITY_CHECK_ISO_K_DELAUNAY
         if (nf.rec_orb != rec_orb || nf.rec_M != rec_M) {
           std::cerr << "ISO_K_FLIP: a boundary facet is assigned twice with "
                        "different neighbours\n";
           throw TerminalException{1};
         }
+#endif
         return;
       }
       nf.assigned = true;
@@ -1361,6 +1416,7 @@ FlipIsoKDelaunayDomainIncremental(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data
         }
       }
     }
+#ifdef SANITY_CHECK_ISO_K_DELAUNAY
     for (auto &nt : cl.l_new) {
       for (auto &nf : nt.l_facet) {
         if (!nf.assigned) {
@@ -1370,6 +1426,7 @@ FlipIsoKDelaunayDomainIncremental(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data
         }
       }
     }
+#endif
   }
 #ifdef TIMINGS_ISO_K_DELAUNAY
   os << "|ISO_K_FLIP: facet records|=" << time << "\n";
@@ -1421,14 +1478,13 @@ FlipIsoKDelaunayDomainIncremental(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data
 #ifdef TIMINGS_ISO_K_DELAUNAY
   os << "|ISO_K_FLIP: domain|=" << time << "\n";
 #endif
+#ifdef SANITY_CHECK_ISO_K_DELAUNAY
   // Certification: the facet point lies in the closure of the new domain
   // and the crossed wall is one of its inequalities, reversed.
   {
     MyMatrix<T> FAC_T = UniversalMatrixConversion<T, Tint>(dom.ListIneq);
     int n_ineq = FAC_T.rows();
     int dimSpace = FAC_T.cols();
-    bool has_reverse = false;
-    MyVector<Tint> Vrev = ScalarCanonicalizationVector(MyVector<Tint>(-V));
     for (int i_ineq = 0; i_ineq < n_ineq; i_ineq++) {
       T val(0);
       for (int u = 0; u < dimSpace; u++) {
@@ -1441,16 +1497,14 @@ FlipIsoKDelaunayDomainIncremental(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data
                   << " has value " << val << "\n";
         throw TerminalException{1};
       }
-      if (SameVector(MyVector<Tint>(GetMatrixRow(dom.ListIneq, i_ineq)), Vrev)) {
-        has_reverse = true;
-      }
     }
-    if (!has_reverse) {
+    if (!HasReversedWall(dom.ListIneq, V)) {
       std::cerr << "ISO_K_FLIP: the reversed wall is not an inequality of the "
                    "flipped domain\n";
       throw TerminalException{1};
     }
   }
+#endif
   return dom;
 }
 
@@ -1931,16 +1985,18 @@ get_result_iso_k_delaunay_adj(IsoKDelaunayDomain<T, Tint, Tgroup> const &x,
     MyVector<Tint> eIneq = GetMatrixRow(FACred, i);
     IsoKDelaunayDomain<T, Tint, Tgroup> dom = [&]() {
       if (data.FlipMethod == "recompute") {
-        MyVector<T> eIneq_T = GetMatrixRow(FACred_T, i);
-        return FlipIsoKDelaunayDomain<T, Tint, Tgroup>(data, TestPt, eIneq_T);
+        return FlipIsoKDelaunayDomain<T, Tint, Tgroup>(data, TestPt, eIneq);
       }
       if (data.FlipMethod == "incremental") {
         return FlipIsoKDelaunayDomainIncremental<T, Tint, Tgroup>(
             data, x, l_info, eIneq, TestPt);
       }
+#ifdef SANITY_CHECK_ISO_K_DELAUNAY
       std::cerr << "ISO_K_DELAUNAY: FlipMethod=" << data.FlipMethod
                 << " should be incremental or recompute\n";
       throw TerminalException{1};
+#endif
+      __builtin_unreachable();
     }();
 #ifdef TIMINGS_ISO_K_DELAUNAY
     os << "|ISO_K_DELAUNAY: f_adj, flip|=" << time << "\n";
@@ -2200,6 +2256,9 @@ template <typename T, typename Tint, typename Tgroup> struct IsoKDomainStub {
   int n_tile = 0;
   std::map<std::pair<int, int>, size_t> map_tile_type;
   std::optional<covering_maxdet::MaxdetResult<double>> cov_opt;
+  // The whole domain (tiling and all the inequalities), kept for the output
+  // when SlimDomains is false.
+  std::optional<IsoKDelaunayDomainCompact<Tint>> dom_kept;
 };
 
 template <typename T, typename Tint, typename Tgroup>
@@ -2237,7 +2296,7 @@ EnumerateIsoKDelaunayDomains(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
   }
   size_t head = 0;
   // The flips replaced by a known adjacency.
-  size_t n_flip_saved = 0;
+  [[maybe_unused]] size_t n_flip_saved = 0;
   while (head < l_obj.size()) {
     if (max_runtime_second > 0 && si(start) > max_runtime_second) {
       // Said unconditionally, as in EnumerateAndStore_Serial: the partial
@@ -2261,10 +2320,12 @@ EnumerateIsoKDelaunayDomains(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
       l_obj[i].tiling.reset();
     } else {
       int p = l_obj[i].parent;
+#ifdef SANITY_CHECK_ISO_K_DELAUNAY
       if (!l_obj[p].tiling) {
         std::cerr << "ISO_K_DELAUNAY: the tiling of the parent is missing\n";
         throw TerminalException{1};
       }
+#endif
       Tdom dom_p = ExpandDomain<T, Tint, Tgroup>(*l_obj[p].tiling);
       std::vector<iso_k_flip::RepInfo<Tint>> l_info;
       for (auto &ent : dom_p.DT.l_tiles) {
@@ -2300,6 +2361,9 @@ EnumerateIsoKDelaunayDomains(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
     }
     if (data.ComputeCovering) {
       x.cov_opt = OptimizeKCovering<T, Tint, Tgroup>(dom, LinSpa, os);
+    }
+    if (!data.SlimDomains) {
+      x.dom_kept = CompactDomain(dom);
     }
     // The neighbours: the known walls give their adjacency record directly,
     // the flipped ones are resolved to a found domain or give a new stub.
@@ -2358,6 +2422,7 @@ EnumerateIsoKDelaunayDomains(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
       // Records with all their facets, as the flips of the children need.
       l_obj[i].tiling = CompactDomain(dom);
     }
+#ifdef DEBUG_ISO_K_DELAUNAY
     if (head % 1000 == 0) {
       size_t n_active = 0;
       for (auto &stub : l_obj) {
@@ -2369,6 +2434,7 @@ EnumerateIsoKDelaunayDomains(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
          << " n_found=" << l_obj.size() << " n_active_tilings=" << n_active
          << " n_flip_saved=" << n_flip_saved << "\n";
     }
+#endif
   }
 #ifdef DEBUG_ISO_K_DELAUNAY
   os << "ISO_K_DELAUNAY: n_domain=" << l_obj.size()
@@ -2380,14 +2446,20 @@ EnumerateIsoKDelaunayDomains(DataIsoKDelaunayDomains<T, Tint, Tgroup> &data,
   for (size_t i = 0; i < n_obj; i++) {
     Tstub &stub = l_obj[i];
     Tobj x;
-    x.dom.k = data.k;
-    x.dom.n = n;
-    for (int i_row = 0; i_row < stub.ListIneqRed.rows(); i_row++) {
-      x.dom.ListIneq.push_back(
-          CompactVector(MyVector<Tint>(GetMatrixRow(stub.ListIneqRed, i_row))));
+    if (stub.dom_kept) {
+      x.dom = std::move(*stub.dom_kept);
+    } else {
+      // SlimDomains, or a domain left unprocessed by the time limit: the
+      // irredundant inequalities and the interior form, no tiling.
+      x.dom.k = data.k;
+      x.dom.n = n;
+      for (int i_row = 0; i_row < stub.ListIneqRed.rows(); i_row++) {
+        x.dom.ListIneq.push_back(CompactVector(
+            MyVector<Tint>(GetMatrixRow(stub.ListIneqRed, i_row))));
+      }
+      x.dom.GramMat = stub.GramMat;
+      x.dom.SHV = stub.SHV;
     }
-    x.dom.GramMat = stub.GramMat;
-    x.dom.SHV = stub.SHV;
     x.ListIneqRed = stub.ListIneqRed;
     x.GRPperm = stub.GRPperm;
     x.n_tile = stub.n_tile;

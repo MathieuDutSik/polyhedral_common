@@ -53,10 +53,10 @@ incremental: the tiling of the domain is flipped\n\
 recompute: the tiling of a form beyond the wall is computed from scratch,\n\
   slower, kept as a cross-check";
     ListBoolValues_doc["SlimDomains"] = "Default: T\n\
-T: the stabilizers and adjacencies of the tiles of a domain are dropped once\n\
-  its neighbours are computed, saving memory; ObjectGAP then has trivial\n\
-  tile stabilizers and no tile adjacencies\n\
-F: they are kept";
+T: the domains are returned without their tiling and with their irredundant\n\
+  inequalities only, saving memory; ObjectGAP and the archives of\n\
+  PrefixIsoKDelaunayDomains then have no tiles\n\
+F: the tiling and all the inequalities of each domain are kept for them";
     ListBlock["DATA"].setListStringValues_doc(ListStringValues_doc);
     ListBlock["DATA"].setListBoolValues_doc(ListBoolValues_doc);
     ListBlock["DATA"].setListIntValues_doc(ListIntValues_doc);
