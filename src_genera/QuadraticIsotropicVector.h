@@ -11,6 +11,7 @@
 #include "Shvec_exact.h"
 #include "factorizations.h"
 #include "ExceptionsFunc.h"
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -47,17 +48,56 @@
      dim R >= 3 (Chevalley), and for dim R = 2, 1 when the form on R is
      isotropic. The module is kept as a pseudo-basis, P need not be
      principal. Then the LLL with restarts on the minimized module.
-  5. The enumeration: on the module of 4 reduced by one LLL run, the
-     vectors c of the coefficient lattice a_1 + ... + a_n (a Z-lattice of rank
-     n d) by increasing F(c) = sum_i ||M_{c_i}||_F^2, the bound doubled, until
-     q(c) = 0. As the space is isotropic and the sets of bounded F are
-     finite and exhaust the lattice, this ends: it is the step that makes the
-     algorithm correct. By the theorems on the small zeros of quadratic forms
-     (Cassels over Q, Raghavan over number fields), a zero exists of height
-     bounded by a power of the height of the form, which the minimization
-     and the reduction make small.
+  5. For n = 3, the Legendre steps at the odd primes P with v_P(det) = 1
+     left by 4: the sublattice of index N(P) on which B is in P, from a
+     totally isotropic plane of L / P L (the radical and a zero of the
+     binary form on the quotient). On the module L obtained, B(L, L) lies in
+     the product D of these P and det(L) / D^3 is a unit at the odd primes
+     below QuadGeneraPrimeLimit. Then the LLL with restarts on L.
+  6. The enumeration (KIsotropicByEnumeration): the vectors of L by
+     increasing value of a positive definite majorant Maj of q, the bound
+     doubled, until q = 0. As the space is isotropic and the sets of
+     bounded Maj are finite and exhaust L, this ends: it is the step that
+     makes the algorithm correct. The vectors with Maj < d N(D)^(1/d) are
+     all zeros (Cassels's argument for the theorem of Legendre, over K), so
+     that what is enumerated before a zero is bounded in terms of K and of
+     the part of the determinant not removed (dyadic primes, primes above
+     QuadGeneraPrimeLimit).
   The dyadic primes are not minimized: what is left of the determinant there
   depends only on K, and costs time, not correctness.
+
+  For n >= 4, the steps 4 to 6 are replaced by a splitting into a smaller
+  space (KIsotropicBySplitting), solved by this same algorithm (after
+  Simon's method over Q). In the orthogonal basis of the Gram-Schmidt
+  process, q = q_1 + q_2 with q_1 = <r_0, r_1> and q_2 = <r_2, ...,
+  r_{n-1}>, the r_i times rational squares made integral of squarefree
+  content (KSquareContentScale). The values t = q_1(x) for x in O_K^2 are
+  taken by increasing F(x_1) + F(x_2) (KForEachShortVector, one x of each
+  pair +-x): t = 0 gives the zero (x, 0) of q, otherwise the space
+    Q_2 = q_2 + <t>  (dimension n - 1)
+  is tested by the existence test, and for the first t for which it is
+  isotropic, a zero (y, z) of Q_2 gives the zero (x, y / z) of q, as
+  q_1(x) = t = -q_2(y / z), or (0, y) when z = 0 (y a zero of q_2). Q_2 is
+  split again when n - 1 >= 4, so that everything ends with spaces of
+  dimension 3.
+
+  The search ends: q is isotropic, so (if q_1 and q_2 are anisotropic) some
+  t in q_1(K^2) is in -q_2(K^{n-2}); the set of such x is open at the
+  finitely many places S (the real places, the primes above 2 and those of
+  odd valuation of some r_i), and at a prime P outside S, Q_2 is isotropic
+  unless n = 4, v_P(t) is odd and -r_2 r_3 is not a square modulo P. The t
+  = q_1(x) with x close to a valid x_0 at S whose prime part outside S is a
+  prime split in K(sqrt(-r_2 r_3)) have a positive density (Chebotarev, in
+  the ring class fields of the binary form), and the enumeration reaches
+  one; a t of K^* times a square gives the same space, so the x of O_K^2
+  are enough (the t whose norm has a prime above QuadGeneraPrimeLimit are
+  skipped, the existence test not doing them; the valid t of the argument
+  can be taken with small primes). The splitting is done on the basis of
+  one LLL run, whose Gram-Schmidt values have balanced sizes, so that the
+  t are small. Taking t as a value of q_1 leaves the conditions of Q_2 only,
+  whereas a t taken freely must meet those of <r_0, r_1, -t> too: at the
+  dyadic places there are 2^(2 + [K_P : Q_2]) square classes, and the
+  search over free t was found far slower.
  */
 
 // A module sum a_i b_i of K^n: the ideals and the rows b_i.
@@ -412,22 +452,44 @@ int KModuleDetVal(NumberFieldOrder<T, Tint> const &ord, PrimeIdeal<Tint> const &
   return v;
 }
 
+// The bilinear form G at x and y.
+template <typename T>
+ElemE<T> KBilinear(FieldGram<T> const &G, std::vector<ElemE<T>> const &x,
+                   std::vector<ElemE<T>> const &y, NumberField<T> const &K) {
+  size_t n = G.n;
+  ElemE<T> s = EZero(K);
+  for (size_t i = 0; i < n; i++) {
+    if (EIsZero(x[i], K)) {
+      continue;
+    }
+    for (size_t j = 0; j < n; j++) {
+      if (!EIsZero(y[j], K) && !EIsZero(G(i, j), K)) {
+        s = EAdd(s, EMul(EMul(x[i], G(i, j), K), y[j], K), K);
+      }
+    }
+  }
+  return s;
+}
+
 /*
-  One step of the minimization at P = l_prime[i_P] (odd): the module
-  L + P^-1 y of 4, if such a y exists. G is the form on K^n (the
-  coordinates of the rows of M.B), integral on M.
+  The module L of M modulo P: a local basis beta_i = gamma_i b_i at P
+  (gamma_i in a_i, v_P(gamma_i) = v_P(a_i)), so that L / P L = F_q^n on
+  it, and the Gram matrix H of G modulo P on it (G integral on M).
  */
+template <typename T> struct KResidueGram {
+  std::vector<std::vector<ElemE<T>>> beta;
+  FqMat H;
+};
+
 template <typename T, typename Tint>
-std::optional<KModule<T>>
-KMinimizationStep(NumberFieldOrder<T, Tint> const &ord, FieldGram<T> const &G,
-                  KModule<T> const &M, std::vector<PrimeIdeal<Tint>> const &l_prime,
-                  size_t i_P, [[maybe_unused]] std::ostream &os) {
+KResidueGram<T> KResidueGramAtPrime(NumberFieldOrder<T, Tint> const &ord,
+                                    FieldGram<T> const &G, KModule<T> const &M,
+                                    std::vector<PrimeIdeal<Tint>> const &l_prime,
+                                    size_t i_P) {
   NumberField<T> const &K = ord.field;
   PrimeIdeal<Tint> const &P = l_prime[i_P];
-  FiniteField const &F = P.F;
   size_t n = M.B.n;
-  // the local basis beta_i = gamma_i b_i at P, v_P(gamma_i) = v_P(a_i)
-  std::vector<std::vector<ElemE<T>>> beta;
+  KResidueGram<T> res;
   for (size_t i = 0; i < n; i++) {
     int vmin = KFracIdealVal(ord, P, M.ideals[i]);
     ElemE<T> gamma;
@@ -442,29 +504,79 @@ KMinimizationStep(NumberFieldOrder<T, Tint> const &ord, FieldGram<T> const &G,
     for (size_t t = 0; t < n; t++) {
       bi[t] = EMul(gamma, M.B(i, t), K);
     }
-    beta.push_back(bi);
+    res.beta.push_back(bi);
   }
-  auto bil = [&](std::vector<ElemE<T>> const &x,
-                 std::vector<ElemE<T>> const &y) -> ElemE<T> {
-    ElemE<T> s = EZero(K);
-    for (size_t i = 0; i < n; i++) {
-      if (EIsZero(x[i], K)) {
-        continue;
-      }
-      for (size_t j = 0; j < n; j++) {
-        if (!EIsZero(y[j], K) && !EIsZero(G(i, j), K)) {
-          s = EAdd(s, EMul(EMul(x[i], G(i, j), K), y[j], K), K);
-        }
-      }
-    }
-    return s;
-  };
-  FqMat H(n, std::vector<FqElt>(n));
+  res.H.assign(n, std::vector<FqElt>(n));
   for (size_t i = 0; i < n; i++) {
     for (size_t j = 0; j < n; j++) {
-      H[i][j] = KResidueAtPrime(ord, l_prime, i_P, bil(beta[i], beta[j]));
+      res.H[i][j] = KResidueAtPrime(ord, l_prime, i_P,
+                                    KBilinear(G, res.beta[i], res.beta[j], K));
     }
   }
+  return res;
+}
+
+// The vector sum_i lift(c_i) beta_i of L, for c in F_q^n.
+template <typename T, typename Tint>
+std::vector<ElemE<T>> KLiftCombination(NumberFieldOrder<T, Tint> const &ord,
+                                       PrimeIdeal<Tint> const &P,
+                                       std::vector<FqElt> const &c,
+                                       std::vector<std::vector<ElemE<T>>> const &beta) {
+  NumberField<T> const &K = ord.field;
+  size_t n = beta.empty() ? 0 : beta[0].size();
+  std::vector<ElemE<T>> x(n, EZero(K));
+  for (size_t i = 0; i < c.size(); i++) {
+    if (EIsZero(c[i], P.F)) {
+      continue;
+    }
+    ElemE<T> l = KLiftResidue(ord, P, c[i]);
+    for (size_t t = 0; t < n; t++) {
+      x[t] = EAdd(x[t], EMul(l, beta[i][t], K), K);
+    }
+  }
+  return x;
+}
+
+// The Z-basis (rows of length n d) of A y, for an ideal A and y in K^n.
+template <typename T, typename Tint>
+MyMatrix<T> KZBasisOfIdealTimesVector(NumberFieldOrder<T, Tint> const &ord,
+                                      KFracIdeal<T> const &A,
+                                      std::vector<ElemE<T>> const &y) {
+  NumberField<T> const &K = ord.field;
+  size_t n = y.size();
+  int d = ord.deg;
+  MyMatrix<T> Zy(A.rows(), UniversalScalarConversion<int, size_t>(n * d));
+  for (int r = 0; r < A.rows(); r++) {
+    ElemE<T> g = ord.to_theta(MyVector<T>(GetMatrixRow(A, r)));
+    std::vector<ElemE<T>> gy(n);
+    for (size_t t = 0; t < n; t++) {
+      gy[t] = EMul(g, y[t], K);
+    }
+    MyVector<T> v = KVectorCoordinates(ord, gy);
+    for (int c = 0; c < Zy.cols(); c++) {
+      Zy(r, c) = v(c);
+    }
+  }
+  return Zy;
+}
+
+/*
+  One step of the minimization at P = l_prime[i_P] (odd): the module
+  L + P^-1 y of 4, if such a y exists. G is the form on K^n (the
+  coordinates of the rows of M.B), integral on M.
+ */
+template <typename T, typename Tint>
+std::optional<KModule<T>>
+KMinimizationStep(NumberFieldOrder<T, Tint> const &ord, FieldGram<T> const &G,
+                  KModule<T> const &M, std::vector<PrimeIdeal<Tint>> const &l_prime,
+                  size_t i_P, [[maybe_unused]] std::ostream &os) {
+  NumberField<T> const &K = ord.field;
+  PrimeIdeal<Tint> const &P = l_prime[i_P];
+  FiniteField const &F = P.F;
+  size_t n = M.B.n;
+  KResidueGram<T> rg = KResidueGramAtPrime(ord, G, M, l_prime, i_P);
+  std::vector<std::vector<ElemE<T>>> const &beta = rg.beta;
+  FqMat const &H = rg.H;
   FqMat R = FqLeftKernel(H, n, F);
   if (R.empty()) {
     return {};
@@ -472,17 +584,7 @@ KMinimizationStep(NumberFieldOrder<T, Tint> const &ord, FieldGram<T> const &G,
   // the lifts of the radical, and the form B / u on them (u a uniformizer)
   std::vector<std::vector<ElemE<T>>> lift;
   for (auto const &row : R) {
-    std::vector<ElemE<T>> x(n, EZero(K));
-    for (size_t i = 0; i < n; i++) {
-      if (EIsZero(row[i], F)) {
-        continue;
-      }
-      ElemE<T> c = KLiftResidue(ord, P, row[i]);
-      for (size_t t = 0; t < n; t++) {
-        x[t] = EAdd(x[t], EMul(c, beta[i][t], K), K);
-      }
-    }
-    lift.push_back(x);
+    lift.push_back(KLiftCombination(ord, P, row, beta));
   }
   ElemE<T> u_inv = EInv(ord.to_theta(UniversalVectorConversion<T, Tint>(
                             PrimeIdealUniformizer<T, Tint>(l_prime, i_P))),
@@ -492,13 +594,14 @@ KMinimizationStep(NumberFieldOrder<T, Tint> const &ord, FieldGram<T> const &G,
   for (size_t a = 0; a < s; a++) {
     for (size_t b = 0; b < s; b++) {
       S[a][b] = KResidueAtPrime(ord, l_prime, i_P,
-                                EMul(bil(lift[a], lift[b]), u_inv, K));
+                                EMul(KBilinear(G, lift[a], lift[b], K), u_inv, K));
     }
   }
   std::optional<std::vector<FqElt>> z = FqIsotropicVector(S, F);
   if (!z) {
     return {};
   }
+  // y = sum_a lift(z_a) lift_a, a vector of L
   std::vector<ElemE<T>> y(n, EZero(K));
   for (size_t a = 0; a < s; a++) {
     if (EIsZero((*z)[a], F)) {
@@ -510,22 +613,10 @@ KMinimizationStep(NumberFieldOrder<T, Tint> const &ord, FieldGram<T> const &G,
     }
   }
   // L + P^-1 y
-  int d = ord.deg;
   KFracIdeal<T> Pinv = KFracIdealInverse(
       ord, KFracIdeal<T>(UniversalMatrixConversion<T, Tint>(P.ideal)));
   MyMatrix<T> Z = KZBasisOfModule(ord, M);
-  MyMatrix<T> Zy(d, Z.cols());
-  for (int r = 0; r < d; r++) {
-    ElemE<T> g = ord.to_theta(MyVector<T>(GetMatrixRow(Pinv, r)));
-    std::vector<ElemE<T>> gy(n);
-    for (size_t t = 0; t < n; t++) {
-      gy[t] = EMul(g, y[t], K);
-    }
-    MyVector<T> v = KVectorCoordinates(ord, gy);
-    for (int c = 0; c < Z.cols(); c++) {
-      Zy(r, c) = v(c);
-    }
-  }
+  MyMatrix<T> Zy = KZBasisOfIdealTimesVector(ord, Pinv, y);
 #ifdef DEBUG_QUADRATIC_ISOTROPIC_VECTOR
   os << "QIV: minimization step at " << P.name << ", radical of dim " << s
      << "\n";
@@ -576,10 +667,133 @@ KModule<T> KMinimizeAtOddPrimes(NumberFieldOrder<T, Tint> const &ord,
 }
 
 /*
-  The enumeration of 5: the vectors of the module of the LLL result lll
-  (on the basis of G) by increasing F of their coefficients, until a zero
-  of G. max_enumerated bounds the number of vectors tried (none: no bound,
-  the search ends as the space is isotropic). The vector on the basis of G.
+  One Legendre step at P = l_prime[i_P] (odd) for n = 3, where the radical
+  of L / P L is a line R (v_P(det L) = 1 on a module minimized at P): the
+  form modulo P is nondegenerate on (L / P L) / R, of dimension 2, and
+  isotropic there as the space is isotropic at P. With w a zero of it, W =
+  R + F_q w is totally isotropic modulo P, and the sublattice
+  L' = P L + O_K r + O_K w (r, w lifts) of index N(P) has B(L', L') in P.
+  The module L' is given, or none when R is not a line or the binary form
+  has no zero.
+ */
+template <typename T, typename Tint>
+std::optional<KModule<T>>
+KLegendreStep(NumberFieldOrder<T, Tint> const &ord, FieldGram<T> const &G,
+              KModule<T> const &M, std::vector<PrimeIdeal<Tint>> const &l_prime,
+              size_t i_P, [[maybe_unused]] std::ostream &os) {
+  PrimeIdeal<Tint> const &P = l_prime[i_P];
+  FiniteField const &F = P.F;
+  size_t n = M.B.n;
+  KResidueGram<T> rg = KResidueGramAtPrime(ord, G, M, l_prime, i_P);
+  FqMat R = FqLeftKernel(rg.H, n, F);
+  if (R.size() != 1) {
+    return {};
+  }
+  // the complement of R spanned by the unit vectors but one at a nonzero
+  // coordinate of R
+  size_t j0 = 0;
+  while (EIsZero(R[0][j0], F)) {
+    j0++;
+  }
+  std::vector<size_t> comp;
+  for (size_t k = 0; k < n; k++) {
+    if (k != j0) {
+      comp.push_back(k);
+    }
+  }
+  FqMat Hc(comp.size(), std::vector<FqElt>(comp.size()));
+  for (size_t a = 0; a < comp.size(); a++) {
+    for (size_t b = 0; b < comp.size(); b++) {
+      Hc[a][b] = rg.H[comp[a]][comp[b]];
+    }
+  }
+  std::optional<std::vector<FqElt>> z = FqIsotropicVector(Hc, F);
+  if (!z) {
+    return {};
+  }
+  std::vector<FqElt> w(n, EZero(F));
+  for (size_t a = 0; a < comp.size(); a++) {
+    w[comp[a]] = (*z)[a];
+  }
+  KFracIdeal<T> Pid = UniversalMatrixConversion<T, Tint>(P.ideal);
+  KModule<T> PM = M;
+  for (auto &a : PM.ideals) {
+    a = KFracIdealProduct(ord, Pid, a);
+  }
+  KFracIdeal<T> O = IdentityMat<T>(ord.deg);
+  MyMatrix<T> Z = Concatenate(
+      KZBasisOfModule(ord, PM),
+      Concatenate(
+          KZBasisOfIdealTimesVector(ord, O, KLiftCombination(ord, P, R[0], rg.beta)),
+          KZBasisOfIdealTimesVector(ord, O, KLiftCombination(ord, P, w, rg.beta))));
+#ifdef DEBUG_QUADRATIC_ISOTROPIC_VECTOR
+  os << "QIV: Legendre step at " << P.name << "\n";
+#endif
+  return KModuleOfZBasis(ord, n, GetZbasis(Z));
+}
+
+// The norm |N(det(G on M))| prod N(a_i)^2 of the module M (G integral on M).
+template <typename T, typename Tint>
+Tint KModuleDetNorm(NumberFieldOrder<T, Tint> const &ord, FieldGram<T> const &G,
+                    KModule<T> const &M) {
+  NumberField<T> const &K = ord.field;
+  T N = KAbsNorm(KGramOnRows(G, M.B, K).determinant(K), K);
+  for (auto const &a : M.ideals) {
+    N *= KFracIdealNorm(a) * KFracIdealNorm(a);
+  }
+  return UniversalScalarConversion<Tint, T>(N);
+}
+
+/*
+  The Legendre steps of the module M (n = 3) at the odd primes P below
+  QuadGeneraPrimeLimit with v_P(det M) = 1, M being minimized at them: then
+  B(M, M) is in the product D of these P, and det(M) / D^3 is a unit at
+  them.
+ */
+template <typename T, typename Tint>
+KModule<T> KLegendreAtOddPrimes(NumberFieldOrder<T, Tint> const &ord,
+                                FieldGram<T> const &G, KModule<T> M,
+                                std::ostream &os) {
+  NumberField<T> const &K = ord.field;
+  Tint limit = QuadGeneraPrimeLimit<Tint>();
+  Tint N = KModuleDetNorm(ord, G, M);
+  for (auto const &[ell, mult] : FactorsIntMap(N)) {
+    if (ell == 2 || ell > limit) {
+      continue;
+    }
+    std::vector<PrimeIdeal<Tint>> l_prime = PrimeIdealsAbove(ord, ell);
+    for (size_t i_P = 0; i_P < l_prime.size(); i_P++) {
+      FieldGram<T> Gb = KGramOnRows(G, M.B, K);
+      if (KModuleDetVal(ord, l_prime[i_P], Gb, M) != 1) {
+        continue;
+      }
+      std::optional<KModule<T>> next =
+          KLegendreStep(ord, G, M, l_prime, i_P, os);
+      if (next) {
+        M = *next;
+      }
+    }
+  }
+  return M;
+}
+
+/*
+  The enumeration of 5: the vectors x of the module M by increasing value
+  of a majorant of q, until a zero of G. With G = <r_1, ..., r_n> on the
+  orthogonal basis b*_i of the Gram-Schmidt process and y_i(x) = B(x, b*_i)
+  / r_i the coordinates on it, the majorant is
+    Maj(x) = sum_i c_i F(y_i(x)),  c_i a rational just above sqrt(F(r_i)),
+  so that |sigma(q(x))| <= sum_i c_i |sigma(y_i)|^2 for every embedding
+  sigma (|sigma(r)|^2 <= F(r), and sum_sigma |sigma(y)|^2 <= F(y)), and
+  sum_sigma |sigma(q(x))| <= Maj(x). As q(M) lies in an ideal D (the
+  Legendre steps), a nonzero q(x) has |N(q(x))| >= N(D), and by the
+  inequality of the means |N(q(x))| <= (Maj(x) / d)^d: the x with
+  Maj(x) < d N(D)^(1/d) are all zeros. The enumeration by Maj thus meets
+  the zeros among the vectors of least Maj, and the number of vectors
+  listed before one is bounded in terms of K and the part of det(M) left at
+  the dyadic primes. max_enumerated bounds the number of vectors tried
+  (none: no bound, the search ends as the space is isotropic). The vector
+  on the basis of G.
  */
 template <typename T> struct KEnumerationResult {
   std::optional<std::vector<ElemE<T>>> isotropic;
@@ -590,57 +804,117 @@ template <typename T> struct KEnumerationResult {
 template <typename T, typename Tint>
 KEnumerationResult<T>
 KIsotropicByEnumeration(NumberFieldOrder<T, Tint> const &ord,
-                        KIndefiniteLLLResult<T> const &lll,
+                        FieldGram<T> const &G, KModule<T> const &M,
                         std::optional<size_t> const &max_enumerated,
                         std::ostream &os) {
   NumberField<T> const &K = ord.field;
-  FieldGram<T> const &Gr = lll.Gred;
-  size_t n = Gr.n;
+  size_t n = G.n;
   int d = ord.deg;
-  std::vector<KFracIdeal<T>> ideals = lll.ideals;
-  if (ideals.empty()) {
-    ideals.assign(n, IdentityMat<T>(d));
+  KEnumerationResult<T> res{{}, 0, false};
+  KGramSchmidt<T> gs = KGramSchmidtOfGram(G, K);
+  if (gs.i_zero < n) {
+    res.isotropic = gs.isotropic_coeff;
+    return res;
   }
   MyMatrix<T> QF = KFrobeniusForm(ord);
-  int nd = UniversalScalarConversion<int, size_t>(n * d);
+  auto f_val = [&](ElemE<T> const &x) -> T {
+    MyVector<T> xe = ord.to_e(x);
+    return xe.dot(QF * xe);
+  };
+  // the balancing of the r_i by squares of units (b*_i <- u b*_i, r_i <-
+  // u^2 r_i) while F(r_i) decreases: the weight c_i bounds |sigma(r_i)| at
+  // every embedding, so that it is good only when the |sigma(r_i)| are
+  // close to each other
+  std::vector<ElemE<T>> units = KSmallUnits(ord, os);
+  for (size_t i = 0; i < n; i++) {
+    T best = f_val(gs.r[i]);
+    bool improved = true;
+    while (improved) {
+      improved = false;
+      for (auto const &u : units) {
+        ElemE<T> ru = EMul(EMul(u, u, K), gs.r[i], K);
+        T val = f_val(ru);
+        if (val < best) {
+          best = val;
+          gs.r[i] = ru;
+          for (size_t t = 0; t < n; t++) {
+            gs.star[i][t] = EMul(u, gs.star[i][t], K);
+          }
+          improved = true;
+          break;
+        }
+      }
+    }
+  }
+  // y_i(x) = sum_t x_t h_i[t], and the weights c_i
+  std::vector<std::vector<ElemE<T>>> h(n, std::vector<ElemE<T>>(n, EZero(K)));
+  std::vector<T> c(n);
+  for (size_t i = 0; i < n; i++) {
+    ElemE<T> r_inv = EInv(gs.r[i], K);
+    for (size_t t = 0; t < n; t++) {
+      ElemE<T> s = EZero(K);
+      for (size_t u = 0; u < n; u++) {
+        s = EAdd(s, EMul(G(t, u), gs.star[i][u], K), K);
+      }
+      h[i][t] = EMul(s, r_inv, K);
+    }
+    // c_i = (isqrt(a b) + 1) / b >= sqrt(a / b), for F(r_i) = a / b
+    T f = f_val(gs.r[i]);
+    T f_den = GetDenominator(f);
+    Tint ab = UniversalScalarConversion<Tint, T>(T(f * f_den * f_den));
+    c[i] = UniversalScalarConversion<T, Tint>(IntegerSquareRoot(ab) + Tint(1)) /
+           f_den;
+#ifdef DEBUG_QUADRATIC_ISOTROPIC_VECTOR
+    os << "QIV: enumeration, i=" << i << " |N(r_i)|=" << KAbsNorm(gs.r[i], K)
+       << " F(r_i)=" << f << " c_i=" << c[i] << "\n";
+#endif
+  }
+  MyMatrix<T> Z = KZBasisOfModule(ord, M);
+  int nd = Z.rows();
+  std::vector<std::vector<ElemE<T>>> xs;
+  for (int j = 0; j < nd; j++) {
+    xs.push_back(KVectorOfCoordinates(ord, MyVector<T>(GetMatrixRow(Z, j))));
+  }
   MyMatrix<T> Q = ZeroMatrix<T>(nd, nd);
   for (size_t i = 0; i < n; i++) {
-    int o = UniversalScalarConversion<int, size_t>(i * d);
-    Q.block(o, o, d, d) = ideals[i] * QF * ideals[i].transpose();
+    MyMatrix<T> Y(nd, d);
+    for (int j = 0; j < nd; j++) {
+      ElemE<T> y = EZero(K);
+      for (size_t t = 0; t < n; t++) {
+        y = EAdd(y, EMul(xs[j][t], h[i][t], K), K);
+      }
+      MyVector<T> ye = ord.to_e(y);
+      for (int a = 0; a < d; a++) {
+        Y(j, a) = ye(a);
+      }
+    }
+    Q += c[i] * Y * QF * Y.transpose();
   }
+#ifdef DEBUG_QUADRATIC_ISOTROPIC_VECTOR
+  os << "QIV: enumeration for n=" << n << ", |N(det)|="
+     << KModuleDetNorm(ord, G, M) << "\n";
+#endif
   CVPSolver<T, Tint> solver(Q, os);
-  KEnumerationResult<T> res{{}, 0, false};
-  // the least diagonal value, the first bound
-  T bound = Q(0, 0);
-  for (int i = 1; i < nd; i++) {
-    bound = std::min(bound, Q(i, i));
-  }
+  // the bounds 1, 2, 4, ...: the diagonal of Q on the basis Z, which is not
+  // reduced, can be far above the least value of Maj
+  T bound(1);
   while (true) {
     auto f_ins = [&](MyVector<Tint> const &z, [[maybe_unused]] T const &norm)
         -> bool {
+      if (IsZeroVector(z)) {
+        return true;
+      }
       res.n_enumerated++;
       if (max_enumerated && res.n_enumerated > *max_enumerated) {
         res.too_long = true;
         return false;
       }
-      std::vector<ElemE<T>> c(n);
-      for (size_t i = 0; i < n; i++) {
-        MyVector<T> zi(d);
-        for (int a = 0; a < d; a++) {
-          zi(a) = UniversalScalarConversion<T, Tint>(z(i * d + a));
-        }
-        c[i] = ord.to_theta(MyVector<T>(ideals[i].transpose() * zi));
-      }
-      if (!EIsZero(KEvaluateForm(Gr, c, K), K)) {
+      MyVector<T> v = Z.transpose() * UniversalVectorConversion<T, Tint>(z);
+      std::vector<ElemE<T>> x = KVectorOfCoordinates(ord, v);
+      if (!EIsZero(KEvaluateForm(G, x, K), K)) {
         return true;
       }
-      std::vector<ElemE<T>> v(n, EZero(K));
-      for (size_t i = 0; i < n; i++) {
-        for (size_t t = 0; t < n; t++) {
-          v[t] = EAdd(v[t], EMul(c[i], lll.B(i, t), K), K);
-        }
-      }
-      res.isotropic = v;
+      res.isotropic = x;
       return false;
     };
     solver.at_most_norm_vectors_f(bound, f_ins);
@@ -648,7 +922,7 @@ KIsotropicByEnumeration(NumberFieldOrder<T, Tint> const &ord,
       return res;
     }
 #ifdef DEBUG_QUADRATIC_ISOTROPIC_VECTOR
-    os << "QIV: no zero of F <= " << bound << ", " << res.n_enumerated
+    os << "QIV: no zero of Maj <= " << bound << ", " << res.n_enumerated
        << " vectors tried\n";
 #endif
     bound += bound;
@@ -660,22 +934,243 @@ KIsotropicByEnumeration(NumberFieldOrder<T, Tint> const &ord,
 struct KIsotropicVectorOptions {
   bool use_lll = true;
   bool use_minimization = true;
+  // the Legendre steps for n = 3
+  bool use_legendre = true;
   bool use_minimized_lll = true;
+  // the splitting for n >= 4
+  bool use_split = true;
   // the runs of the LLL in random bases
   size_t n_restart = 8;
   uint64_t seed = 1;
   // the bound on the vectors of the enumeration (none: no bound)
   std::optional<size_t> max_enumerated = {};
+  // the bound on the t tried by a splitting (none: no bound)
+  std::optional<size_t> max_split_candidates = {};
 };
 
 // The vector (on the basis of G) and the step that found it: anisotropic
-// (no vector), gram_schmidt, binary, lll, minimized_lll, enumeration;
-// too_long when the enumeration reached its bound.
+// (no vector), gram_schmidt, binary, lll, minimized_lll, enumeration,
+// split[m] (with the method of Q_2), split[binary], split_reduction (the
+// LLL run before the splitting); too_long when an
+// enumeration or a splitting reached its bound.
 template <typename T> struct KIsotropicVectorResult {
   std::optional<std::vector<ElemE<T>>> isotropic;
   std::string method;
   bool too_long = false;
 };
+
+template <typename T, typename Tint>
+KIsotropicVectorResult<T>
+QuadIsotropicVectorOverK(NumberFieldOrder<T, Tint> const &ord,
+                         FieldGram<T> const &G,
+                         KIsotropicVectorOptions const &opt, std::ostream &os);
+
+/*
+  The nonzero x of O_K^k by increasing F(x_1) + ... + F(x_k), one of each
+  pair +-x, given to f (which returns false to stop): the listings of the
+  sum <= B for B = F(1) 2^j, each giving the x with a sum > B / 2. The
+  function ends only when f stops it.
+ */
+template <typename T, typename Tint, typename Fcall>
+void KForEachShortVector(NumberFieldOrder<T, Tint> const &ord, size_t k,
+                         Fcall f, std::ostream &os) {
+  NumberField<T> const &K = ord.field;
+  int d = ord.deg;
+  MyMatrix<T> QF = KFrobeniusForm(ord);
+  int kd = UniversalScalarConversion<int, size_t>(k * d);
+  MyMatrix<T> Q = ZeroMatrix<T>(kd, kd);
+  for (size_t i = 0; i < k; i++) {
+    int o = UniversalScalarConversion<int, size_t>(i * d);
+    Q.block(o, o, d, d) = QF;
+  }
+  CVPSolver<T, Tint> solver(Q, os);
+  MyVector<T> one = ord.to_e(EOne(K));
+  T bound = one.dot(QF * one);
+  std::optional<T> prev;
+  while (true) {
+    // one of each pair +-v (the solver may list v, -v or both)
+    std::vector<MyVector<Tint>> l_vect;
+    for (auto const &v : solver.at_most_norm_vectors(bound)) {
+      if (IsZeroVector(v)) {
+        continue;
+      }
+      MyVector<T> vt = UniversalVectorConversion<T, Tint>(v);
+      if (prev && vt.dot(Q * vt) <= *prev) {
+        continue;
+      }
+      int a = 0;
+      while (v(a) == 0) {
+        a++;
+      }
+      MyVector<Tint> w = (v(a) > 0) ? v : MyVector<Tint>(-v);
+      if (std::find(l_vect.begin(), l_vect.end(), w) == l_vect.end()) {
+        l_vect.push_back(w);
+      }
+    }
+    for (auto const &w : l_vect) {
+      std::vector<ElemE<T>> x =
+          KVectorOfCoordinates(ord, UniversalVectorConversion<T, Tint>(w));
+      if (!f(x)) {
+        return;
+      }
+    }
+    prev = bound;
+    bound += bound;
+  }
+}
+
+/*
+  The rational s such that x s^2 is in O_K with a squarefree content (the
+  gcd of its coordinates on e): x s^2 is x up to squares, and its height is
+  less. The square factors of the content are those of a rational integer,
+  found by factoring it.
+ */
+template <typename T, typename Tint>
+T KSquareContentScale(NumberFieldOrder<T, Tint> const &ord, ElemE<T> const &x) {
+  MyVector<T> a = ord.to_e(x);
+  Tint den(1);
+  for (int k = 0; k < ord.deg; k++) {
+    den = LCMpair(den, UniversalScalarConversion<Tint, T>(GetDenominator(a(k))));
+  }
+  T den_T = UniversalScalarConversion<T, Tint>(den);
+  Tint c(0);
+  for (int k = 0; k < ord.deg; k++) {
+    c = GcdPair(c, UniversalScalarConversion<Tint, T>(T(a(k) * den_T * den_T)));
+  }
+  Tint sq(1);
+  for (auto const &[p, mult] : FactorsIntMap(T_abs(c))) {
+    for (size_t e = 0; e < mult / 2; e++) {
+      sq *= p;
+    }
+  }
+  return den_T / UniversalScalarConversion<T, Tint>(sq);
+}
+
+// The diagonal Gram matrix <d_0, ..., d_{m-1}>.
+template <typename T>
+FieldGram<T> KDiagonalGram(std::vector<ElemE<T>> const &d,
+                           NumberField<T> const &K) {
+  FieldGram<T> G(d.size(), K);
+  for (size_t i = 0; i < d.size(); i++) {
+    G(i, i) = d[i];
+  }
+  return G;
+}
+
+/*
+  The splitting of the isotropic space G (n >= 4, nondegenerate, with the
+  Gram-Schmidt process gs without zero) described above. The vector on the
+  basis of G.
+ */
+template <typename T, typename Tint>
+KIsotropicVectorResult<T>
+KIsotropicBySplitting(NumberFieldOrder<T, Tint> const &ord, FieldGram<T> const &G,
+                      KGramSchmidt<T> const &gs,
+                      KIsotropicVectorOptions const &opt, std::ostream &os) {
+  NumberField<T> const &K = ord.field;
+  size_t n = G.n;
+  // the diagonal entries r_i s_i^2 on the basis of the s_i b*_i
+  std::vector<T> scale;
+  std::vector<ElemE<T>> r;
+  for (auto const &x : gs.r) {
+    T s_i = KSquareContentScale(ord, x);
+    scale.push_back(s_i);
+    r.push_back(EScale(s_i * s_i, x, K));
+  }
+  // the vector sum_i w_i s_i b*_i on the basis of G
+  auto to_input = [&](std::vector<ElemE<T>> const &w) -> std::vector<ElemE<T>> {
+    std::vector<ElemE<T>> v(n, EZero(K));
+    for (size_t i = 0; i < n; i++) {
+      if (EIsZero(w[i], K)) {
+        continue;
+      }
+      ElemE<T> c = EScale(scale[i], w[i], K);
+      for (size_t t = 0; t < n; t++) {
+        v[t] = EAdd(v[t], EMul(c, gs.star[i][t], K), K);
+      }
+    }
+    return v;
+  };
+  std::vector<ElemE<T>> d2(r.begin() + 2, r.end());
+  Tint limit = QuadGeneraPrimeLimit<Tint>();
+  KIsotropicVectorResult<T> res{{}, "split", false};
+  size_t n_candidate = 0;
+  auto f = [&](std::vector<ElemE<T>> const &x) -> bool {
+    n_candidate++;
+    if (opt.max_split_candidates && n_candidate > *opt.max_split_candidates) {
+      res.too_long = true;
+      return false;
+    }
+    ElemE<T> t = EAdd(EMul(r[0], EMul(x[0], x[0], K), K),
+                      EMul(r[1], EMul(x[1], x[1], K), K), K);
+    std::vector<ElemE<T>> w(n, EZero(K));
+    if (EIsZero(t, K)) {
+      // a zero of q_1
+      w[0] = x[0];
+      w[1] = x[1];
+      res.method = "split[binary]";
+      res.isotropic = to_input(w);
+      return false;
+    }
+    // the primes of the existence test are bounded by QuadGeneraPrimeLimit
+    // (a prime above it is a case not done there): such a t is skipped
+    for (auto const &[ell, mult] : FactorsIntMap(
+             UniversalScalarConversion<Tint, T>(KAbsNorm(t, K)))) {
+      if (ell > limit) {
+        return true;
+      }
+    }
+    std::vector<ElemE<T>> d2t = d2;
+    d2t.push_back(t);
+    FieldGram<T> G2 = KDiagonalGram(d2t, K);
+    QuadIsotropyResult e2 = QuadIsotropyOverK(ord, G2);
+#ifdef DEBUG_QUADRATIC_ISOTROPIC_VECTOR
+    os << "QIV: n=" << n << ", x of index " << n_candidate << " |N(t)|="
+       << KAbsNorm(t, K) << ", Q_2: " << e2.reason << "\n";
+#endif
+    if (!e2.isotropic) {
+      return true;
+    }
+    KIsotropicVectorResult<T> r2 = QuadIsotropicVectorOverK(ord, G2, opt, os);
+    res.method = "split[" + r2.method + "]";
+    if (!r2.isotropic) {
+      // a bound of the sub-search reached (the space is isotropic)
+      res.too_long = r2.too_long;
+      return false;
+    }
+    std::vector<ElemE<T>> const &v2 = *r2.isotropic;
+    if (EIsZero(v2[n - 2], K)) {
+      // a zero of q_2
+      for (size_t i = 2; i < n; i++) {
+        w[i] = v2[i - 2];
+      }
+    } else {
+      // q_1(x) = t = -q_2(y / z)
+      ElemE<T> z_inv = EInv(v2[n - 2], K);
+      w[0] = x[0];
+      w[1] = x[1];
+      for (size_t i = 2; i < n; i++) {
+        w[i] = EMul(v2[i - 2], z_inv, K);
+      }
+    }
+    res.isotropic = to_input(w);
+    return false;
+  };
+  KForEachShortVector(ord, 2, f, os);
+#ifdef SANITY_CHECK_QUADRATIC_ISOTROPIC_VECTOR
+  if (res.isotropic) {
+    bool nonzero = false;
+    for (auto const &x : *res.isotropic) {
+      nonzero |= !EIsZero(x, K);
+    }
+    if (!nonzero || !EIsZero(KEvaluateForm(G, *res.isotropic, K), K)) {
+      std::cerr << "QIV: the splitting gives a vector that is not a zero\n";
+      throw TerminalException{1};
+    }
+  }
+#endif
+  return res;
+}
 
 template <typename T, typename Tint>
 KIsotropicVectorResult<T>
@@ -710,6 +1205,34 @@ QuadIsotropicVectorOverK(NumberFieldOrder<T, Tint> const &ord,
       return {search.isotropic, "lll"};
     }
   }
+  if (n >= 4 && opt.use_split) {
+    // one LLL run (it always ends) for a basis with Gram-Schmidt values of
+    // balanced sizes, about |det|^(1/n), so that the values t are small
+    KIndefiniteLLLResult<T> lll = KIndefiniteLLL(ord, G, lll_opt);
+    std::optional<std::vector<ElemE<T>>> v = KIsotropicOfLLL(ord, lll);
+    if (v) {
+      return {v, "split_reduction"};
+    }
+    auto to_input = [&](std::vector<ElemE<T>> const &w) -> std::vector<ElemE<T>> {
+      std::vector<ElemE<T>> u(n, EZero(K));
+      for (size_t i = 0; i < n; i++) {
+        for (size_t t = 0; t < n; t++) {
+          u[t] = EAdd(u[t], EMul(w[i], lll.B(i, t), K), K);
+        }
+      }
+      return u;
+    };
+    KGramSchmidt<T> gs_red = KGramSchmidtOfGram(lll.Gred, K);
+    if (gs_red.i_zero < n) {
+      return {to_input(gs_red.isotropic_coeff), "split_reduction"};
+    }
+    KIsotropicVectorResult<T> res =
+        KIsotropicBySplitting(ord, lll.Gred, gs_red, opt, os);
+    if (res.isotropic) {
+      res.isotropic = to_input(*res.isotropic);
+    }
+    return res;
+  }
   // the form scaled to be integral on O_K^n
   T m = KIntegralScale(ord, G);
   FieldGram<T> Gm = G.scaled(EScale(m, EOne(K), K), K);
@@ -721,7 +1244,6 @@ QuadIsotropicVectorOverK(NumberFieldOrder<T, Tint> const &ord,
   if (opt.use_minimization) {
     M = KMinimizeAtOddPrimes(ord, Gm, os);
   }
-  FieldGram<T> Gb = KGramOnRows(Gm, M.B, K);
   // a vector on the b_i to the basis of G
   auto to_input = [&](std::vector<ElemE<T>> const &w) -> std::vector<ElemE<T>> {
     std::vector<ElemE<T>> v(n, EZero(K));
@@ -732,23 +1254,20 @@ QuadIsotropicVectorOverK(NumberFieldOrder<T, Tint> const &ord,
     }
     return v;
   };
+  if (opt.use_legendre && n == 3) {
+    M = KLegendreAtOddPrimes(ord, Gm, M, os);
+  }
   if (opt.use_minimized_lll) {
+    FieldGram<T> Gb = KGramOnRows(Gm, M.B, K);
     KIsotropicSearch<T> search = KIndefiniteLLLRestarts(
         ord, Gb, M.ideals, lll_opt, opt.n_restart, opt.seed);
     if (search.isotropic) {
       return {to_input(*search.isotropic), "minimized_lll"};
     }
   }
-  KIndefiniteLLLResult<T> lll = KIndefiniteLLL(ord, Gb, M.ideals, lll_opt);
-  if (lll.isotropic) {
-    return {to_input(*lll.isotropic), "enumeration"};
-  }
   KEnumerationResult<T> en =
-      KIsotropicByEnumeration(ord, lll, opt.max_enumerated, os);
-  if (!en.isotropic) {
-    return {{}, "enumeration", en.too_long};
-  }
-  return {to_input(*en.isotropic), "enumeration"};
+      KIsotropicByEnumeration(ord, Gm, M, opt.max_enumerated, os);
+  return {en.isotropic, "enumeration", en.too_long};
 }
 
 // clang-format off

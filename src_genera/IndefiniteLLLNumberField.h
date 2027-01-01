@@ -585,22 +585,25 @@ template <typename T, typename Tint> struct KRounder {
 /*
   The Gram-Schmidt values r_i and coefficients mu_ij of the Gram matrix G,
   and the first i with r_i = 0 if any (n otherwise), with the coefficients
-  on the b_j of the isotropic b*_i.
+  on the b_j of the isotropic b*_i. star holds the coefficients on the b_j
+  of the b*_i before i_zero: an orthogonal basis, of form <r_0, ..., r_{n-1}>
+  when i_zero = n.
  */
 template <typename T> struct KGramSchmidt {
   std::vector<ElemE<T>> r;
   FieldGram<T> mu;
   size_t i_zero;
   std::vector<ElemE<T>> isotropic_coeff;
+  std::vector<std::vector<ElemE<T>>> star;
 };
 
 template <typename T>
 KGramSchmidt<T> KGramSchmidtOfGram(FieldGram<T> const &G,
                                    NumberField<T> const &K) {
   size_t n = G.n;
-  KGramSchmidt<T> res{{}, FieldGram<T>(n, K), n, {}};
+  KGramSchmidt<T> res{{}, FieldGram<T>(n, K), n, {}, {}};
   // the coefficients of the b*_i on the b_j
-  std::vector<std::vector<ElemE<T>>> C;
+  std::vector<std::vector<ElemE<T>>> &C = res.star;
   for (size_t i = 0; i < n; i++) {
     std::vector<ElemE<T>> Ci(n, EZero(K));
     Ci[i] = EOne(K);

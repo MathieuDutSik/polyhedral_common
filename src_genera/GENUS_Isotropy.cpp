@@ -57,17 +57,20 @@
     GENUS_Isotropy quadratic_find File
         An isotropic vector of every case (QuadraticIsotropicVector.h): the
         existence test, the Gram-Schmidt process, the indefinite LLL with
-        restarts, the minimization at the odd primes and the LLL on the
-        minimized module, then the enumeration, which always ends. A line
+        restarts, then for n >= 4 the splitting off of a space of
+        dimension n - 1 by a value of a binary subform, and for n = 3 the
+        minimization at the odd primes, the Legendre steps, the LLL on the
+        module obtained and the enumeration, which always ends. A line
         "NAME isotropic|anisotropic METHOD" per case, METHOD the step that
-        found the vector; " FAIL" when the answer differs from EXPECTED,
-        " FAIL_VECTOR" when the vector is zero or not isotropic.
+        found the vector (split[M], M the method of the smaller space);
+        " FAIL" when the answer differs from EXPECTED, " FAIL_VECTOR" when
+        the vector is zero or not isotropic.
     GENUS_Isotropy quadratic_find_minimized File
     GENUS_Isotropy quadratic_find_enumeration File
     GENUS_Isotropy quadratic_find_enumeration_only File
-        The same without the first LLL, without the LLL (the minimization
-        then the enumeration), without the LLL and the minimization: the
-        tests of the later steps.
+        The same without the first LLL, without any LLL, without any LLL
+        and without the minimization and the Legendre steps: the tests of
+        the later steps.
 
     GENUS_Isotropy hermitian File
         The same for the Hermitian spaces over E / K_0, the lines
@@ -464,6 +467,7 @@ int main(int argc, char *argv[]) {
             KIsotropicVectorOptions opt;
             opt.use_lll = false;
             opt.use_minimization = false;
+            opt.use_legendre = false;
             opt.use_minimized_lll = false;
             all_ok = ProcessQuadraticFind<T, Tint>(file, opt);
           } else if (mode == "hermitian") {
