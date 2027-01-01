@@ -117,7 +117,7 @@ T HermLocalFactor(OrderLattice<T, Tint> const &L,
       OrderLineSpace ls = OrderLineSpaceOf(LB, P);
       std::vector<MyMatrix<T>> res;
       for (size_t idx = 0; idx < ls.n_line(); idx++) {
-        MyVector<Tint> x = HermLiftResidues<Tint>(ls.line_vector(idx));
+        MyVector<Tint> x = ls.line_vector<Tint>(idx);
         res.push_back(MyMatrix<T>(HermAddIdealTimes(LB, P_inv, x) * B));
       }
       return res;

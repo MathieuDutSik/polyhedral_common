@@ -177,9 +177,7 @@ HermLevel<Tint> HermGetLevel(NumberFieldOrder<T, Tint> const &ord,
 // after HermLevelOfLattice): x is isotropic mod n.
 template <typename T, typename Tint>
 bool HermLevelIsotropic(OrderLattice<T, Tint> const &L,
-                        HermLevel<Tint> const &lev, std::vector<int64_t> const &z) {
-  MyVector<Tint> x =
-      VectorFromStdVector(UniversalStdVectorScalarConversion<Tint, int64_t>(z));
+                        HermLevel<Tint> const &lev, MyVector<Tint> const &x) {
   MyVector<T> hxx = L.form(x, x);
   for (size_t i = 0; i < lev.l_prime.size(); i++) {
     if (PrimeIdealVal<T, Tint>(L.ord.get(), lev.l_prime[i], hxx) < lev.l_tau[i]) {
@@ -244,8 +242,9 @@ HermLevel<Tint> HermLevelOfLattice(OrderLattice<T, Tint> const &L,
   (every line, the level ones found by HermLevelIsotropic), otherwise the
   level lines only, enumerated over the N(n)^m vectors of L / n L and keyed
   by the Hermite normal form of O x + n L modulo N(n)
-  (RowHermiteNormalFormModD): the lines are vectors of residues, in
-  int64_t, N(n) < 2^31.
+  (RowHermiteNormalFormModD): the lines are kept as vectors of residues,
+  in int64_t, N(n) < 2^31, for the action of the matrices modulo N(n)
+  (line_residues, line_index), and given as vectors of L by line_vector.
  */
 struct HermLevelSpace {
   bool general = false;
@@ -260,8 +259,11 @@ struct HermLevelSpace {
   std::map<std::vector<int64_t>, size_t> map_line;
   int64_t modulus() const { return general ? M : ls.ell(); }
   size_t n_line() const { return general ? l_line.size() : ls.n_line(); }
-  std::vector<int64_t> line_vector(size_t const &idx) const {
-    return general ? l_line[idx] : ls.line_vector(idx);
+  std::vector<int64_t> line_residues(size_t const &idx) const {
+    return general ? l_line[idx] : ls.line_residues(idx);
+  }
+  template <typename Tint> MyVector<Tint> line_vector(size_t const &idx) const {
+    return OrderLineSpace::lift_residues<Tint>(line_residues(idx));
   }
   // the Hermite normal form of O z + n L, flattened
   std::vector<int64_t> line_key(std::vector<int64_t> const &z) const {
@@ -295,21 +297,32 @@ struct HermLevelSpace {
 };
 
 /*
-  The next z of the box 0 <= z(c) < H(c, c), H the Hermite normal form of
-  a lattice of full rank (the box is a transversal of Z^n modulo it), by
-  an odometer from z = 0: false after the last one.
+  The vectors z of the box 0 <= z(c) < H(c, c), H the Hermite normal form
+  of a lattice of full rank (the box is a transversal of Z^n modulo it), by
+  an odometer from z = 0: while (box.next()) { ... box.z ... }.
  */
-template <typename Tint>
-bool HermBoxNext(MyVector<Tint> &z, MyMatrix<Tint> const &H) {
-  for (int c = 0; c < z.size(); c++) {
-    z(c) += 1;
-    if (z(c) < H(c, c)) {
+template <typename Tint> struct HermBox {
+  MyVector<Tint> diag;
+  MyVector<Tint> z;
+  bool started = false;
+  explicit HermBox(MyMatrix<Tint> const &H)
+      : diag(H.diagonal()), z(ZeroVector<Tint>(H.rows())) {}
+  // moves to the next vector of the box, false after the last one
+  bool next() {
+    if (!started) {
+      started = true;
       return true;
     }
-    z(c) = 0;
+    for (int c = 0; c < z.size(); c++) {
+      z(c) += 1;
+      if (z(c) < diag(c)) {
+        return true;
+      }
+      z(c) = 0;
+    }
+    return false;
   }
-  return false;
-}
+};
 
 template <typename T, typename Tint>
 HermLevelSpace HermGetLevelSpace(OrderLattice<T, Tint> const &L,
@@ -347,31 +360,20 @@ HermLevelSpace HermGetLevelSpace(OrderLattice<T, Tint> const &L,
     }
     res.l_mult.push_back(om);
   }
-  // a transversal of L / n L from the diagonal of the key of n L, and the
+  // a transversal of L / n L, the box of the Hermite normal form of n L,
+  // whose vectors are all visited (their number is not needed), and the
   // free lines: the index of O x + n L is N(n)^{m - 1}
-  MyMatrix<int64_t> H = RowHermiteNormalFormModD(res.rows_nL, M);
   int d = L.ord.get().deg;
   int m = n / d;
   Tint target = MyPow<Tint>(lev.norm, m - 1);
-  std::vector<int64_t> diag(n);
-  for (int i = 0; i < n; i++) {
-    diag[i] = H(i, i);
-  }
-  // the vectors of the transversal, which are all visited, by an odometer
-  // on 0 <= z[i] < diag[i] (their number is not needed)
-  std::vector<int64_t> z(n, 0);
-  for (bool more = true; more;) {
-    std::vector<int64_t> z_cur = z;
-    more = false;
+  HermBox<Tint> box(RowHermiteNormalFormModD(nL, lev.norm));
+  std::vector<int64_t> z_res(n);
+  while (box.next()) {
+    MyVector<Tint> const &z = box.z;
     for (int i = 0; i < n; i++) {
-      z[i]++;
-      if (z[i] < diag[i]) {
-        more = true;
-        break;
-      }
-      z[i] = 0;
+      z_res[i] = order_residue(z(i), M);
     }
-    std::vector<int64_t> key = res.line_key(z_cur);
+    std::vector<int64_t> key = res.line_key(z_res);
     Tint index(1);
     for (int i = 0; i < n; i++) {
       index *= UniversalScalarConversion<Tint, int64_t>(key[i * n + i]);
@@ -379,11 +381,11 @@ HermLevelSpace HermGetLevelSpace(OrderLattice<T, Tint> const &L,
     if (index != target || res.map_line.count(key) == 1) {
       continue;
     }
-    if (!HermLevelIsotropic(L, lev, z_cur)) {
+    if (!HermLevelIsotropic(L, lev, z)) {
       continue;
     }
     res.map_line[key] = res.l_line.size();
-    res.l_line.push_back(z_cur);
+    res.l_line.push_back(z_res);
   }
   return res;
 }
@@ -406,7 +408,7 @@ AmfLevelData HermAmfLevelOrbits(OrderLattice<T, Tint> const &L,
   AmfLevelData data;
   data.orbit_of_line.assign(n_line, AMF_NOT_LEVEL_LINE);
   for (size_t idx = 0; idx < n_line; idx++) {
-    if (ls.general || HermLevelIsotropic(L, lev, ls.line_vector(idx))) {
+    if (ls.general || HermLevelIsotropic(L, lev, ls.line_vector<Tint>(idx))) {
       data.orbit_of_line[idx] = AMF_LINE_NOT_REACHED;
     }
   }
@@ -434,7 +436,7 @@ AmfLevelData HermAmfLevelOrbits(OrderLattice<T, Tint> const &L,
       size_t cur = stack.back();
       stack.pop_back();
       size++;
-      std::vector<int64_t> z = ls.line_vector(cur);
+      std::vector<int64_t> z = ls.line_residues(cur);
       for (auto const &gr : gen_red) {
         ResidueRowTimesMatrix(z, gr, n, ell, w);
         std::optional<size_t> opt = ls.line_index(w);
@@ -606,10 +608,9 @@ bool HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
       a = chinese_remainder_theorem<Tint>({Tint(1), Tint(0)}, {mod_ell, mod_oth});
     }
     std::vector<int64_t> wv(n);
-    MyVector<Tint> z = ZeroVector<Tint>(n);
-    for (bool more = true; more;) {
-      MyVector<Tint> s0 = z;
-      more = HermBoxNext(z, H);
+    HermBox<Tint> box(H);
+    while (box.next()) {
+      MyVector<Tint> const &s0 = box.z;
       // s primitive: h(L, s) = O
       int ws = VALUATION_OF_ZERO;
       for (int b = 0; b < n; b++) {
@@ -704,7 +705,7 @@ bool HermLevelLocalMerges(OrderLattice<T, Tint> const &L, size_t j,
             if (o1 == AMF_NOT_LEVEL_LINE) {
               continue;
             }
-            ResidueRowTimesMatrix(ls.line_vector(idx), S_red, n, mod_ls, wv);
+            ResidueRowTimesMatrix(ls.line_residues(idx), S_red, n, mod_ls, wv);
             std::optional<size_t> opt = ls.line_index(wv);
 #ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_HERM
             if (!opt || data.orbit_of_line[*opt] == AMF_NOT_LEVEL_LINE) {
@@ -848,17 +849,12 @@ HermLevelOrbitIsotropic(OrderLattice<T, Tint> const &L,
       if (!result[o] || !repr[o]) {
         continue;
       }
-      std::vector<int64_t> z0 = ls.line_vector(*repr[o]);
-      MyVector<Tint> x0 = VectorFromStdVector(
-          UniversalStdVectorScalarConversion<Tint, int64_t>(z0));
+      MyVector<Tint> x0 = ls.line_vector<Tint>(*repr[o]);
       bool found = false;
-      MyVector<Tint> z = ZeroVector<Tint>(n);
-      for (bool more = true; more && !found;) {
-        MyVector<Tint> x = x0 + Bk.transpose() * z;
-        if (PrimeIdealVal<T, Tint>(ord, P, L.form(x, x)) >= T_val) {
-          found = true;
-        }
-        more = HermBoxNext(z, H);
+      HermBox<Tint> box(H);
+      while (!found && box.next()) {
+        MyVector<Tint> x = x0 + Bk.transpose() * box.z;
+        found = PrimeIdealVal<T, Tint>(ord, P, L.form(x, x)) >= T_val;
       }
 #ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS_HERM
       if (anisotropic && found) {
@@ -953,7 +949,7 @@ AmfRow<Tint> OrderLatticeAmfComputeRow(NumberFieldOrder<T, Tint> const &ord,
     }
     return [=, &ls_i, &ls_j](size_t li) -> std::optional<size_t> {
       std::vector<int64_t> w(n);
-      ResidueRowTimesMatrix(ls_i.line_vector(li), R_red, n, ellN, w);
+      ResidueRowTimesMatrix(ls_i.line_residues(li), R_red, n, ellN, w);
       return ls_j.line_index(w);
     };
   };

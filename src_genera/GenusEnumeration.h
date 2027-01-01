@@ -566,11 +566,11 @@ GenusNeighborKernel(MyMatrix<Tint> const &G, ModVector const &v_line,
     OrderLattice<T, Tint> L_Z = OrderLatticeOfGram(ord_Z, G);
     std::vector<PrimeIdeal<Tint>> l_p = PrimeIdealsAbove(ord_Z, p_T);
     NeighborPrime<T, Tint> np = GetNeighborPrime(ord_Z, l_p, 0);
-    std::vector<int64_t> z(n);
+    MyVector<Tint> w(n);
     for (int i = 0; i < n; i++) {
-      z[i] = ResToSigned(ResModOf(opt_line->v(i), p));
+      w(i) = ResInt(opt_line->v(i), p_T);
     }
-    std::vector<MyMatrix<T>> l_N = OrderLatticeNeighbors(L_Z, np, z);
+    std::vector<MyMatrix<T>> l_N = OrderLatticeNeighbors(L_Z, np, w);
     MyMatrix<T> N1 = UniversalMatrixConversion<T, Tint>(Bp) /
                      UniversalScalarConversion<T, Tint>(p_T);
     if (l_N.size() != 1) {
@@ -1310,7 +1310,7 @@ struct GenusEnumerationState {
     std::vector<MyMatrix<T>> l_A;
     for (auto const &Bn :
          OrderLatticeNeighbors(*site.L, od.schedule.l_np[i_prime],
-                               site.ls->line_vector(idx))) {
+                               site.ls->template line_vector<Tint>(idx))) {
       MyMatrix<T> A_n = Bn * site.A;
       if (od.f_check_neighbor) {
         od.f_check_neighbor(*site.L, OrderLatticeOfBasis(od.ord.get(), od.ring.get(), A_n),
@@ -1331,7 +1331,7 @@ struct GenusEnumerationState {
       if (order_data) {
         n_here = OrderLatticeNeighbors(*site.L,
                                        order_data->get().schedule.l_np[i_prime],
-                                       site.ls->line_vector(site.sel.at(i_orbit)))
+                                       site.ls->template line_vector<Tint>(site.sel.at(i_orbit)))
                      .size();
       } else {
         ModVector eLine = ProjectiveLineOfIndex(n, site.p_u, site.sel.at(i_orbit));

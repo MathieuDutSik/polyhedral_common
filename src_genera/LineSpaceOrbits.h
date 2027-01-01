@@ -467,11 +467,29 @@ struct OrderLineSpace {
     }
     return IndexOfProjectiveLine(v, F.q);
   }
-  std::vector<int64_t> line_vector(size_t idx) const {
-    return vector_of_codes(ProjectiveLineOfIndex(m, F.q, idx));
+  // The residues of the line idx, for the action of matrices modulo ell
+  // (ResidueRowTimesMatrix, line_index).
+  std::vector<int64_t> line_residues(size_t idx) const {
+    return residues_of_codes(ProjectiveLineOfIndex(m, F.q, idx));
   }
-  // the vector of coordinates c (codes of F_q) on the F_q-basis
-  std::vector<int64_t> vector_of_codes(ModVector const &c) const {
+  // The line idx as a vector of L.
+  template <typename Tint> MyVector<Tint> line_vector(size_t idx) const {
+    return lift_residues<Tint>(line_residues(idx));
+  }
+  // The vector of coordinates c (codes of F_q) on the F_q-basis, as a
+  // vector of L.
+  template <typename Tint>
+  MyVector<Tint> vector_of_codes(ModVector const &c) const {
+    return lift_residues<Tint>(residues_of_codes(c));
+  }
+  // The residues z in [0, ell) as a vector of L: where the residues of the
+  // line spaces (int64_t) become the vectors of the lattices (Tint).
+  template <typename Tint>
+  static MyVector<Tint> lift_residues(std::vector<int64_t> const &z) {
+    return VectorFromStdVector(UniversalStdVectorScalarConversion<Tint, int64_t>(z));
+  }
+  // the residues of the vector of coordinates c on the F_q-basis
+  std::vector<int64_t> residues_of_codes(ModVector const &c) const {
     int64_t p = ell();
     uint64_t p_u = UniversalScalarConversion<uint64_t, int64_t>(p);
     std::vector<int64_t> y(n, 0);
@@ -632,7 +650,7 @@ LineSpaceOrbitRepresentatives(OrderLineSpace const &ls,
       size_t cur = stack.back();
       stack.pop_back();
       size++;
-      std::vector<int64_t> z = ls.line_vector(cur);
+      std::vector<int64_t> z = ls.line_residues(cur);
       for (auto const &gr : gen_red) {
         ResidueRowTimesMatrix(z, gr, n, ell, w);
         std::optional<size_t> opt = ls.line_index(w);

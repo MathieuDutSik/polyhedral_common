@@ -186,7 +186,7 @@ size_t OrderLatticeAmfNeighbors(OrderLattice<T, Tint> const &L,
   for (size_t i_orbit = 0; i_orbit < l_orbit.size(); i_orbit++) {
     size_t size = l_orbit.orbit_size(i_orbit);
     for (auto const &Bn :
-         OrderLatticeNeighbors(L, np, ls.line_vector(l_orbit.at(i_orbit)))) {
+         OrderLatticeNeighbors(L, np, ls.line_vector<Tint>(l_orbit.at(i_orbit)))) {
       f(size, Bn);
     }
   }
@@ -233,7 +233,7 @@ template <typename Tint, typename TintGroup> struct AmfResult {
   std::vector<size_t> ListBlock;
   // for every block, whether its lines are reductions of primitive
   // isotropic vectors of the L_P (type Gamma_0, HermLevelOrbitIsotropic)
-  std::vector<uint8_t> ListBlockIsotropic;
+  Face ListBlockIsotropic;
 };
 
 /*
@@ -295,19 +295,23 @@ void AmfStateBlocks(AmfResult<Tint, TintGroup> &res,
   // the type Gamma_0 is kept by the local groups and the Hecke moves, so it
   // is the same on all the states of a block
   if (!orbit_isotropic.empty()) {
-    res.ListBlockIsotropic.assign(index.size(), 2);
+    res.ListBlockIsotropic = Face(index.size());
+#ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS
+    Face seen(index.size());
+#endif
     for (size_t j = 0; j < orbit_isotropic.size(); j++) {
       for (size_t o = 0; o < orbit_isotropic[j].size(); o++) {
-        uint8_t &ref = res.ListBlockIsotropic[res.ListBlock[res.offset[j] + o]];
-        uint8_t val = orbit_isotropic[j][o] ? 1 : 0;
+        size_t b = res.ListBlock[res.offset[j] + o];
+        bool val = orbit_isotropic[j][o];
 #ifdef SANITY_CHECK_ALGEBRAIC_MODULAR_FORMS
-        if (ref != 2 && ref != val) {
+        if (seen[b] && res.ListBlockIsotropic[b] != val) {
           std::cerr << "AMF: the block of the state " << (res.offset[j] + o)
                     << " has states with and without isotropic lifts\n";
           throw TerminalException{1};
         }
+        seen[b] = true;
 #endif
-        ref = val;
+        res.ListBlockIsotropic[b] = val;
       }
     }
   }
@@ -371,7 +375,7 @@ void WriteAmfResult(std::ostream &os, AmfResult<Tint, TintGroup> const &res,
       os << "ListBlockIsotropic:=[";
       for (size_t b = 0; b < res.ListBlockIsotropic.size(); b++) {
         os << (b > 0 ? ", " : "")
-           << (res.ListBlockIsotropic[b] == 1 ? "true" : "false");
+           << (res.ListBlockIsotropic[b] ? "true" : "false");
       }
       os << "],\n";
     }

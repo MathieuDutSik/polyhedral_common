@@ -184,24 +184,21 @@ GetNeighborPrime(NumberFieldOrder<T, Tint> const &ord,
 }
 
 /*
-  The neighbors of L at P for the line of the residue vector z of L / C L,
+  The neighbors of L at P for the line of L / C L of w, a vector of L
+  whose coordinates are residues modulo ell (OrderLineSpace::line_vector),
   as Z-bases in the coordinates of L.
  */
 template <typename T, typename Tint>
 std::vector<MyMatrix<T>>
 OrderLatticeNeighbors(OrderLattice<T, Tint> const &L,
               NeighborPrime<T, Tint> const &np,
-              std::vector<int64_t> const &z) {
+              MyVector<Tint> const &w) {
   NumberFieldOrder<T, Tint> const &ord = L.ord.get();
   int n = L.n();
   int d = ord.deg;
   Tint const &ell = np.P.ell;
   PrimeIdeal<Tint> const &P = np.P;
   PrimeIdeal<Tint> const &C = np.C;
-  MyVector<Tint> w(n);
-  for (int k = 0; k < n; k++) {
-    w(k) = UniversalScalarConversion<Tint, int64_t>(z[k]);
-  }
   MyMatrix<Tint> Mpi = L.mult_of(np.pi);
   // at a dyadic ramified prime, the norm of L, which the neighbors keep
   bool dyadic_ram = P.type == PrimeIdealType::Ramified && ell == 2;

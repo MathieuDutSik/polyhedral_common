@@ -92,7 +92,7 @@ std::optional<MyMatrix<T>> QuadIndefiniteNeighbor(OrderLattice<T, Tint> const &L
   OrderLineSpace ls = OrderLineSpaceOf(L, np.C);
   size_t n_try = std::min(ls.n_line(), max_lines);
   for (size_t idx = 0; idx < n_try; idx++) {
-    std::vector<MyMatrix<T>> l_n = OrderLatticeNeighbors(L, np, ls.line_vector(idx));
+    std::vector<MyMatrix<T>> l_n = OrderLatticeNeighbors(L, np, ls.line_vector<Tint>(idx));
     if (!l_n.empty()) {
       return l_n[0];
     }

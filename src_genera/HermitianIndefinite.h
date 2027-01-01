@@ -257,7 +257,7 @@ HermIndefiniteRepresentatives(NumberFieldOrder<T, Tint> const &ord,
       }
       OrderLattice<T, Tint> L = OrderLatticeOfBasis(ord, ring, res.l_basis[i]);
       OrderLineSpace ls = OrderLineSpaceOf(L, np.C);
-      std::vector<MyMatrix<T>> l_n = OrderLatticeNeighbors(L, np, ls.line_vector(0));
+      std::vector<MyMatrix<T>> l_n = OrderLatticeNeighbors(L, np, ls.line_vector<Tint>(0));
 #ifdef SANITY_CHECK_HERMITIAN_INDEFINITE
       if (l_n.size() != 1) {
         std::cerr << "HERMINDEF: a split prime gives one neighbor per line\n";

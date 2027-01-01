@@ -363,18 +363,6 @@ MyMatrix<T> HermAddIdealTimes(OrderLattice<T, Tint> const &L,
   return GetZbasis(Gens);
 }
 
-// The vector of L of the residues z (a vector of L / C L of an
-// OrderLineSpace, line_vector or vector_of_codes), in the coordinates of L.
-template <typename Tint>
-MyVector<Tint> HermLiftResidues(std::vector<int64_t> const &z) {
-  int n = UniversalScalarConversion<int, size_t>(z.size());
-  MyVector<Tint> x(n);
-  for (int k = 0; k < n; k++) {
-    x(k) = UniversalScalarConversion<Tint, int64_t>(z[k]);
-  }
-  return x;
-}
-
 /*
   The kernel of the O_E-linear map M -> O_E / P whose coordinates on the
   F_q-basis of the line space are c (codes), in the coordinates of M.
@@ -472,7 +460,7 @@ HermResidueFormMatrix(OrderLattice<T, Tint> const &L,
   for (int j = 0; j < m; j++) {
     ModVector e(m, 0);
     e[j] = 1;
-    l_w.push_back(HermLiftResidues<Tint>(ls.vector_of_codes(e)));
+    l_w.push_back(ls.vector_of_codes<Tint>(e));
   }
   std::vector<MyVector<Tint>> l_right = l_w;
   if (right_all) {
@@ -635,7 +623,7 @@ HermBlockHyperplanes(OrderLattice<T, Tint> const &L, MyMatrix<T> const &A,
   for (int j = 0; j < ls.m; j++) {
     ModVector e(ls.m, 0);
     e[j] = 1;
-    l_w.push_back(HermLiftResidues<Tint>(ls.vector_of_codes(e)));
+    l_w.push_back(ls.vector_of_codes<Tint>(e));
   }
   // W_s in the coordinates of L
   MyMatrix<T> W = IdentityMat<T>(n);
@@ -671,7 +659,7 @@ HermBlockHyperplanes(OrderLattice<T, Tint> const &L, MyMatrix<T> const &A,
     HermScaledResidue<T, Tint> resW = MakeHermScaledResidue(LW, l_prime, i_P, t);
     int mW = lsW.m;
     auto vec_of = [&](ModVector const &c) -> MyVector<Tint> {
-      return HermLiftResidues<Tint>(lsW.vector_of_codes(c));
+      return lsW.vector_of_codes<Tint>(c);
     };
     auto B = [&](ModVector const &x, ModVector const &y) -> FqElt {
       return FqDecode(resW(vec_of(x), vec_of(y)), F);
@@ -1014,7 +1002,7 @@ OrderSeedFromSpace(NumberFieldOrder<T, Tint> const &ord,
             }
             idx = IndexOfProjectiveLine(a, ls.F.q);
           }
-          MyVector<Tint> x = HermLiftResidues<Tint>(ls.line_vector(idx));
+          MyVector<Tint> x = ls.line_vector<Tint>(idx);
           MyMatrix<T> Bn = HermAddIdealTimes(L, P_inv, x);
           MyMatrix<T> A = Bn * seed.basis;
           // the norm integral lattices have an integral trace form
@@ -1178,7 +1166,7 @@ OrderSeedFromSpace(NumberFieldOrder<T, Tint> const &ord,
             if (quad_dyadic && pass == 1 && !found) {
               MyMatrix<T> P_inv = PrimeIdealInverse(ord, l_prime[j]);
               for (size_t t = 0; t < n_try && !found; t++) {
-                MyVector<Tint> x = HermLiftResidues<Tint>(ls.line_vector(t));
+                MyVector<Tint> x = ls.line_vector<Tint>(t);
                 MyMatrix<T> A_sup = HermAddIdealTimes(L, P_inv, x) * A;
                 MyMatrix<T> G_sup = A_sup * B_T * A_sup.transpose();
                 if (!IsIntegralMatrix(G_sup) ||
